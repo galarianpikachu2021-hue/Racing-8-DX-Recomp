@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "aspect_ui.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QFileInfo>
+#include <QHash>
+#include <QSet>
+#include <cstring>
+
+#include "menu_merge.h"
+
+namespace AspectUi {
+namespace {
+
+// Layouts (hashed member names) whose root pane is not squeezed.
+const QSet<QString> kNoRootSqueeze{QStringLiteral("b061c76e"), QStringLiteral("904e307e"), QStringLiteral("5078a7b0"),
+                                   QStringLiteral("c1e2251e"), QStringLiteral("79edb528"), QStringLiteral("1ef48ed7")};
+// Root pane also widened vertically by 1/s (the menu background, the loading screen).
+const QSet<QString> kRootStretchY{QStringLiteral("cc5d377a"), QStringLiteral("b291a57f")};
+
+enum Field { TX = 0x20, TY = 0x24, SX = 0x38, SY = 0x3C }; // from the pane name (pane section + 0x0C)
+struct Set {
+    const char* layout;
+    const char* pane;
+    Field field;
+    bool inverse; ///< 1/s instead of s
+};
+// Single values set on top of the root squeeze: full-screen backgrounds, fades and captures widened back, a few pieces squeezed.
+constexpr Set kSets[] = {
+    {"b061c76e", "N_Pause_00", SX, false}, {"b061c76e", "N_All_00", SX, false}, {"4141b313", "RootPane", SX, false},
+    {"64f64f62", "RootPane", SX, false}, {"0468a66a", "RootPane", SX, false}, {"196a863d", "RootPane", SX, false},
+    {"196a863d", "N_Logo_01", SX, false}, {"196a863d", "N_Logo_00", SX, false}, {"196a863d", "N_All_01", SY, true},
+    {"196a863d", "N_CheckBG_00", SX, true}, {"196a863d", "N_CheckBG_00", SY, true}, {"196a863d", "P_Black_BG_00", SX, true},
+    {"196a863d", "P_Black_BG_00", SY, true}, {"196a863d", "P_BG_02", SX, true}, {"196a863d", "P_BG_02", SY, true},
+    {"ca612e43", "L_Fade_00", SX, true}, {"b061c76e", "L_Fade_00", SX, true}, {"a136fd7c", "L_Fade_00", SX, true},
+    {"639520ee", "L_Fade_00", SX, true}, {"fe743133", "P_BG_00", SX, true}, {"cc5d377a", "P_BlueBG_00", SX, true},
+    {"cc5d377a", "P_Sparkle_00", SX, true}, {"cc5d377a", "P_Monogram_00", SX, true}, {"cc5d377a", "N_TitelePicAll_00", SX, true},
+    {"cc5d377a", "P_TiteleBGBack_00", SY, true}, {"cc5d377a", "P_TiteleBG_00", SY, true}, {"cc5d377a", "P_TiteleBG_01", SY, true},
+    {"61e313d5", "N_All_00", SX, true}, {"61e313d5", "N_All_00", SY, true}, {"9a7a5a0e", "N_Capture_00", SX, true},
+    {"9a7a5a0e", "N_Capture_01", SX, true}, {"9a7a5a0e", "N_Capture_00", SY, true}, {"9a7a5a0e", "N_Capture_01", SY, true},
+    {"44e1a771", "N_Capture_00", SX, true}, {"44e1a771", "N_Capture_00", SY, true},
+};
+// Panes moved outwards (x position times 1/s): the race HUD's corner pieces, and title/menu pieces that sit on the wide background.
+const QHash<QString, QStringList>& Spread() {
+    static const QHash<QString, QStringList> map{
+        {QStringLiteral("196a863d"), {QStringLiteral("N_LensFlare_00"), QStringLiteral("N_All_01")}},
+        {QStringLiteral("ca612e43"),
+         {QStringLiteral("L_RaceNum_00"), QStringLiteral("L_BtTimer_Ml"), QStringLiteral("N_BtInfoView_01"), QStringLiteral("N_BtInfoView_00"),
+          QStringLiteral("L_BtStartRule_00"), QStringLiteral("L_BtKeidoroWantedPos00"), QStringLiteral("L_BtTeamScore_00"),
+          QStringLiteral("L_ShineScore_00")}},
+        {QStringLiteral("b061c76e"),
+         {QStringLiteral("L_BtScore_00"), QStringLiteral("L_BtCoinCount_00"), QStringLiteral("L_BtKeidoroCoin_00"), QStringLiteral("L_Alarm_00"),
+          QStringLiteral("L_Alarm_01"), QStringLiteral("N_ItemBoxPos_00"), QStringLiteral("L_ItemBox_00"), QStringLiteral("L_Rank_00"),
+          QStringLiteral("L_LapCoin_00")}},
+        {QStringLiteral("a136fd7c"),
+         {QStringLiteral("N_BtScore_MlTeamPos_00"), QStringLiteral("L_BtCoinCount_00"), QStringLiteral("L_BtKeidoroCoin_00"),
+          QStringLiteral("L_BtStartRule_00")}},
+        {QStringLiteral("639520ee"),
+         {QStringLiteral("N_BtScore_MlTeamPos_00"), QStringLiteral("L_BtCoinCount_00"), QStringLiteral("L_BtKeidoroCoin_00"),
+          QStringLiteral("L_BtStartRule_00")}},
+        {QStringLiteral("4141b313"), {QStringLiteral("N_All_00")}},
+        {QStringLiteral("cc5d377a"),
+         {QStringLiteral("N_Single_00"), QStringLiteral("N_Multi_00"), QStringLiteral("N_Multi_Open_00"), QStringLiteral("N_Multi_Open_01"),
+          QStringLiteral("N_Multi_Open_02"), QStringLiteral("N_Multi_Open_03"), QStringLiteral("N_Multi_Open_04"),
+          QStringLiteral("N_Single_Open_00"), QStringLiteral("N_Single_Open_01"), QStringLiteral("N_Single_Open_02"),
+          QStringLiteral("N_Single_Open_03"), QStringLiteral("N_Single_Open_04"), QStringLiteral("N_Online_00"),
+          QStringLiteral("N_LocalCommun_00"), QStringLiteral("N_Record_00"), QStringLiteral("N_amiibo_00"), QStringLiteral("N_MKTV_00"),
+          QStringLiteral("N_Html_00"), QStringLiteral("N_LABO_00"), QStringLiteral("N_DLC_00"), QStringLiteral("N_Sound_00"),
+          QStringLiteral("P_BoardShM_00"), QStringLiteral("P_BoardShL_00"), QStringLiteral("W_BoardBlur_M_00"),
+          QStringLiteral("W_BoardBlur_L_00"), QStringLiteral("P_Sparkle_01"), QStringLiteral("P_Monogram_01"),
+          QStringLiteral("P_Monogram_02"), QStringLiteral("P_Sparkle_02")}},
+        {QStringLiteral("9a7a5a0e"), {QStringLiteral("N_PressABtn_00"), QStringLiteral("N_Logo_00")}},
+        {QStringLiteral("6ec7bb3c"), {QStringLiteral("N_Btn_00")}},
+        {QStringLiteral("44e1a771"), {QStringLiteral("N_Board_00"), QStringLiteral("N_Single_00"), QStringLiteral("N_Multi_00")}},
+    };
+    return map;
+}
+
+quint16 U16(const QByteArray& d, int at) { return static_cast<quint16>(static_cast<quint8>(d[at]) | (static_cast<quint8>(d[at + 1]) << 8)); }
+quint32 U32(const QByteArray& d, int at) {
+    return static_cast<quint32>(static_cast<quint8>(d[at])) | (static_cast<quint32>(static_cast<quint8>(d[at + 1])) << 8) |
+           (static_cast<quint32>(static_cast<quint8>(d[at + 2])) << 16) | (static_cast<quint32>(static_cast<quint8>(d[at + 3])) << 24);
+}
+
+/// Pane name -> offset of the name, for every pane section of a little-endian BFLYT (the first pane of a name wins).
+QHash<QString, int> Panes(const QByteArray& b) {
+    QHash<QString, int> out;
+    if (b.size() < 0x14 || !b.startsWith("FLYT")) return out;
+    static const QByteArray kinds[] = {"pan1", "pic1", "txt1", "wnd1", "bnd1", "prt1", "scr1", "ali1"};
+    int pos = U16(b, 6);
+    const int count = U16(b, 0x10);
+    for (int i = 0; i < count && pos + 8 <= b.size(); ++i) {
+        const QByteArray magic = b.mid(pos, 4);
+        const quint32 size = U32(b, pos + 4);
+        for (const auto& k : kinds) {
+            if (magic == k && pos + 0x24 <= b.size()) {
+                const QByteArray raw = b.mid(pos + 0x0C, 0x18);
+                const QString name = QString::fromLatin1(raw.left(raw.indexOf('\0') < 0 ? raw.size() : raw.indexOf('\0')));
+                if (!out.contains(name)) out.insert(name, pos + 0x0C);
+                break;
+            }
+        }
+        if (size < 8) break;
+        pos += static_cast<int>(size);
+    }
+    return out;
+}
+
+float GetF(const QByteArray& b, int at) {
+    float f;
+    std::memcpy(&f, b.constData() + at, 4);
+    return f;
+}
+void PutF(QByteArray& b, int at, float f) { std::memcpy(b.data() + at, &f, 4); }
+
+/// Patches every BFLYT of a layout archive (Yaz0 SARC, members named by hash) in place: the sizes never change, so the archive keeps
+/// its exact structure. Returns the new .szs, or an empty array when nothing changed. `changed` counts the layouts touched.
+QByteArray PatchSzs(const QByteArray& szs, double s, int& changed) {
+    QByteArray raw = MenuMerge::Yaz0Decode(szs);
+    if (raw.size() < 0x20 || !raw.startsWith("SARC") || U16(raw, 6) != 0xFEFF || std::memcmp(raw.constData() + 0x14, "SFAT", 4) != 0) return {};
+    const quint32 data_off = U32(raw, 0x0C);
+    const int count = U16(raw, 0x1A);
+    const int names_off = 0x20 + 16 * count + 8;
+    bool any = false;
+    for (int i = 0; i < count; ++i) {
+        const int node = 0x20 + 16 * i;
+        const quint32 hash = U32(raw, node), attr = U32(raw, node + 4), start = data_off + U32(raw, node + 8), end = data_off + U32(raw, node + 12);
+        if (end > static_cast<quint32>(raw.size()) || start > end) continue;
+        QString key;
+        if ((attr >> 24) == 1) {
+            const int noff = names_off + static_cast<int>(attr & 0xFFFFFF) * 4;
+            key = QString::fromLatin1(raw.constData() + noff);
+        } else {
+            key = QStringLiteral("%1").arg(hash, 8, 16, QLatin1Char('0'));
+        }
+        QByteArray member = raw.mid(static_cast<int>(start), static_cast<int>(end - start));
+        if (!member.startsWith("FLYT") || !PatchLayout(key, member, s)) continue;
+        std::memcpy(raw.data() + start, member.constData(), static_cast<size_t>(member.size()));
+        any = true;
+        ++changed;
+    }
+    return any ? MenuMerge::Yaz0Encode(raw) : QByteArray{};
+}
+
+} // namespace
+
+bool PatchLayout(const QString& key, QByteArray& b, double s) {
+    const QHash<QString, int> panes = Panes(b);
+    if (panes.isEmpty()) return false;
+    const QByteArray before = b;
+    const auto put = [&](const QString& pane, Field f, double v) {
+        if (const auto it = panes.find(pane); it != panes.end() && *it + f + 4 <= b.size()) PutF(b, *it + f, static_cast<float>(v));
+    };
+    if (!kNoRootSqueeze.contains(key)) put(QStringLiteral("RootPane"), SX, s);
+    if (kRootStretchY.contains(key)) put(QStringLiteral("RootPane"), SY, 1.0 / s);
+    for (const Set& e : kSets) {
+        if (key == QLatin1String(e.layout)) put(QString::fromLatin1(e.pane), e.field, e.inverse ? 1.0 / s : s);
+    }
+    if (const auto it = Spread().find(key); it != Spread().end()) {
+        for (const QString& pane : *it) {
+            if (const auto p = panes.find(pane); p != panes.end()) PutF(b, *p + TX, static_cast<float>(GetF(b, *p + TX) / s));
+        }
+    }
+    return b != before;
+}
+
+int Generate(double aspect, const QStringList& source_dirs, const QString& vanilla_cmn_dir, const QString& out_dir, QString* error) {
+    if (aspect <= 16.0 / 9.0 + 1e-4) {
+        if (error) *error = QStringLiteral("not wider than 16:9");
+        return -1;
+    }
+    const double s = (16.0 / 9.0) / aspect;
+    const QDir vanilla(QFileInfo(vanilla_cmn_dir).absoluteFilePath());
+    if (!vanilla.exists()) {
+        if (error) *error = QCoreApplication::translate("Messages", "The game's own UI files are missing (%1).").arg(vanilla_cmn_dir);
+        return -1;
+    }
+    const QString out_cmn = QDir(out_dir).filePath(QStringLiteral("romfs/UI/cmn"));
+    int changed = 0;
+    QDirIterator it(vanilla.absolutePath(), {QStringLiteral("*.sarc"), QStringLiteral("*.szs")}, QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString path = it.next();
+        const QString rel = vanilla.relativeFilePath(path);
+        // The archive a mod already replaces (the first in load order) is the one to adapt, else the game's own.
+        QString src = path;
+        for (const QString& mod : source_dirs) {
+            const QString cand = QDir(mod).filePath(QStringLiteral("romfs/UI/cmn/") + rel);
+            if (QFileInfo::exists(cand)) {
+                src = cand;
+                break;
+            }
+        }
+        QFile f(src);
+        if (!f.open(QIODevice::ReadOnly)) continue;
+        const QByteArray data = f.readAll();
+        QByteArray result;
+        if (rel.endsWith(QLatin1String(".sarc"))) {
+            MenuMerge::Archive arc;
+            if (!arc.read(data)) continue;
+            bool any = false;
+            for (auto& m : arc.members) {
+                if (!m.name.endsWith(QLatin1String(".szs"))) continue;
+                const QByteArray patched = PatchSzs(m.data, s, changed);
+                if (!patched.isEmpty()) {
+                    m.data = patched;
+                    any = true;
+                }
+            }
+            if (any) result = arc.write();
+        } else {
+            result = PatchSzs(data, s, changed);
+        }
+        if (result.isEmpty()) continue;
+        const QString dst = QDir(out_cmn).filePath(rel);
+        QDir().mkpath(QFileInfo(dst).absolutePath());
+        QFile o(dst);
+        if (!o.open(QIODevice::WriteOnly | QIODevice::Truncate) || o.write(result) != result.size()) {
+            if (error) *error = QCoreApplication::translate("Messages", "Could not write %1.").arg(dst);
+            return -1;
+        }
+    }
+    return changed;
+}
+
+} // namespace AspectUi

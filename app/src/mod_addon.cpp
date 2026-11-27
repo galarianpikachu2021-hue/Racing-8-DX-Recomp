@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mod_addon.h"
 #include "text_merge.h"
+#include "aspect_ui.h"
 #include "menu_merge.h"
 
 #include <QCoreApplication>
@@ -234,7 +235,8 @@ QList<ModEntry> ListMods(const QString& root) {
         ModEntry m;
         m.name = name;
         m.enabled = !disabled.contains(name);
-        if (m.name == kCtgpName || m.name == QLatin1String(TextMerge::kMergedModName) || m.name == QLatin1String(MenuMerge::kMergedModName)) continue; // CTGP is shown as its own add-on; the merged text is automatic
+        if (m.name == kCtgpName || m.name == QLatin1String(TextMerge::kMergedModName) || m.name == QLatin1String(MenuMerge::kMergedModName) ||
+            m.name == QLatin1String(AspectUi::kModName)) continue; // CTGP is shown as its own add-on; the merged text is automatic
         m.path = dir.filePath(name);
         m.has_romfs = QFileInfo(QDir(m.path).filePath(QStringLiteral("romfs"))).isDir();
         m.has_exefs = QFileInfo(QDir(m.path).filePath(QStringLiteral("exefs"))).isDir();
@@ -329,7 +331,8 @@ QStringList EnabledModDirs(const QString& root) {
     const QStringList disabled = ReadDisabled(root);
     QStringList out;
     for (const auto& name : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
-        if (name == QLatin1String(TextMerge::kMergedModName) || name == QLatin1String(MenuMerge::kMergedModName) || disabled.contains(name))
+        if (name == QLatin1String(TextMerge::kMergedModName) || name == QLatin1String(MenuMerge::kMergedModName) ||
+            name == QLatin1String(AspectUi::kModName) || disabled.contains(name))
             continue;
         out << dir.filePath(name);
     }
@@ -450,6 +453,55 @@ bool UpdateMenuMerge(const QString& root, const QString& vanilla_ui_dir, const Q
     }
     QFile sig(QDir(out).filePath(QStringLiteral(".signature")));
     if (sig.open(QIODevice::WriteOnly | QIODevice::Truncate)) sig.write(MenuSignature(root).toUtf8());
+    return true;
+}
+
+namespace {
+QString AspectUiDir(const QString& root) { return QDir(TitleModsDir(root)).filePath(QLatin1String(AspectUi::kModName)); }
+
+/// The archives the ultrawide UI starts from, in load order: the merged menus (when there), then every enabled mod.
+QStringList AspectSources(const QString& root) {
+    QStringList dirs;
+    if (QFileInfo::exists(MenuMergedDir(root))) dirs << MenuMergedDir(root);
+    dirs << EnabledModDirs(root);
+    return dirs;
+}
+
+QString AspectSignature(const QString& root, double aspect) {
+    QString sig = QStringLiteral("aspect:%1\nupdate:%2\n").arg(aspect, 0, 'f', 4).arg(UpdateId(root));
+    for (const auto& mod : AspectSources(root)) {
+        QDirIterator it(QDir(mod).filePath(QStringLiteral("romfs/UI/cmn")), {QStringLiteral("*.sarc"), QStringLiteral("*.szs")}, QDir::Files,
+                        QDirIterator::Subdirectories);
+        QStringList lines;
+        while (it.hasNext()) {
+            const QFileInfo f(it.next());
+            lines << QStringLiteral("%1/%2:%3:%4").arg(QFileInfo(mod).fileName(), f.fileName()).arg(f.size()).arg(f.lastModified().toSecsSinceEpoch());
+        }
+        lines.sort();
+        sig += lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
+    }
+    return sig;
+}
+} // namespace
+
+bool HasAspectUi(const QString& root) { return QFileInfo::exists(QDir(AspectUiDir(root)).filePath(QStringLiteral(".signature"))); }
+
+bool NeedsAspectUi(const QString& root, double aspect) {
+    if (aspect <= 0.0) return QFileInfo::exists(AspectUiDir(root));
+    QFile f(QDir(AspectUiDir(root)).filePath(QStringLiteral(".signature")));
+    return !(f.open(QIODevice::ReadOnly) && f.readAll() == AspectSignature(root, aspect).toUtf8());
+}
+
+bool UpdateAspectUi(const QString& root, double aspect, const QString& vanilla_ui_dir, QString* error) {
+    const QString out = AspectUiDir(root);
+    QDir(out).removeRecursively();
+    if (aspect <= 0.0) return true;
+    if (AspectUi::Generate(aspect, AspectSources(root), QDir(vanilla_ui_dir).filePath(QStringLiteral("UI/cmn")), out, error) < 0) {
+        QDir(out).removeRecursively();
+        return false;
+    }
+    QFile sig(QDir(out).filePath(QStringLiteral(".signature")));
+    if (sig.open(QIODevice::WriteOnly | QIODevice::Truncate)) sig.write(AspectSignature(root, aspect).toUtf8());
     return true;
 }
 

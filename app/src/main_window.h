@@ -69,6 +69,8 @@ private:
     void saveSharedRow(const QString& key, int value);
     void refreshMods();
     void syncTextMerge();
+    /// The aspect the UI layouts are made for: the Aspect ratio row's ultrawide choice (width / height), 0 for 16:9 and the stretched ones.
+    double wantedUiAspect() const;
     void importCtgp();
     bool resolveCtgpConflict(bool ctgp_wanted, bool other_wanted);
     void runImport(const std::function<bool(QString*, const std::function<bool(int, int, const QString&)>&)>& job);

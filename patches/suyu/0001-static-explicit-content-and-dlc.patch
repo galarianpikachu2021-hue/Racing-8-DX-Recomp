@@ -16485,10 +16485,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..82e39f13dc
+index 0000000000..0abee30a1d
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,9667 @@
+@@ -0,0 +1,9675 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -20744,7 +20744,7 @@ index 0000000000..82e39f13dc
 +        // 16:9 layouts and keep their shape in the middle of it.
 +        // A draw that reads a wide image is a full-screen copy or effect (the final copy, a blur behind a menu): it fills the target.
 +        // A draw with no texture at all is a fade or a dimmer: it fills the target as well.
-+        const bool pillar = pass_wide > 1.0001f && (post_phase || !frame_has_scene) && !draw_samples_wide && draw_textures > 0;
++        const bool pillar = !UiWide() && pass_wide > 1.0001f && (post_phase || !frame_has_scene) && !draw_samples_wide && draw_textures > 0;
 +        draw_samples_wide = false;
 +        draw_textures = 0;
 +        const float vx = pillar ? vs : vs * pass_wide;
@@ -22408,7 +22408,9 @@ index 0000000000..82e39f13dc
 +        // 3D previews use fixed 16:9 cameras: those frames are drawn 16:9 as always and shown in the middle.
 +        if (cam_prev_ok) wide_race_frames = 30;
 +        else if (wide_race_frames > 0) --wide_race_frames;
-+        cur_wide = wide_race_frames > 0 ? wide_x : 1.0f;
++        // KARTRECOMP_UI_WIDE=1 (the launcher sets it with its ultrawide UI layouts, which are squeezed by 16:9 / aspect): every
++        // frame is wide, menus included, and the UI is stretched across it (no 16:9 pillar in the middle).
++        cur_wide = (wide_race_frames > 0 || UiWide()) ? wide_x : 1.0f;
 +        ComputeScales(frame);
 +        post_phase = false;
 +        up_alias = nullptr;
@@ -22553,6 +22555,12 @@ index 0000000000..82e39f13dc
 +            }
 +        }
 +        if (!post_phase) cur_scale = ui_pass ? out_scale : frame_scene_scale;
++    }
++
++    /// The UI layouts are the launcher's ultrawide ones: stretch the UI over the wide picture in every frame.
++    bool UiWide() const {
++        static const bool on = [] { const char* v = std::getenv("KARTRECOMP_UI_WIDE"); return v && *v == '1'; }();
++        return on && wide_x > 1.0001f;
 +    }
 +
 +    bool UpscalePointNeedsImage(const Image* low) const {

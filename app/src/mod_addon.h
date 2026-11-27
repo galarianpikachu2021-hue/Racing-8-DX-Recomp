@@ -79,6 +79,14 @@ bool NeedsMenuMerge(const QString& root);
 /// enabled mod's changes relative to 3.0.4 (`baseline`: data/mk8d-3.0.4/ui_cmn_hashes.txt). `report` gets what was taken.
 bool UpdateMenuMerge(const QString& root, const QString& vanilla_ui_dir, const QString& baseline, QString* error, QStringList* report);
 
+/// Ultrawide UI ("!!Ultrawide UI", app/src/aspect_ui.h): the game's UI layouts squeezed for `aspect` (width / height). True when the
+/// mod is missing or was made for another aspect or other source files; `aspect` 0 = none wanted (true when one is left over).
+bool NeedsAspectUi(const QString& root, double aspect);
+/// Makes, remakes or (aspect 0) removes it. `vanilla_ui_dir` holds the game's own UI/cmn (only read when making it).
+bool UpdateAspectUi(const QString& root, double aspect, const QString& vanilla_ui_dir, QString* error);
+/// The mod is there (the renderer then stretches the UI: KARTRECOMP_UI_WIDE=1).
+bool HasAspectUi(const QString& root);
+
 QString ModDir(const QString& root);       ///< mods/<tid>/CTGPDX (or CTGPDX.disabled)
 QString AddonDir(const QString& root);
 

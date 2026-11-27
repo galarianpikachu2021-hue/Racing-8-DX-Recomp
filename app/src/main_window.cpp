@@ -2,6 +2,8 @@
 #include "main_window.h"
 
 #include <algorithm>
+#include <QGuiApplication>
+#include <QScreen>
 #include "multiplayer_page.h"
 #include "controller_mapper.h"
 #include "mii_editor.h"
@@ -305,6 +307,7 @@ QWidget* MainWindow::buildPlayTab() {
         QSettings().setValue(QStringLiteral("ultrawide"), i <= 3 ? i : 0);
         // The config's fit-to-window value (Settings::AspectRatio: 16:9, 4:3, 21:9, 16:10, 32:9, Stretch); saved with the config.
         if (aspect_combo) aspect_combo->setCurrentIndex(i == 4 ? 3 : i == 5 ? 1 : i == 6 ? 5 : 0);
+        syncTextMerge(); // makes (or removes) the ultrawide UI layouts for the new shape
     });
     form->addRow(tr("Aspect ratio:"), wide_combo);
     auto* ingame_note = new QLabel(
@@ -667,6 +670,11 @@ QProcessEnvironment MainWindow::launchEnvironment() const {
         static const char* const kShapes[] = {"", "auto", "64:27", "32:9"};
         if (const int shape = wide_combo && wide_combo->currentIndex() <= 3 ? qMax(0, wide_combo->currentIndex()) : 0)
             env.insert(QStringLiteral("KARTRECOMP_ASPECT"), QLatin1String(kShapes[shape]));
+        // The ultrawide UI layouts are squeezed for one aspect: the game uses exactly that one and stretches its UI to the picture.
+        if (const double ui = wantedUiAspect(); ui > 0.0 && ModAddon::HasAspectUi(package.root())) {
+            env.insert(QStringLiteral("KARTRECOMP_ASPECT"), QString::number(ui, 'f', 6));
+            env.insert(QStringLiteral("KARTRECOMP_UI_WIDE"), QStringLiteral("1"));
+        }
     }
 #ifdef Q_OS_LINUX
     if (pin_combo && pin_combo->currentIndex() == 1 && QThread::idealThreadCount() >= 6) {
@@ -1382,16 +1390,18 @@ void MainWindow::syncTextMerge() {
     const QString root = package.root();
     if (importing || root.isEmpty()) return;
     const bool text = ModAddon::NeedsTextMerge(root), menus = ModAddon::NeedsMenuMerge(root);
+    const double aspect = wantedUiAspect();
     if (!text && !menus) {
         QString error;
         if (!ModAddon::HasTextConflict(root)) ModAddon::UpdateTextMerge(root, {}, &error); // removes a stale merged copy when the conflict is gone
         ModAddon::UpdateMenuMerge(root, {}, {}, &error, nullptr); // same for menus (only removes when nothing needs merging)
-        return;
+        if (aspect <= 0.0 && ModAddon::NeedsAspectUi(root, 0.0)) ModAddon::UpdateAspectUi(root, 0.0, {}, &error); // back to 16:9
+        if (aspect <= 0.0 || !ModAddon::NeedsAspectUi(root, aspect)) return;
     }
     const QStringList args = package.launchArguments(false);
     const auto env = package.launchEnvironment();
     const QString exe = package.executable(), workDir = package.workingDirectory();
-    runImport([root, args, env, exe, workDir, text, menus](QString* error, const std::function<bool(int, int, const QString&)>& progress) {
+    runImport([root, args, env, exe, workDir, text, menus, aspect](QString* error, const std::function<bool(int, int, const QString&)>& progress) {
         const QString vanilla = ModAddon::VanillaUiDir(root);
         if (text) {
             progress(0, 2, QStringLiteral("merging mod texts"));
@@ -1403,9 +1413,31 @@ void MainWindow::syncTextMerge() {
             if (!QFileInfo::exists(QDir(vanilla).filePath(QStringLiteral("UI/cmn/menu.sarc"))) && !DumpVanillaMenus(exe, workDir, args, env, vanilla, error)) return false;
             if (!ModAddon::UpdateMenuMerge(root, vanilla, MenuBaseline(), error, nullptr)) return false;
         }
+        // The ultrawide UI starts from the archives above (merged menus, mods), so it is made last.
+        if (aspect > 0.0 && ModAddon::NeedsAspectUi(root, aspect)) {
+            progress(1, 2, QStringLiteral("making the UI layouts for the aspect ratio"));
+            if (!QFileInfo::exists(QDir(vanilla).filePath(QStringLiteral("UI/cmn/menu.sarc"))) && !DumpVanillaMenus(exe, workDir, args, env, vanilla, error)) return false;
+            if (!ModAddon::UpdateAspectUi(root, aspect, vanilla, error)) return false;
+        }
         progress(2, 2, QStringLiteral("done"));
         return true;
     });
+}
+
+double MainWindow::wantedUiAspect() const {
+    if (!wide_combo) return 0.0;
+    switch (wide_combo->currentIndex()) {
+    case 1: { // match the screen
+        const QScreen* screen = QGuiApplication::primaryScreen();
+        if (!screen) return 0.0;
+        const QSize sz = screen->size();
+        const double a = sz.height() > 0 ? static_cast<double>(sz.width()) / sz.height() : 0.0;
+        return a > 16.0 / 9.0 + 0.01 ? a : 0.0; // a 16:9 (or narrower) screen needs no ultrawide UI
+    }
+    case 2: return 64.0 / 27.0;
+    case 3: return 32.0 / 9.0;
+    default: return 0.0;
+    }
 }
 
 // CTGP DX's cups and other mods exclude each other. Returns false when the user keeps things as they were / cancels.
