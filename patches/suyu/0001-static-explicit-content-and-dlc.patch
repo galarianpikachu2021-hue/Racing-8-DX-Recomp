@@ -16485,10 +16485,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..b3eaf9f132
+index 0000000000..5811dd015e
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,9675 @@
+@@ -0,0 +1,9685 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -22152,6 +22152,16 @@ index 0000000000..b3eaf9f132
 +            if (wide_init && std::fabs(want - 1.0f) > 0.001f) {
 +                if (KartTune::Set(KartTune::kSlotAspect, want)) {
 +                    wide_x = want;
++                    if (want < 1.0f) {
++                        // Narrower than 16:9 (16:10): keep the 16:9 width and show more above and below. The game scales the angle
++                        // given to setFovy by k, chosen so the race camera (56 degrees) gets exactly tan(fovy/2) / want: its width is
++                        // the 16:9 one; other angles land within ~1% of it. The aspect stays the picture's, so nothing is stretched.
++                        const double half = 28.0 * 3.14159265358979 / 180.0;
++                        const float k = static_cast<float>(std::atan(std::tan(half) / want) / half);
++                        KartTune::Set(KartTune::kSlotViewFovy, k);
++                        KartTune::Set(KartTune::kSlotViewFovyCmp, 1.0f / k);
++                        LOG_INFO(Frontend, "narrow picture: view field of view x{:.4f} (more above and below, 16:9 width kept)", k);
++                    }
 +                    LOG_INFO(Frontend, "ultrawide: picture {:.3f}:1 ({:.3f}x the width of 16:9)", want * 16.0f / 9.0f, want);
 +                } else {
 +                    LOG_WARNING(Frontend, "ultrawide: this game build has no aspect tuning point (build the game again in Setup); staying 16:9");

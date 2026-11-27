@@ -1216,10 +1216,10 @@ index 0000000000..bb30652f7a
 +} // namespace KartShortcuts
 diff --git a/src/common/kart_tune_sites.h b/src/common/kart_tune_sites.h
 new file mode 100644
-index 0000000000..53119f50fd
+index 0000000000..7ac7c09f34
 --- /dev/null
 +++ b/src/common/kart_tune_sites.h
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,67 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: tuning points. A few places in the game compute a value the engine wants to scale at run time (no JIT, no code
 +// patching: the generated code itself multiplies by a number the engine sets). The exporter marks each site; the generated code
@@ -1230,6 +1230,13 @@ index 0000000000..53119f50fd
 +// Slot 0, view aspect: the game sets each camera's aspect ratio to its view's width / height ("fdiv" of the two, stored into the
 +// projection, in four places: full screen, the two split-screen layouts, and the resize path). Slot 0 = wanted aspect / (16:9)
 +// widens every camera, with the game's own culling following (the projection is the game's, not a renderer trick).
++//
++// Slots 1 and 2, view field of view (16:10 and other shapes narrower than 16:9): the game keeps a camera's vertical field of view
++// and derives the width from the aspect, so a narrower screen would lose the sides. The game's per-frame camera update compares
++// each view projection's field of view (sead::PerspectiveProjection +0xa0) with its camera's and calls setFovy when they differ:
++// slot 1 scales the value handed to setFovy, slot 2 (= 1 / slot 1) scales the projection's current value before the comparison,
++// so the stored, widened angle counts as up to date and an unwidened one never does. Only those view projections change: the
++// reflection / capture cameras (90 and 27 degrees, square) share the projection code but not this update.
 +#pragma once
 +
 +#include <atomic>
@@ -1239,6 +1246,8 @@ index 0000000000..53119f50fd
 +
 +inline constexpr int kSlots = 8;
 +inline constexpr int kSlotAspect = 0;
++inline constexpr int kSlotViewFovy = 1;    ///< multiplies the field of view handed to setFovy
++inline constexpr int kSlotViewFovyCmp = 2; ///< 1 / kSlotViewFovy, for the up-to-date check
 +
 +struct Site {
 +    uint64_t build;  ///< first 8 bytes of main's NSO build ID
@@ -1259,6 +1268,11 @@ index 0000000000..53119f50fd
 +    {0x2452c49bc26ec159ULL, 0x3cb0e0, 0x1e201820, 0, kSlotAspect},
 +    {0x2452c49bc26ec159ULL, 0x3cb19c, 0x1e201820, 0, kSlotAspect},
 +    {0x2452c49bc26ec159ULL, 0x3cbecc, 0x1e251884, 4, kSlotAspect},
++    // view field of view (see above): 4.0.1, then 3.0.4
++    {0x158c0c7399aabd7bULL, 0x3cc2f4, 0x4ea01c08, 8, kSlotViewFovyCmp}, // mov v8.16b, v0.16b (projection's current fovy)
++    {0x158c0c7399aabd7bULL, 0x3cc338, 0xaa1503e0, 0, kSlotViewFovy},    // mov x0, x21 (just before bl setFovy, s0 = fovy)
++    {0x2452c49bc26ec159ULL, 0x3ca170, 0x4ea01c08, 8, kSlotViewFovyCmp},
++    {0x2452c49bc26ec159ULL, 0x3ca1b4, 0xaa1503e0, 0, kSlotViewFovy},
 +};
 +
 +/// The loaded game's table (null when the game was built without tuning points). Set once by the module loader.

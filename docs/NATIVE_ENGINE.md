@@ -437,6 +437,17 @@ stored at +0xb0 of the engine library's perspective projection; found by scannin
 `+0x3cd314`, `+0x3ce048`; 3.0.4 `+0x3ca93c`, `+0x3cb0e0`, `+0x3cb19c`, `+0x3cbecc`. Because the game's own projection changes,
 its culling follows: nothing pops in at the sides.
 
+**Slots 1 and 2, view field of view (16:10, 2026-11-27).** A narrower picture would lose the sides (the game keeps the vertical
+field of view and derives the width from the aspect). The game's per-frame camera update (4.0.1 `main+0x3cc2d4..0x3cc33c`, 3.0.4
+`+0x3ca150..0x3ca1b8`) compares each view projection's field of view (`sead::PerspectiveProjection` +0xa0; +0xa4/a8/ac sin, cos,
+tan of the half angle, +0xb0 aspect; vtable main+0x12b0050, matrix at main+0x61bfa4: height = 2 near tan, width = height x
+aspect) with its camera's and calls setFovy when they differ. Slot 1 scales the angle handed to setFovy (`mov x0, x21` at
++0x3cc338 / +0x3ca1b4, s0), slot 2 = 1/slot 1 the projection's current angle before the comparison (`mov v8, v0` at +0x3cc2f4 /
++0x3ca170, s8). The engine sets k so the 56 degree race camera gets exactly tan / (aspect / 16:9): the 16:9 width with more above
+and below; other angles land within ~1%. The matrix function itself is shared by the square 90/27 degree capture cameras and the
+4:3 ones, so it is not touched; a memory scan of all projection objects in a 16:10 race showed only the race view changed
+(61.15 degrees, tan 0.5908, aspect 1.6). Engine stamp ca5fcd6bb6-abi6 (game rebuilt once by Setup).
+
 **Renderer** (`KARTRECOMP_ASPECT` = `auto` for the window's shape, `W:H`, or a number; launcher: Display, "Picture shape"):
 - `wide_x` = wanted aspect / (16:9), set once; the tuning slot gets the same value.
 - In a race (the game camera was seen within the last 30 frames) every screen-size render target is `wide_x` times wider
