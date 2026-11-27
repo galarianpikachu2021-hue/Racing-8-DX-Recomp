@@ -1685,7 +1685,7 @@ index 1a42742556..00842faedb 100644
          if (svc_mem_info.permission == Kernel::Svc::MemoryPermission::ReadExecute &&
              (svc_mem_info.state == Kernel::Svc::MemoryState::Code ||
 diff --git a/src/core/arm/recomp/arm_recomp.cpp b/src/core/arm/recomp/arm_recomp.cpp
-index 67a55424e9..673107a340 100644
+index 67a55424e9..3f3699b42f 100644
 --- a/src/core/arm/recomp/arm_recomp.cpp
 +++ b/src/core/arm/recomp/arm_recomp.cpp
 @@ -17,9 +17,19 @@
@@ -1893,7 +1893,75 @@ index 67a55424e9..673107a340 100644
  namespace {
  
  const char* PinCauseName(RecompGuardGen::PinCause cause) {
-@@ -1002,6 +1167,7 @@ struct ArmRecomp::Impl {
+@@ -912,8 +1077,47 @@ struct ArmRecomp::Impl {
+     // so no fallback either) these degrade to plain accesses with STXR always
+     // succeeding - the old behaviour, and wrong under threads, but that
+     // configuration cannot run a real title anyway.
++    // Fast exclusives (KARTRECOMP_FAST_EXCLUSIVE=0 turns them off): each game thread keeps its own reservation (address, size, the
++    // value it read) and STXR is a compare-and-swap on the game's memory, which succeeds only if the memory still holds that value.
++    // The monitor took one process-wide lock and two page-table walks for every LDXR/STXR (about 3% of the main thread, the
++    // game's locks and reference counts). A competing STXR still fails (the first CAS changes the value); the only difference is
++    // a store of the very same value in between, which a real monitor would notice and value-based lock code does not care about.
++    static bool FastExclusives() {
++        static const bool on = [] { const char* v = std::getenv("KARTRECOMP_FAST_EXCLUSIVE"); return !(v && *v == '0'); }();
++        return on;
++    }
++    template <typename T>
++    static bool FastExclLoad(Impl* self, u64 va, u64& out) {
++        if (va & (sizeof(T) - 1)) return false; // unaligned exclusives fault on hardware; leave them to the monitor
++        u8* p = self->system.ApplicationMemory().GetPointerSilent(va);
++        if (!p) return false;
++        const T v = std::atomic_ref<T>(*reinterpret_cast<T*>(p)).load(std::memory_order_acquire);
++        self->excl_va = va;
++        self->excl_size = sizeof(T);
++        self->excl_value = v;
++        self->excl_state = 1;
++        out = v;
++        return true;
++    }
++    template <typename T>
++    static u32 FastExclStore(Impl* self, u64 va, u64 value) {
++        u8* p = self->system.ApplicationMemory().GetPointerSilent(va);
++        T expected = static_cast<T>(self->excl_value);
++        self->excl_state = 0;
++        if (!p) return 1;
++        return std::atomic_ref<T>(*reinterpret_cast<T*>(p)).compare_exchange_strong(expected, static_cast<T>(value), std::memory_order_seq_cst)
++                   ? 0u : 1u;
++    }
++
+     static u64 HostExclusiveLoad(void* user, u64 va, u32 size) {
+         auto* self = static_cast<Impl*>(user);
++        if (FastExclusives()) {
++            u64 v = 0;
++            const bool ok = size == 4 ? FastExclLoad<u32>(self, va, v) : size == 8 ? FastExclLoad<u64>(self, va, v)
++                          : size == 1 ? FastExclLoad<u8>(self, va, v) : size == 2 ? FastExclLoad<u16>(self, va, v) : false;
++            if (ok) return v;
++            self->excl_state = 2; // this reservation is the monitor's
++        }
+         if (!self->exclusive_monitor) {
+             return HostLoad(user, va, size);
+         }
+@@ -931,6 +1135,19 @@ struct ArmRecomp::Impl {
+     /// status register STXR writes.
+     static u32 HostExclusiveStore(void* user, u64 va, u32 size, u64 value) {
+         auto* self = static_cast<Impl*>(user);
++        if (FastExclusives() && self->excl_state != 2) {
++            if (self->excl_state != 1 || self->excl_va != va || self->excl_size != size) {
++                self->excl_state = 0;
++                return 1; // no reservation for this address: fails, as on hardware
++            }
++            switch (size) {
++            case 1: return FastExclStore<u8>(self, va, value);
++            case 2: return FastExclStore<u16>(self, va, value);
++            case 4: return FastExclStore<u32>(self, va, value);
++            default: return FastExclStore<u64>(self, va, value);
++            }
++        }
++        if (FastExclusives()) self->excl_state = 0;
+         if (!self->exclusive_monitor) {
+             HostStore(user, va, size, value);
+             return 0;
+@@ -1002,6 +1219,7 @@ struct ArmRecomp::Impl {
          bridge.page_bits = view.page_bits;
          bridge.pointer_mask = view.pointer_mask;
          bridge.address_space_max = view.address_space_max;
@@ -1901,7 +1969,7 @@ index 67a55424e9..673107a340 100644
          if (kSlowPathAbove != 0 && kSlowPathAbove < bridge.address_space_max &&
              TotalStaticBlocks() >= kSlowPathAfterBlocks) {
              bridge.address_space_max = kSlowPathAbove;
-@@ -1031,7 +1197,8 @@ struct ArmRecomp::Impl {
+@@ -1031,7 +1249,8 @@ struct ArmRecomp::Impl {
      void ActivateGuardGen(Kernel::KProcess& process, u64 key) {
          // Watch every page of each stable module's span: GG1 stores there go to
          // HostStore, and Core::Memory reports writes and raw pointers there.
@@ -1911,7 +1979,15 @@ index 67a55424e9..673107a340 100644
          const auto watch = [&entries](u64 va, u64 size) {
              const u64 first = va >> Memory::YUZU_PAGEBITS;
              const u64 last = (va + size - 1) >> Memory::YUZU_PAGEBITS;
-@@ -1168,7 +1335,7 @@ struct ArmRecomp::Impl {
+@@ -1060,6 +1279,7 @@ struct ArmRecomp::Impl {
+ 
+     static void HostClearExclusive(void* user) {
+         auto* self = static_cast<Impl*>(user);
++        self->excl_state = 0;
+         if (self->exclusive_monitor) {
+             self->exclusive_monitor->ClearExclusive(self->core_index);
+         }
+@@ -1168,7 +1388,7 @@ struct ArmRecomp::Impl {
      u64 ModuleBaseFor(Kernel::KThread* thread, u64 pc) {
          if (!modules_read) {
              modules_read = true;
@@ -1920,7 +1996,7 @@ index 67a55424e9..673107a340 100644
                  modules = FindModules(process);
                  g_counters.RecordModules(modules);
                  // Now that the loader has placed everything, tell each image
-@@ -1179,6 +1346,7 @@ struct ArmRecomp::Impl {
+@@ -1179,6 +1399,7 @@ struct ArmRecomp::Impl {
                      for (const auto& [module_base, name] : modules) {
                          setter(index++, name.c_str(), module_base);
                      }
@@ -1928,7 +2004,7 @@ index 67a55424e9..673107a340 100644
                  }
              }
          }
-@@ -1585,7 +1753,7 @@ struct ArmRecomp::Impl {
+@@ -1585,7 +1806,7 @@ struct ArmRecomp::Impl {
      }
  
      void SampleDiagnostics(Kernel::KThread* thread) {
@@ -1937,7 +2013,17 @@ index 67a55424e9..673107a340 100644
          auto* process = thread->GetOwnerProcess();
          if (!process) return;
          auto& memory = process->GetMemory();
-@@ -1626,7 +1794,7 @@ struct ArmRecomp::Impl {
+@@ -1604,6 +1825,9 @@ struct ArmRecomp::Impl {
+ 
+     RecompDiagnosticSampler diagnostics;
+     System& system;
++    u64 excl_va = 0, excl_value = 0; ///< fast exclusives: this thread's reservation
++    u32 excl_size = 0;
++    u8 excl_state = 0;               ///< 0 none, 1 fast reservation, 2 the monitor holds it (pairs, unmapped)
+     RecompLookupFn lookup{};
+     GuestContextView ctx{};
+     RecompHostMem bridge{};
+@@ -1626,7 +1850,7 @@ struct ArmRecomp::Impl {
      ExclusiveMonitor* exclusive_monitor{};
      // Last guest thread run on this core, so a reservation is voided on a real
      // context switch and left alone on an ordinary return to the host.
@@ -1946,7 +2032,7 @@ index 67a55424e9..673107a340 100644
      std::size_t core_index{};
      bool uses_wall_clock{};
  #ifndef SUYU_NO_JIT
-@@ -1636,6 +1804,24 @@ struct ArmRecomp::Impl {
+@@ -1636,6 +1860,24 @@ struct ArmRecomp::Impl {
      bool fallback_unavailable{false};
  };
  
@@ -1971,7 +2057,7 @@ index 67a55424e9..673107a340 100644
  ArmRecomp::ArmRecomp(System& system, bool uses_wall_clock, RecompLookupFn lookup,
                       Kernel::KProcess* process, ExclusiveMonitor* exclusive_monitor,
                       std::size_t core_index)
-@@ -1789,6 +1975,10 @@ HaltReason ArmRecomp::RunFallback(Kernel::KThread* thread) {
+@@ -1789,6 +2031,10 @@ HaltReason ArmRecomp::RunFallback(Kernel::KThread* thread) {
  #endif
  }
  
@@ -1982,7 +2068,7 @@ index 67a55424e9..673107a340 100644
  HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
      // A context switch voids any outstanding reservation. A thread preempted
      // between its LDXR and STXR would otherwise have the STXR succeed against a
-@@ -1798,8 +1988,10 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1798,8 +2044,10 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
      // Only on an actual switch: this backend returns to the host constantly
      // (chain budget, SVCs), so clearing on every entry would void reservations
      // the same thread is still in the middle of.
@@ -1995,7 +2081,7 @@ index 67a55424e9..673107a340 100644
          if (impl->exclusive_monitor) {
              impl->exclusive_monitor->ClearExclusive(impl->core_index);
          }
-@@ -1870,7 +2062,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1870,7 +2118,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
      // their per-entry check. Module bases are set by now (above, or by the
      // explicit prepare callback), and no block of this process has run yet.
      if (RecompGuardGen::Watching()) {
@@ -2004,7 +2090,7 @@ index 67a55424e9..673107a340 100644
              const u64 key = process->GetProcessId() | (u64{1} << 63);
              if (!RecompGuardGen::IsActive(key)) {
                  impl->ActivateGuardGen(*process, key);
-@@ -1904,18 +2096,22 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1904,18 +2152,22 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          impl->in_fallback = false;
      }
      if (impl->in_fallback) {
@@ -2032,7 +2118,7 @@ index 67a55424e9..673107a340 100644
          }
          impl->SampleDiagnostics(thread);
          if (impl->core_index < g_current_pcs.size()) {
-@@ -1929,6 +2125,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1929,6 +2181,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          // resumed, so clear it before continuing.
          if (impl->ctx.pending_svc != kNoPendingSvc) {
              impl->ctx.pending_svc = kNoPendingSvc;
@@ -2040,7 +2126,7 @@ index 67a55424e9..673107a340 100644
          }
  
          // A recompiled image is keyed by each block's offset within its own
-@@ -1948,6 +2145,26 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1948,6 +2201,26 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          // computed it; without the predecessors there is no way to tell a bad
          // GOT read from a bad emitted branch.
          impl->trail[impl->trail_pos++ & (Impl::kTrail - 1)] = impl->ctx.pc;
@@ -2067,7 +2153,7 @@ index 67a55424e9..673107a340 100644
  
          if (impl->ctx.pc == kUnresolvedImportTrap) {
              // Landed here via a BLR through a GOT/JUMP_SLOT slot patched by
-@@ -1968,13 +2185,82 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1968,13 +2241,82 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
              continue;
          }
  
@@ -2151,7 +2237,7 @@ index 67a55424e9..673107a340 100644
          if (first_run) {
              LOG_INFO(Core_ARM, "First static lookup: pc={:#x}, covered={}", impl->ctx.pc,
                       block != nullptr);
-@@ -2246,9 +2532,21 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2246,9 +2588,21 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
                               "recomp: no JIT fallback available at PC {:#x}; thread cannot "
                               "continue",
                               impl->ctx.pc);
@@ -2174,7 +2260,7 @@ index 67a55424e9..673107a340 100644
          }
  
          // Dump periodically: teardown is not guaranteed to run (the emulated
-@@ -2258,6 +2556,9 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2258,6 +2612,9 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          t_blocks.slot->n.store(seen, std::memory_order_relaxed);
          if ((seen & 0x3FFFFULL) == 0x3FFFFULL) {
              WriteRecompCoverageFile(FormatRecompCoverage());
@@ -2184,7 +2270,7 @@ index 67a55424e9..673107a340 100644
              // Time-limited inside; teardown is not guaranteed, as above.
              RecompGaps::Flush(true, false);
          }
-@@ -2271,7 +2572,32 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2271,7 +2628,32 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          if (first_run) {
              LOG_INFO(Core_ARM, "Calling first signed static block at pc={:#x}", impl->ctx.pc);
          }
@@ -2217,7 +2303,7 @@ index 67a55424e9..673107a340 100644
          if (early_dispatch < 64) {
              LOG_INFO(Core_ARM, "Early static return #{}: pc={:#x}, svc={}, halted={}",
                       early_dispatch, impl->ctx.pc, impl->ctx.pending_svc, impl->ctx.halted);
-@@ -2306,7 +2632,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2306,7 +2688,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
              impl->ctx.pending_svc = kNoPendingSvc;
              // Forward the guest instruction-cache operation to each CPU interface.
              for (size_t core = 0; core < Hardware::NUM_CPU_CORES; ++core) {
@@ -2226,7 +2312,7 @@ index 67a55424e9..673107a340 100644
              }
              impl->ctx.pc += 4;
              impl->ctx.halted = 0;
-@@ -2350,7 +2676,8 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2350,7 +2732,8 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
                               unsupported_opcode, impl->ctx.pc);
                  return HaltReason::PrefetchAbort;
              }
@@ -2236,7 +2322,7 @@ index 67a55424e9..673107a340 100644
          }
  
          if (impl->ctx.pending_svc != kNoPendingSvc) {
-@@ -2404,7 +2731,7 @@ HaltReason ArmRecomp::StepThread(Kernel::KThread* thread) {
+@@ -2404,7 +2787,7 @@ HaltReason ArmRecomp::StepThread(Kernel::KThread* thread) {
          const u64 address = impl->ctx.pending_svc;
          impl->ctx.pending_svc = kNoPendingSvc;
          for (size_t core = 0; core < Hardware::NUM_CPU_CORES; ++core) {
@@ -2245,7 +2331,7 @@ index 67a55424e9..673107a340 100644
          }
          impl->ctx.pc += 4;
          impl->ctx.halted = 0;
-@@ -2537,3 +2864,52 @@ void ArmRecomp::RewindBreakpointInstruction() {
+@@ -2537,3 +2920,52 @@ void ArmRecomp::RewindBreakpointInstruction() {
  }
  
  } // namespace Core

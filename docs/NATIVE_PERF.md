@@ -280,3 +280,15 @@ than the picture (the Deck docked: 1080p picture, 3840x2160 window) the HDR shad
 picture size into `hdr_small` (swapchain format, if it can be blitted and filtered) and is scaled like the SDR picture.
 `KARTRECOMP_HDR_FULL=1` keeps the old way. Not measurable on this PC (GPU idle before the next frame; test window smaller than
 the picture), checked visually with a 240p picture in a 630x655 window and at 1080p with FSR 3.
+
+Fast exclusives (engine only): LDXR/STXR went through `StandaloneExclusiveMonitor` (one process-wide lock + page-table reads per
+operation; about 2.3% of the main thread here, more with the game's worker threads contending). Each game thread (each
+`ArmRecomp::Impl`) now keeps its own reservation (address, size, value read) and STXR is a compare-and-swap on the host pointer
+(`GetPointerSilent`); pairs (LDXP/STXP), unaligned and unmapped addresses still use the monitor. Differs from a real monitor only
+when another thread stores the same value in between (ABA), which value-based lock code tolerates. `KARTRECOMP_FAST_EXCLUSIVE=0`
+off. Exclusive share 2.3% -> 1.2% of the main thread; fps +4% in both pairs (188/186 vs 178/183); main-thread us/frame did not
+drop (3593/3596 vs 3479/3383: busier per frame, more frames; the metric's noise is about 3%).
+
+Launcher: Output resolution, Graphics quality and Speed limit (Play/Display tabs) now show the in-game menu's choice from
+kartrecomp_overlay.ini (`resolution`, `graphics`, `speed_percent`) and write it there when changed (`MainWindow::loadSharedRows`,
+`saveSharedRow`); before, the launcher kept its own values while the game used the in-game ones.
