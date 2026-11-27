@@ -182,7 +182,8 @@ QString CodeRecompBlocker(const PackInfo& info) {
         "CTGP DX's own code is a 32-bit plugin for game version 3.0.3; this build recreates it for 3.0.4 and 4.0.1 instead "
         "(docs/CTGP_PORT.md). Its 64 tracks are new courses next to the game's own, with CTGP's cup screen (press L / R there to "
         "reach the CTGP cups), its names, pictures and music. Race music set, race timer and online mode are in the in-game menu "
-        "(F10, the CTGP rows). Not yet: the speedometer, the in-race music switch and CTGP's own settings page.");
+        "(F10, the CTGP rows), and the race has CTGP's speedometer and its music switch (L / R in the intro). Not recreated: "
+        "CTGP's own settings page (its settings are the F10 rows).");
 }
 
 // ------------------------------------------------------------------------------------------------------------ ordinary mods

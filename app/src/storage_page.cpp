@@ -118,13 +118,19 @@ void StoragePage::measure() {
     measured = true;
     if (measurer.joinable()) measurer.join();
     measurer = std::thread([this, l = layout] {
-        const qint64 content = Storage::SizeOf(l.content(), &stop), module = Storage::SizeOf(l.moduleDir(), &stop);
-        const qint64 mods = Storage::SizeOf(l.modsDir(), &stop) + Storage::SizeOf(l.dataRoot + "/addons", &stop);
+        // A part that is a link to another place (a developer setup, files linked in by the AppImage packaging) is not counted:
+        // the total of the folder does not follow links either, and subtracting it made "the rest" negative.
+        const auto part = [&](const QString& dir) { return QFileInfo(dir).isSymLink() ? qint64(-1) : Storage::SizeOf(dir, &stop); };
+        const qint64 content = part(l.content()), module = part(l.moduleDir());
+        const qint64 mods_dir = part(l.modsDir()), addons = part(l.dataRoot + "/addons");
+        const qint64 mods = (mods_dir < 0 && addons < 0) ? -1 : qMax<qint64>(0, mods_dir) + qMax<qint64>(0, addons);
         const qint64 all = Storage::SizeOf(l.dataRoot, &stop), build = Storage::SizeOf(l.cacheRoot, &stop);
         if (stop) return;
         QMetaObject::invokeMethod(this, [this, content, module, mods, all, build] {
+            const auto show = [this](qint64 v) { return v < 0 ? tr("linked from another folder") : Gb(v); };
+            const qint64 rest = qMax<qint64>(0, all - qMax<qint64>(0, content) - qMax<qint64>(0, module) - qMax<qint64>(0, mods));
             sizes->setText(tr("Game files: %1\nBuilt game: %2\nMods: %3\nSaves, firmware and the rest: %4\nBuild files and caches: %5\nTogether: %6")
-                               .arg(Gb(content), Gb(module), Gb(mods), Gb(all - content - module - mods), Gb(build), Gb(all + build)));
+                               .arg(show(content), show(module), show(mods), Gb(rest), Gb(build), Gb(all + build)));
         }, Qt::QueuedConnection);
     });
 }

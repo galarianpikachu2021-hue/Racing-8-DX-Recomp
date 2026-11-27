@@ -46,13 +46,12 @@ protected:
 
 private:
     QWidget* buildPlayTab();
-    QWidget* buildDisplayTab();
-    QWidget* buildFrameRateTab();
-    QWidget* buildEnhancementsTab();
+    QWidget* buildGraphicsTab();
+    void createConfigWidgets(QWidget* parent);
     QWidget* buildModsTab();
     QWidget* buildControllersTab();
     QWidget* buildMiiTab();
-    QWidget* buildDlcTab();
+    QWidget* buildDlcBox();
 
     void reloadPackage();
     void loadSettings();
@@ -64,7 +63,7 @@ private:
     void loadOverlay();
     void setupDlss();
     void saveOverlay();
-    /// The rows the in-game menu shares with the Display tab (output resolution, graphics quality, speed limit).
+    /// The rows the in-game menu shares with the Play and Graphics tabs (output resolution, graphics quality, speed limit).
     void loadSharedRows();
     void saveSharedRow(const QString& key, int value);
     void refreshMods();
@@ -87,7 +86,7 @@ private:
     QLineEdit* root_edit = nullptr;
     QLineEdit* home_edit = nullptr;
     QLabel* status_label = nullptr;
-    QCheckBox* fullscreen_check = nullptr;
+    QComboBox* window_combo = nullptr; ///< Window / borderless / exclusive fullscreen (QSettings window_mode)
     bool force_fullscreen = false;
     bool headless = false;          ///< --nolauncher: no window, no questions; the game starts on its own once mod merging is done
     bool start_after_merge = false; ///< headless: launch() again when the running merge finishes
@@ -115,15 +114,13 @@ private:
     QComboBox* fullscreen_mode_combo = nullptr;
     QComboBox* docked_combo = nullptr;
     QSpinBox* fsr_sharpness_spin = nullptr;
-    QWidget* display_page = nullptr;
-    QWidget* frame_rate_page = nullptr;
+    QWidget* graphics_page = nullptr;
     bool loading_settings = false;
     // Frame rate
     QCheckBox* limit_check = nullptr;
     QSpinBox* limit_spin = nullptr;
     // Enhancements (the in-game overlay's settings file)
     OverlaySettings overlay;
-    QWidget* enhancements_page = nullptr;
     QComboBox* upscaler_combo = nullptr;
     QPushButton* dlss_button = nullptr;
     QComboBox* scale_combo = nullptr;
@@ -158,5 +155,4 @@ private:
     class MiiEditor* mii_editor = nullptr;
     QTabWidget* tabs = nullptr;
     QComboBox* wide_combo = nullptr;
-    QComboBox* rate_combo = nullptr;
 };

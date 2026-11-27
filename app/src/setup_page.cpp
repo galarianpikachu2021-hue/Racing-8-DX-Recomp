@@ -99,13 +99,14 @@ SetupPage::SetupPage(QWidget* parent)
         if (!dir.isEmpty()) { firmware.edit->setText(dir); revalidate(); return; }
         pick(firmware, false, tr("Select the firmware zip"), tr("Zip files (*.zip)"));
     });
-    split60 = new QCheckBox(tr("60 fps split-screen in 3-4 player races (the game's own is 30 fps per player). Needs a fast CPU: when the PC can't keep 60, the race slows down. "
-                               "Changing it needs Rebuild game, which only rebuilds the part that changes."));
-    split60->setToolTip(tr("Built into the game when it is compiled (no JIT): every player's view is drawn every frame."));
+    split60 = new QCheckBox(tr("60 fps split-screen in 3-4 player races (needs a fast CPU)"));
+    split60->setToolTip(tr("The game's own is 30 fps per player in 3-4 player races. This is built into the game when it is compiled "
+                           "(no JIT): every player's view is drawn every frame. When the PC can't keep 60, the race slows down. "
+                           "Changing it needs Rebuild game, which only rebuilds the part that changes."));
     top->addWidget(split60);
-    delete_build_files = new QCheckBox(tr("Delete the build files after building (saves about 6 GB; the next build takes a few minutes longer)"));
+    delete_build_files = new QCheckBox(tr("Delete the build files after building (saves about 6 GB)"));
     delete_build_files->setToolTip(tr("The game runs from the built module alone. The read game code and the compiled pieces are kept only "
-                                      "so that a later build can reuse them."));
+                                      "so that a later build can reuse them; without them the next build takes a few minutes longer."));
     top->addWidget(delete_build_files);
     auto* buttons = new QHBoxLayout;
     buildButton = new QPushButton(tr("Build game"));
