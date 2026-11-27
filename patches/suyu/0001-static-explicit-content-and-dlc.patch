@@ -16485,10 +16485,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..0ea0ddd916
+index 0000000000..cb0b4875b7
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,9604 @@
+@@ -0,0 +1,9669 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -16572,7 +16572,7 @@ index 0000000000..0ea0ddd916
 +    X(vkGetPhysicalDeviceProperties) X(vkGetPhysicalDeviceMemoryProperties)                        \
 +    X(vkGetPhysicalDeviceFeatures2) X(vkGetPhysicalDeviceProperties2) X(vkGetPhysicalDeviceSurfaceSupportKHR) \
 +    X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) X(vkGetPhysicalDeviceSurfaceFormatsKHR)           \
-+    X(vkGetPhysicalDeviceSurfacePresentModesKHR) X(vkCreateDevice) X(vkEnumerateDeviceExtensionProperties) X(vkGetDeviceProcAddr)          \
++    X(vkGetPhysicalDeviceSurfacePresentModesKHR) X(vkGetPhysicalDeviceFormatProperties) X(vkCreateDevice) X(vkEnumerateDeviceExtensionProperties) X(vkGetDeviceProcAddr)          \
 +    X(vkDestroySurfaceKHR)
 +#define KR_VK_DEVICE_FNS(X)                                                                        \
 +    X(vkDestroyDevice) X(vkGetDeviceQueue) X(vkDeviceWaitIdle) X(vkCreateSwapchainKHR)             \
@@ -23834,9 +23834,9 @@ index 0000000000..0ea0ddd916
 +            dlci.bindingCount = 2;
 +            dlci.pBindings = bindings;
 +            vk.vkCreateDescriptorSetLayout(device, &dlci, nullptr, &hdr_dsl);
-+            const VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 8};
++            const VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * kHdrSets};
 +            VkDescriptorPoolCreateInfo dpci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-+            dpci.maxSets = 4; // one per image presented in a frame (up to 3 generated ones and the real one)
++            dpci.maxSets = kHdrSets; // the real image of each frame in flight has its own; 1..3: generated images
 +            dpci.poolSizeCount = 1;
 +            dpci.pPoolSizes = &pool_size;
 +            vk.vkCreateDescriptorPool(device, &dpci, nullptr, &hdr_pool);
@@ -23844,10 +23844,7 @@ index 0000000000..0ea0ddd916
 +            dsai.descriptorPool = hdr_pool;
 +            dsai.descriptorSetCount = 1;
 +            dsai.pSetLayouts = &hdr_dsl;
-+            vk.vkAllocateDescriptorSets(device, &dsai, &hdr_sets[0]);
-+            vk.vkAllocateDescriptorSets(device, &dsai, &hdr_sets[1]);
-+            vk.vkAllocateDescriptorSets(device, &dsai, &hdr_sets[2]);
-+            vk.vkAllocateDescriptorSets(device, &dsai, &hdr_sets[3]);
++            for (auto& set : hdr_sets) vk.vkAllocateDescriptorSets(device, &dsai, &set);
 +            const VkPushConstantRange push{VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32};
 +            VkPipelineLayoutCreateInfo plci{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
 +            plci.setLayoutCount = 1;
@@ -24383,63 +24380,127 @@ index 0000000000..0ea0ddd916
 +
 +    /// The HDR10 present pass: the finished frame (in `src`, letterboxed into the rectangle) with the 3D part's highlights
 +    /// expanded. The swapchain image is in TRANSFER_DST on entry and on return. False when it could not draw.
++    /// The swapchain format can be drawn into, blitted from and scaled with a linear filter (for the HDR pass at picture size).
++    bool HdrSmallOk() {
++        if (hdr_small_failed || swap_format == VK_FORMAT_UNDEFINED) return false;
++        if (hdr_small_checked_format != swap_format) {
++            hdr_small_checked_format = swap_format;
++            VkFormatProperties fp{};
++            vk.vkGetPhysicalDeviceFormatProperties(physical, swap_format, &fp);
++            const VkFormatFeatureFlags need = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_BLIT_SRC_BIT |
++                                              VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
++            hdr_small_format_ok = (fp.optimalTilingFeatures & need) == need;
++            LOG_INFO(Frontend, "nvn-host vulkan: HDR pass at picture size: {}", hdr_small_format_ok ? "yes" : "no (format)");
++        }
++        return hdr_small_format_ok;
++    }
++
 +    bool DrawHdr(Image* src, VkImage target, int dx, int dy, int dw, int dh, const Image* mask, float mask_mode, int set_index) {
 +        if (!hdr_active || !InitHdrPipeline() || !src->sample_view) return false;
 +        const bool mask_ok = mask_mode > 0.5f && mask && mask->image && mask->width == src->width && mask->height == src->height;
 +        // Highlight expansion fades in and out over a few frames, so a loading screen or menu that flips between
 +        // having a 3D image and not can't flicker (stepped once per frame: by the first image presented).
 +        if (set_index == 0) hdr_expand = std::clamp(hdr_expand + (mask_ok ? 0.08f : -0.15f), 0.0f, 1.0f);
++        const int slot = set_index == 0 ? (flight == 0 ? 0 : 3 + static_cast<int>(flight)) : set_index;
 +        const VkDescriptorImageInfo infos[2] = {
 +            {hdr_sampler, src->sample_view, VK_IMAGE_LAYOUT_GENERAL},
 +            {hdr_sampler, mask_ok ? mask->sample_view : src->sample_view, VK_IMAGE_LAYOUT_GENERAL}};
 +        VkWriteDescriptorSet writes[2]{};
 +        for (int i = 0; i < 2; ++i) {
 +            writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-+            writes[i].dstSet = hdr_sets[set_index];
++            writes[i].dstSet = hdr_sets[slot];
 +            writes[i].dstBinding = static_cast<u32>(i);
 +            writes[i].descriptorCount = 1;
 +            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 +            writes[i].pImageInfo = &infos[i];
 +        }
-+        WaitPrevFrame();
++        // The real image of a frame uses its flight's own set, which the previous frame (maybe still on the GPU) does not use: no
++        // wait. Waiting here every frame took away the overlap of recording with the GPU whenever HDR was on. Generated images
++        // (frame generation) still share sets 1..3 and wait as before.
++        if (set_index != 0) WaitPrevFrame();
 +        vk.vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
-+        auto view_it = swap_views.find(target);
-+        if (view_it == swap_views.end()) {
-+            VkImageViewCreateInfo vci{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-+            vci.image = target;
-+            vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
-+            vci.format = swap_format;
-+            vci.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-+            VkImageView v = VK_NULL_HANDLE;
-+            vk.vkCreateImageView(device, &vci, nullptr, &v);
-+            view_it = swap_views.emplace(target, v).first;
++        // A window much larger than the picture (a 1080p picture in a 4K window): the HDR pass runs at the picture's size into an
++        // image of the swapchain's format, which is then scaled into the window like the SDR picture (a blit). The shader per
++        // window pixel cost about four times as much at 4K. KARTRECOMP_HDR_FULL=1 draws at the window size as before.
++        static const bool full_size = std::getenv("KARTRECOMP_HDR_FULL") != nullptr;
++        const bool small = !full_size && HdrSmallOk() &&
++                           static_cast<u64>(dw) * static_cast<u64>(dh) * 10 > static_cast<u64>(src->width) * src->height * 13;
++        if (small && (!hdr_small.image || hdr_small.width != src->width || hdr_small.height != src->height ||
++                      hdr_small.info.format != swap_format)) {
++            if (hdr_small.image) TextureCopyRetire(hdr_small);
++            hdr_small = {};
++            if (!CreateAuxImage(hdr_small, swap_format, src->width, src->height, false)) {
++                hdr_small = {};
++                hdr_small_failed = true;
++            } else {
++                hdr_small.width = src->width;
++                hdr_small.height = src->height;
++                hdr_small.info.format = swap_format;
++            }
 +        }
++        const bool use_small = small && hdr_small.image;
++        VkImageView out_view;
++        VkExtent2D out_extent = extent;
++        float px = static_cast<float>(dx), py = static_cast<float>(dy), pw = static_cast<float>(dw), ph = static_cast<float>(dh);
 +        const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-+        Barrier(target, range, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
++        if (use_small) {
++            out_view = hdr_small.attach_view;
++            out_extent = {src->width, src->height};
++            px = py = 0.0f;
++            pw = static_cast<float>(src->width);
++            ph = static_cast<float>(src->height);
++            Barrier(hdr_small.image, range, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
++        } else {
++            auto view_it = swap_views.find(target);
++            if (view_it == swap_views.end()) {
++                VkImageViewCreateInfo vci{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
++                vci.image = target;
++                vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
++                vci.format = swap_format;
++                vci.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
++                VkImageView v = VK_NULL_HANDLE;
++                vk.vkCreateImageView(device, &vci, nullptr, &v);
++                view_it = swap_views.emplace(target, v).first;
++            }
++            out_view = view_it->second;
++            Barrier(target, range, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
++        }
 +        VkRenderingAttachmentInfo att{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-+        att.imageView = view_it->second;
++        att.imageView = out_view;
 +        att.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 +        att.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 +        att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
 +        VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
-+        ri.renderArea = {{0, 0}, extent};
++        ri.renderArea = {{0, 0}, out_extent};
 +        ri.layerCount = 1;
 +        ri.colorAttachmentCount = 1;
 +        ri.pColorAttachments = &att;
 +        vk.vkCmdBeginRendering(cmd, &ri);
 +        vk.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, hdr_pipeline);
-+        const VkViewport vp{0, 0, static_cast<float>(extent.width), static_cast<float>(extent.height), 0, 1};
-+        const VkRect2D sc{{0, 0}, extent};
++        const VkViewport vp{0, 0, static_cast<float>(out_extent.width), static_cast<float>(out_extent.height), 0, 1};
++        const VkRect2D sc{{0, 0}, out_extent};
 +        vk.vkCmdSetViewport(cmd, 0, 1, &vp);
 +        vk.vkCmdSetScissor(cmd, 0, 1, &sc);
-+        vk.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, hdr_layout, 0, 1, &hdr_sets[set_index], 0, nullptr);
-+        const float push[8] = {static_cast<float>(dx), static_cast<float>(dy), static_cast<float>(dw), static_cast<float>(dh),
++        vk.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, hdr_layout, 0, 1, &hdr_sets[slot], 0, nullptr);
++        const float push[8] = {px, py, pw, ph,
 +                               overlay->HdrPaperNits(), std::max(overlay->HdrPeakNits(), overlay->HdrPaperNits()),
 +                               mask_ok ? mask_mode : 0.0f, hdr_expand};
 +        vk.vkCmdPushConstants(cmd, hdr_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32, push);
 +        vk.vkCmdDraw(cmd, 3, 1, 0, 0);
 +        vk.vkCmdEndRendering(cmd);
-+        Barrier(target, range, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
++        if (use_small) {
++            Barrier(hdr_small.image, range, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
++            VkImageBlit blit{};
++            blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
++            blit.srcOffsets[1] = {static_cast<int>(src->width), static_cast<int>(src->height), 1};
++            blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
++            blit.dstOffsets[0] = {dx, dy, 0};
++            blit.dstOffsets[1] = {dx + dw, dy + dh, 1};
++            vk.vkCmdBlitImage(cmd, hdr_small.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
++                              &blit, VK_FILTER_LINEAR);
++        } else {
++            Barrier(target, range, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
++        }
 +        return true;
 +    }
 +
@@ -25869,7 +25930,11 @@ index 0000000000..0ea0ddd916
 +    VkPipelineLayout hdr_layout = VK_NULL_HANDLE;
 +    VkDescriptorSetLayout hdr_dsl = VK_NULL_HANDLE;
 +    VkDescriptorPool hdr_pool = VK_NULL_HANDLE;
-+    VkDescriptorSet hdr_sets[4] = {VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE};
++    Image hdr_small;                  ///< the HDR pass's output at picture size, scaled into a larger window (DrawHdr)
++    bool hdr_small_failed = false, hdr_small_format_ok = false;
++    VkFormat hdr_small_checked_format = VK_FORMAT_UNDEFINED;
++    static constexpr u32 kHdrSets = 3 + kFlights; ///< 0: real image of flight 0, 1..3: generated images, 3+f: real image of flight f>0
++    VkDescriptorSet hdr_sets[kHdrSets]{};
 +    VkSampler hdr_sampler = VK_NULL_HANDLE;
 +    Image ov_font;
 +    bool ov_font_uploaded = false, ov_failed = false;

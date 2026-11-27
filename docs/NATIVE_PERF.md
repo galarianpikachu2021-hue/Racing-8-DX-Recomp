@@ -272,3 +272,11 @@ Deck beta 6 log at 1080p: 45-47 -> 53.7 fps at 1000+ draws; the main thread now 
 Record 3.21 -> 2.52 ms (-21%), upload 1.1 -> 0.37 ms. Tried and dropped (no gain): a per-frame cache of texture records
 (LookupTextureId), a memo of the previous draw's pipeline (pipeline lookups are 0.06 ms a frame). Full GP soak: 109,944 frames,
 0 draw-check lines, fully static, unmapped reads 207 (179-210 in earlier soaks), race frames checked by eye on four tracks.
+
+HDR (user: "HDR seems to kill performance"): (1) `DrawHdr` waited for the previous frame's GPU work (`WaitPrevFrame`) on every
+frame before rewriting its one descriptor set, so with HDR on the renderer never overlapped recording with the GPU; the real
+image now has a set per frame in flight (`kHdrSets`), only generated images (frame generation) still wait. (2) On a window larger
+than the picture (the Deck docked: 1080p picture, 3840x2160 window) the HDR shader ran per window pixel; it now runs at the
+picture size into `hdr_small` (swapchain format, if it can be blitted and filtered) and is scaled like the SDR picture.
+`KARTRECOMP_HDR_FULL=1` keeps the old way. Not measurable on this PC (GPU idle before the next frame; test window smaller than
+the picture), checked visually with a 240p picture in a 630x655 window and at 1080p with FSR 3.
