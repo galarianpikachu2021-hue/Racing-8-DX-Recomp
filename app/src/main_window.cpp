@@ -292,12 +292,21 @@ QWidget* MainWindow::buildPlayTab() {
     form->addRow(tr("Output resolution:"), native_res_combo);
     // Ultrawide: the game's own cameras are made wider (a tuning point built into the game, see docs/NATIVE_ENGINE.md), so a race
     // shows more to the left and right; the HUD and the menus keep their 16:9 shape in the middle.
-    wide_combo = makeCombo({tr("16:9 (standard)"), tr("Match the screen (ultrawide)"), tr("21:9"), tr("32:9")});
-    wide_combo->setToolTip(tr("Ultrawide races: more of the track to the left and right, not a stretched picture. The HUD and the menus "
-                              "stay 16:9 in the middle. Needs a game built with this version (Setup, Build): an older build stays 16:9."));
+    // One aspect ratio for everything (it used to be two rows: "Picture shape" here and "Fit in the window" on the Display tab).
+    // 0-3: the game's picture (ultrawide widens the race cameras; KARTRECOMP_ASPECT); 4-6: the 16:9 picture stretched into another
+    // shape (the config's aspect_ratio, read by the renderer when it fits the picture into the window).
+    wide_combo = makeCombo({tr("16:9 (standard)"), tr("Match the screen (ultrawide)"), tr("21:9 (ultrawide)"), tr("32:9 (super ultrawide)"),
+                            tr("16:10 (16:9 stretched)"), tr("4:3 (16:9 stretched)"), tr("Stretch to window")});
+    wide_combo->setToolTip(tr("Ultrawide (21:9, 32:9, matching the screen): races show more of the track to the left and right, not a "
+                              "stretched picture; the HUD and the menus stay 16:9 in the middle. Needs a game built with this version "
+                              "(Setup, Build): an older build stays 16:9. The last three stretch the 16:9 picture to that shape."));
     wide_combo->setCurrentIndex(QSettings().value(QStringLiteral("ultrawide"), 0).toInt());
-    connect(wide_combo, &QComboBox::currentIndexChanged, this, [](int i) { QSettings().setValue(QStringLiteral("ultrawide"), i); });
-    form->addRow(tr("Picture shape:"), wide_combo);
+    connect(wide_combo, &QComboBox::currentIndexChanged, this, [this](int i) {
+        QSettings().setValue(QStringLiteral("ultrawide"), i <= 3 ? i : 0);
+        // The config's fit-to-window value (Settings::AspectRatio: 16:9, 4:3, 21:9, 16:10, 32:9, Stretch); saved with the config.
+        if (aspect_combo) aspect_combo->setCurrentIndex(i == 4 ? 3 : i == 5 ? 1 : i == 6 ? 5 : 0);
+    });
+    form->addRow(tr("Aspect ratio:"), wide_combo);
     auto* ingame_note = new QLabel(
         tr("In game, F10 (or both stick buttons, L3 + R3, on a controller) opens a settings menu: upscaler, render scale, "
            "sharpening, frame generation, HDR, present mode, speed limit, an FPS counter and which controller plays as "
@@ -405,15 +414,15 @@ QWidget* MainWindow::buildDisplayTab() {
     vsync_combo = makeCombo(kVSync);
     fullscreen_mode_combo = makeCombo(kFullscreenModes);
     docked_combo = makeCombo(kConsoleModes);
-    form->addRow(tr("Fit in the window:"), aspect_combo);
     fsr_sharpness_spin = new QSpinBox;
     fsr_sharpness_spin->setRange(0, 200);
     fsr_sharpness_spin->setSuffix(QStringLiteral(" %"));
     // Settings of the removed emulated GPU (internal resolution, upscaling filter, its FSR sharpening, anti-aliasing): the
     // widgets stay so the config values are kept as they are, but they are not shown. The renderer's own upscalers,
     // sharpening and render scale are on the Enhancements tab and in the in-game menu.
+    // The fit-to-window aspect is set from the Play tab's Aspect ratio row (one setting for the shape); the widget keeps the value.
     for (QWidget* w : {static_cast<QWidget*>(resolution_combo), static_cast<QWidget*>(filter_combo),
-                       static_cast<QWidget*>(fsr_sharpness_spin), static_cast<QWidget*>(aa_combo)}) {
+                       static_cast<QWidget*>(fsr_sharpness_spin), static_cast<QWidget*>(aa_combo), static_cast<QWidget*>(aspect_combo)}) {
         w->setParent(page);
         w->hide();
     }
@@ -565,6 +574,19 @@ void MainWindow::loadSettings() {
     // Stored as the slider position: suyu's default is 25 (0 = off, 200 = maximum).
     fsr_sharpness_spin->setValue(config.intValue(kRenderer, QStringLiteral("fsr_sharpening_slider"), 25));
     fsr_sharpness_spin->setEnabled(filter_combo->currentIndex() == kFsrFilterIndex);
+    // The Play tab's Aspect ratio row shows the one value: a stretched shape from the config, else the ultrawide choice. An old
+    // config's 21:9 / 32:9 "fit in the window" (a stretched 16:9 picture) becomes the real ultrawide of that shape.
+    if (wide_combo) {
+        const QSignalBlocker block(wide_combo);
+        const int fit = aspect_combo->currentIndex();
+        int ultrawide = QSettings().value(QStringLiteral("ultrawide"), 0).toInt();
+        if (fit == 2 || fit == 4) {
+            ultrawide = fit == 2 ? 2 : 3;
+            QSettings().setValue(QStringLiteral("ultrawide"), ultrawide);
+            aspect_combo->setCurrentIndex(0);
+        }
+        wide_combo->setCurrentIndex(fit == 3 ? 4 : fit == 1 ? 5 : fit == 5 ? 6 : qBound(0, ultrawide, 3));
+    }
     loading_settings = false;
 }
 
@@ -643,7 +665,8 @@ QProcessEnvironment MainWindow::launchEnvironment() const {
         env.insert(QStringLiteral("KARTRECOMP_NATIVE_HEIGHT"),
                    QString::number(kHeights[qBound(0, native_res_combo->currentIndex(), 3)]));
         static const char* const kShapes[] = {"", "auto", "64:27", "32:9"};
-        if (const int shape = wide_combo ? qBound(0, wide_combo->currentIndex(), 3) : 0) env.insert(QStringLiteral("KARTRECOMP_ASPECT"), QLatin1String(kShapes[shape]));
+        if (const int shape = wide_combo && wide_combo->currentIndex() <= 3 ? qMax(0, wide_combo->currentIndex()) : 0)
+            env.insert(QStringLiteral("KARTRECOMP_ASPECT"), QLatin1String(kShapes[shape]));
     }
 #ifdef Q_OS_LINUX
     if (pin_combo && pin_combo->currentIndex() == 1 && QThread::idealThreadCount() >= 6) {
@@ -1459,6 +1482,8 @@ void MainWindow::appendLog(const QString& text) {
 }
 
 void MainWindow::showTab(const QString& title_part) {
+    for (int i = 0; i < tabs->count(); ++i)
+        if (tabs->tabText(i).compare(title_part, Qt::CaseInsensitive) == 0) return tabs->setCurrentIndex(i); // exact title first
     for (int i = 0; i < tabs->count(); ++i)
         if (tabs->tabText(i).contains(title_part, Qt::CaseInsensitive)) tabs->setCurrentIndex(i);
 }
