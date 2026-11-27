@@ -16,7 +16,7 @@ namespace AspectUi {
 
 constexpr const char* kModName = "!!Ultrawide UI"; ///< sorts before "!Merged menus" and every other mod, so its archives win
 
-/// Writes <out_dir>/romfs/UI/cmn/... for `aspect` (width / height, > 16:9). Each archive starts from the first of `source_dirs` (mod
+/// Writes <out_dir>/romfs/UI/cmn/... for `aspect` (width / height: ultrawide, or 16:10 where s > 1 widens the layouts back). Each archive starts from the first of `source_dirs` (mod
 /// folders in load order) that has it under romfs/UI/cmn, else from `vanilla_cmn_dir` (the game's own UI/cmn). Returns the number of
 /// layouts changed, or -1 with `error`.
 int Generate(double aspect, const QStringList& source_dirs, const QString& vanilla_cmn_dir, const QString& out_dir, QString* error);

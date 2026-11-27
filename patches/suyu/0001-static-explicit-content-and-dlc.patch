@@ -16485,7 +16485,7 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..0abee30a1d
+index 0000000000..b3eaf9f132
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 @@ -0,0 +1,9675 @@
@@ -20978,7 +20978,7 @@ index 0000000000..0abee30a1d
 +                        info.sampler = pinned_lod ? GameSampler(handle, td.is_depth, true) : GameSampler(handle, td.is_depth);
 +                        last_resolve_scaled = img->scaled;
 +                        last_resolve_scale = img->scale;
-+                        if (img->wide > 1.0001f) draw_samples_wide = true;
++                        if (ScaleActive(img->wide)) draw_samples_wide = true;
 +                        ++textures_native;
 +                        return info;
 +                    }
@@ -22147,9 +22147,9 @@ index 0000000000..0abee30a1d
 +                } else {
 +                    ratio = std::strtof(a, nullptr);
 +                }
-+                if (wide_init) want = std::clamp(ratio / (16.0f / 9.0f), 1.0f, 2.5f);
++                if (wide_init && ratio > 0.0f) want = std::clamp(ratio / (16.0f / 9.0f), 0.6f, 2.5f); // below 1 = narrower (16:10, Steam Deck)
 +            }
-+            if (wide_init && want > 1.001f) {
++            if (wide_init && std::fabs(want - 1.0f) > 0.001f) {
 +                if (KartTune::Set(KartTune::kSlotAspect, want)) {
 +                    wide_x = want;
 +                    LOG_INFO(Frontend, "ultrawide: picture {:.3f}:1 ({:.3f}x the width of 16:9)", want * 16.0f / 9.0f, want);
@@ -22161,7 +22161,7 @@ index 0000000000..0abee30a1d
 +        out_height = overlay->OutputHeight() ? overlay->OutputHeight() : launcher_height;
 +        scene_ratio = 1.0f;
 +        split_mode = overlay->RenderRatio(scene_ratio);
-+        if ((hdr_active || wide_x > 1.0001f) && !split_mode) {
++        if ((hdr_active || ScaleActive(wide_x)) && !split_mode) {
 +            split_mode = true; // the HDR pass needs the 3D image on its own, so it can leave the HUD alone; ultrawide needs to know where the HUD starts
 +            scene_ratio = 1.0f;
 +        }
@@ -22403,7 +22403,7 @@ index 0000000000..0abee30a1d
 +        cam_wanted = upscaler.Enabled() && scene_ratio <= 1.0001f; // supersampling has no temporal upscaler
 +        // Frame generation needs motion vectors (and so the game camera) also when the render scale supersamples (150%/200%),
 +        // where there is no temporal upscaler: before, it silently generated nothing at those scales.
-+        cam_scan = cam_wanted || fg_on || wide_x > 1.0001f;
++        cam_scan = cam_wanted || fg_on || ScaleActive(wide_x);
 +        // Ultrawide: a frame is a race (wide 3D) while the game camera has been seen within the last half second; menus and their
 +        // 3D previews use fixed 16:9 cameras: those frames are drawn 16:9 as always and shown in the middle.
 +        if (cam_prev_ok) wide_race_frames = 30;
@@ -22560,7 +22560,7 @@ index 0000000000..0abee30a1d
 +    /// The UI layouts are the launcher's ultrawide ones: stretch the UI over the wide picture in every frame.
 +    bool UiWide() const {
 +        static const bool on = [] { const char* v = std::getenv("KARTRECOMP_UI_WIDE"); return v && *v == '1'; }();
-+        return on && wide_x > 1.0001f;
++        return on && ScaleActive(wide_x);
 +    }
 +
 +    bool UpscalePointNeedsImage(const Image* low) const {
@@ -23989,8 +23989,8 @@ index 0000000000..0abee30a1d
 +        MemoryBarrier();
 +        // Fit the Display tab's aspect ratio into the window (black bars), as
 +        // suyu's presenter does; "Stretch to window" fills it.
-+        float aspect = wide_x > 1.0001f && src && src->height ? static_cast<float>(src->width) / static_cast<float>(src->height) : 16.0f / 9.0f;
-+        switch (wide_x > 1.0001f ? Settings::AspectRatio::R16_9 : Settings::values.aspect_ratio.GetValue()) {
++        float aspect = ScaleActive(wide_x) && src && src->height ? static_cast<float>(src->width) / static_cast<float>(src->height) : 16.0f / 9.0f;
++        switch (ScaleActive(wide_x) ? Settings::AspectRatio::R16_9 : Settings::values.aspect_ratio.GetValue()) {
 +        case Settings::AspectRatio::R4_3: aspect = 4.0f / 3.0f; break;
 +        case Settings::AspectRatio::R21_9: aspect = 21.0f / 9.0f; break;
 +        case Settings::AspectRatio::R16_10: aspect = 16.0f / 10.0f; break;

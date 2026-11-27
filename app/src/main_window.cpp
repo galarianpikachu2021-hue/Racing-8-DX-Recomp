@@ -2,6 +2,7 @@
 #include "main_window.h"
 
 #include <algorithm>
+#include <cmath>
 #include <QGuiApplication>
 #include <QScreen>
 #include "multiplayer_page.h"
@@ -292,16 +293,17 @@ QWidget* MainWindow::buildPlayTab() {
     connect(native_res_combo, &QComboBox::currentIndexChanged, this,
             [](int index) { QSettings().setValue(QStringLiteral("native_output_resolution"), index); });
     form->addRow(tr("Output resolution:"), native_res_combo);
-    // Ultrawide: the game's own cameras are made wider (a tuning point built into the game, see docs/NATIVE_ENGINE.md), so a race
-    // shows more to the left and right; the HUD and the menus keep their 16:9 shape in the middle.
+    // Other shapes: the game's own cameras get the shape (a tuning point built into the game, see docs/NATIVE_ENGINE.md) and the
+    // launcher makes UI layouts for it (aspect_ui.h), so nothing is stretched; 16:10 is the Steam Deck's screen.
     // One aspect ratio for everything (it used to be two rows: "Picture shape" here and "Fit in the window" on the Display tab).
-    // 0-3: the game's picture (ultrawide widens the race cameras; KARTRECOMP_ASPECT); 4-6: the 16:9 picture stretched into another
-    // shape (the config's aspect_ratio, read by the renderer when it fits the picture into the window).
+    // 0-4: the game's picture in that shape (KARTRECOMP_ASPECT, plus generated UI layouts); 5-6: the 16:9 picture stretched (the
+    // config's aspect_ratio, read by the renderer when it fits the picture into the window). 16:10 kept index 4 (saved settings).
     wide_combo = makeCombo({tr("16:9 (standard)"), tr("Match the screen (ultrawide)"), tr("21:9 (ultrawide)"), tr("32:9 (super ultrawide)"),
-                            tr("16:10 (16:9 stretched)"), tr("4:3 (16:9 stretched)"), tr("Stretch to window")});
-    wide_combo->setToolTip(tr("Ultrawide (21:9, 32:9, matching the screen): races show more of the track to the left and right, not a "
-                              "stretched picture; the HUD and the menus stay 16:9 in the middle. Needs a game built with this version "
-                              "(Setup, Build): an older build stays 16:9. The last three stretch the 16:9 picture to that shape."));
+                            tr("16:10 (Steam Deck)"), tr("4:3 (16:9 stretched)"), tr("Stretch to window")});
+    wide_combo->setToolTip(tr("16:10, 21:9, 32:9 and matching the screen: the game is drawn in that shape, not stretched, and the "
+                              "menus and HUD are laid out for it (made from your game's files when you choose it). Needs a game "
+                              "built with this version (Setup, Build): an older build stays 16:9. 4:3 and Stretch stretch the 16:9 "
+                              "picture."));
     wide_combo->setCurrentIndex(QSettings().value(QStringLiteral("ultrawide"), 0).toInt());
     connect(wide_combo, &QComboBox::currentIndexChanged, this, [this](int i) {
         QSettings().setValue(QStringLiteral("ultrawide"), i <= 3 ? i : 0);
@@ -1432,10 +1434,12 @@ double MainWindow::wantedUiAspect() const {
         if (!screen) return 0.0;
         const QSize sz = screen->size();
         const double a = sz.height() > 0 ? static_cast<double>(sz.width()) / sz.height() : 0.0;
-        return a > 16.0 / 9.0 + 0.01 ? a : 0.0; // a 16:9 (or narrower) screen needs no ultrawide UI
+        if (std::abs(a - 16.0 / 9.0) < 0.01) return 0.0;                      // a 16:9 screen needs nothing
+        return a >= 1.59 ? a : 0.0;                                             // 16:10 (Steam Deck) and wider; 4:3 stays letterboxed
     }
     case 2: return 64.0 / 27.0;
     case 3: return 32.0 / 9.0;
+    case 4: return 16.0 / 10.0;
     default: return 0.0;
     }
 }

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Ultrawide only; the launcher (app/src/aspect_ui.cpp) also handles 16:10.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Ultrawide UI layouts from the user's own game files (reference implementation of the launcher's AspectUi).
 
