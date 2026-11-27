@@ -292,3 +292,12 @@ drop (3593/3596 vs 3479/3383: busier per frame, more frames; the metric's noise 
 Launcher: Output resolution, Graphics quality and Speed limit (Play/Display tabs) now show the in-game menu's choice from
 kartrecomp_overlay.ini (`resolution`, `graphics`, `speed_percent`) and write it there when changed (`MainWindow::loadSharedRows`,
 `saveSharedRow`); before, the launcher kept its own values while the game used the in-game ones.
+
+Deck logs with perf2 (1080p, 2026-11-27): SDR 57.5 / 57.7 / 55.7 fps at 300-600 / 600-800 / 800-1000 draws; HDR 56.4 / 56.0 / 55.1
+(HDR now costs about 1 fps; "HDR pass at picture size: yes" with the 3840x2160 window). RL1 (inline block-index lookup in generated
+code) was tried and reverted: recomp_lookup 2.3% -> 1.5% of the main thread, the same time reappeared as game code (the index read is
+the cost, not the call); fps unchanged.
+
+Steam Deck profile removed (user: the Deck is fast enough now): the launcher no longer reacts to steamdeck=1 / --steamdeck / Steam's own
+SteamDeck=1 (which had forced handheld quality, an 800p output and no frame generation on the user's Deck); the engine ignores
+KARTRECOMP_DECK. The in-game Graphics quality row still offers Low.
