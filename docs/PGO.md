@@ -24,6 +24,11 @@ Use the toolchain and the exporter of the release, so the profile matches what p
    ```
    - The flags are part of the build stamp, so the game is compiled again.
    - The runtime library only has to be named when the link step does not pull it in by itself. llvm-mingw needs it.
+   - Linux: the shipped toolchain has no profile runtime; take `lib/clang/20/lib/x86_64-unknown-linux-gnu/libclang_rt.profile.a`
+     and `bin/llvm-profdata` from the same LLVM 20.1.8 release (`packaging/make-toolchain.sh` downloads it), and add
+     `-Wl,-u,__llvm_profile_runtime` before the library: the link does not go through clang's `-fprofile-generate` driver step, and
+     without it the part of the runtime that writes the counts at exit is never linked (no `.profraw` appears).
+   - Paths in these variables are split at spaces: use paths (or links to them) without spaces.
 2. **Play the instrumented game.** Set `LLVM_PROFILE_FILE=<empty folder>/%m.profraw` and play, by hand or with a TAS
    (`tools/make-menu-tas.py`), then quit the game normally.
    - The counts are written at exit, one `.profraw` per game module.
