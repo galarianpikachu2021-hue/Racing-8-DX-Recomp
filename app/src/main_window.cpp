@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "main_window.h"
+
+#include <algorithm>
 #include "multiplayer_page.h"
 #include "controller_mapper.h"
 #include "mii_editor.h"
@@ -610,6 +612,14 @@ void MainWindow::connectAutoSave() {
     }
     connect(limit_check, &QCheckBox::toggled, this, &MainWindow::applySettingsNow);
     connect(limit_spin, &QSpinBox::valueChanged, this, &MainWindow::applySettingsNow);
+    // The rows the in-game menu shares: written to its settings file too, so the game starts with what is shown here.
+    connect(native_res_combo, &QComboBox::currentIndexChanged, this,
+            [this](int index) { saveSharedRow(QStringLiteral("resolution"), index + 1); });
+    connect(docked_combo, &QComboBox::currentIndexChanged, this,
+            [this](int index) { saveSharedRow(QStringLiteral("graphics"), index == 1 ? 2 : 1); });
+    const auto speed = [this] { saveSharedRow(QStringLiteral("speed_percent"), limit_check->isChecked() ? limit_spin->value() : 0); };
+    connect(limit_check, &QCheckBox::toggled, this, speed);
+    connect(limit_spin, &QSpinBox::valueChanged, this, speed);
     connect(fsr_sharpness_spin, &QSpinBox::valueChanged, this, &MainWindow::applySettingsNow);
 }
 
@@ -1021,6 +1031,45 @@ void MainWindow::loadOverlay() {
     present_combo->setCurrentIndex(qBound(0, overlay.intValue(QStringLiteral("present"), 0), 2));
     fps_check->setChecked(overlay.intValue(QStringLiteral("fps"), 0) != 0);
     loading_settings = false;
+    loadSharedRows();
+}
+
+// The in-game menu (F10) has its own Output resolution, Graphics quality and Speed limit rows. A choice there is saved in the overlay
+// settings file and wins over the Display tab's, so the Display tab shows it (and a change here is written there too): before, the
+// launcher kept showing its own value after the game had changed it.
+namespace {
+constexpr int kSpeedSteps[] = {50, 75, 100, 125, 150, 200};
+}
+
+void MainWindow::loadSharedRows() {
+    if (!native_res_combo || !docked_combo || !limit_check || !limit_spin) return;
+    const QSignalBlocker b1(native_res_combo), b2(docked_combo), b3(limit_check), b4(limit_spin);
+    const bool was_loading = loading_settings;
+    loading_settings = true;
+    // resolution: 0 = launcher setting, 1..4 = 720p, 1080p, 1440p, 4K (the launcher's own order).
+    if (const int r = overlay.intValue(QStringLiteral("resolution"), 0); r >= 1 && r <= 4) {
+        native_res_combo->setCurrentIndex(r - 1);
+        QSettings().setValue(QStringLiteral("native_output_resolution"), r - 1);
+    }
+    // graphics: 0 = launcher setting, 1 = low (handheld), 2 = high (docked); the launcher's combo is handheld 0, docked 1.
+    if (const int g = overlay.intValue(QStringLiteral("graphics"), 0); g == 1 || g == 2) docked_combo->setCurrentIndex(g == 2 ? 1 : 0);
+    // speed_percent: 0 = no limit, otherwise one of the menu's steps; anything else leaves the launcher's value in charge.
+    const int sp = overlay.intValue(QStringLiteral("speed_percent"), -1);
+    if (sp == 0) {
+        limit_check->setChecked(false);
+    } else if (std::find(std::begin(kSpeedSteps), std::end(kSpeedSteps), sp) != std::end(kSpeedSteps)) {
+        limit_check->setChecked(true);
+        limit_spin->setValue(sp);
+    }
+    limit_spin->setEnabled(limit_check->isChecked());
+    loading_settings = was_loading;
+}
+
+void MainWindow::saveSharedRow(const QString& key, int value) {
+    if (loading_settings || game.state() != QProcess::NotRunning || package.root().isEmpty()) return;
+    overlay.load(package.overlayFile());
+    overlay.setInt(key, value);
+    if (!overlay.save()) status_label->setText(tr("Could not write %1").arg(overlay.path()));
 }
 
 void MainWindow::saveOverlay() {

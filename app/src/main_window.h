@@ -70,6 +70,9 @@ private:
     void loadOverlay();
     void setupDlss();
     void saveOverlay();
+    /// The rows the in-game menu shares with the Display tab (output resolution, graphics quality, speed limit).
+    void loadSharedRows();
+    void saveSharedRow(const QString& key, int value);
     void refreshMods();
     void syncTextMerge();
     void importCtgp();
