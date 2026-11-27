@@ -257,3 +257,18 @@ profile; frame time alone is too noisy for changes of 1-3%).
 CPU racers: the extra work of 11 computer racers (GP vs Time Trial, `local/exp/tttas.py`) is spread over hundreds of functions;
 the biggest is the one above at 38 us/frame extra, the top 40 together ~450 us/frame of ~1,800. Most of it is character skeleton
 and model work (the 0xa7xxxx animation library), not driving decisions. One function at a time gains well under 1% each.
+
+## After beta 6: render thread (2026-11-27, local only, branch perf-next)
+
+Deck beta 6 log at 1080p: 45-47 -> 53.7 fps at 1000+ draws; the main thread now waits 38% of the time, mostly on the render thread
+(record 12-15 ms at ~1,000 draws). Changes, measured with deckbench (record ms/frame, frames 3000-9000, two runs each):
+- Render-thread timers read the TSC on Linux too (clock_gettime through the vDSO was 8% of the render thread's samples).
+- Vertex uploads are queued (`UploadGpu(..., defer)`) and copied by two `NativeUpload` helper threads while recording goes on
+  (`StreamCopyPool`; helpers woken per 128 KB, not per copy); `FlushUploads` before every queue submit waits for the rest.
+  Only vertex data: uniform data is read back on the CPU (FindCamera, traces). `KARTRECOMP_DEFER_UPLOADS=0`,
+  `KARTRECOMP_UPLOAD_THREADS=0..3`.
+- Texture and sampler descriptors are cached per thread for the frame (`CachedDescriptor`, `KARTRECOMP_DESC_CACHE=0`).
+- `UpdateUniformBuffer` no longer adds to a shared atomic on every call.
+Record 3.21 -> 2.52 ms (-21%), upload 1.1 -> 0.37 ms. Tried and dropped (no gain): a per-frame cache of texture records
+(LookupTextureId), a memo of the previous draw's pipeline (pipeline lookups are 0.06 ms a frame). Full GP soak: 109,944 frames,
+0 draw-check lines, fully static, unmapped reads 207 (179-210 in earlier soaks), race frames checked by eye on four tracks.

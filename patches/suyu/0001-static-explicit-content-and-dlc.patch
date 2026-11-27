@@ -16485,10 +16485,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..8d2892c477
+index 0000000000..0ea0ddd916
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,9432 @@
+@@ -0,0 +1,9604 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -16514,6 +16514,9 @@ index 0000000000..8d2892c477
 +#include <algorithm>
 +#include <array>
 +#include <atomic>
++#if defined(__x86_64__) && !defined(_MSC_VER)
++#include <x86intrin.h>
++#endif
 +#include <chrono>
 +#include <cmath>
 +#include <condition_variable>
@@ -16882,6 +16885,142 @@ index 0000000000..8d2892c477
 +
 +/// Append-only byte buffer without zero-initialization (submit-time snapshots
 +/// are several MB per frame, filled while the game thread waits).
++/// Texture and sampler descriptors read from the game's pools, kept for the rest of the frame: each draw looked up every one of its
++/// textures and samplers in guest memory again (a range search and a page-table walk per 32 bytes; 17% of the render thread's
++/// memory reads). The game writes its pools before it records the draws that use them, and the renderer reads guest memory as of
++/// record time anyway. One cache per thread (the speculative builder reads them too); KARTRECOMP_DESC_CACHE=0 turns it off.
++std::atomic<u64> g_desc_generation{1};
++struct DescCache {
++    struct Entry {
++        u64 gen = 0;
++        u32 id = 0;
++        bool ok = false;
++        std::array<u8, 32> raw{};
++    };
++    std::array<Entry, 4096> tsc{};
++    std::array<Entry, 8192> tic{};
++};
++bool CachedDescriptor(bool texture, u32 id, void* out32) {
++    static const bool on = [] { const char* v = std::getenv("KARTRECOMP_DESC_CACHE"); return !(v && *v == '0'); }();
++    if (!on) return texture ? Core::NvnHost::ReadTextureDescriptor(id, out32) : Core::NvnHost::ReadSamplerDescriptor(id, out32);
++    thread_local std::unique_ptr<DescCache> cache = std::make_unique<DescCache>();
++    const u64 gen = g_desc_generation.load(std::memory_order_relaxed);
++    DescCache::Entry& e = texture ? cache->tic[id & 8191] : cache->tsc[id & 4095];
++    if (e.gen != gen || e.id != id) {
++        e.ok = texture ? Core::NvnHost::ReadTextureDescriptor(id, e.raw.data()) : Core::NvnHost::ReadSamplerDescriptor(id, e.raw.data());
++        e.gen = gen;
++        e.id = id;
++    }
++    if (e.ok) std::memcpy(out32, e.raw.data(), 32);
++    return e.ok;
++}
++
++/// The render thread's vertex uploads, copied by helper threads while it goes on recording: Push queues a copy into the upload ring,
++/// Finish (before the recorded commands are submitted) waits for the rest, helping with what is left. Helpers are woken once enough
++/// bytes are waiting, not per copy (a wake-up costs about as much as a small copy). KARTRECOMP_UPLOAD_THREADS=<0..3> (default 2).
++class StreamCopyPool {
++public:
++    struct Job {
++        u64 gpu;
++        u64 at;
++        u64 bytes;
++    };
++    StreamCopyPool() {
++        const char* v = std::getenv("KARTRECOMP_UPLOAD_THREADS");
++        const int n = v ? std::clamp(std::atoi(v), 0, 3) : 2;
++        for (int i = 0; i < n; ++i) workers.emplace_back([this] { Work(); });
++    }
++    ~StreamCopyPool() {
++        {
++            std::scoped_lock lock{m};
++            stop = true;
++        }
++        cv.notify_all();
++        for (auto& t : workers) t.join();
++    }
++    void SetBase(u8* b) { base = b; }
++    void Push(const Job& j) {
++        if (workers.empty()) {
++            Copy(j);
++            return;
++        }
++        bool wake = false;
++        {
++            std::scoped_lock lock{m};
++            jobs.push_back(j);
++            unannounced += j.bytes;
++            if (unannounced >= (128u << 10)) {
++                unannounced = 0;
++                wake = true;
++            }
++        }
++        if (wake) cv.notify_all();
++    }
++    void Finish() {
++        if (workers.empty()) return;
++        {
++            std::scoped_lock lock{m};
++            if (jobs.empty()) return;
++            unannounced = 0;
++        }
++        cv.notify_all();
++        // Help with what has not been taken yet.
++        while (true) {
++            Job j;
++            {
++                std::scoped_lock lock{m};
++                if (next == jobs.size()) break;
++                j = jobs[next++];
++                ++running;
++            }
++            Copy(j);
++            std::scoped_lock lock{m};
++            --running;
++        }
++        std::unique_lock lock{m};
++        done_cv.wait(lock, [this] { return running == 0 && next == jobs.size(); });
++        jobs.clear();
++        next = 0;
++    }
++    u64 TakeFailures() { return failures.exchange(0, std::memory_order_relaxed); }
++
++private:
++    void Copy(const Job& j) {
++        if (!Core::NvnHost::ReadGpuMemory(j.gpu, base + j.at, j.bytes)) {
++            std::memset(base + j.at, 0, j.bytes);
++            failures.fetch_add(1, std::memory_order_relaxed);
++        }
++    }
++    void Work() {
++        KrPlatform::SetCurrentThreadName("NativeUpload");
++        std::unique_lock lock{m};
++        while (true) {
++            cv.wait(lock, [this] { return stop || next < jobs.size(); });
++            if (stop) return;
++            while (next < jobs.size()) {
++                const Job j = jobs[next++];
++                ++running;
++                lock.unlock();
++                Copy(j);
++                lock.lock();
++                --running;
++            }
++            if (running == 0) done_cv.notify_all();
++        }
++    }
++
++    u8* base = nullptr;
++    std::vector<std::thread> workers;
++    std::vector<Job> jobs;
++    size_t next = 0;
++    u32 running = 0;
++    u64 unannounced = 0;
++    bool stop = false;
++    std::atomic<u64> failures{0};
++    std::mutex m;
++    std::condition_variable cv, done_cv;
++};
++
 +/// The submit's buffer copies (several MB a frame, on the game thread that submits, which the main thread then waits for) spread
 +/// over this thread and up to two helpers. Each job is a range of guest GPU memory into the snapshot buffer. KARTRECOMP_SNAP_THREADS=
 +/// <0..3> sets the helper count (0: copy on the submitting thread as before).
@@ -16892,7 +17031,8 @@ index 0000000000..8d2892c477
 +        size_t at;
 +        u64 bytes;
 +    };
-+    SnapshotCopyPool() {
++    /// zero_fill: a range that cannot be read becomes zeros and is counted (the render thread's uploads); otherwise left as is.
++    explicit SnapshotCopyPool(bool zero_fill_ = false) : zero_fill{zero_fill_} {
 +        const char* v = std::getenv("KARTRECOMP_SNAP_THREADS");
 +        const int n = v ? std::clamp(std::atoi(v), 0, 3) : 2;
 +        for (int i = 0; i < n; ++i) {
@@ -16912,7 +17052,7 @@ index 0000000000..8d2892c477
 +        u64 total = 0;
 +        for (const Job& j : jobs) total += j.bytes;
 +        if (workers.empty() || total < (256u << 10) || jobs.size() < 4) {
-+            for (const Job& j : jobs) Core::NvnHost::ReadGpuMemoryInSubmit(j.gpu, dst_base + j.at, j.bytes);
++            for (const Job& j : jobs) Copy(j, dst_base);
 +            return;
 +        }
 +        // Split jobs bigger than a share, so one 1 MB buffer does not keep a thread alone.
@@ -16936,13 +17076,23 @@ index 0000000000..8d2892c477
 +        done_cv.wait(lock, [this] { return pending == 0; });
 +    }
 +
++    /// Ranges that could not be read since the last call (zero_fill pools).
++    u64 TakeFailures() { return failures.exchange(0, std::memory_order_relaxed); }
++
 +private:
++    void Copy(const Job& j, u8* dst_base) {
++        if (!zero_fill) {
++            Core::NvnHost::ReadGpuMemoryInSubmit(j.gpu, dst_base + j.at, j.bytes);
++        } else if (!Core::NvnHost::ReadGpuMemory(j.gpu, dst_base + j.at, j.bytes)) {
++            std::memset(dst_base + j.at, 0, j.bytes);
++            failures.fetch_add(1, std::memory_order_relaxed);
++        }
++    }
 +    void Drain() {
 +        size_t finished = 0;
 +        for (size_t i = next.fetch_add(1, std::memory_order_relaxed); i < split.size();
 +             i = next.fetch_add(1, std::memory_order_relaxed)) {
-+            const Job& j = split[i];
-+            Core::NvnHost::ReadGpuMemoryInSubmit(j.gpu, base + j.at, j.bytes);
++            Copy(split[i], base);
 +            ++finished;
 +        }
 +        if (finished) {
@@ -16965,6 +17115,8 @@ index 0000000000..8d2892c477
 +        }
 +    }
 +
++    const bool zero_fill;
++    std::atomic<u64> failures{0};
 +    std::vector<std::thread> workers;
 +    std::vector<Job> split;
 +    u8* base = nullptr;
@@ -17175,7 +17327,7 @@ index 0000000000..8d2892c477
 +    enum Slot { Wait, Record, TexCheck, Upload, Descriptors, Pipelines, Submit, DrawTotal, IndexScan,
 +                PreDescriptors, Prebuild, PrebuildTextures, PrebuildPipelines, Count };
 +    std::array<u64, Count> ns{};
-+#if defined(_MSC_VER) && defined(_M_X64)
++#if defined(__x86_64__) || (defined(_MSC_VER) && defined(_M_X64))
 +    /// Nanoseconds per TSC tick, measured once.
 +    static double NsPerTick() {
 +        static const double value = [] {
@@ -17192,8 +17344,9 @@ index 0000000000..8d2892c477
 +    struct Scope {
 +        Profile& p;
 +        Slot slot;
-+#if defined(_MSC_VER) && defined(_M_X64)
-+        // Scopes run about ten times per draw: read the TSC rather than QueryPerformanceCounter (steady_clock on Windows).
++#if defined(__x86_64__) || (defined(_MSC_VER) && defined(_M_X64))
++        // Scopes run about ten times per draw: read the TSC rather than QueryPerformanceCounter / clock_gettime (on Linux the clock
++        // reads were 8% of the render thread).
 +        u64 start = __rdtsc();
 +        ~Scope() {
 +            p.ns[slot] += static_cast<u64>(static_cast<double>(__rdtsc() - start) * NsPerTick());
@@ -17966,7 +18119,7 @@ index 0000000000..8d2892c477
 +        }
 +        Tegra::Texture::TSCEntry tsc{};
 +        const u32 id = static_cast<u32>((handle >> 20) & 0xFFF);
-+        if (!Core::NvnHost::ReadSamplerDescriptor(id, &tsc)) {
++        if (!CachedDescriptor(false, id, &tsc)) {
 +            return depth_compare ? shadow_sampler : sampler;
 +        }
 +        u64 key = tsc.raw[0] * 0x9E3779B97F4A7C15ULL ^ tsc.raw[1] * 0xC2B2AE3D27D4EB4FULL ^
@@ -18714,7 +18867,9 @@ index 0000000000..8d2892c477
 +        return offset;
 +    }
 +
-+    std::optional<u64> UploadGpu(u64 gpu, u64 size, u64 align) {
++    /// defer: the copy is queued and done, spread over the upload threads, before the commands are handed to the GPU (FlushUploads).
++    /// Only for data the render thread never reads back itself (vertex buffers; constants are read by FindCamera and others).
++    std::optional<u64> UploadGpu(u64 gpu, u64 size, u64 align, bool defer = false) {
 +        Profile::Scope ps{prof, Profile::Upload};
 +        // Within a frame the same guest range reads the same bytes (memory is read
 +        // once, at record time): particles and effects reuse one vertex buffer and
@@ -18730,7 +18885,11 @@ index 0000000000..8d2892c477
 +        if (!offset) {
 +            return std::nullopt;
 +        }
-+        if (!Core::NvnHost::ReadGpuMemory(gpu, ring_ptr + *offset, size)) {
++        static const bool defer_on = [] { const char* v = std::getenv("KARTRECOMP_DEFER_UPLOADS"); return !(v && *v == '0'); }();
++        if (defer && defer_on) {
++            upload_stream.SetBase(ring_ptr);
++            upload_stream.Push({gpu, *offset, size});
++        } else if (!Core::NvnHost::ReadGpuMemory(gpu, ring_ptr + *offset, size)) {
 +            std::memset(ring_ptr + *offset, 0, size);
 +            ++unmapped_reads;
 +            if (unmapped_logged.size() < 40 && unmapped_logged.insert(gpu >> 16).second) {
@@ -19327,7 +19486,7 @@ index 0000000000..8d2892c477
 +    void QueueTexturePrefetch(u32 id, std::vector<std::pair<u64, Tegra::Texture::TICEntry>>& jobs,
 +                              std::set<u64>& keys) {
 +        Tegra::Texture::TICEntry tic{};
-+        if (!Core::NvnHost::ReadTextureDescriptor(id, &tic)) {
++        if (!CachedDescriptor(true, id, &tic)) {
 +            return;
 +        }
 +        const u64 key = TicKey(tic);
@@ -19631,7 +19790,7 @@ index 0000000000..8d2892c477
 +                const u32 id = static_cast<u32>(h & 0xFFFFF);
 +                Tegra::Texture::TICEntry tic{};
 +                std::string what = "?";
-+                if (Core::NvnHost::ReadTextureDescriptor(id, &tic)) {
++                if (CachedDescriptor(true, id, &tic)) {
 +                    const VideoCommon::ImageInfo info{tic};
 +                    what = fmt::format("pf{} {}x{}x{} t{}", static_cast<int>(info.format), info.size.width,
 +                                       info.size.height, info.resources.layers,
@@ -20273,7 +20432,7 @@ index 0000000000..8d2892c477
 +                    upload_cache[snap_key] = {~vb.snapshot, bytes, *off};
 +                }
 +            } else {
-+                off = vb.address ? UploadGpu(vb.address, bytes, 16) : Allocate(bytes, 16);
++                off = vb.address ? UploadGpu(vb.address, bytes, 16, true) : Allocate(bytes, 16);
 +            }
 +            if (!off) {
 +                return false;
@@ -20748,7 +20907,7 @@ index 0000000000..8d2892c477
 +                if (dump_frame && t.width <= 4 && t.height <= 4) {
 +                    u8 bytes[64]{};
 +                    Tegra::Texture::TICEntry tic{};
-+                    const bool have_tic = Core::NvnHost::ReadTextureDescriptor(static_cast<u32>(handle & 0xFFFFF), &tic);
++                    const bool have_tic = CachedDescriptor(true, static_cast<u32>(handle & 0xFFFFF), &tic);
 +                    if (have_tic) Core::NvnHost::ReadGpuMemory(tic.Address(), bytes, sizeof(bytes));
 +                    std::string hex;
 +                    for (u8 b : bytes) hex += fmt::format("{:02x}", b);
@@ -20768,7 +20927,7 @@ index 0000000000..8d2892c477
 +                    u32 base_level = 0, level_count = ~0u;
 +                    bool pinned_lod = false;
 +                    if (Tegra::Texture::TICEntry tic{};
-+                        Core::NvnHost::ReadTextureDescriptor(static_cast<u32>(handle & 0xFFFFF), &tic)) {
++                        CachedDescriptor(true, static_cast<u32>(handle & 0xFFFFF), &tic)) {
 +                        // The view's mip range (bloom samples one level of its chain).
 +                        base_level = tic.res_min_mip_level;
 +                        level_count = tic.res_max_mip_level - tic.res_min_mip_level + 1;
@@ -20776,7 +20935,7 @@ index 0000000000..8d2892c477
 +                        // while rendering level N of the same image): view only that
 +                        // level, so the view never overlaps the attachment.
 +                        if (Tegra::Texture::TSCEntry tsc{};
-+                            Core::NvnHost::ReadSamplerDescriptor(static_cast<u32>((handle >> 20) & 0xFFF), &tsc) &&
++                            CachedDescriptor(false, static_cast<u32>((handle >> 20) & 0xFFF), &tsc) &&
 +                            tsc.mipmap_filter != Tegra::Texture::TextureMipmapFilter::None &&
 +                            tsc.MinLod() == tsc.MaxLod() && tsc.LodBias() == 0.0f) {
 +                            const u32 lod = static_cast<u32>(tsc.MinLod());
@@ -20789,7 +20948,7 @@ index 0000000000..8d2892c477
 +                        if (dump_frame && img->levels > 1 && img->guest_width == 480 && miprange_logs < 100) {
 +                            ++miprange_logs;
 +                            Tegra::Texture::TSCEntry tsc{};
-+                            Core::NvnHost::ReadSamplerDescriptor(static_cast<u32>((handle >> 20) & 0xFFF), &tsc);
++                            CachedDescriptor(false, static_cast<u32>((handle >> 20) & 0xFFF), &tsc);
 +                            KartRe::Log("dumpframe pass{:03} mip view id={:#x} tic levels {}..{} (image {}) tsc lod {}..{} bias {} mipfilter {} rendering level {}",
 +                                        pass_index, handle & 0xFFFFF, base_level, tic.res_max_mip_level.Value(), img->levels,
 +                                        tsc.MinLod(), tsc.MaxLod(), tsc.LodBias(), static_cast<u32>(tsc.mipmap_filter.Value()),
@@ -20847,7 +21006,7 @@ index 0000000000..8d2892c477
 +            bool forced_white = false;
 +            if (handle != 0 && !white_specs.empty()) {
 +                Tegra::Texture::TICEntry tic{};
-+                if (Core::NvnHost::ReadTextureDescriptor(static_cast<u32>(handle & 0xFFFFF), &tic)) {
++                if (CachedDescriptor(true, static_cast<u32>(handle & 0xFFFFF), &tic)) {
 +                    const VideoCommon::ImageInfo ti{tic};
 +                    for (const auto& spec : white_specs) {
 +                        if (spec.starts_with("pf")) {
@@ -20863,7 +21022,7 @@ index 0000000000..8d2892c477
 +                if (const VkImageView view = GetSampledView(static_cast<u32>(handle & 0xFFFFF), td.type)) {
 +                    if (dump_frame && td.type == Shader::TextureType::Color3D) {
 +                        Tegra::Texture::TICEntry tic{};
-+                        Core::NvnHost::ReadTextureDescriptor(static_cast<u32>(handle & 0xFFFFF), &tic);
++                        CachedDescriptor(true, static_cast<u32>(handle & 0xFFFFF), &tic);
 +                        const TextureDesc td3 = Core::NvnHost::LookupTextureId(static_cast<u32>(handle & 0xFFFFF));
 +                        KartRe::Log("3d slot uploaded: slot={} id={:#x} gpu={:#x} desc {}x{}x{} f{} t{} pool={:#x} off={:#x}",
 +                                    slot, handle & 0xFFFFF, tic.Address(), td3.width, td3.height, td3.depth,
@@ -20915,7 +21074,7 @@ index 0000000000..8d2892c477
 +    /// use. Null when the texture cannot be uploaded yet (falls back to a stand-in).
 +    VkImageView GetSampledView(u32 id, Shader::TextureType type) {
 +        Tegra::Texture::TICEntry tic{};
-+        if (!Core::NvnHost::ReadTextureDescriptor(id, &tic)) {
++        if (!CachedDescriptor(true, id, &tic)) {
 +            if (view_fail_logged.insert(0x8000'0000'0000'0000ULL | id).second) {
 +                KartRe::Log("sampled view: TIC {:#x} unreadable (shader type {})", id, static_cast<int>(type));
 +            }
@@ -21471,7 +21630,7 @@ index 0000000000..8d2892c477
 +        for (u32 k = 0; k < 256; ++k) {
 +            const u32 id = pre_scan++ % count;
 +            Tegra::Texture::TICEntry tic{};
-+            if (!Core::NvnHost::ReadTextureDescriptor(id, &tic) || tic.Address() == 0) continue;
++            if (!CachedDescriptor(true, id, &tic) || tic.Address() == 0) continue;
 +            const u64 key = TicKey(tic);
 +            if (sampled.contains(key) || !pre_seen.insert(key).second) continue;
 +            const auto info = VideoCommon::ImageInfo{tic};
@@ -22428,7 +22587,15 @@ index 0000000000..8d2892c477
 +    /// Hands the GPU what is recorded so far (between render passes) and goes on in the next command buffer, so the GPU works while the
 +    /// rest of the frame is being recorded: with one frame in flight, recording and GPU time added up before. The frame's fence, on
 +    /// the last part, covers all of them (a fence's scope includes everything submitted to the queue before it).
++    /// The queued vertex uploads of the commands recorded so far, all at once over the upload threads: before any submit.
++    void FlushUploads() {
++        Profile::Scope ps{prof, Profile::Upload};
++        upload_stream.Finish();
++        unmapped_reads += upload_stream.TakeFailures();
++    }
++
 +    void SubmitPart() {
++        FlushUploads();
 +        vk.vkEndCommandBuffer(cmd);
 +        VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
 +        si.commandBufferCount = 1;
@@ -24075,6 +24242,7 @@ index 0000000000..8d2892c477
 +        si.pCommandBuffers = &x.cmd;
 +        si.signalSemaphoreCount = 1;
 +        si.pSignalSemaphores = &rendered3_sems[idx];
++        FlushUploads();
 +        {
 +            std::scoped_lock lock{queue_mutex};
 +            vk.vkQueueSubmit(queue_handle, 1, &si, x.fence);
@@ -24129,6 +24297,7 @@ index 0000000000..8d2892c477
 +        si.pCommandBuffers = &cmd2;
 +        si.signalSemaphoreCount = 1;
 +        si.pSignalSemaphores = &rendered2_sems[index2];
++        FlushUploads();
 +        {
 +            std::scoped_lock lock{queue_mutex};
 +            vk.vkQueueSubmit(queue_handle, 1, &si, fence2);
@@ -24580,6 +24749,7 @@ index 0000000000..8d2892c477
 +        hook_color = hook_depth = nullptr;
 +        hook_done = false;
 +        upload_cache.clear();
++        g_desc_generation.fetch_add(1, std::memory_order_relaxed); // descriptors are read again this frame
 +        descriptor_cache.clear(); // the pool is reset with the frame
 +        cmd = flights[flight].cmds[0];
 +        frame_part = 0;
@@ -25055,6 +25225,7 @@ index 0000000000..8d2892c477
 +        prof.ns[Profile::Record] += static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
 +                                                         std::chrono::steady_clock::now() - record_start)
 +                                                         .count());
++        FlushUploads();
 +        Profile::Scope ps_submit{prof, Profile::Submit};
 +
 +        const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
@@ -25856,6 +26027,7 @@ index 0000000000..8d2892c477
 +    std::unordered_map<u64, SnapSeen> snap_dedupe;     ///< Submit(): ranges already copied by this submit
 +    std::vector<SnapshotCopyPool::Job> snap_jobs;     ///< Submit(): copies queued for the end of the submit
 +    SnapshotCopyPool snap_pool;
++    StreamCopyPool upload_stream; ///< render thread: deferred vertex uploads (UploadGpu defer), finished by FlushUploads
 +    u64 upload_cache_hits = 0;
 +    std::unordered_map<std::string, VkDescriptorSet> descriptor_cache;
 +    // Scratch for Draw(), which runs for every draw of every frame: these keep their capacity, so a draw allocates nothing.

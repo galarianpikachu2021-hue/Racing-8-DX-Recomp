@@ -17534,7 +17534,7 @@ index a7dc92a2e3..6a761feb42 100644
                      "Attempted to read input state, but applet resource is not initialized!");
 diff --git a/src/core/nvn_host/nvn_host.cpp b/src/core/nvn_host/nvn_host.cpp
 new file mode 100644
-index 0000000000..15957109ff
+index 0000000000..4fc3b922b5
 --- /dev/null
 +++ b/src/core/nvn_host/nvn_host.cpp
 @@ -0,0 +1,1532 @@
@@ -18513,8 +18513,8 @@ index 0000000000..15957109ff
 +        const u64 bytes = std::min<u64>(ctx.x[4], 0x10000);
 +        c.MutableEx().bytes.resize(bytes);
 +        Mem(ctx).ReadBlock(ctx.x[5], c.MutableEx().bytes.data(), bytes);
-+        static std::atomic<int> shown{0};
-+        if (shown.fetch_add(1) < 30) {
++        static std::atomic<int> shown{0}; // read first: a shared add on every call bounced its cache line between the game's threads
++        if (shown.load(std::memory_order_relaxed) < 30 && shown.fetch_add(1) < 30) {
 +            KartRe::Log("update-ubo x1={:#x} x2={:#x} x3={:#x} x4={:#x} x5={:#x} x6={:#x}", ctx.x[1],
 +                        ctx.x[2], ctx.x[3], ctx.x[4], ctx.x[5], ctx.x[6]);
 +        }
