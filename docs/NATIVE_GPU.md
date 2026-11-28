@@ -784,3 +784,25 @@ The signed 16-bit index at object+0x884 is -1 ("none"), the array lookup at inde
 - `KARTRECOMP_DRAW_CHECK=1` logs draws that break a Vulkan rule, once per kind; `KARTRECOMP_SPV_DUMP=<folder>` writes every translated
   shader for `spirv-val`.
 - The in-game speed limit row drives the native display clock (`KartOverlay::DisplayClockHz`); it did nothing on the native queue before.
+
+## Online races had no kart shadows (2026-11-27): layered targets grow their layer count
+
+Symptom (user, watching a two-instance Wireless Play test): no shadows under the karts in online races; beta 6 showed them stretched
+and in the wrong place instead. Offline races looked right.
+
+Found with per-pass dumps of an offline and an online frame (`KARTRECOMP_NATIVE_DUMP`, `KARTRECOMP_NVN_RE=1`): the kart shadow
+map (a 1024x1024 two-layer depth array, layer 0 centred on the kart) was fine, but the screen-space shadow mask after it had no kart
+in it. `nvn_re.txt` showed why: "depth target first used ... 1024x1024x2 ... off=0x1100000 layer 1 image layers 1". The same memory
+had first been used, in the Wireless Play menus, as a one-layer 1024x1024 target, and render-target images are matched by memory and
+size, so the race reused that one-layer image: both shadow-map layers were drawn into layer 0, layer 1 overwrote the kart, and the
+mask read an empty (or, depending on timing, stale) map. Offline the first use was usually already the two-layer map.
+
+Fix: `GrowImageLayers()` (beside `GrowImageLevels()`): when a layered or cube render target asks for more layers than the reused
+image has, the image is recreated with that many layers, the existing layers and levels are copied across, and the old storage is
+retired after the frame. Log line: "image WxH grown to N layers" (once per race here, offline as well). Checked: online host and
+guest (kart-shadow pixels in the mask 18 -> 954, shadows visible), offline 1P and 4P races unchanged, no new log errors.
+
+Ruled out on the way (each with a two-instance run): the static vertex-buffer shortcut (`KARTRECOMP_SNAPSHOT_ALL_VB=1`), native game
+functions (`KARTRECOMP_NATIVE_FNS=0`), placeholder textures, and uniform data changed after submit. New diagnostics kept:
+`KARTRECOMP_UBO_LATE_CHECK=1` (counts and logs uniform / vertex buffer binds whose memory changed between submit and recording) and
+`KARTRECOMP_NO_UBO_SNAPSHOT=1` (no submit-time uniform copies: the render thread reads them live).
