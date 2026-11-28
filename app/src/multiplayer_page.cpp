@@ -136,7 +136,7 @@ MultiplayerPage::MultiplayerPage(QWidget* parent) : QWidget(parent) {
     nb->addStretch();
     nform->addRow(QString(), nbuttons);
     nextendo_client = new QLineEdit;
-    nextendo_client->setPlaceholderText(tr("this launcher's Nextendo client id (nxc_...)"));
+    nextendo_client->setPlaceholderText(tr("built in (%1); only to use another registered application").arg(QLatin1String(NextendoAuth::kClientId)));
     nform->addRow(tr("Client id:"), nextendo_client);
     nextendo_server = new QLineEdit;
     nextendo_server->setPlaceholderText(tr("automatic (nex.nextendo.network); only for a private server"));
@@ -193,7 +193,8 @@ MultiplayerPage::MultiplayerPage(QWidget* parent) : QWidget(parent) {
             refreshNextendo();
             return;
         }
-        auth->signIn(nextendo_client->text());
+        const QString id = nextendo_client->text().trimmed();
+        auth->signIn(id.isEmpty() ? QString::fromLatin1(NextendoAuth::kClientId) : id);
         refreshNextendo();
     });
     connect(nextendo_sign_out, &QPushButton::clicked, this, [this, changed] {

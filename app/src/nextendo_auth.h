@@ -18,6 +18,8 @@ class NextendoAuth : public QObject {
     Q_OBJECT
 public:
     static constexpr const char* kDefaultApi = "https://nextendo.network";
+    /// This launcher's registered Nextendo Developers application (public client: the id is not a secret).
+    static constexpr const char* kClientId = "nxc_N7KksFu4wS_1";
 
     explicit NextendoAuth(QString account_file, QObject* parent = nullptr);
 
