@@ -54,6 +54,20 @@ Status as of v0.2.3 (2026-11). Done items are kept short; open items say what is
   but the big course `.szs` stay at 85-92%. Whole game: about 1.1 GB saved of 12. Not worth a packed format; the useful saving
   is the Setup option that deletes the build files, and deleting update NSPs that are not the one being played.
 
+## Storage tab: clean-up and compression (docket, user 2026-11-27)
+The Storage tab stays its own tab for these (it already shows where the game is and what takes the space).
+- **Shader cache trimming.** Every engine or generator change (new build stamp) and every driver update leaves old shader and pipeline
+  caches behind: `vk_pipelines.bin`, the translated-shader cache once it exists (Performance, step 1), and the install-time precompile
+  of PR #53. Plan: tag each cache with the engine stamp, game version and GPU/driver it was made for; when a new build replaces the
+  old one, drop caches that can no longer match (automatically, with a line in the log), and show the cache size on the Storage tab
+  with a "Clean up shader caches" button (they are rebuilt on demand, so clean-up only costs a slower first race).
+- **High-quality compression of the game data.** Plain zstd on the files as they are saves only ~9% (above: the course `.szs` are
+  already Yaz0, which hides their redundancy from a second compressor). To measure first: unpack Yaz0 and recompress with zstd at a
+  high level (or zstd with a dictionary trained on the game's own layout/model files), stored in a packed form the engine's RomFS
+  layer decompresses as it loads. Must be lossless, made from the player's own files at Setup (nothing ships), optional on the
+  Storage tab with the measured saving and load-time cost shown before it is applied; audio and video stay as they are.
+- Move Setup's "Delete the build files after building" option here, next to the other clean-up choices.
+
 ## Later
 - Custom frame rates above 60 (the simulation is tied to 60 Hz; needs game-side patches generated from the user's own game).
 - Mii editor (CharInfo records with correct CRCs in the system save).
