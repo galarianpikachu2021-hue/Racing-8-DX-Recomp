@@ -33,6 +33,13 @@ public:
     /// can no longer be used (sign in again).
     bool refreshForLaunch(QString* error, int timeout_ms = 15000);
 
+    /// While the game runs (Nextendo mode): every 60 s posts presence ("playing Mario Kart 8 Deluxe"), the session heartbeat
+    /// (/api/nex-session with the game token) and saves the friend list to `friends_file` for the engine's friend service;
+    /// renews tokens when they get old. stopSession() posts "offline" and stops.
+    void startSession(const QString& friends_file);
+    void stopSession();
+    bool inSession() const { return session_timer != nullptr; }
+
     /// The stored account: {"username", "display_name", "access_token", "nex_token", "obtained_at", ...}; empty when signed out.
     QJsonObject account() const;
     QString accountFile() const { return file; }
@@ -54,7 +61,10 @@ private:
     void stopServer();
     bool store(const QJsonObject& account) const;
 
-    QString file;
+    void sessionTick();
+    void postPresence(int status);
+    QString file, friends_path;
+    class QTimer* session_timer = nullptr;
     QNetworkAccessManager* net = nullptr;
     QTcpServer* server = nullptr;
     QString verifier, state_value, redirect, client, api_base;

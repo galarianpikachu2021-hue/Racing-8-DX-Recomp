@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "multiplayer_page.h"
+
+#include <QFileInfo>
 #include "nextendo_auth.h"
 
 #include <algorithm>
@@ -240,6 +242,23 @@ void MultiplayerPage::setAccountFile(const QString& path) {
     refresh();
 }
 
+QString MultiplayerPage::friendsFile() const {
+    return QFileInfo(auth->accountFile()).absolutePath() + QStringLiteral("/nextendo_friends.json");
+}
+
+QString MultiplayerPage::playerName() const {
+    if (online() == Nextendo) {
+        const QString user = auth->account().value(QStringLiteral("username")).toString().trimmed();
+        if (!user.isEmpty()) return user.left(10); // a console profile name holds 10 characters
+    }
+    return profile_name->text().trimmed();
+}
+
+void MultiplayerPage::gameRunning(bool running) {
+    if (running && online() == Nextendo && problem().isEmpty()) auth->startSession(friendsFile());
+    else if (!running) auth->stopSession();
+}
+
 bool MultiplayerPage::prepareLaunch(QString* error) {
     if (online() != Nextendo) return true;
     if (const QString p = problem(); !p.isEmpty()) {
@@ -299,6 +318,11 @@ void MultiplayerPage::refresh() {
     rooms_how->setVisible(on);
     nextendo_box->setVisible(online() == Nextendo);
     refreshNextendo();
+    const QString nextendo_name = online() == Nextendo ? playerName() : QString();
+    profile_name->setEnabled(nextendo_name.isEmpty());
+    profile_name->setPlaceholderText(nextendo_name.isEmpty() ? tr("leave empty to keep the current name")
+                                                             : tr("%1 (your Nextendo name, used while Nextendo is on)").arg(nextendo_name));
+    if (!nextendo_name.isEmpty()) profile_name->setToolTip(tr("With Nextendo Network on, the game uses your Nextendo username."));
     const bool host = mode() == Host;
     settings->setEnabled(on);
     room_name->setEnabled(on && host);
@@ -343,11 +367,12 @@ QString MultiplayerPage::problem() const {
 }
 
 void MultiplayerPage::apply(QProcessEnvironment& env) const {
-    if (!profile_name->text().trimmed().isEmpty()) env.insert(QStringLiteral("KARTRECOMP_PROFILE_NAME"), profile_name->text().trimmed());
+    if (const QString name = playerName(); !name.isEmpty()) env.insert(QStringLiteral("KARTRECOMP_PROFILE_NAME"), name);
     if (online() == Off || !problem().isEmpty()) return;
     if (online() == Nextendo) {
         env.insert(QStringLiteral("KARTRECOMP_NEXTENDO"), QStringLiteral("1"));
         env.insert(QStringLiteral("KARTRECOMP_NEXTENDO_ACCOUNT"), auth->accountFile());
+        env.insert(QStringLiteral("KARTRECOMP_NEXTENDO_FRIENDS"), friendsFile());
         if (!nextendo_server->text().trimmed().isEmpty()) env.insert(QStringLiteral("KARTRECOMP_NEXTENDO_SERVER"), nextendo_server->text().trimmed());
         if (!nextendo_nat->text().trimmed().isEmpty()) env.insert(QStringLiteral("KARTRECOMP_NEXTENDO_NAT"), nextendo_nat->text().trimmed());
         return;

@@ -204,6 +204,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         mii_editor->setLocked(running);
         controller_mapper->setLocked(running);
         storage_page->setLocked(running || setup_page->isBuilding());
+        if (multiplayer_page) multiplayer_page->gameRunning(running);
         refreshMods();
         if (!running) {
             refreshControllers();

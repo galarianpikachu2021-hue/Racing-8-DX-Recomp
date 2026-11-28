@@ -34,10 +34,17 @@ public:
     /// the game should not start (sign in again).
     bool prepareLaunch(QString* error);
 
+    /// The game started / stopped: with Nextendo, the online session (presence, heartbeat, friend list) runs meanwhile.
+    void gameRunning(bool running);
+    /// The name the game shows for the player: the Nextendo username (first 10 characters) in Nextendo mode when signed in,
+    /// otherwise the Profile name field.
+    QString playerName() const;
+
     enum Online { Off = 0, Rooms = 1, Nextendo = 2 };
     Online online() const;
 
 private:
+    QString friendsFile() const;
     enum Mode { Host = 0, Join = 1 };
     void save() const;
     void refresh();

@@ -6,6 +6,8 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QEventLoop>
+#include <QSaveFile>
+#include <QJsonArray>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -293,4 +295,88 @@ bool NextendoAuth::refreshForLaunch(QString* error, int timeout_ms) {
     loop.exec();
     if (!ok && error) *error = why.isEmpty() ? tr("Nextendo did not answer in time; try again.") : why;
     return ok;
+}
+
+// ---- online session while the game runs ----
+
+void NextendoAuth::startSession(const QString& friends_file) {
+    stopSession();
+    friends_path = friends_file;
+    session_timer = new QTimer(this);
+    session_timer->setInterval(60 * 1000); // presence must be renewed within 90 s
+    connect(session_timer, &QTimer::timeout, this, &NextendoAuth::sessionTick);
+    session_timer->start();
+    sessionTick();
+}
+
+void NextendoAuth::stopSession() {
+    if (!session_timer) return;
+    session_timer->stop();
+    session_timer->deleteLater();
+    session_timer = nullptr;
+    postPresence(0);
+}
+
+void NextendoAuth::postPresence(int status) {
+    const QJsonObject acc = account();
+    const QString access = acc.value(QStringLiteral("access_token")).toString();
+    if (access.isEmpty()) return;
+    if (!net) net = new QNetworkAccessManager(this);
+    client = acc.value(QStringLiteral("client_id")).toString(QString::fromLatin1(kClientId));
+    api_base = acc.value(QStringLiteral("api")).toString(QString::fromLatin1(kDefaultApi));
+    QNetworkRequest req = apiRequest(QStringLiteral("/api/presence"), access);
+    req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    QJsonObject body{{QStringLiteral("status"), status}, {QStringLiteral("platform"), QStringLiteral("emulator")}};
+    if (status == 2) {
+        body.insert(QStringLiteral("app_id"), QStringLiteral("0100152000022000"));
+        body.insert(QStringLiteral("app_detail"), QStringLiteral("Mario Kart 8 Deluxe"));
+    }
+    QNetworkReply* r = net->post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    connect(r, &QNetworkReply::finished, r, &QObject::deleteLater);
+}
+
+void NextendoAuth::sessionTick() {
+    // Renew old tokens first (the refresh is quick; a failure leaves the old ones and is retried next minute).
+    QJsonObject acc = account();
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    const bool access_old = now - acc.value(QStringLiteral("obtained_at")).toInteger() > acc.value(QStringLiteral("expires_in")).toInt(3600) - 300;
+    const bool nex_old = now - acc.value(QStringLiteral("nex_token_at")).toInteger() > acc.value(QStringLiteral("nex_token_expires_in")).toInt(86400) - 3600;
+    if (access_old || nex_old) {
+        refreshForLaunch(nullptr, 15000);
+        acc = account();
+    }
+    if (!session_timer) return;
+    postPresence(2);
+    if (!net) net = new QNetworkAccessManager(this);
+    // Heartbeat: marks the emulator as connected on the account page (game token).
+    const QString nex = acc.value(QStringLiteral("nex_token")).toString();
+    if (!nex.isEmpty()) {
+        QNetworkRequest req = apiRequest(QStringLiteral("/api/nex-session"), nex);
+        req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+        QNetworkReply* r = net->post(req, QByteArray("{}"));
+        connect(r, &QNetworkReply::finished, r, &QObject::deleteLater);
+    }
+    // Friends for the game's friend list: pid, name, presence.
+    QNetworkReply* f = net->get(apiRequest(QStringLiteral("/api/friends?images=0"), acc.value(QStringLiteral("access_token")).toString()));
+    connect(f, &QNetworkReply::finished, this, [this, f] {
+        f->deleteLater();
+        if (f->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200 || friends_path.isEmpty()) return;
+        const QJsonArray in = QJsonDocument::fromJson(f->readAll()).object().value(QStringLiteral("friends")).toArray();
+        QJsonArray out;
+        for (const QJsonValue& v : in) {
+            const QJsonObject o = v.toObject();
+            const QJsonObject p = o.value(QStringLiteral("presence")).toObject();
+            QJsonObject e{{QStringLiteral("pid"), o.value(QStringLiteral("pid"))},
+                          {QStringLiteral("username"), o.value(QStringLiteral("username"))},
+                          {QStringLiteral("favorite"), o.value(QStringLiteral("favorite")).toBool()},
+                          {QStringLiteral("status"), p.value(QStringLiteral("status")).toInt()},
+                          {QStringLiteral("app_id"), p.value(QStringLiteral("app_id")).toString()}};
+            out.append(e);
+        }
+        QSaveFile save(friends_path);
+        if (save.open(QIODevice::WriteOnly)) {
+            save.write(QJsonDocument(QJsonObject{{QStringLiteral("friends"), out}}).toJson(QJsonDocument::Compact));
+            save.commit();
+        }
+    });
 }
