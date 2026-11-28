@@ -36,6 +36,8 @@ qt_add_executable(kartrecomp
     src/mii_editor.h
     src/multiplayer_page.cpp
     src/multiplayer_page.h
+    src/nextendo_auth.cpp
+    src/nextendo_auth.h
     src/storage_page.cpp
     src/storage_page.h
     src/overlay_settings.cpp

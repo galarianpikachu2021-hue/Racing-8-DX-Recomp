@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "multiplayer_page.h"
+#include "nextendo_auth.h"
 
+#include <algorithm>
 #include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QComboBox>
+#include <QJsonObject>
+#include <QStandardPaths>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -35,10 +40,9 @@ QStringList LocalAddresses() {
 
 MultiplayerPage::MultiplayerPage(QWidget* parent) : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
-    auto* intro = new QLabel(tr("Play <b>Wireless Play</b> (the game's local wireless mode) with people who are not in the same room as you. "
-                                "Every player's game joins the same <i>room</i>, a small relay server, and sees the others' sessions as "
-                                "if they were nearby consoles. One player hosts the room from this launcher; the others join it with the "
-                                "host's address. Rooms run by suyu/yuzu-style room servers work too."));
+    auto* intro = new QLabel(tr("Play with other people over the internet, in one of two ways: <b>Rooms</b> play the game's <i>Wireless "
+                                "Play</i> through a small relay server that one player hosts from this launcher; <b>Nextendo Network</b> "
+                                "plays the game's <i>Online Play</i> on Nextendo's servers with a Nextendo account."));
     intro->setWordWrap(true);
     layout->addWidget(intro);
 
@@ -54,11 +58,13 @@ MultiplayerPage::MultiplayerPage(QWidget* parent) : QWidget(parent) {
     profile_layout->addRow(tr("Profile name:"), profile_name);
     layout->addWidget(profile_row);
 
-    enabled = new QCheckBox(tr("Enable online play"));
-    QFont f = enabled->font();
-    f.setBold(true);
-    enabled->setFont(f);
-    layout->addWidget(enabled);
+    auto* online_row = new QWidget;
+    auto* online_form = new QFormLayout(online_row);
+    online_form->setContentsMargins(0, 0, 0, 0);
+    online_combo = new QComboBox;
+    online_combo->addItems({tr("Off"), tr("Rooms (Wireless Play over a relay server)"), tr("Nextendo Network (Online Play)")});
+    online_form->addRow(tr("<b>Online play:</b>"), online_combo);
+    layout->addWidget(online_row);
 
     settings = new QGroupBox(tr("Room"));
     auto* form = new QFormLayout(settings);
@@ -114,20 +120,57 @@ MultiplayerPage::MultiplayerPage(QWidget* parent) : QWidget(parent) {
     form->addRow(tr("This computer:"), host_row);
     layout->addWidget(settings);
 
+    nextendo_box = new QGroupBox(tr("Nextendo Network"));
+    auto* nform = new QFormLayout(nextendo_box);
+    nextendo_status = new QLabel;
+    nextendo_status->setWordWrap(true);
+    nform->addRow(tr("Account:"), nextendo_status);
+    auto* nbuttons = new QWidget;
+    auto* nb = new QHBoxLayout(nbuttons);
+    nb->setContentsMargins(0, 0, 0, 0);
+    nextendo_sign_in = new QPushButton(tr("Sign in with Nextendo"));
+    nextendo_sign_in->setToolTip(tr("Opens nextendo.network in your browser; you sign in there (the launcher never sees your password)."));
+    nextendo_sign_out = new QPushButton(tr("Sign out"));
+    nb->addWidget(nextendo_sign_in);
+    nb->addWidget(nextendo_sign_out);
+    nb->addStretch();
+    nform->addRow(QString(), nbuttons);
+    nextendo_client = new QLineEdit;
+    nextendo_client->setPlaceholderText(tr("this launcher's Nextendo client id (nxc_...)"));
+    nform->addRow(tr("Client id:"), nextendo_client);
+    nextendo_server = new QLineEdit;
+    nextendo_server->setPlaceholderText(tr("automatic (nex.nextendo.network); only for a private server"));
+    nform->addRow(tr("Server address:"), nextendo_server);
+    nextendo_nat = new QLineEdit;
+    nextendo_nat->setPlaceholderText(tr("automatic (nat.nextendo.network); only for a private server"));
+    nform->addRow(tr("NAT check address:"), nextendo_nat);
+    auto* nnote = new QLabel(tr("Needs a Nextendo account (confirmed e-mail, linked Discord) and a game built from the <b>4.0.1</b> update: "
+                                "Nextendo only accepts that version. In the game, choose <i>Online Play</i>."));
+    nnote->setWordWrap(true);
+    nform->addRow(nnote);
+    layout->addWidget(nextendo_box);
+    auth = new NextendoAuth(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + QStringLiteral("/nextendo_account.json"), this);
+
     hint = new QLabel;
     hint->setWordWrap(true);
     layout->addWidget(hint);
-    auto* how = new QLabel(tr("<b>How to play:</b> everyone enables online play here and presses Play. In the game, open <i>Wireless "
+    rooms_how = new QLabel(tr("<b>How to play in a room:</b> everyone chooses Rooms here and presses Play. In the game, open <i>Wireless "
                               "Play</i>: one player chooses <i>Create Room</i>, the others pick that session from the lobby list. "
                               "Games of different versions (3.0.4 / 4.0.1) cannot play together."));
-    how->setWordWrap(true);
-    layout->addWidget(how);
+    rooms_how->setWordWrap(true);
+    layout->addWidget(rooms_how);
     layout->addStretch();
 
     // Settings (the old Multiplayer tab's "mode" 1 = join, 2 = host, 0 = off carries over).
     QSettings s;
     const int old_mode = s.value(QStringLiteral("multiplayer/mode"), 0).toInt();
-    enabled->setChecked(s.value(QStringLiteral("multiplayer/enabled"), old_mode != 0).toBool());
+    // online/mode: 0 off, 1 rooms, 2 Nextendo. Older launchers only had "multiplayer/enabled" (= rooms).
+    const int online_mode = s.contains(QStringLiteral("online/mode")) ? s.value(QStringLiteral("online/mode")).toInt()
+                                                                      : (s.value(QStringLiteral("multiplayer/enabled"), old_mode != 0).toBool() ? 1 : 0);
+    online_combo->setCurrentIndex(std::clamp(online_mode, 0, 2));
+    nextendo_client->setText(s.value(QStringLiteral("nextendo/client_id")).toString());
+    nextendo_server->setText(s.value(QStringLiteral("nextendo/server")).toString());
+    nextendo_nat->setText(s.value(QStringLiteral("nextendo/nat")).toString());
     const int m = s.contains(QStringLiteral("multiplayer/role")) ? s.value(QStringLiteral("multiplayer/role")).toInt() : (old_mode == 1 ? Join : Host);
     modes->button(m == Join ? Join : Host)->setChecked(true);
     nickname->setText(s.value(QStringLiteral("multiplayer/nickname")).toString());
@@ -142,7 +185,26 @@ MultiplayerPage::MultiplayerPage(QWidget* parent) : QWidget(parent) {
         save();
         refresh();
     };
-    connect(enabled, &QCheckBox::toggled, this, changed);
+    connect(online_combo, &QComboBox::currentIndexChanged, this, changed);
+    for (auto* e : {nextendo_client, nextendo_server, nextendo_nat}) connect(e, &QLineEdit::textChanged, this, changed);
+    connect(nextendo_sign_in, &QPushButton::clicked, this, [this] {
+        if (auth->busy()) {
+            auth->cancel();
+            refreshNextendo();
+            return;
+        }
+        auth->signIn(nextendo_client->text());
+        refreshNextendo();
+    });
+    connect(nextendo_sign_out, &QPushButton::clicked, this, [this, changed] {
+        auth->signOut();
+        changed();
+    });
+    connect(auth, &NextendoAuth::signedIn, this, [changed](const QString&) { changed(); });
+    connect(auth, &NextendoAuth::failed, this, [this, changed](const QString& why) {
+        changed();
+        hint->setText(QStringLiteral("<span style='color:#c33'>%1</span>").arg(why.toHtmlEscaped()));
+    });
     connect(modes, &QButtonGroup::idToggled, this, [changed](int, bool on) {
         if (on) changed();
     });
@@ -159,11 +221,60 @@ int MultiplayerPage::mode() const {
     return modes->checkedId() == Join ? Join : Host;
 }
 
+MultiplayerPage::Online MultiplayerPage::online() const { return static_cast<Online>(std::clamp(online_combo->currentIndex(), 0, 2)); }
+
+void MultiplayerPage::setAccountFile(const QString& path) {
+    if (path.isEmpty() || path == auth->accountFile()) return;
+    auth->deleteLater();
+    auth = new NextendoAuth(path, this);
+    const auto changed = [this] {
+        save();
+        refresh();
+    };
+    connect(auth, &NextendoAuth::signedIn, this, [changed](const QString&) { changed(); });
+    connect(auth, &NextendoAuth::failed, this, [this, changed](const QString& why) {
+        changed();
+        hint->setText(QStringLiteral("<span style='color:#c33'>%1</span>").arg(why.toHtmlEscaped()));
+    });
+    refresh();
+}
+
+bool MultiplayerPage::prepareLaunch(QString* error) {
+    if (online() != Nextendo) return true;
+    if (const QString p = problem(); !p.isEmpty()) {
+        if (error) *error = p;
+        return false;
+    }
+    const bool ok = auth->refreshForLaunch(error);
+    refresh();
+    return ok;
+}
+
+void MultiplayerPage::setGameVersion(const QString& version) {
+    game_version = version;
+    refresh();
+}
+
+void MultiplayerPage::refreshNextendo() {
+    const QJsonObject acc = auth->account();
+    const QString name = acc.value(QStringLiteral("display_name")).toString(acc.value(QStringLiteral("username")).toString());
+    if (auth->busy()) nextendo_status->setText(tr("Waiting for the browser sign-in…"));
+    else if (acc.value(QStringLiteral("access_token")).toString().isEmpty()) nextendo_status->setText(tr("not signed in"));
+    else nextendo_status->setText(tr("signed in as <b>%1</b>").arg((name.isEmpty() ? tr("(unknown)") : name).toHtmlEscaped()));
+    nextendo_sign_in->setText(auth->busy() ? tr("Cancel sign-in") : tr("Sign in with Nextendo"));
+    nextendo_sign_out->setEnabled(!auth->busy() && !acc.isEmpty());
+}
+
 void MultiplayerPage::save() const {
     QSettings s;
-    s.setValue(QStringLiteral("multiplayer/enabled"), enabled->isChecked());
+    const bool rooms = online() == Rooms;
+    s.setValue(QStringLiteral("online/mode"), static_cast<int>(online()));
+    s.setValue(QStringLiteral("multiplayer/enabled"), rooms); // older launchers
     s.setValue(QStringLiteral("multiplayer/role"), mode());
-    s.setValue(QStringLiteral("multiplayer/mode"), enabled->isChecked() ? (mode() == Join ? 1 : 2) : 0); // older launchers
+    s.setValue(QStringLiteral("multiplayer/mode"), rooms ? (mode() == Join ? 1 : 2) : 0); // older launchers
+    s.setValue(QStringLiteral("nextendo/client_id"), nextendo_client->text().trimmed());
+    s.setValue(QStringLiteral("nextendo/server"), nextendo_server->text().trimmed());
+    s.setValue(QStringLiteral("nextendo/nat"), nextendo_nat->text().trimmed());
     s.setValue(QStringLiteral("multiplayer/nickname"), nickname->text());
     s.setValue(QStringLiteral("profile/name"), profile_name->text());
     s.setValue(QStringLiteral("multiplayer/room_name"), room_name->text());
@@ -182,7 +293,11 @@ QString MultiplayerPage::joinDetails() const {
 }
 
 void MultiplayerPage::refresh() {
-    const bool on = enabled->isChecked();
+    const bool on = online() == Rooms;
+    settings->setVisible(on);
+    rooms_how->setVisible(on);
+    nextendo_box->setVisible(online() == Nextendo);
+    refreshNextendo();
     const bool host = mode() == Host;
     settings->setEnabled(on);
     room_name->setEnabled(on && host);
@@ -193,7 +308,9 @@ void MultiplayerPage::refresh() {
     host_addresses->setText(local.isEmpty() ? tr("no network found") : local.join(QStringLiteral(", ")) + tr(" (on your network)"));
 
     const QString p = problem();
-    if (!on) hint->setText(tr("Online play is off: the game plays as before (Wireless Play only finds nothing)."));
+    if (online() == Off) hint->setText(tr("Online play is off: the game plays as before (Wireless Play finds nothing, Online Play returns to the menu)."));
+    else if (online() == Nextendo) hint->setText(p.isEmpty() ? tr("Ready: press Play and choose Online Play in the game.")
+                                                             : QStringLiteral("<span style='color:#c33'>%1</span>").arg(p.toHtmlEscaped()));
     else if (!p.isEmpty()) hint->setText(QStringLiteral("<span style='color:#c33'>%1</span>").arg(p.toHtmlEscaped()));
     else if (host)
         hint->setText(tr("You host the room while the game runs. Players on your network join with the address above; players "
@@ -207,7 +324,13 @@ QString MultiplayerPage::roomNickname() const {
 }
 
 QString MultiplayerPage::problem() const {
-    if (!enabled->isChecked()) return {};
+    if (online() == Off) return {};
+    if (online() == Nextendo) {
+        if (!game_version.isEmpty() && game_version != QLatin1String("4.0.1"))
+            return tr("Nextendo only accepts game version 4.0.1; this game is built from %1 (Setup: pick the 4.0.1 update).").arg(game_version);
+        if (auth->account().value(QStringLiteral("access_token")).toString().isEmpty()) return tr("Sign in with Nextendo first.");
+        return {};
+    }
     static const QRegularExpression nick(QStringLiteral("^[a-zA-Z0-9._\\- ]{4,20}$"));
     if (!nick.match(roomNickname()).hasMatch())
         return tr("The room nickname must be 4 to 20 letters, digits, spaces, dots, dashes or underscores (it is the profile name "
@@ -220,7 +343,14 @@ QString MultiplayerPage::problem() const {
 
 void MultiplayerPage::apply(QProcessEnvironment& env) const {
     if (!profile_name->text().trimmed().isEmpty()) env.insert(QStringLiteral("KARTRECOMP_PROFILE_NAME"), profile_name->text().trimmed());
-    if (!enabled->isChecked() || !problem().isEmpty()) return;
+    if (online() == Off || !problem().isEmpty()) return;
+    if (online() == Nextendo) {
+        env.insert(QStringLiteral("KARTRECOMP_NEXTENDO"), QStringLiteral("1"));
+        env.insert(QStringLiteral("KARTRECOMP_NEXTENDO_ACCOUNT"), auth->accountFile());
+        if (!nextendo_server->text().trimmed().isEmpty()) env.insert(QStringLiteral("KARTRECOMP_NEXTENDO_SERVER"), nextendo_server->text().trimmed());
+        if (!nextendo_nat->text().trimmed().isEmpty()) env.insert(QStringLiteral("KARTRECOMP_NEXTENDO_NAT"), nextendo_nat->text().trimmed());
+        return;
+    }
     const QString pass = password->text();
     if (mode() == Host) {
         env.insert(QStringLiteral("KARTRECOMP_ROOM_HOST"), QString::number(port->value()) + (pass.isEmpty() ? QString() : QLatin1Char(':') + pass));

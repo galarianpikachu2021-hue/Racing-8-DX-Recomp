@@ -21,7 +21,8 @@ kart_test(ctgp_tables)
 kart_test(storage)
 kart_test(aspect_ui)
 # The launcher's Online play tab (a widget: built from its source with Qt Widgets).
-add_executable(test_multiplayer_page test_multiplayer_page.cpp ../app/src/multiplayer_page.cpp ../app/src/multiplayer_page.h)
+add_executable(test_multiplayer_page test_multiplayer_page.cpp ../app/src/multiplayer_page.cpp ../app/src/multiplayer_page.h
+               ../app/src/nextendo_auth.cpp ../app/src/nextendo_auth.h)
 target_include_directories(test_multiplayer_page PRIVATE ../app/src)
 target_link_libraries(test_multiplayer_page PRIVATE Qt6::Widgets Qt6::Network Qt6::Test)
 add_test(NAME multiplayer_page COMMAND test_multiplayer_page)
