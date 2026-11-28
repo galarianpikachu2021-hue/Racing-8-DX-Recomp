@@ -125,24 +125,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setWindowTitle(QStringLiteral("KartRecomp"));
     resize(820, 600);
 
-    // Seven tabs, each setting in one place: Setup (game files, build, where the game is kept), Play, Graphics (everything the
-    // in-game menu also has), Controllers, Mods (with DLC), Miis, Online play.
+    // Each setting in one place: Setup (game files, build), Play, Storage (where the game is kept; file clean-up settings later),
+    // Graphics (everything the in-game menu also has), Controllers, Mods (with DLC), Miis, Online play.
     tabs = new QTabWidget;
     tabs->setUsesScrollButtons(true);
     setup_page = new SetupPage;
-    {
-        auto* setup_tab = new QWidget;
-        auto* lay = new QVBoxLayout(setup_tab);
-        lay->setContentsMargins(0, 0, 0, 0);
-        lay->addWidget(setup_page);
-        auto* storage_box = new QGroupBox(tr("Where the game is kept"));
-        auto* storage_lay = new QVBoxLayout(storage_box);
-        storage_lay->addWidget(storage_page = new StoragePage);
-        lay->addWidget(storage_box);
-        tabs->addTab(scrolled(setup_tab), tr("Setup"));
-    }
+    tabs->addTab(scrolled(setup_page), tr("Setup"));
     connect(setup_page, &SetupPage::playRequested, this, &MainWindow::launch); // one place starts the game
     tabs->addTab(scrolled(buildPlayTab()), tr("Play"));
+    tabs->addTab(scrolled(storage_page = new StoragePage), tr("Storage")); // beside Setup and Play: a full device needs it first
     tabs->addTab(scrolled(buildGraphicsTab()), tr("Graphics"));
     tabs->addTab(scrolled(buildControllersTab()), tr("Controllers"));
     tabs->addTab(scrolled(buildModsTab()), tr("Mods"));
@@ -248,7 +239,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         setup_page->stopAndWait();
     }
     if (storage_page->isMoving()) {
-        QMessageBox::information(this, tr("Storage"), tr("The game is being moved. Wait until it is done, or cancel it on the Setup tab."));
+        QMessageBox::information(this, tr("Storage"), tr("The game is being moved. Wait until it is done, or cancel it on the Storage tab."));
         event->ignore();
         return;
     }
@@ -1122,7 +1113,7 @@ QWidget* MainWindow::buildModsTab() {
     auto* note = new QLabel(tr("Mods for the game. Standard Mario Kart 8 Deluxe data mods work: a folder or zip with a romfs (and exefs) folder, "
                                "in the usual layouts (plain, Atmosphere's atmosphere/contents/..., or yuzu's load/...). Their files are layered over "
                                "the game's own. Code patches (exefs, IPS) cannot be applied to this recompiled build and are marked. Imported mods "
-                               "are kept with the game (see Setup, Where the game is kept)."));
+                               "are kept with the game (see the Storage tab)."));
     note->setWordWrap(true);
     mods_list = new QListWidget;
     mod_details = new QLabel;
