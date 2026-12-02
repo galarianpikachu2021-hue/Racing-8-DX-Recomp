@@ -22,7 +22,7 @@ Engine (fork, uncommitted diffs; must be exported to `patches/suyu/` before the 
 - Diagnostics: `KARTRECOMP_SAFE_FLOATS`, output-height log line, `KARTRECOMP_UBO_LATE_CHECK`, `KARTRECOMP_NO_UBO_SNAPSHOT`.
 
 ## State on 2026-12-01 (everything below is on local `prtest`; the user asked for a push to `main` when done)
-- Engine patches re-exported (0004 folded into 0001/0002; 3 files) and checked against a clean checkout; **engine stamp 6ccc5ff719-abi6**
+- Engine patches re-exported (0004 folded into 0001/0002; 3 files) and checked against a clean checkout; **engine stamp a3f578ab43-abi6**
   (both places set). Release-candidate AppImage `local/b235/release-perf12` passes `tests/test_release_contents.sh` and the clean-machine
   `tests/acceptance-linux.sh` (Setup 201 s, 59.8 fps, nothing outside the fresh folders touched). 19 launcher tests pass.
 - **Updater decision:** the 0.2.5 betas report version 0.2.5, so they will never be offered the final `v0.2.5` as newer. They need a tag
@@ -75,4 +75,4 @@ Engine (fork, uncommitted diffs; must be exported to `patches/suyu/` before the 
   `x86-64` (`BuildRunner::TargetArch()`, `KARTRECOMP_TARGET_ARCH` forces one). The generated code's vector/FMA fast paths are guarded by
   the compiler's feature macros, so a lower level only drops them (same results, slower). Compiled one real unit at v2 and v3: both build.
 - The engine is baseline x86-64 (+SSE4.1); its native-function FMA code now turns itself off at run time on a CPU without FMA.
-- Not tested on a real non-AVX2 CPU (none here); the reporter of #56 was asked for their CPU. Stamp changes to 6ccc5ff719-abi6 (engine patch).
+- Not tested on a real non-AVX2 CPU (none here); the reporter of #56 was asked for their CPU. Stamp changes to a3f578ab43-abi6 (engine patch).

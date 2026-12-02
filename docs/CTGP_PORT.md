@@ -176,3 +176,8 @@ Known limits / next:
   the same few messages on every track and nothing track-specific: vertex attribute `R8_UINT`/`R8G8B8A8_UINT` read as float
   (VUID-08733, game vertex formats), the motion-vector shader's debug image `vis_out` declared `rgb10_a2` but bound as `rg16f` (never
   written unless `KARTRECOMP_MV_DEBUG`), a 3D-image barrier `layerCount` warning, unconsumed outputs, objects left at device destroy.
+
+## 2026-12-02 (evening): ceremony trophy off by default, bloom at supersampling
+- The DLC trophy with the cup's emblem (H_AwardTrophy, `Trophy/CTGP/<icon>.szs`) is **off by default** (`KARTRECOMP_CTGP_TROPHIES=1` turns the engine hook and the launcher's file making on): the user saw the game's own emblem over ours, and the log had 8 "call to null" recoveries when the ceremony scene was built, so other parts of the scene still follow the course record's cup (Mushroom for CTGP courses). The ceremony background (first track's picture) stays. To finish the trophy: find every read of the cup in the ceremony scene (0xc80 loads at 0x501a00 / 0x502274, the 2D trophy panes `L_Trophy_*`) and make them agree, or patch the Kinoko trophy's emblem instead of switching to the DLC one.
+- Music glitch on the second race: a 3-race CTGP Grand Prix audio dump (`KARTRECOMP_AUDIO_DUMP=au.raw`, `tools/audio-peaks.py`) shows no clip, burst or dropout at the start of race 2 (levels match race 1); not reproduced in the signal.
+- DLC page: R / L / d-pad paging reaches the CTGP cups in a scripted run (Boo, Blooper, Bell ...); the report could not be reproduced.

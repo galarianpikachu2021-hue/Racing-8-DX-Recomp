@@ -16509,10 +16509,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..09e8509459
+index 0000000000..a7d128135c
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,10666 @@
+@@ -0,0 +1,10668 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -23546,7 +23546,9 @@ index 0000000000..09e8509459
 +                ui_pass = ImageKey{c.Ex().colors[0].pool, c.Ex().colors[0].offset, TexelClass(info->format), c.Ex().colors[0].width, c.Ex().colors[0].height} == *ui_key;
 +            }
 +        }
-+        if (!post_phase) cur_scale = ui_pass ? out_scale : frame_scene_scale;
++        // Supersampling: from the averaging point on, the effect chain (bloom, tonemap) runs at the output scale as at 100%; at the scene
++        // scale its fixed kernels were half as wide on screen at 200% (the bloom glow shrank).
++        if (!post_phase) cur_scale = (ui_pass || ss_alias) ? out_scale : frame_scene_scale;
 +    }
 +
 +    /// The UI layouts are the launcher's ultrawide ones: stretch the UI over the wide picture in every frame.

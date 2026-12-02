@@ -479,6 +479,12 @@ QList<CupInfo> ReadCups(const QString& mod_dir) {
     return out;
 }
 
+/// The DLC trophy with the cup's emblem is off by default (it showed two emblems over each other in the game): KARTRECOMP_CTGP_TROPHIES=1.
+bool TrophiesWanted() {
+    static const bool on = qEnvironmentVariable("KARTRECOMP_CTGP_TROPHIES") == QLatin1String("1");
+    return on;
+}
+
 QString TrophyPath(const QString& mod_dir, const QString& icon) { return QDir(mod_dir).filePath(QStringLiteral("romfs/Trophy/CTGP/%1.szs").arg(icon)); }
 QString BgPath(const QString& mod_dir, const QString& folder) {
     return QDir(mod_dir).filePath(QStringLiteral("romfs/UI/cmn/ending/ym_AwardBG_%1_00^o.bntx").arg(folder));
@@ -672,13 +678,13 @@ QByteArray MakeAwardBg(const QByteArray& pict, QString* error) {
     return out;
 }
 
-bool HasVanillaInputs(const QString& vanilla_dir) { return QFileInfo::exists(VanillaTrophy(vanilla_dir)); }
+bool HasVanillaInputs(const QString& vanilla_dir) { return TrophiesWanted() && QFileInfo::exists(VanillaTrophy(vanilla_dir)); }
 
 bool UpToDate(const QString& mod_dir) {
     const QList<CupInfo> cups = ReadCups(mod_dir);
     for (const CupInfo& c : cups) {
         if (QFileInfo::exists(PicturePath(mod_dir, c.first_folder)) && !QFileInfo::exists(BgPath(mod_dir, c.first_folder))) return false;
-        if (!QFileInfo::exists(TrophyPath(mod_dir, c.icon))) return false;
+        if (TrophiesWanted() && !QFileInfo::exists(TrophyPath(mod_dir, c.icon))) return false;
     }
     return true;
 }

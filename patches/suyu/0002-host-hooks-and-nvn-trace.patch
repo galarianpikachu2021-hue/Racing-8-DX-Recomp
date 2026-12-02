@@ -3342,10 +3342,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..55a5d1b55b
+index 0000000000..add7c48ea0
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,1889 @@
+@@ -0,0 +1,1894 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/ctgp_dx.h"
 +
@@ -3863,8 +3863,13 @@ index 0000000000..55a5d1b55b
 +
 +bool H_AwardTrophy(RecompHooks::HookContext& ctx, const Site&) {
 +    // Before "str w8, [x19, #0xac]" (the trophy index): w25 = course index of the first race of the Grand Prix, w8 = the trophy index.
++    // Off unless KARTRECOMP_CTGP_TROPHIES=1: with the DLC trophy forced the rest of the ceremony scene (its other parts still follow the
++    // course record's cup) showed the game's own emblem over ours and recovered from null calls; the cups keep the game's trophy.
++    static const bool wanted = [] { const char* v = std::getenv("KARTRECOMP_CTGP_TROPHIES"); return v && *v == '1'; }();
 +    std::string icon;
-+    if (const Course* c = CtgpCourseByIndex(static_cast<u32>(ctx.x[25])); c && !c->folder.empty()) {
++    if (!wanted) {
++        // nothing: the game's own trophy
++    } else if (const Course* c = CtgpCourseByIndex(static_cast<u32>(ctx.x[25])); c && !c->folder.empty()) {
 +        if (const Cup* cup = CupById(c->cup); cup && HostFileExists("Trophy/CTGP/" + cup->icon + ".szs")) icon = cup->icon;
 +    }
 +    {

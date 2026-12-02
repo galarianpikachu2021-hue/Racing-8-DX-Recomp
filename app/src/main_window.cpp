@@ -1609,7 +1609,7 @@ void MainWindow::updateCtgpData() {
     runImport([root, out, args, env, exe, workDir](QString* err, const std::function<bool(int, int, const QString&)>& progress) {
         const QString tmp = ModAddon::VanillaUiDir(root);
         if (!QFileInfo::exists(QDir(tmp).filePath(QStringLiteral("UI/cmn/menu.sarc"))) && !DumpVanillaMenus(exe, workDir, args, env, tmp, err)) return false;
-        if (!QFileInfo::exists(QDir(tmp).filePath(QStringLiteral("Trophy/C1_1/C1_1.szs"))) && !DumpVanillaTrophy(exe, workDir, args, env, tmp, err)) return false;
+        if (qEnvironmentVariable("KARTRECOMP_CTGP_TROPHIES") == QLatin1String("1") && !QFileInfo::exists(QDir(tmp).filePath(QStringLiteral("Trophy/C1_1/C1_1.szs"))) && !DumpVanillaTrophy(exe, workDir, args, env, tmp, err)) return false;
         return CtgpCeremony::Build(out, tmp, err, progress);
     });
 }
@@ -1646,7 +1646,7 @@ void MainWindow::importCtgp() {
         ModAddon::SetModEnabled(root, QStringLiteral("CTGP DX (tracks)"), false, &old_error); // the old slot-replacing conversion must not stay on
         if (!CtgpConvert::Convert(zip, tmp, out, options, error, progress)) return false;
         // The Grand Prix ceremony of the cups: the first track's picture as background, the DLC trophy with the cup's emblem.
-        if (!QFileInfo::exists(QDir(tmp).filePath(QStringLiteral("Trophy/C1_1/C1_1.szs"))) && !DumpVanillaTrophy(exe, workDir, args, env, tmp, error)) return false;
+        if (qEnvironmentVariable("KARTRECOMP_CTGP_TROPHIES") == QLatin1String("1") && !QFileInfo::exists(QDir(tmp).filePath(QStringLiteral("Trophy/C1_1/C1_1.szs"))) && !DumpVanillaTrophy(exe, workDir, args, env, tmp, error)) return false;
         return CtgpCeremony::Build(out, tmp, error);
     });
 }
