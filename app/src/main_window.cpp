@@ -141,6 +141,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     tabs->addTab(scrolled(multiplayer_page = new MultiplayerPage), tr("Online play"));
     connect(setup_page, &SetupPage::buildingChanged, storage_page, [this](bool building) { storage_page->setLocked(building || game.state() != QProcess::NotRunning); });
     storage_page->setBusyCheck([this] { return importing || setup_page->isBuilding() || game.state() != QProcess::NotRunning; });
+    connect(storage_page, &StoragePage::importedFiles, this, [this](bool game_files, bool mods) {
+        if (game_files) setup_page->refreshInstalled(); // the files are in the content folder now: the Setup page shows them
+        if (mods) {
+            refreshMods();
+            syncTextMerge();
+        }
+    });
     connect(storage_page, &StoragePage::movingChanged, this, [this](bool moving) { // every other page reads or writes the files that move
         for (int i = 0; i < tabs->count(); ++i)
             if (tabs->widget(i) != tabs->currentWidget()) tabs->setTabEnabled(i, !moving);
@@ -333,6 +340,18 @@ QWidget* MainWindow::buildPlayTab() {
     auto* update_button = new QPushButton(tr("Check for updates"));
     connect(update_button, &QPushButton::clicked, this, [this] { updater->check(false); });
     buttons->addWidget(update_button);
+    // Which releases the launcher offers: full releases only, or betas as well (they are tried by testers first and can be rough).
+    auto* channel_combo = new QComboBox;
+    channel_combo->addItem(tr("Updates: releases only"), QStringLiteral("release"));
+    channel_combo->addItem(tr("Updates: releases and betas"), QStringLiteral("beta"));
+    channel_combo->setToolTip(tr("Betas are test versions: they arrive earlier and may have bugs. Switching back to releases only keeps what you "
+                                 "have; the launcher offers the next full release."));
+    channel_combo->setCurrentIndex(Updater::channel() == QLatin1String("beta") ? 1 : 0);
+    connect(channel_combo, &QComboBox::currentIndexChanged, this, [this, channel_combo] {
+        Updater::setChannel(channel_combo->currentData().toString());
+        updater->check(false); // answers at once, so the choice is visible
+    });
+    buttons->addWidget(channel_combo);
     buttons->addStretch();
     buttons->addWidget(stop_button);
     buttons->addWidget(play_button);
@@ -793,9 +812,11 @@ void MainWindow::packageAppImage() {
     link(game_dir.filePath(QStringLiteral("mods")), data.filePath(QStringLiteral("mods")));
     // Saves (and the rest of the emulated NAND) are copied once; the firmware next to them is linked from the installed suyu.
     const QDir suyu(QDir(package.suyuHome()).filePath(QStringLiteral("suyu")));
-    if (!data.exists(QStringLiteral("nand"))) {
-        QProcess::execute(QStringLiteral("cp"), {QStringLiteral("-a"), game_dir.filePath(QStringLiteral("user/nand")), data.filePath(QStringLiteral("nand"))});
-        const QString fw = data.filePath(QStringLiteral("nand/system/Contents"));
+    if (!data.exists(QStringLiteral("system/nand"))) {
+        QDir().mkpath(data.filePath(QStringLiteral("system")));
+        const QString dev_nand = QFileInfo::exists(game_dir.filePath(QStringLiteral("user/system/nand"))) ? QStringLiteral("user/system/nand") : QStringLiteral("user/nand");
+        QProcess::execute(QStringLiteral("cp"), {QStringLiteral("-a"), game_dir.filePath(dev_nand), data.filePath(QStringLiteral("system/nand"))});
+        const QString fw = data.filePath(QStringLiteral("system/nand/system/Contents"));
         if (QFileInfo::exists(suyu.filePath(QStringLiteral("nand/system/Contents")))) {
             QDir(fw).removeRecursively(); // the game folder's copy has no firmware in it
             QFile::link(suyu.filePath(QStringLiteral("nand/system/Contents")), fw);

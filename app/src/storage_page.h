@@ -7,9 +7,11 @@
 #include <functional>
 #include <thread>
 
+#include "emu_import.h"
 #include "setup_paths.h"
 
 class QComboBox;
+class QVBoxLayout;
 class QLabel;
 class QProgressBar;
 class QPushButton;
@@ -27,6 +29,8 @@ public:
 
 signals:
     void movingChanged(bool moving); ///< nothing else may use the files meanwhile
+    /// Files were brought in from another emulator: the Setup page and the mod list should look again.
+    void importedFiles(bool game, bool mods);
 
 protected:
     void showEvent(QShowEvent* e) override;
@@ -43,6 +47,14 @@ private:
     void finish(const QString& error, const QString& leftover);
     void refreshButtons();
 
+    // Bringing in files from another emulator (Eden, yuzu, ...): copies only.
+    void buildImportBox(QVBoxLayout* top);
+    void scanSource();
+    void chooseSourceFolder();
+    void runImport();
+    void importFinished(const QString& error, const QStringList& done, bool game, bool mods);
+    void refreshImportButtons();
+
     std::function<bool()> busy;
     DataLayout layout;
     QString current; ///< the chosen folder now ("" = standard)
@@ -51,7 +63,16 @@ private:
     QComboBox* drives = nullptr;
     QPushButton *folder_button = nullptr, *move_button = nullptr, *use_button = nullptr, *cancel_button = nullptr;
     QProgressBar* bar = nullptr;
-    std::thread measurer, mover;
+    class QGroupBox* import_box = nullptr;
+    QComboBox* import_source = nullptr;
+    class QCheckBox *import_keys = nullptr, *import_firmware = nullptr, *import_mods = nullptr, *import_save = nullptr, *import_game = nullptr;
+    QPushButton *import_browse = nullptr, *import_button = nullptr, *import_cancel = nullptr;
+    QLabel* import_status = nullptr;
+    QProgressBar* import_bar = nullptr;
+    EmuImport::Found found;
+    EmuImport::GameFiles games;
+    std::thread measurer, mover, importer, scanner;
+    bool importing = false, scanning = false;
     std::atomic<bool> stop{false}, cancel{false};
     bool measured = false, locked = false, moving = false, target_ok = false, target_used = false;
 };

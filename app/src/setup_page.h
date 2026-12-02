@@ -21,6 +21,11 @@ class QPushButton;
 class SetupPage : public QWidget {
     Q_OBJECT
 public:
+    /// Files were put in the data folder from outside (an import from another emulator): show them in the fields.
+    void refreshInstalled() {
+        adoptInstalled();
+        revalidate();
+    }
     explicit SetupPage(QWidget* parent = nullptr);
     ~SetupPage() override;
 
