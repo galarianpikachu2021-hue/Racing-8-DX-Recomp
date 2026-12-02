@@ -16506,7 +16506,7 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..11f582d0fa
+index 0000000000..67cbebca04
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 @@ -0,0 +1,10370 @@
@@ -21182,10 +21182,10 @@ index 0000000000..11f582d0fa
 +                                    ++late_changed;
 +                                    if (late_logged < 60) {
 +                                        ++late_logged;
-+                                        size_t first = 0;
-+                                        while (first < n && late_buf[first] == current_frame->snapshot.data()[u.snapshot - 1 + first]) ++first;
++                                        size_t first_diff = 0;
++                                        while (first_diff < n && late_buf[first_diff] == current_frame->snapshot.data()[u.snapshot - 1 + first_diff]) ++first_diff;
 +                                        LOG_INFO(Frontend, "ubo late change: frame {} pass {} draw {} ubo {:#x} size {} first diff at +{:#x}",
-+                                                 frames, pass_index, pass_draws, u.address, n, first);
++                                                 frames, pass_index, pass_draws, u.address, n, first_diff);
 +                                    }
 +                                }
 +                            }

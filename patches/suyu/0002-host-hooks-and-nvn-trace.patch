@@ -6438,10 +6438,10 @@ index 0000000000..276599a0bb
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..e528b9c3c7
+index 0000000000..a864a220e4
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,574 @@
+@@ -0,0 +1,580 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -6462,6 +6462,7 @@ index 0000000000..e528b9c3c7
 +
 +#include <fmt/format.h>
 +
++#include "common/cpu_features.h"
 +#include "common/logging/log.h"
 +#include "common/kart_native_fns.h"
 +#include "core/arm/recomp/host_hooks.h"
@@ -6926,6 +6927,11 @@ index 0000000000..e528b9c3c7
 +
 +void NoteModule(Core::System& system, std::span<const u8> image, u64 load_base, std::string_view name) {
 +    if (name != "main" || GetMode() == Mode::Off) return;
++    // The replacement uses FMA instructions: a CPU without them (a PC the game was built for with the older CPU level) runs the game's code.
++    if (!Common::g_cpu_caps.fma) {
++        LOG_INFO(Core_ARM, "native game functions: this CPU has no FMA; the game's code runs");
++        return;
++    }
 +    const std::vector<size_t> hits = KartNativeFns::Find(image.data(), image.size());
 +    if (hits.size() != 1) {
 +        LOG_INFO(Core_ARM, "native game functions: sphere-from-bones not found; the game's code runs");
@@ -27145,7 +27151,7 @@ index 0000000000..9a3d61d587
 +} // namespace Kernel::NativeServices
 diff --git a/src/core/hle/kernel/native_fs_backend.cpp b/src/core/hle/kernel/native_fs_backend.cpp
 new file mode 100644
-index 0000000000..ac7edb8a03
+index 0000000000..b5a824350a
 --- /dev/null
 +++ b/src/core/hle/kernel/native_fs_backend.cpp
 @@ -0,0 +1,195 @@
@@ -27240,7 +27246,7 @@ index 0000000000..ac7edb8a03
 +        return r.raw;
 +    }
 +    uint32_t Commit() override { return 0; } // writes reach the save folder directly (as the emulated service answered)
-+    uint32_t GetFreeSpace(int64_t* out) override {
++    uint32_t GetFreeSpaceBytes(int64_t* out) override {
 +        *out = static_cast<int64_t>(system.GetFileSystemController().GetFreeSpaceSize(storage));
 +        return 0;
 +    }
@@ -116100,7 +116106,7 @@ index 0000000000..cf1db4d43e
 +} // namespace KartRuntime::Services
 diff --git a/src/kart_runtime/services/filesystem.h b/src/kart_runtime/services/filesystem.h
 new file mode 100644
-index 0000000000..3a3ae27860
+index 0000000000..204e3c4ac4
 --- /dev/null
 +++ b/src/kart_runtime/services/filesystem.h
 @@ -0,0 +1,248 @@
@@ -116155,7 +116161,7 @@ index 0000000000..3a3ae27860
 +    virtual uint32_t OpenFile(const std::string& path, uint32_t mode, std::shared_ptr<FsFile>* out) = 0;
 +    virtual uint32_t OpenDirectory(const std::string& path, uint32_t mode, std::shared_ptr<FsDirectory>* out) = 0;
 +    virtual uint32_t Commit() = 0;
-+    virtual uint32_t GetFreeSpace(int64_t* out) = 0;
++    virtual uint32_t GetFreeSpaceBytes(int64_t* out) = 0;
 +    virtual uint32_t GetTotalSpace(int64_t* out) = 0;
 +    virtual uint32_t GetFileTimeStampRaw(const std::string& path, std::array<uint8_t, 0x20>* out) = 0;
 +};
@@ -116259,7 +116265,7 @@ index 0000000000..3a3ae27860
 +        s->On(10, [fs](Context& c) { c.SetResult(fs->Commit()); });
 +        s->On(11, [fs](Context& c) {
 +            int64_t v = 0;
-+            c.SetResult(fs->GetFreeSpace(&v));
++            c.SetResult(fs->GetFreeSpaceBytes(&v));
 +            c.Push(v);
 +        });
 +        s->On(12, [fs](Context& c) {

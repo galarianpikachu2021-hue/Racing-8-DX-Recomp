@@ -1,3 +1,23 @@
+# Windows session result: v0.2.5 from main (Windows session, 2026-12-02)
+
+Built from `main` 8a9a32d + the Windows commits below, **engine stamp cd927475cf-abi6** (differs from your db0dbe1b85 because three Windows
+fixes are folded into 0001/0002; please take them). Zip: stamp cd927475cf-abi6, 3429 files, no game/NVIDIA files, `tests/windows` pass, 20/20 ctest.
+
+Needed to compile with MSVC (all in the patches now):
+- `GetFreeSpace` is a Windows macro (winbase.h): `kart_runtime/services/filesystem.h` + `native_fs_backend.cpp` renamed the method to `GetFreeSpaceBytes`.
+- `vk_shadow_backend.cpp` ubo late check: the local `first` shadowed another (`/we4456`): renamed `first_diff`.
+- `native_game_fns.cpp`: the replacement uses FMA; it now returns early (game code runs) when `Common::g_cpu_caps.fma` is false. Affects Linux CPUs without FMA too.
+- 0002 on a CRLF checkout (`core.autocrlf=true`) fails to apply (`k_thread.cpp`, `ssl_types.h`); LF works (what fetch-fork.sh does with autocrlf false).
+
+Tested on Windows (NVIDIA, 5-minute runs unless noted):
+- Setup end to end on an old-layout data folder: migration into `system\` OK (saves, Miis, keys found), pipelines 5498/5498, game built and boots.
+- 1P race 60.0 fps (0/45 s under 58), 4P 59.7 fps avg (min 50.5), mods off.
+- CTGP DX (#28): 188 courses, 40 cups, 162 hooks; L/R on the cup screen scrolls one cup per press and stays; the extra cups show with their track pictures and platform label; a CTGP track races. Cup/track *names* are blank with an October import (the pack's `CTGPText.msbt` is not in the merged message files): "Update CTGP DX data..." in the Mods tab is the fix (not run).
+- Squeaky Clean Sprint (#43) at 4K and 1440p on NVIDIA: picture normal, no crash.
+
+Windows launcher changes in the same commits: free-RAM floor 2 GB (#52), build for the PC's CPU level (v2/v3 by cpuid; AVX2 PCs unchanged, stamp unchanged for v3; Play is off when the game was built for a newer CPU), tests.
+
+Not tested here: Wireless Play, full Grand Prix to the ceremony, DLSS, non-AVX2 build (code path only), Nextendo sign-in, emu import from Eden.
 # Windows session: build the v0.2.5 zip from `main` (Linux session, 2026-12-02)
 
 `main` now has everything for v0.2.5 on the Linux side (merge of `windows-port` d7ffa41 included; PRs #53 and #54 merged on GitHub).
