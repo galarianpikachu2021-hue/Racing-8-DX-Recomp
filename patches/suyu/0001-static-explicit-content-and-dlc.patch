@@ -16506,10 +16506,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..9163667bfe
+index 0000000000..e1707e5b66
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,10384 @@
+@@ -0,0 +1,10452 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -16583,6 +16583,71 @@ index 0000000000..9163667bfe
 +
 +namespace KartRecomp {
 +namespace {
++
++// ---- stall watchdog (Linux) ------------------------------------------------------------------------------------------------------
++// A rare freeze at the start-up menu movies was never caught. When the game stops presenting frames for a long time, the log gets one
++// report of every thread of the process: name, state, what it waits in (the kernel's view, no signals, no pauses) and its CPU time.
++// A thread that is blocked in a futex while the others sleep = a deadlock; one that burns CPU = a spin. KARTRECOMP_NO_WATCHDOG=1 turns it off.
++std::atomic<s64> g_last_present_ms{0};
++
++#ifdef __linux__
++std::string ReadSmall(const std::filesystem::path& p) {
++    std::ifstream f(p);
++    std::string s((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
++    while (!s.empty() && (s.back() == '\n' || s.back() == ' ')) s.pop_back();
++    return s;
++}
++void ReportStall(s64 seconds) {
++    LOG_WARNING(Frontend, "WATCHDOG: no frame presented for {} s; threads of the process follow", seconds);
++    std::error_code ec;
++    for (const auto& e : std::filesystem::directory_iterator("/proc/self/task", ec)) {
++        const std::string comm = ReadSmall(e.path() / "comm"), stat = ReadSmall(e.path() / "stat");
++        // stat: pid (comm) state ... utime(14) stime(15)
++        std::string state = "?", utime = "?", stime = "?";
++        if (const auto close = stat.rfind(')'); close != std::string::npos) {
++            std::istringstream is(stat.substr(close + 2));
++            std::string tok;
++            for (int i = 3; is >> tok; ++i) {
++                if (i == 3) state = tok;
++                if (i == 14) utime = tok;
++                if (i == 15) stime = tok;
++            }
++        }
++        std::string sc = ReadSmall(e.path() / "syscall");
++        if (sc.size() > 60) sc.resize(60);
++        LOG_WARNING(Frontend, "WATCHDOG: thread {} '{}' state {} cpu {}+{} ticks, wchan {}, syscall {}", e.path().filename().string(), comm,
++                    state, utime, stime, ReadSmall(e.path() / "wchan"), sc);
++    }
++}
++void StartStallWatchdog() {
++    static std::once_flag once;
++    std::call_once(once, [] {
++        if (const char* off = std::getenv("KARTRECOMP_NO_WATCHDOG"); off && *off == '1') return;
++        std::thread([] {
++            int reports = 0;
++            s64 reported_for = 0;
++            for (;;) {
++                std::this_thread::sleep_for(std::chrono::seconds(3));
++                const s64 last = g_last_present_ms.load(std::memory_order_relaxed);
++                if (last == 0) continue; // nothing presented yet: the game is still loading
++                const s64 now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
++                const s64 quiet = (now - last) / 1000;
++                if (quiet < 15) {
++                    reported_for = 0;
++                    continue;
++                }
++                if (reports < 6 && quiet >= reported_for + (reported_for == 0 ? 15 : 30)) {
++                    reported_for = quiet;
++                    ++reports;
++                    ReportStall(quiet);
++                }
++            }
++        }).detach();
++    });
++}
++#else
++void StartStallWatchdog() {}
++#endif
 +
 +using Core::NvnHost::Command;
 +using Core::NvnHost::DrawKind;
@@ -18028,6 +18093,8 @@ index 0000000000..9163667bfe
 +    }
 +
 +    void Present(const TextureDesc& texture, u32) override {
++        g_last_present_ms.store(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(),
++                                std::memory_order_relaxed);
 +        if (++presents_seen % 300 == 0) {
 +            LOG_INFO(Frontend, "nvn-host vulkan: submit per frame {:.2f} ms (snapshots {:.2f} ms, {:.1f} MB, {:.0f} binds; vertex snapshots {:.1f} MB)",
 +                     static_cast<double>(submit_ns) / 300e6, static_cast<double>(submit_snap_ns) / 300e6,
@@ -18205,6 +18272,7 @@ index 0000000000..9163667bfe
 +    }
 +
 +    bool Init() {
++        StartStallWatchdog();
 +        u32 count = 0;
 +        vk.vkEnumeratePhysicalDevices(instance, &count, nullptr);
 +        std::vector<VkPhysicalDevice> devices(count);

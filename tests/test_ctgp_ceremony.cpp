@@ -24,6 +24,24 @@ private slots:
         QCOMPARE(CtgpCeremony::Yaz0Decode(packed), data);
         QCOMPARE(CtgpCeremony::Yaz0Decode(CtgpCeremony::Yaz0Encode(QByteArray("a"))), QByteArray("a"));
     }
+    void buildForARealMod() {
+        // KARTRECOMP_TEST_CEREMONY_MOD=<an imported "CTGP DX Cups" folder> and _VANILLA=<the dumped game files>: Build runs on a COPY of
+        // the tables and the files it reads (the folder itself is never written).
+        const QString mod = qEnvironmentVariable("KARTRECOMP_TEST_CEREMONY_MOD"), vanilla = qEnvironmentVariable("KARTRECOMP_TEST_CEREMONY_VANILLA");
+        if (mod.isEmpty() || vanilla.isEmpty()) QSKIP("set KARTRECOMP_TEST_CEREMONY_MOD and KARTRECOMP_TEST_CEREMONY_VANILLA");
+        QTemporaryDir work;
+        work.setAutoRemove(qEnvironmentVariable("KARTRECOMP_TEST_CEREMONY_OUT").isEmpty());
+        QVERIFY(QFile::copy(QDir(mod).filePath("ctgp_tables.txt"), work.filePath("ctgp_tables.txt")));
+        for (const char* sub : {"UI/cmn/menu", "UI/cmn/race"}) {
+            QDir().mkpath(work.filePath(QString("romfs/") + sub));
+            for (const QString& f : QDir(QDir(mod).filePath(QString("romfs/") + sub)).entryList(QDir::Files))
+                QVERIFY(QFile::copy(QDir(mod).filePath(QString("romfs/") + sub + "/" + f), work.filePath(QString("romfs/") + sub + "/" + f)));
+        }
+        QString error;
+        QVERIFY2(CtgpCeremony::Build(work.path(), vanilla, &error), qPrintable(error));
+        QVERIFY(CtgpCeremony::UpToDate(work.path()));
+        qInfo() << QDir(work.filePath("romfs/Trophy/CTGP")).entryList(QDir::Files).size() << "trophies in" << work.path();
+    }
     void ceremonyFilesFromRealInputs() {
         const QString in = qEnvironmentVariable("KARTRECOMP_TEST_CEREMONY");
         if (in.isEmpty()) QSKIP("set KARTRECOMP_TEST_CEREMONY to a folder with Trophy/C1_1/C1_1.szs, icon.bntx and picture.bntx");

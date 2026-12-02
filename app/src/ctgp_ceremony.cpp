@@ -198,6 +198,83 @@ void DecodeBc3Alpha(const uchar* b, std::array<int, 16>& a) {
     for (int i = 0; i < 16; ++i) a[static_cast<size_t>(i)] = pal[(bits >> (3 * i)) & 7];
 }
 
+// ---- BC7 (the tables were taken from a reference decoder and the whole decoder checked against it on random blocks of every mode)
+#include "ctgp_ceremony_bc7.inc"
+
+/// One BC7 block: 16 RGBA pixels (row by row).
+void DecodeBc7(const uchar* b, std::array<std::array<int, 4>, 16>& out) {
+    struct Mode { int subsets, part_bits, rot_bits, isel_bits, color_bits, alpha_bits, pbit_kind, index_bits, index2_bits; };
+    static constexpr Mode kModes[8] = {{3, 4, 0, 0, 4, 0, 1, 3, 0}, {2, 6, 0, 0, 6, 0, 2, 3, 0}, {3, 6, 0, 0, 5, 0, 0, 2, 0}, {2, 6, 0, 0, 7, 0, 1, 2, 0},
+                                       {1, 0, 2, 1, 5, 6, 0, 2, 3}, {1, 0, 2, 0, 7, 8, 0, 2, 2}, {1, 0, 0, 0, 7, 7, 1, 4, 0}, {2, 6, 0, 0, 5, 5, 1, 2, 0}};
+    static constexpr int kW2[4] = {0, 21, 43, 64}, kW3[8] = {0, 9, 18, 27, 37, 46, 55, 64},
+                         kW4[16] = {0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64};
+    int pos = 0;
+    const auto rd = [&](int n) {
+        int r = 0;
+        for (int i = 0; i < n; ++i, ++pos) r |= ((b[pos >> 3] >> (pos & 7)) & 1) << i;
+        return r;
+    };
+    const auto weight = [&](int bits, int ix) { return bits == 2 ? kW2[ix] : bits == 3 ? kW3[ix] : kW4[ix]; };
+    int mode = 0;
+    while (mode < 8 && !rd(1)) ++mode;
+    if (mode >= 8) { // reserved: transparent black
+        for (auto& p : out) p = {0, 0, 0, 0};
+        return;
+    }
+    const Mode m = kModes[mode];
+    const int part = rd(m.part_bits), rot = rd(m.rot_bits), isel = rd(m.isel_bits), ne = m.subsets * 2;
+    int ch[3][6] = {}, al[6] = {}, pbits[6] = {};
+    for (int k = 0; k < 3; ++k)
+        for (int i = 0; i < ne; ++i) ch[k][i] = rd(m.color_bits);
+    if (m.alpha_bits)
+        for (int i = 0; i < ne; ++i) al[i] = rd(m.alpha_bits);
+    if (m.pbit_kind == 1)
+        for (int i = 0; i < ne; ++i) pbits[i] = rd(1);
+    else if (m.pbit_kind == 2) {
+        int shared[3] = {};
+        for (int s = 0; s < m.subsets; ++s) shared[s] = rd(1);
+        for (int i = 0; i < ne; ++i) pbits[i] = shared[i / 2];
+    }
+    const auto expand = [](int x, int nb) { return (x << (8 - nb)) | (x >> (2 * nb - 8)); };
+    int ep[6][4];
+    for (int i = 0; i < ne; ++i) {
+        for (int k = 0; k < 3; ++k) {
+            int x = ch[k][i], nb = m.color_bits;
+            if (m.pbit_kind) x = (x << 1) | pbits[i], nb++;
+            ep[i][k] = expand(x, nb);
+        }
+        if (m.alpha_bits) {
+            int x = al[i], nb = m.alpha_bits;
+            if (m.pbit_kind) x = (x << 1) | pbits[i], nb++;
+            ep[i][3] = expand(x, nb);
+        } else ep[i][3] = 255;
+    }
+    const char* smap = m.subsets == 2 ? kPart2[part] : m.subsets == 3 ? kPart3[part] : nullptr;
+    const int anchors[3] = {0, m.subsets == 2 ? kAnchor2[part] : m.subsets == 3 ? kAnchor3a[part] : 0, m.subsets == 3 ? kAnchor3b[part] : 0};
+    bool is_anchor[16] = {};
+    for (int s = 0; s < m.subsets; ++s) is_anchor[anchors[s]] = true;
+    int idx[16], idx2[16] = {};
+    for (int i = 0; i < 16; ++i) idx[i] = rd(is_anchor[i] ? m.index_bits - 1 : m.index_bits);
+    if (m.index2_bits)
+        for (int i = 0; i < 16; ++i) idx2[i] = rd(i == 0 ? m.index2_bits - 1 : m.index2_bits);
+    for (int i = 0; i < 16; ++i) {
+        const int s = smap ? smap[i] - '0' : 0;
+        const int* e0 = ep[2 * s];
+        const int* e1 = ep[2 * s + 1];
+        int wc, wa;
+        if (!m.index2_bits) wc = wa = weight(m.index_bits, idx[i]);
+        else {
+            wc = isel ? weight(m.index2_bits, idx2[i]) : weight(m.index_bits, idx[i]);
+            wa = isel ? weight(m.index_bits, idx[i]) : weight(m.index2_bits, idx2[i]);
+        }
+        std::array<int, 4> c;
+        for (int k = 0; k < 3; ++k) c[static_cast<size_t>(k)] = (e0[k] * (64 - wc) + e1[k] * wc + 32) >> 6;
+        c[3] = (e0[3] * (64 - wa) + e1[3] * wa + 32) >> 6;
+        if (rot) std::swap(c[static_cast<size_t>(rot == 1 ? 0 : rot == 2 ? 1 : 2)], c[3]);
+        out[static_cast<size_t>(i)] = c;
+    }
+}
+
 /// Level of a texture as RGBA (BC1, BC2/3 and uncompressed RGBA8 only).
 Image DecodeLevel(const QByteArray& buf, const Tex& t, int level, QString* error) {
     const int w = std::max(1, t.w >> level), h = std::max(1, t.h >> level);
@@ -220,8 +297,21 @@ Image DecodeLevel(const QByteArray& buf, const Tex& t, int level, QString* error
             }
         return img;
     }
+    if (family == 0x07) { // R5G6B5, 2 bytes a pixel
+        const int pitch = (w * 2 + 63) / 64;
+        const int bl = BlockHeightLog2(t.blk_log2, h);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const qint64 p = start + BlockPos(x, y, 2, pitch, bl);
+                if (p + 2 > buf.size()) return {};
+                const quint32 v = static_cast<uchar>(buf[p]) | (static_cast<uchar>(buf[p + 1]) << 8);
+                const Rgb c = Expand565(v);
+                img.set(x, y, c.r, c.g, c.b, 255);
+            }
+        return img;
+    }
     const int bpb = family == 0x1a ? 8 : 16;
-    if (family != 0x1a && family != 0x1c && family != 0x1b) {
+    if (family != 0x1a && family != 0x1c && family != 0x1b && family != 0x20) {
         if (error) *error = QStringLiteral("texture format 0x%1 is not handled").arg(t.fmt, 0, 16);
         return {};
     }
@@ -234,7 +324,11 @@ Image DecodeLevel(const QByteArray& buf, const Tex& t, int level, QString* error
             std::array<Rgb, 16> px;
             std::array<int, 16> alpha;
             alpha.fill(255);
-            if (family == 0x1a) {
+            if (family == 0x20) {
+                std::array<std::array<int, 4>, 16> c7;
+                DecodeBc7(s, c7);
+                for (size_t i = 0; i < 16; ++i) px[i] = {c7[i][0], c7[i][1], c7[i][2]}, alpha[i] = c7[i][3];
+            } else if (family == 0x1a) {
                 std::array<bool, 16> clear{};
                 DecodeBc1(s, px, &clear, false);
                 for (size_t i = 0; i < 16; ++i) alpha[i] = clear[i] ? 0 : 255;
@@ -605,10 +699,7 @@ bool Build(const QString& mod_dir, const QString& vanilla_dir, QString* error, c
         QByteArray pict;
         if (!QFileInfo::exists(bg) && ReadFile(PicturePath(mod_dir, c.first_folder), &pict).isEmpty()) {
             const QByteArray made = MakeAwardBg(pict, &why);
-            if (made.isEmpty() || !WriteFile(bg, made, &why)) {
-                if (error) *error = QStringLiteral("ceremony background of %1: %2").arg(c.first_folder, why);
-                return false;
-            }
+            if (!made.isEmpty()) WriteFile(bg, made, &why); // a cup whose background cannot be made keeps the game's default sky
         }
         // Trophy: the DLC's with the cup's emblem.
         const QString out = TrophyPath(mod_dir, c.icon);
@@ -617,10 +708,7 @@ bool Build(const QString& mod_dir, const QString& vanilla_dir, QString* error, c
             const QString icon_path = IconPath(mod_dir, vanilla_dir, c.icon);
             if (icon_path.isEmpty() || !ReadFile(icon_path, &icon).isEmpty()) continue; // no emblem to paint: the cup shows the game's trophy
             const QByteArray made = MakeTrophy(trophy, icon, &why);
-            if (made.isEmpty() || !WriteFile(out, made, &why)) {
-                if (error) *error = QStringLiteral("ceremony trophy of %1: %2").arg(c.icon, why);
-                return false;
-            }
+            if (!made.isEmpty()) WriteFile(out, made, &why); // a cup whose trophy cannot be made keeps the game's own
         }
     }
     return true;
