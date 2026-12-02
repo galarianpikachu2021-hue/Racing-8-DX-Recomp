@@ -22,6 +22,8 @@ while steering 2.5 s, alternating left and right, then release for a mini-turbo.
 item use already in the script, makes the effect-heavy frames (boost flames, sparks) that the plain
 race lacks.
 
+--cc=N picks the engine class: 0 = 50cc (the default), 1 = 100cc, 2 = 150cc, 3 = Mirror, 4 = 200cc.
+
 --wireless[=N] opens Wireless Play (local wireless; in the engine it runs over a multiplayer room, docs/NATIVE_ENGINE.md) from the
 main menu and taps A N more times (default 2), then waits there without input - for checking the ldn:u service.
 
@@ -108,6 +110,14 @@ def main() -> int:
     for i in range(cup):
         for k in range(4):
             lines.append(f"{1144 + 16 * i + k} KEY_DRIGHT 0;0 0;0")
+    # --cc=N: the engine class, a vertical list: 0 = 50cc (default), 1 = 100cc, 2 = 150cc, 3 = Mirror (150cc), 4 = 200cc. The class screen is
+    # up from about frame 690; the A tap at 700 is dropped, N Down presses go in from 698 (13 frames apart) and the tap at 760 confirms.
+    cc = next((int(a.split("=", 1)[1]) for a in sys.argv if a.startswith("--cc=")), 0)
+    if cc:
+        lines[:] = [l for l in lines if not (700 <= int(l.split()[0]) <= 703 and "KEY_A" in l)]
+        for i in range(cc):
+            for k in range(4):
+                lines.append(f"{698 + 13 * i + k} KEY_DDOWN 0;0 0;0")
     # Smart Steering resets each race and is toggled from the pause menu (L), which
     # only opens once the race has started: + (pause), L, + (resume) after "GO",
     # with the accelerator released (A would pick "Continue"). "GO" is around frame 2325 on a normal
