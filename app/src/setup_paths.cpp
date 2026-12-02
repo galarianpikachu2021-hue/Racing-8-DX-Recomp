@@ -3,6 +3,7 @@
 #include "build_runner.h"
 
 #include <QCoreApplication>
+#include <filesystem>
 #include <QDir>
 #include <QSet>
 #include <QDirIterator>
@@ -102,7 +103,7 @@ bool BuilderPaths::complete(QString* missing) const {
 namespace {
 // move=true: the NSPs are big (13 GB), so they are moved into the data folder, not copied or linked; a link would break the moment the
 // user moves or deletes their original. The launcher warns before it does this. Small files (keys) are copied.
-bool PlaceFile(const QString& from, const QString& to, bool move, QString* error) {
+bool PlaceFile(const QString& from, const QString& to, bool move, QString* error, bool keep = false) {
     const QFileInfo src(from);
     if (move && !src.isFile() && QFileInfo(to).isFile()) return true; // moved by an earlier build; the installed copy is the game file
     if (!src.isFile()) {
@@ -112,6 +113,15 @@ bool PlaceFile(const QString& from, const QString& to, bool move, QString* error
     if (QFileInfo(to).exists() && QFileInfo(to).canonicalFilePath() == src.canonicalFilePath()) return true; // already in place
     QDir().mkpath(QFileInfo(to).absolutePath());
     QFile::remove(to);
+    if (move && keep) { // the player's file stays where it is: a hard link when both are on one disk (no second 12 GB), else a copy
+        std::error_code ec;
+        std::filesystem::create_hard_link(from.toStdString(), to.toStdString(), ec);
+        if (!ec) return true;
+        if (QFile::copy(from, to)) return true;
+        QFile::remove(to);
+        *error = QCoreApplication::translate("Messages", "Could not copy %1 to %2 (is there enough free space?).").arg(from, to);
+        return false;
+    }
     if (move && QFile::rename(from, to)) return true;
     if (QFile::copy(from, to)) {
         if (move) QFile::remove(from);
@@ -195,7 +205,7 @@ QString InstallInputs(const SetupInputs& in, const DataLayout& l) {
         return {};
     }
     QFile::remove(l.decryptedFile());
-    if (!PlaceFile(in.base, l.base(), true, &error) || !PlaceFile(in.update, l.update(), true, &error) ||
+    if (!PlaceFile(in.base, l.base(), true, &error, in.keepOriginals) || !PlaceFile(in.update, l.update(), true, &error, in.keepOriginals) ||
         !PlaceFile(in.keys, l.keysFile(), false, &error))
         return error;
     // title.keys beside prod.keys, when the user has one
@@ -207,7 +217,7 @@ QString InstallInputs(const SetupInputs& in, const DataLayout& l) {
     for (const QFileInfo& old : QDir(l.dlcDir()).entryInfoList(QDir::Files))
         if (!wanted.contains(old.fileName())) QFile::remove(old.absoluteFilePath());
     for (const QString& dlc : in.dlc)
-        if (!PlaceFile(dlc, l.dlcDir() + "/" + QFileInfo(dlc).fileName(), true, &error)) return error;
+        if (!PlaceFile(dlc, l.dlcDir() + "/" + QFileInfo(dlc).fileName(), true, &error, in.keepOriginals)) return error;
     return InstallFirmware(in.firmware, l);
 }
 

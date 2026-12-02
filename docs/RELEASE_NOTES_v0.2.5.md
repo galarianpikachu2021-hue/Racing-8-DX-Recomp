@@ -36,8 +36,12 @@ If your game files are on another disk than the data folder, Setup copies them t
 - **Updates:** a channel choice (releases only / releases and betas), verified downloads, atomic replace.
 - **The game's pipelines are prepared at Setup** (4.0.1) so the first race has no shader stutter (PR #53 by DoubleLama), and **the game
   is built with a profile** when one ships for your update (PR #54): about 10% less main-thread CPU (4.0.1 on Linux).
+- **RecompLauncher** (#39): the release carries a `recomplauncher.json`, so RecompLauncher can set the game up from your own files
+  (base game, update, prod.keys, firmware, optional DLC: its Easy Setup builds it, and your files are not moved), start it, show its
+  logs and back up its saves. Under RecompLauncher everything the game makes goes in its data folder and the launcher does not update
+  itself. Checked here by running that flow by hand, not with RecompLauncher itself.
 - **CPUs without AVX2** (#56): Setup builds for the CPU it runs on (x86-64-v3, else v2, else the baseline); the engine's native
-  functions turn off by themselves without FMA. **Not tested on a real CPU without AVX2** (none here): please report.
+  functions turn off by themselves without FMA. The start script no longer refuses such CPUs (it only needs SSE4.1). **Not tested on a real CPU without AVX2** (none here): please report.
 - **The native engine:** no emulated kernel and no emulated services; waits, locks, threads, the file
   system, controllers, audio and accounts are answered by the engine's own runtime. About 1 GB less memory and a quicker start.
 

@@ -2,10 +2,13 @@
 # Racing 8 DX Recomp release AppImage: the launcher by default; `AppRun setup|build|export|engine ...` runs the matching tool;
 # `AppRun play` (or --nolauncher) starts the built game directly, without the launcher window; `AppRun logs` packs the logs for a bug report.
 here="$(dirname "$(readlink -f "$0")")"
-# The generated code is built for x86-64-v3 (AVX2, BMI2, FMA, MOVBE).
-for f in avx2 bmi2 fma movbe; do
-  grep -m1 -qw "$f" /proc/cpuinfo || { echo "This CPU lacks '$f': the game needs an x86-64-v3 CPU (Intel Haswell / AMD Zen or newer)." >&2; exit 1; }
-done
+# RecompLauncher (RECOMPLAUNCHER_DATA set): everything the game makes goes under its data folder, caches under {data}/cache.
+if [ -n "${RECOMPLAUNCHER_DATA:-}" ]; then
+  export XDG_DATA_HOME="$RECOMPLAUNCHER_DATA/data" XDG_CONFIG_HOME="$RECOMPLAUNCHER_DATA/config" XDG_CACHE_HOME="$RECOMPLAUNCHER_DATA/cache"
+  mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" 2>/dev/null
+fi
+# The engine needs SSE4.1; the game itself is built by Setup for the CPU it runs on (x86-64-v3, v2 or the baseline, issue #56).
+grep -m1 -qw sse4_1 /proc/cpuinfo || { echo "This CPU lacks SSE4.1: the game needs an x86-64 CPU from about 2008 on (Intel Penryn / AMD Bulldozer or newer)." >&2; exit 1; }
 case "${1:-}" in
   setup|build|export) tool="kartrecomp-$1"; shift; exec "$here/usr/bin/$tool" "$@";;
   engine) shift; exec "$here/usr/bin/mk8d-engine" "$@";;

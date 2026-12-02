@@ -32,6 +32,9 @@ struct SetupInputs {
     /// Delete the build's work files (the read game code and the compiled pieces, ~5 GB) once the game is built and tested; the
     /// next build then starts from scratch (a few minutes longer).
     bool deleteBuildFiles = false;
+    /// Leave the player's game files where they are (hard-linked into the data folder, else copied) instead of moving them: RecompLauncher
+    /// keeps the player's copy in its own library.
+    bool keepOriginals = false;
 };
 
 /// Which supported update an ExeFS folder holds ("3.0.4", "4.0.1"), from the build id of its main; "" when it is neither.
