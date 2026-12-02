@@ -5,6 +5,7 @@
 #   tools\    kartrecomp-export.exe (+ the same DLLs)
 #   toolchain\  clang + lld + mingw-w64 (builds the game modules on the user's PC)
 #   data\mk8d-<update>\hot_blocks.txt (one per supported update)
+#   data\mk8d-<update>\pipelines.txt when present (shader preparation, docs/PRECOMPILE.md)
 # Never game files: nothing is read from outside the three inputs and the repository.
 param(
     [Parameter(Mandatory = $true)][string]$Engine,
