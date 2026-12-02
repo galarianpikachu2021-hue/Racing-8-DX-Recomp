@@ -102,6 +102,7 @@
 0x43c388 call slot_name w8 | 0x47025c
 0x4fb624 call gp_slot | 0x5432f8 (Grand Prix course list; after the load of the course index)
 0x4fb640 call gp_labels | 0x543310 / 0x543314 (after the load of both labels)
+0x502278 call award_trophy | (not in the plugin) Grand Prix ceremony: the trophy of a CTGP cup = the DLC trophy with the cup's emblem (docs/CTGP_PORT.md)
 0x4194c0 field x20 w21 picture | 0x44b4d0
 0x419064 field x20 x21+0x0 picture | 0x44b040
 0x4a16d8 field w21 x20+0x1a0 name | 0x4de824

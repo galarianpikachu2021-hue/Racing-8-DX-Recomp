@@ -145,9 +145,18 @@ Known limits / next:
 - **Music glitch at a new track.** Recorded the game's mixed audio (`KARTRECOMP_AUDIO_DUMP=<file.raw>`, analyse with
   `tools/audio-peaks.py <file> --channels 6`) over a whole 4-race CTGP cup: peak 14,670 of 32,767, no clipping, no burst at any stream start
   or lap-3 stream. Not reproduced; needs the track and the moment from the user.
-- **Grand Prix finish.** At the end the game opens `BGM_GOAL2_GP`, `BGM_RESULT2_GP`, then the cup's FIRST track's files (`Course/CT_0C/...`)
-  for the ceremony (as the real game uses the cup's first course); the trophy shown is the game cup the engine maps the CTGP cup to ("shown for
-  game cup 0"). The credits roll afterwards. Not changed yet: what a CTGP cup should show instead (no trophy assets ship with the pack).
+- **Grand Prix finish / ceremony (2026-12-02).** The game opens `BGM_GOAL2_GP`, `BGM_RESULT2_GP`, then the first track's files for the
+  ceremony. Its page (`ed_Page_Award`, code at main 0x52cf20 and 0x502180) takes the background from
+  `UI/cmn/ending/ym_AwardBG_<first course folder>_00^o.bntx` (1280x720 BC1; a missing file falls back to `Gu_Cloud`, the default sky)
+  and the trophy from `Trophy/<name>/<name>.szs`, `<name>` from a table (0x1283300, 26 entries: Kinoko ... Bell, C1_1..C6_2 = the
+  Booster Course Pass cups, CrownTrophy, Normal) indexed by the cup id of the FIRST course (`record + 0xc80`; ids of CTGP's courses read
+  record 0: Mushroom). The pack has no trophy or background files and its plugin has no trophy strings.
+  What is done: `app/src/ctgp_ceremony.cpp` (at import and "Update CTGP DX data") writes, from the user's own files,
+  `Trophy/CTGP/<icon>.szs` (the DLC trophy `C1_1` with its emblem, in the three metal textures `DL_C1_1_Metal_Alb.1-3`, replaced by the
+  cup icon `ym_CupIcon<icon>_130x130^h`, blocks re-encoded, Yaz0 repacked) and `ym_AwardBG_CT_xx_00^o.bntx` (the course picture's BC7
+  blocks, 288x164 of the 304x256 atlas, same container). Engine: site `award_trophy` (main 0x502278, before `str w8, [x19, #0xac]`)
+  sets the trophy index to 12 (`C1_1`) when the first course is CTGP's and the patched file exists, and `CtgpDx::RedirectRomfsPath` makes
+  the file layer serve `Trophy/CTGP/<icon>.szs` for `Trophy/C1_1/C1_1.szs` meanwhile. Needs the DLC (the trophy comes from it).
 - **Highlight reel only shows the last race:** not tested yet (`local/exp/hltas.py` is the vanilla script; the post-race menu needs timing for
   race 4).
 - **Speed vs engine class** (docs/NATIVE_PERF.md, 2026-12-01): game-thread CPU per frame 3.58 ms at 50cc, 3.73 at 150cc (+4%), 3.95 at 200cc

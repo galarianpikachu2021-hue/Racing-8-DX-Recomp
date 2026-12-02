@@ -12,6 +12,7 @@
 #include <QDesktopServices>
 #include <QUrl>
 
+#include "ctgp_ceremony.h"
 #include "ctgp_convert.h"
 #include "setup_page.h"
 #include "storage_page.h"
@@ -1358,9 +1359,10 @@ void MainWindow::refreshMods() {
     mod_toggle_button->setEnabled(idle && selected_exists);
     mod_toggle_button->setText(selected_enabled ? tr("Disable") : tr("Enable"));
     mod_remove_button->setEnabled(idle && selected_exists);
-    // An older import has no music sets in its data: offered only then.
+    // An older import has no music sets, cup icons or ceremony files in its data: offered only then.
+    const QString ctgp_dir = QDir(root).filePath(QStringLiteral("mods/%1/CTGP DX Cups").arg(QLatin1String(ModAddon::kMk8dTitleId)));
     mod_data_button->setVisible(row <= 0 && ctgp != ModAddon::State::NotImported && have_root &&
-                                !CtgpConvert::TablesCurrent(QDir(root).filePath(QStringLiteral("mods/%1/CTGP DX Cups").arg(QLatin1String(ModAddon::kMk8dTitleId)))));
+                                (!CtgpConvert::TablesCurrent(ctgp_dir) || !CtgpCeremony::UpToDate(ctgp_dir)));
     mod_data_button->setEnabled(idle);
     mod_recomp_button->setEnabled(row <= 0 && ctgp != ModAddon::State::NotImported);
     mod_recomp_button->setToolTip(tr("Shows why the pack's code cannot be recompiled into this build yet."));
@@ -1412,6 +1414,22 @@ bool DumpVanillaMenus(const QString& exe, const QString& workDir, const QStringL
     dump.start(exe, args);
     if (!dump.waitForFinished(240000) || dump.exitCode() != 0 || !QFileInfo::exists(QDir(dir).filePath(QStringLiteral("UI/cmn/menu.sarc")))) {
         if (error) *error = QStringLiteral("Could not read the game's menu files (is the game package set up?)");
+        return false;
+    }
+    return true;
+}
+
+// The game's Booster Course Pass trophy (Trophy/C1_1, from the DLC) into `dir`/Trophy/C1_1, for CTGP's ceremony trophies.
+bool DumpVanillaTrophy(const QString& exe, const QString& workDir, const QStringList& args, QProcessEnvironment env, const QString& dir, QString* error) {
+    QProcess dump;
+    env.insert(QStringLiteral("KARTRECOMP_ROMFS_DUMP"), QStringLiteral("tree=Trophy/C1_1=%1/Trophy/C1_1").arg(dir));
+    env.insert(QStringLiteral("KARTRECOMP_NO_MODS"), QStringLiteral("1"));
+    dump.setProcessEnvironment(env);
+    dump.setWorkingDirectory(workDir);
+    dump.start(exe, args);
+    // Without the DLC there is no such trophy: not an error, the cups then keep the game's own trophies.
+    if (!dump.waitForFinished(240000)) {
+        if (error) *error = QStringLiteral("Could not read the game's trophy files");
         return false;
     }
     return true;
@@ -1511,15 +1529,24 @@ bool MainWindow::resolveCtgpConflict(bool ctgp_wanted, bool other_wanted) {
 void MainWindow::updateCtgpData() {
     const QString zip = QFileDialog::getOpenFileName(this, tr("Select the CTGP DX zip"), {}, tr("Zip files (*.zip)"));
     if (zip.isEmpty()) return;
-    const QString out = QDir(package.root()).filePath(QStringLiteral("mods/%1/CTGP DX Cups").arg(QLatin1String(ModAddon::kMk8dTitleId)));
+    const QString root = package.root();
+    const QString out = QDir(root).filePath(QStringLiteral("mods/%1/CTGP DX Cups").arg(QLatin1String(ModAddon::kMk8dTitleId)));
     QString error;
     if (!CtgpConvert::RefreshTables(zip, out, &error)) {
         QMessageBox::warning(this, tr("CTGP DX"), error);
         return;
     }
     appendLog(tr("CTGP DX data updated from %1\n").arg(QFileInfo(zip).fileName()));
-    QMessageBox::information(this, tr("CTGP DX"), tr("Updated. On tracks with two music sets the music switch now shows during the race intro, and the banner names the song."));
-    refreshMods();
+    // The ceremony files (background of the first track, trophy with the cup's emblem) are made from the game's own files.
+    const QStringList args = package.launchArguments(false);
+    const auto env = package.launchEnvironment();
+    const QString exe = package.executable(), workDir = package.workingDirectory();
+    runImport([root, out, args, env, exe, workDir](QString* err, const std::function<bool(int, int, const QString&)>& progress) {
+        const QString tmp = ModAddon::VanillaUiDir(root);
+        if (!QFileInfo::exists(QDir(tmp).filePath(QStringLiteral("UI/cmn/menu.sarc"))) && !DumpVanillaMenus(exe, workDir, args, env, tmp, err)) return false;
+        if (!QFileInfo::exists(QDir(tmp).filePath(QStringLiteral("Trophy/C1_1/C1_1.szs"))) && !DumpVanillaTrophy(exe, workDir, args, env, tmp, err)) return false;
+        return CtgpCeremony::Build(out, tmp, err, progress);
+    });
 }
 
 void MainWindow::importCtgp() {
@@ -1552,7 +1579,10 @@ void MainWindow::importCtgp() {
         options.baseline_path = MenuBaseline();
         QString old_error;
         ModAddon::SetModEnabled(root, QStringLiteral("CTGP DX (tracks)"), false, &old_error); // the old slot-replacing conversion must not stay on
-        return CtgpConvert::Convert(zip, tmp, out, options, error, progress);
+        if (!CtgpConvert::Convert(zip, tmp, out, options, error, progress)) return false;
+        // The Grand Prix ceremony of the cups: the first track's picture as background, the DLC trophy with the cup's emblem.
+        if (!QFileInfo::exists(QDir(tmp).filePath(QStringLiteral("Trophy/C1_1/C1_1.szs"))) && !DumpVanillaTrophy(exe, workDir, args, env, tmp, error)) return false;
+        return CtgpCeremony::Build(out, tmp, error);
     });
 }
 
