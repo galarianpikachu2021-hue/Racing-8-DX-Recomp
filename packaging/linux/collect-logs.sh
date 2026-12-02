@@ -35,7 +35,7 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 for pair in "data=$data" "config=$conf" "cache=$cache"; do
   dest="$tmp/${pair%%=*}"; root="${pair#*=}"
   [ -d "$root" ] || continue
-  (cd "$root" && find . \( -path ./content -o -path ./keys -o -path ./nand -o -path ./module -o -path ./export -o -path ./build-work \) -prune \
+  (cd "$root" && find . \( -path ./content -o -path ./keys -o -path ./nand -o -path ./system -o -path ./module -o -path ./export -o -path ./build-work \) -prune \
      -o -type f \( -name '*.log' -o -name '*.txt' -o -name '*.ini' -o -name '*.json' -o -name '*.env' \) -print0 \
    | while IFS= read -r -d '' f; do mkdir -p "$dest/$(dirname "$f")"; cp "$f" "$dest/$f"; done)
 done

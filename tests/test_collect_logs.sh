@@ -5,10 +5,10 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 d="$tmp/share/kartrecomp"; c="$tmp/config/kartrecomp"; k="$tmp/cache/kartrecomp"
-mkdir -p "$d/log" "$d/keys" "$d/content" "$d/nand/system" "$d/module" "$c" "$k/build-work"
+mkdir -p "$d/log" "$d/keys" "$d/content" "$d/system/nand/system" "$d/module" "$c" "$k/build-work"
 echo "frame pacing" > "$d/log/suyu_log.txt"; echo "KARTRECOMP_NATIVE_GPU=native" > "$c/launch.env"; echo "[x]" > "$c/qt-config.ini"
 echo secret > "$d/keys/prod.keys"; echo k > "$d/keys/keys.txt"; echo nsp > "$d/content/base.nsp"; echo t > "$d/content/notes.txt"
-echo p > "$d/nand/system/profile.txt"; echo '{}' > "$d/module/module.json"; echo w > "$k/build-work/build.log"
+echo p > "$d/system/nand/system/profile.txt"; echo '{}' > "$d/module/module.json"; echo w > "$k/build-work/build.log"
 XDG_DATA_HOME="$tmp/share" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" bash packaging/linux/collect-logs.sh "$tmp/out.tar.gz" >/dev/null \
   || { echo "FAIL: the script failed"; exit 1; }
 list=$(tar -tzf "$tmp/out.tar.gz") || { echo "FAIL: no archive"; exit 1; }

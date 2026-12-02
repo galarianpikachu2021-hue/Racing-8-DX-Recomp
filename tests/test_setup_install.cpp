@@ -22,10 +22,37 @@ private slots:
         QCOMPARE(l.base(), QString("/data/kartrecomp/content/base.nsp"));
         QCOMPARE(l.update(), QString("/data/kartrecomp/content/update-3.0.4.nsp"));
         QCOMPARE(l.keysFile(), QString("/data/kartrecomp/keys/prod.keys"));
-        QCOMPARE(l.firmwareDir(), QString("/data/kartrecomp/nand/system/Contents/registered"));
+        QCOMPARE(l.firmwareDir(), QString("/data/kartrecomp/system/nand/system/Contents/registered"));
         QCOMPARE(l.moduleDir(), QString("/data/kartrecomp/module"));
         QCOMPARE(l.exportDir(), QString("/cache/kartrecomp/export"));
         QCOMPARE(l.workDir(), QString("/cache/kartrecomp/build-work"));
+    }
+    void legacyEngineFoldersMoveIntoSystem() {
+        QTemporaryDir root;
+        const auto l = DataLayout::FromRoots(root.filePath("data/kartrecomp"), root.filePath("cache/kartrecomp"));
+        // An earlier layout: engine folders at the top, a firmware file in the NAND, a save, empty load/config leftovers.
+        Write(l.dataRoot + "/nand/system/Contents/registered/a.nca", "firmware");
+        Write(l.dataRoot + "/nand/system/save/8000000000000030/MiiDatabase.dat", "mii");
+        Write(l.dataRoot + "/sdmc/atmosphere/x.txt", "sd");
+        Write(l.dataRoot + "/saves/userdata.dat", "save");
+        Write(l.dataRoot + "/mods/0100152000022000/m/a.txt", "mod");
+        QDir().mkpath(l.dataRoot + "/load");
+        QDir().mkpath(l.dataRoot + "/config");
+        l.migrateLegacy();
+        QVERIFY(QFileInfo::exists(l.firmwareDir() + "/a.nca"));
+        QVERIFY(QFileInfo::exists(l.systemDir() + "/nand/system/save/8000000000000030/MiiDatabase.dat"));
+        QVERIFY(QFileInfo::exists(l.systemDir() + "/sdmc/atmosphere/x.txt"));
+        QVERIFY(!QFileInfo::exists(l.dataRoot + "/nand"));
+        QVERIFY(!QFileInfo::exists(l.dataRoot + "/sdmc"));
+        QVERIFY(!QFileInfo::exists(l.dataRoot + "/load"));   // empty leftovers go
+        QVERIFY(!QFileInfo::exists(l.dataRoot + "/config"));
+        QVERIFY(QFileInfo::exists(l.dataRoot + "/saves/userdata.dat")); // what the player works with stays
+        QVERIFY(QFileInfo::exists(l.dataRoot + "/mods/0100152000022000/m/a.txt"));
+        // Twice is the same; and a new folder is never overwritten by an old one.
+        Write(l.dataRoot + "/nand/stale.txt", "old");
+        l.migrateLegacy();
+        QVERIFY(QFileInfo::exists(l.dataRoot + "/nand/stale.txt"));      // left alone: system/nand exists already
+        QVERIFY(QFileInfo::exists(l.firmwareDir() + "/a.nca"));
     }
     void installedInputsAreWhatIsActuallyOnDisk() {
         QTemporaryDir root;

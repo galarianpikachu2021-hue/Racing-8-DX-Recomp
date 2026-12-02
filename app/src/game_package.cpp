@@ -35,8 +35,8 @@ QString GamePackage::savesDir() const {
     return installed ? QDir(root_dir).filePath(QStringLiteral("saves")) : QDir(root_dir).filePath(QStringLiteral("user/saves"));
 }
 QString GamePackage::nandMiiDatabase() const {
-    return QDir(root_dir).filePath(installed ? QStringLiteral("nand/system/save/8000000000000030/MiiDatabase.dat")
-                                             : QStringLiteral("user/nand/system/save/8000000000000030/MiiDatabase.dat"));
+    return QDir(root_dir).filePath(installed ? QStringLiteral("system/nand/system/save/8000000000000030/MiiDatabase.dat")
+                                             : QStringLiteral("user/system/nand/system/save/8000000000000030/MiiDatabase.dat"));
 }
 
 QString GamePackage::pluginsParent() const { return installed ? QFileInfo(engine_path).absolutePath() : root_dir; }
@@ -190,11 +190,11 @@ bool GamePackage::fixDataPaths() const {
     const QDir user(QDir(root_dir).filePath(QStringLiteral("user")));
     const QString section = QStringLiteral("Data%20Storage");
     const QList<QPair<QString, QString>> wanted{
-        {QStringLiteral("nand_directory"), user.filePath(QStringLiteral("nand"))},
-        {QStringLiteral("sdmc_directory"), user.filePath(QStringLiteral("sdmc"))},
+        {QStringLiteral("nand_directory"), user.filePath(QStringLiteral("system/nand"))},
+        {QStringLiteral("sdmc_directory"), user.filePath(QStringLiteral("system/sdmc"))},
         {QStringLiteral("load_directory"), QDir(root_dir).filePath(QStringLiteral("mods"))},
-        {QStringLiteral("dump_directory"), user.filePath(QStringLiteral("dump"))},
-        {QStringLiteral("tas_directory"), user.filePath(QStringLiteral("tas"))},
+        {QStringLiteral("dump_directory"), user.filePath(QStringLiteral("system/dump"))},
+        {QStringLiteral("tas_directory"), user.filePath(QStringLiteral("system/tas"))},
     };
     bool changed = false;
     for (const auto& [key, path] : wanted) {
