@@ -16506,10 +16506,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..11f582d0fa
+index 0000000000..9163667bfe
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,10370 @@
+@@ -0,0 +1,10384 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -18480,30 +18480,37 @@ index 0000000000..11f582d0fa
 +    }
 +
 +    bool CreateUploadRing() {
-+        VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-+        bci.size = kRingSize;
-+        bci.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
-+                    VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-+                    VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT; // (dst: frame dumps)
-+        if (vk.vkCreateBuffer(device, &bci, nullptr, &ring) != VK_SUCCESS) {
-+            return Fail("upload ring buffer");
-+        }
-+        VkMemoryRequirements req;
-+        vk.vkGetBufferMemoryRequirements(device, ring, &req);
-+        const auto type = FindMemory(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-+                                                             VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-+        if (!type) {
-+            return Fail("no host-visible memory");
-+        }
-+        VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-+        mai.allocationSize = req.size;
-+        mai.memoryTypeIndex = *type;
-+        if (vk.vkAllocateMemory(device, &mai, nullptr, &ring_memory) != VK_SUCCESS) {
-+            return Fail("upload ring memory");
++        for (;; ring_size >>= 1) {
++            VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
++            bci.size = ring_size;
++            bci.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
++                        VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
++                        VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT; // (dst: frame dumps)
++            if (vk.vkCreateBuffer(device, &bci, nullptr, &ring) != VK_SUCCESS) {
++                return Fail("upload ring buffer");
++            }
++            VkMemoryRequirements req;
++            vk.vkGetBufferMemoryRequirements(device, ring, &req);
++            const auto type = FindMemory(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
++                                                                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
++            if (!type) {
++                return Fail("no host-visible memory");
++            }
++            VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
++            mai.allocationSize = req.size;
++            mai.memoryTypeIndex = *type;
++            if (vk.vkAllocateMemory(device, &mai, nullptr, &ring_memory) != VK_SUCCESS) {
++                vk.vkDestroyBuffer(device, ring, nullptr);
++                ring = VK_NULL_HANDLE;
++                ring_memory = VK_NULL_HANDLE;
++                if (ring_size > (128ull << 20)) continue; // try half
++                return Fail("upload ring memory");
++            }
++            break;
 +        }
 +        vk.vkBindBufferMemory(device, ring, ring_memory, 0);
 +        void* mapped = nullptr;
-+        vk.vkMapMemory(device, ring_memory, 0, kRingSize, 0, &mapped);
++        vk.vkMapMemory(device, ring_memory, 0, ring_size, 0, &mapped);
 +        ring_ptr = static_cast<u8*>(mapped);
 +        return true;
 +    }
@@ -19380,8 +19387,12 @@ index 0000000000..11f582d0fa
 +    /// Bump allocation in this frame's upload ring; nullopt when full.
 +    std::optional<u64> Allocate(u64 size, u64 align) {
 +        const u64 offset = (ring_head + align - 1) & ~(align - 1);
-+        if (offset + size > (flight + 1) * (kRingSize / kFlights)) { // this frame's part of the ring
++        if (offset + size > (flight + 1) * (ring_size / kFlights)) { // this frame's part of the ring
 +            ++ring_overflows;
++            if (ring_overflows <= 12 || ring_overflows % 200 == 0) {
++                LOG_WARNING(Frontend, "nvn-host vulkan: upload ring full (frame {}): wanted {} bytes, this frame's part used {} of {} MB (overflow #{})",
++                            frames, size, (ring_head - flight * (ring_size / kFlights)) >> 20, (ring_size / kFlights) >> 20, ring_overflows);
++            }
 +            return std::nullopt;
 +        }
 +        ring_head = offset + size;
@@ -20871,7 +20882,7 @@ index 0000000000..11f582d0fa
 +            for (u32 k = 0; k < w.descriptorCount; ++k) {
 +                if (w.pImageInfo && (!w.pImageInfo[k].imageView || !w.pImageInfo[k].sampler))
 +                    DrawCheckLog(fmt::format("null {} at binding {}, {}", w.pImageInfo[k].imageView ? "sampler" : "image view", w.dstBinding, id()));
-+                if (w.pBufferInfo && (w.pBufferInfo[k].range == 0 || w.pBufferInfo[k].offset + w.pBufferInfo[k].range > kRingSize))
++                if (w.pBufferInfo && (w.pBufferInfo[k].range == 0 || w.pBufferInfo[k].offset + w.pBufferInfo[k].range > ring_size))
 +                    DrawCheckLog(fmt::format("buffer range at binding {}, {}", w.dstBinding, id()));
 +            }
 +        }
@@ -25518,7 +25529,7 @@ index 0000000000..11f582d0fa
 +        vk.vkResetFences(device, 1, &fence);
 +        DestroyRetired(); // what was replaced while the frame before the last was recorded: no frame on the GPU can use it
 +        vk.vkResetDescriptorPool(device, descriptor_pool, 0);
-+        ring_head = flight * (kRingSize / kFlights);
++        ring_head = flight * (ring_size / kFlights);
 +        ApplyOverlay();
 +        UpdateJitter();
 +        ScanTextureDescriptors();
@@ -26352,7 +26363,10 @@ index 0000000000..11f582d0fa
 +        // The window is destroyed by the owning (main) thread, in the destructor.
 +    }
 +
-+    static constexpr u64 kRingSize = 256ull << 20;
++    /// The upload ring (vertex data, constants, staging) is shared by the frames in flight. Big tracks (CTGP's Kingdom Way) use more than
++    /// 128 MB in their first frame: with a smaller part the draws that did not fit were lost for good and the track stayed black.
++    /// 512 MB of address space (pages are only used as they are written); 256 MB when the driver will not give that much.
++    u64 ring_size = 512ull << 20;
 +
 +    // Guest side
 +    Frame building;

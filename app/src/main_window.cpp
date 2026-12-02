@@ -742,27 +742,30 @@ void MainWindow::launch() {
         QMessageBox::warning(this, tr("Settings"), tr("Could not write %1").arg(package.configFile()));
         return;
     }
-    log_view->clear();
     // Without the launcher nobody can answer: the mods stay as they were set in the launcher.
     if (!headless && !resolveCtgpConflict(false, false)) return;
     // Menu archives from mods are made for one update (nearly always 3.0.x); on 4.0.1 the game stalled on them at its first loading
-    // screen. They are merged onto the installed update's own archives (the "!Merged menus" mod), like the texts below.
-    if (!package.root().isEmpty() && ModAddon::NeedsMenuMerge(package.root()) && !(headless && (importing || headless_merges >= 2))) {
-        start_after_merge = headless;
-        headless_merges += headless ? 1 : 0;
-        syncTextMerge();
-        status_label->setText(tr("Adapting your menu mods to this game version; press Play again when it is done."));
+    // screen. They are merged onto the installed update's own archives (the "!Merged menus" mod), like the texts below. Merged mod texts
+    // are made from the game's own texts, which differ between updates (3.0.4 / 4.0.1): texts merged for another update stall the game at
+    // its first loading screen, so they are re-merged first. Either way the game starts by itself when the merge is done (at most two
+    // merges per press of Play, so a merge that does not fix things cannot loop).
+    if (importing && !headless) { // something is still being prepared: the game starts when it is done
+        start_after_merge = true;
+        status_label->setText(tr("Preparing your mods… the game starts when it is done."));
         return;
     }
-    // Merged mod texts are made from the game's own texts, which differ between updates (3.0.4 / 4.0.1): texts merged for another update
-    // stall the game at its first loading screen, so they are re-merged first.
-    if (!package.root().isEmpty() && ModAddon::NeedsTextMerge(package.root()) && !(headless && (importing || headless_merges >= 2))) {
-        start_after_merge = headless;
-        headless_merges += headless ? 1 : 0;
+    if (!package.root().isEmpty() && !importing && merges_this_start < 2 &&
+        (ModAddon::NeedsMenuMerge(package.root()) || ModAddon::NeedsTextMerge(package.root()))) {
+        const bool menus = ModAddon::NeedsMenuMerge(package.root());
+        start_after_merge = true;
+        ++merges_this_start;
         syncTextMerge();
-        status_label->setText(tr("Updating the merged mod texts for this game version; press Play again when it is done."));
+        status_label->setText(menus ? tr("Adapting your menu mods to this game version… the game starts when it is done.")
+                                    : tr("Updating the merged mod texts for this game version… the game starts when it is done."));
         return;
     }
+    merges_this_start = 0;
+    log_view->clear();
     game.setWorkingDirectory(package.workingDirectory());
     auto env = launchEnvironment();
     game.setProcessEnvironment(env);
@@ -1261,6 +1264,10 @@ QWidget* MainWindow::buildModsTab() {
         if (!ok || !error.isEmpty()) QMessageBox::warning(this, tr("Import"), error.isEmpty() ? tr("Nothing was imported.") : error);
         refreshMods();
         syncTextMerge();
+        if (start_after_merge && !headless && !importing) { // Play was pressed while the mods were being prepared
+            start_after_merge = false;
+            if (ok) QTimer::singleShot(0, this, [this] { launch(); });
+        }
     });
 
     auto* buttons = new QHBoxLayout;
