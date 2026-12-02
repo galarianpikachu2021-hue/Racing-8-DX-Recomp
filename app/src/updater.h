@@ -16,6 +16,11 @@ public:
     explicit Updater(QWidget* parent);
     /// `quiet`: only speak up when there is an update (the start-up check, at most once a day).
     void check(bool quiet);
+    /// "release" (the default: full releases only) or "beta" (pre-releases too). Kept in the launcher's settings.
+    static QString channel();
+    static void setChannel(const QString& channel);
+    /// This launcher's own release tag ("v0.2.5", "BETA-0.2.5-7"), set when it was built.
+    static QString currentTag();
 
 signals:
     /// Progress text for the launcher's output box.
@@ -25,6 +30,7 @@ private:
     void offer(const QString& tag, const QString& notes, const QString& page, const QString& asset_url);
     void updateCheckout(const QString& root);
     void updateAppImage(const QString& url);
+    QString sha_url; ///< the release's .sha256 asset for the launcher
     QWidget* parent_widget;
     QNetworkAccessManager* net;
 };

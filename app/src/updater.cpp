@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "updater.h"
 
+#include "update_logic.h"
+
 #include <QAbstractButton>
 #include <QCoreApplication>
 #include <QDateTime>
@@ -44,6 +46,20 @@ QString CheckoutRoot() {
 }
 } // namespace
 
+QString Updater::channel() { return QSettings().value(QStringLiteral("update_channel"), QStringLiteral("release")).toString() == QLatin1String("beta") ? QStringLiteral("beta") : QStringLiteral("release"); }
+void Updater::setChannel(const QString& channel) {
+    QSettings s;
+    s.setValue(QStringLiteral("update_channel"), channel == QLatin1String("beta") ? QStringLiteral("beta") : QStringLiteral("release"));
+    s.remove(QStringLiteral("update_checked")); // the next start-up check looks again
+}
+QString Updater::currentTag() {
+#ifdef PROJECT_RELEASE_TAG
+    return QStringLiteral(PROJECT_RELEASE_TAG);
+#else
+    return QCoreApplication::applicationVersion();
+#endif
+}
+
 Updater::Updater(QWidget* parent) : QObject(parent), parent_widget(parent), net(new QNetworkAccessManager(this)) {}
 
 void Updater::check(bool quiet) {
@@ -52,29 +68,42 @@ void Updater::check(bool quiet) {
         const auto last = settings.value(QStringLiteral("update_checked")).toDateTime();
         if (last.isValid() && last.secsTo(QDateTime::currentDateTimeUtc()) < 24 * 3600) return;
     }
-    settings.setValue(QStringLiteral("update_checked"), QDateTime::currentDateTimeUtc());
-    auto* reply = net->get(Request(QUrl(QStringLiteral("https://api.github.com/repos/%1/releases/latest").arg(QLatin1String(kRepo)))));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, quiet] {
+    // Release channel: the newest full release. Beta channel: the newest of everything published (betas and releases), by version order.
+    const bool beta = channel() == QLatin1String("beta");
+    const QUrl url(beta ? QStringLiteral("https://api.github.com/repos/%1/releases?per_page=30").arg(QLatin1String(kRepo))
+                        : QStringLiteral("https://api.github.com/repos/%1/releases/latest").arg(QLatin1String(kRepo)));
+    auto* reply = net->get(Request(url));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, quiet, beta] {
         reply->deleteLater();
-        const auto json = QJsonDocument::fromJson(reply->readAll()).object();
+        // A failed check (no network) is tried again at the next start; only an answer counts as "checked today".
+        if (reply->error() == QNetworkReply::NoError) QSettings().setValue(QStringLiteral("update_checked"), QDateTime::currentDateTimeUtc());
+        const auto doc = QJsonDocument::fromJson(reply->readAll());
+        QJsonObject json;
+        if (beta) {
+            QStringList tags;
+            for (const auto& r : doc.array())
+                if (!r.toObject().value(QStringLiteral("draft")).toBool()) tags << r.toObject().value(QStringLiteral("tag_name")).toString();
+            const QString best = UpdateLogic::Newest(tags);
+            for (const auto& r : doc.array())
+                if (r.toObject().value(QStringLiteral("tag_name")).toString() == best) json = r.toObject();
+        } else {
+            json = doc.object();
+        }
         const QString tag = json.value(QStringLiteral("tag_name")).toString();
         if (reply->error() != QNetworkReply::NoError || tag.isEmpty()) {
             if (!quiet) QMessageBox::information(parent_widget, tr("Updates"), tr("Could not check for updates: %1").arg(reply->errorString()));
             return;
         }
-        const auto latest = QVersionNumber::fromString(tag.startsWith(QLatin1Char('v')) ? tag.mid(1) : tag);
-        const auto current = QVersionNumber::fromString(QCoreApplication::applicationVersion());
-        if (latest <= current) {
-            if (!quiet) QMessageBox::information(parent_widget, tr("Updates"), tr("You have the latest version (%1).").arg(current.toString()));
+        const QString current = currentTag();
+        if (!UpdateLogic::IsNewer(tag, current)) {
+            if (!quiet) QMessageBox::information(parent_widget, tr("Updates"), tr("You have the latest version (%1).").arg(current));
             return;
         }
-        QString asset;
-        for (const auto& a : json.value(QStringLiteral("assets")).toArray()) {
-            const QString name = a.toObject().value(QStringLiteral("name")).toString();
-            if (name == QLatin1String(kLauncherAsset) || (asset.isEmpty() && name == QLatin1String(kOldLauncherAsset))) {
-                asset = a.toObject().value(QStringLiteral("browser_download_url")).toString();
-            }
-        }
+        const QJsonArray assets = json.value(QStringLiteral("assets")).toArray();
+        QString asset = UpdateLogic::AssetUrl(assets, QLatin1String(kLauncherAsset));
+        if (asset.isEmpty()) asset = UpdateLogic::AssetUrl(assets, QLatin1String(kOldLauncherAsset));
+        sha_url = UpdateLogic::AssetUrl(assets, asset.endsWith(QLatin1String(kOldLauncherAsset)) ? QLatin1String(kOldLauncherAsset) + QStringLiteral(".sha256")
+                                                                                                  : QLatin1String(kLauncherAsset) + QStringLiteral(".sha256"));
         offer(tag, json.value(QStringLiteral("body")).toString(), json.value(QStringLiteral("html_url")).toString(), asset);
     });
 }
@@ -88,7 +117,8 @@ void Updater::offer(const QString& tag, const QString& notes, const QString& pag
     else how = tr("Update opens the release page.");
     QMessageBox box(parent_widget);
     box.setWindowTitle(tr("Update available"));
-    box.setText(tr("Racing 8 DX Recomp %1 is available (you have %2).").arg(tag, QCoreApplication::applicationVersion()));
+    box.setText(tr("Racing 8 DX Recomp %1 is available%2 (you have %3).")
+                    .arg(tag, UpdateLogic::IsPrerelease(tag) ? tr(" (a beta)") : QString{}, currentTag()));
     box.setInformativeText(how + QLatin1Char('\n') +
                            tr("Changes to the game itself take effect after you rebuild the game from your files."));
     box.setDetailedText(notes);
@@ -137,27 +167,58 @@ void Updater::updateCheckout(const QString& root) {
 
 void Updater::updateAppImage(const QString& url) {
     const QString target = qEnvironmentVariable("APPIMAGE");
-    auto* reply = net->get(Request(QUrl(url)));
+    const QString fresh = target + QStringLiteral(".new");
+    // The published checksum first: no checksum file, no automatic replacement (the release page is opened instead).
+    if (sha_url.isEmpty()) {
+        QMessageBox::warning(parent_widget, tr("Update"), tr("This release has no checksum file, so the launcher will not replace itself. Opening the release page."));
+        QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/%1/releases/latest").arg(QLatin1String(kRepo))));
+        return;
+    }
     emit log(tr("Downloading the new launcher…"));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, target] {
-        reply->deleteLater();
-        const QByteArray data = reply->readAll();
-        QFile out(target + QStringLiteral(".new"));
-        if (reply->error() != QNetworkReply::NoError || data.size() < 1024 * 1024 || !out.open(QIODevice::WriteOnly) ||
-            out.write(data) != data.size()) {
-            QMessageBox::warning(parent_widget, tr("Update"), tr("The download failed: %1").arg(reply->errorString()));
+    auto* sha_reply = net->get(Request(QUrl(sha_url)));
+    connect(sha_reply, &QNetworkReply::finished, this, [this, sha_reply, url, target, fresh] {
+        sha_reply->deleteLater();
+        const QString wanted = UpdateLogic::ParseSha256(sha_reply->readAll());
+        if (sha_reply->error() != QNetworkReply::NoError || wanted.isEmpty()) {
+            QMessageBox::warning(parent_widget, tr("Update"), tr("The checksum could not be read: %1").arg(sha_reply->errorString()));
             return;
         }
-        out.close();
-        out.setPermissions(out.permissions() | QFileDevice::ExeOwner | QFileDevice::ExeGroup | QFileDevice::ExeOther);
-        QFile::remove(target);
-        if (!QFile::rename(out.fileName(), target)) {
-            QMessageBox::warning(parent_widget, tr("Update"), tr("Could not replace %1.").arg(target));
+        // Streamed to a file next to the launcher (it is ~200 MB), with the progress in the log.
+        auto* out = new QFile(fresh, this);
+        if (!out->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            QMessageBox::warning(parent_widget, tr("Update"), tr("Could not write %1 (is the folder writable?).").arg(fresh));
+            out->deleteLater();
             return;
         }
-        if (QMessageBox::question(parent_widget, tr("Update"), tr("Updated. Restart the launcher now?")) == QMessageBox::Yes) {
-            QProcess::startDetached(target, {});
-            QCoreApplication::quit();
-        }
+        auto* reply = net->get(Request(QUrl(url)));
+        auto* last_percent = new int(-10);
+        connect(reply, &QNetworkReply::readyRead, this, [reply, out] { out->write(reply->readAll()); });
+        connect(reply, &QNetworkReply::downloadProgress, this, [this, last_percent](qint64 got, qint64 total) {
+            const int percent = total > 0 ? static_cast<int>(got * 100 / total) : 0;
+            if (percent >= *last_percent + 10) {
+                *last_percent = percent;
+                emit log(tr("Downloading the new launcher… %1%").arg(percent));
+            }
+        });
+        connect(reply, &QNetworkReply::finished, this, [this, reply, out, last_percent, wanted, target, fresh] {
+            reply->deleteLater();
+            delete last_percent;
+            out->write(reply->readAll());
+            out->close();
+            out->deleteLater();
+            const auto fail = [&](const QString& why) {
+                QFile::remove(fresh);
+                QMessageBox::warning(parent_widget, tr("Update"), why);
+            };
+            if (reply->error() != QNetworkReply::NoError) return fail(tr("The download failed: %1").arg(reply->errorString()));
+            if (UpdateLogic::FileSha256(fresh) != wanted) return fail(tr("The download does not match its published checksum, so it was discarded. Try again later."));
+            QFile::setPermissions(fresh, QFile::permissions(fresh) | QFileDevice::ExeOwner | QFileDevice::ExeGroup | QFileDevice::ExeOther);
+            // One rename over the old file: if it fails, the current launcher is still there.
+            if (const QString err = UpdateLogic::ReplaceFile(fresh, target); !err.isEmpty()) return fail(tr("Could not replace %1: %2").arg(target, err));
+            if (QMessageBox::question(parent_widget, tr("Update"), tr("Updated. Restart the launcher now?")) == QMessageBox::Yes) {
+                QProcess::startDetached(target, {});
+                QCoreApplication::quit();
+            }
+        });
     });
 }
