@@ -2,8 +2,8 @@
 
 You bring your own game files; nothing from the game is in this release. No JIT anywhere.
 
-Download: **Linux** `Racing_8_DX_Recomp-x86_64.AppImage` (with a `.sha256`). There is **no Windows zip in this release**; it follows from the
-Windows build.
+Download: **Linux** `Racing_8_DX_Recomp-x86_64.AppImage` and **Windows** `KartRecomp-windows-x64.zip` (each with a `.sha256`). The Windows
+zip was built separately on Windows; the Linux AppImage is the one tested here.
 
 **Your game is rebuilt once** the first time you press Play or Build (the engine changed a lot; the launcher tells you). Running the
 beta? The betas call themselves 0.2.5 too, so the in-app updater will not offer this one: download it here.
@@ -78,14 +78,14 @@ If your game files are on another disk than the data folder, Setup copies them t
   without a frame (`suyu_log.txt`, lines "WATCHDOG"): if it happens to you, please attach that log.
 - DLSS and Vulkan on NVIDIA were not run here: #42 (Linux DLSS, render scale and frame generation) and #43 (Squeaky Clean Sprint start on
   one NVIDIA PC) need a report from an NVIDIA PC.
-- CTGP DX on Windows: L / R on the cup screen shows no new cups (#28). No Windows build in this release.
+- CTGP DX on Windows: L / R on the cup screen shows no new cups (#28).
 - At 33% render scale, fine texture detail on moving characters is grainy (FSR 3 rebuilds 9 pixels from 1).
 - The ceremony trophy of a CTGP cup is the game's own.
 - Update 3.0.4 builds without the pipeline preparation and without a profile (they exist for 4.0.1 only).
 
 ## Downloads
 
-- `Racing_8_DX_Recomp-x86_64.AppImage` (Linux, x86-64 CPU, Vulkan 1.3 GPU) and its `.sha256`. Engine `a3f578ab43-abi6`: run Setup
+- `Racing_8_DX_Recomp-x86_64.AppImage` (Linux, x86-64 CPU, Vulkan 1.3 GPU) and its `.sha256`; `KartRecomp-windows-x64.zip` (Windows) and its `.sha256`. Engine `a3f578ab43-abi6`: run Setup
   again after updating (the game refuses modules built for an older engine and tells you so).
 - `KARTRECOMP_NO_XM=1`, `KARTRECOMP_NATIVE_LIBC=0`, `KARTRECOMP_NATIVE_FNS=0` in `launch.env` switch the native shortcuts off if you
   suspect one.
