@@ -203,7 +203,14 @@ QString InstallInputs(const SetupInputs& in, const DataLayout& l) {
 }
 
 bool IsBuilt(const DataLayout& l, const QString& engineVersion) {
-    return !engineVersion.isEmpty() && BuiltForVersion(l) == engineVersion;
+    return !engineVersion.isEmpty() && BuiltForVersion(l) == engineVersion && BuiltForThisCpu(l);
+}
+
+bool BuiltForThisCpu(const DataLayout& l) {
+    QFile f(l.moduleDir() + "/module.json");
+    if (!f.open(QIODevice::ReadOnly)) return true;
+    // No "isa" key: a build from before the level was recorded, always x86-64-v3.
+    return BuildRunner::IsaRunsHere(QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("isa")).toString());
 }
 
 QString BuiltForVersion(const DataLayout& l) {

@@ -63,3 +63,6 @@ QString InstallInputs(const SetupInputs& in, const DataLayout& layout);
 bool IsBuilt(const DataLayout& layout, const QString& engineVersion);
 /// The engine version a game that is there was built for ("" when there is none).
 QString BuiltForVersion(const DataLayout& layout);
+/// False when the game in the folder was built for a newer CPU level than this PC has (a game folder copied from a PC with AVX2 to
+/// one without): it would stop on its first AVX2 instruction, so Play stays off and Setup builds it again for this CPU.
+bool BuiltForThisCpu(const DataLayout& layout);

@@ -156,6 +156,9 @@ SetupPage::SetupPage(QWidget* parent)
     else if (const QString version = BuiltForVersion(layout); !version.isEmpty() && version != paths.engineVersion)
         message->setText(tr("The game in this folder was built by another version of this program, so Play is off. Press Rebuild game, or use "
                             "the version it was built with. (A game copied from another computer needs the same version there too.)"));
+    else if (!BuiltForVersion(layout).isEmpty() && !BuiltForThisCpu(layout))
+        message->setText(tr("The game in this folder was built for a newer processor than this PC has (it needs AVX2), so Play is off. "
+                            "Press Rebuild game: it is built again for this PC's processor."));
     revalidate();
     refreshButtons();
     if (QFileInfo::exists(layout.moduleDir())) emit builtChanged(IsBuilt(layout, paths.engineVersion));

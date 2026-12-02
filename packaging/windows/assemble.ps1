@@ -24,7 +24,13 @@ if (Test-Path "$Engine\mimalloc-LICENSE.txt") { Copy-Item "$Engine\mimalloc-LICE
 Get-ChildItem $Engine -Filter *.dll | ForEach-Object { Copy-Item $_.FullName "$Out\engine"; Copy-Item $_.FullName "$Out\tools" }
 if ($Plugins -and (Test-Path $Plugins)) { Copy-Item "$Plugins\*" "$Out\engine\plugins" -Recurse }
 Copy-Item $Toolchain "$Out\toolchain" -Recurse
-Get-ChildItem "$repo\data" -Directory -Filter "mk8d-*" | ForEach-Object { New-Item -ItemType Directory -Force -Path "$Out\data\$($_.Name)" | Out-Null; Copy-Item "$($_.FullName)\hot_blocks.txt" "$Out\data\$($_.Name)\"; if (Test-Path "$($_.FullName)\ui_cmn_hashes.txt") { Copy-Item "$($_.FullName)\ui_cmn_hashes.txt" "$Out\data\$($_.Name)\" } }  # ui_cmn_hashes.txt: the launcher's menu-mod merge for 4.0.1 reads it beside the hot list
+# Every data file of each supported update (hot list, menu-merge hashes, CTGP roots, pipeline list, ...), as the AppImage ships them:
+# a file left out here broke a feature on Windows only (ui_cmn_hashes.txt in v0.2.4, ctgp_roots.txt in the 0.2.5 betas, #28).
+Get-ChildItem "$repo\data" -Directory -Filter "mk8d-*" | ForEach-Object {
+    $dest = "$Out\data\$($_.Name)"
+    New-Item -ItemType Directory -Force -Path $dest | Out-Null
+    Get-ChildItem $_.FullName -File | Where-Object { $_.Extension -ne '.md' } | ForEach-Object { Copy-Item $_.FullName $dest }
+}
 foreach ($f in 'LEGAL.md', 'LICENSE') { if (Test-Path "$repo\$f") { Copy-Item "$repo\$f" $Out } }
 Copy-Item "$repo\packaging\windows\README-WINDOWS.txt", "$repo\packaging\windows\Collect-Logs.cmd", "$repo\packaging\windows\Diagnose-System.ps1" $Out
 Write-Host "assembled $Out"

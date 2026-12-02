@@ -47,7 +47,7 @@ struct BuildResult {
 
 class BuildRunner {
 public:
-    /// Concurrent compiles that fit: 2 GB per job, at least 1, at most `threads`; 0 when under 3 GB is free (refuse).
+    /// Concurrent compiles that fit: 2 GB per job, at least 1, at most `threads`; 0 when under 2 GB is free (refuse).
     /// recompiled_<name>.so on Linux, recompiled_<name>.dll on Windows: what the engine looks for in the module folder.
     static QString ModuleFileName(const QString& name);
     /// True when the game is built as fast code: one code check per module, chained branches and native calls
@@ -58,6 +58,12 @@ public:
     /// Free RAM the build can use (MemAvailable on Linux, GlobalMemoryStatusEx on Windows); 8 GiB if the system will not say.
     static qint64 AvailableMemoryBytes();
     static int JobsForRam(qint64 availableBytes, int threads);
+    /// The instruction-set level the game is compiled for on this PC: "x86-64-v3" (AVX2, FMA, BMI1/2, LZCNT, F16C, MOVBE: every CPU
+    /// since Haswell / Excavator, 2013-15), else "x86-64-v2" (SSE4.2, POPCNT; Nehalem, Sandy/Ivy Bridge, early Xeons: #56) or plain
+    /// "x86-64". KARTRECOMP_MARCH=<level> forces one. A PC with AVX2 gets the same build as before.
+    static QString HostIsa();
+    /// True when a game built for `isa` runs on this CPU ("" counts as "x86-64-v3": builds from before the level was recorded).
+    static bool IsaRunsHere(const QString& isa);
     /// Links one module. The objects go in a response file (<rspPath>, one quoted path per line, forward slashes): thousands of paths
     /// overflow Windows' 32,767-character command-line limit. Fails with "cannot start" instead of waiting when the linker will not run.
     static bool LinkModule(const QString& compiler, const QStringList& linkArgs, const QStringList& libs, const QStringList& builtins,

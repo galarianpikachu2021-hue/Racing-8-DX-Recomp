@@ -1993,8 +1993,8 @@ Continue?</source>
         <translation>파일을 확인하는 중</translation>
     </message>
     <message>
-        <source>Not enough free memory: close other programs (the build needs at least 3 GB free) and try again.</source>
-        <translation>여유 메모리가 부족합니다. 다른 프로그램을 닫고(빌드에는 3 GB 이상의 여유가 필요합니다) 다시 시도하세요.</translation>
+        <source>Not enough free memory: close other programs (the build needs at least 2 GB free) and try again.</source>
+        <translation>여유 메모리가 부족합니다. 다른 프로그램을 닫고(빌드에는 2 GB 이상의 여유가 필요합니다) 다시 시도하세요.</translation>
     </message>
     <message>
         <source>Not enough free disk space in %1: the build needs about 7 GB there.</source>

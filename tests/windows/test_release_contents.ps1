@@ -7,6 +7,20 @@ foreach ($f in 'kartrecomp.exe', 'kartrecomp-setup.exe', 'kartrecomp-build.exe',
                'toolchain\bin\clang.exe', 'toolchain\bin\ld.lld.exe', 'data\mk8d-3.0.4\hot_blocks.txt', 'data\mk8d-3.0.4\ui_cmn_hashes.txt', 'data\mk8d-4.0.1\hot_blocks.txt', 'README-WINDOWS.txt', 'Collect-Logs.cmd', 'Diagnose-System.ps1') {
     if (-not (Test-Path "$d\$f")) { $fail += "missing $f" }
 }
+# every data file the repository has for a supported update (CTGP roots, menu-merge hashes, ...), not only the ones listed above
+$repoData = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'data'
+if (Test-Path $repoData) {
+    Get-ChildItem $repoData -Directory -Filter 'mk8d-*' | ForEach-Object {
+        foreach ($f in (Get-ChildItem $_.FullName -File | Where-Object { $_.Extension -ne '.md' })) {
+            if (-not (Test-Path "$d\data\$($_.Name)\$($f.Name)")) { $fail += "missing data\$($_.Name)\$($f.Name)" }
+        }
+    }
+}
+# ENGINE_VERSION must be the stamp compiled into the engine (Setup compares the game against it)
+if ((Test-Path "$d\engine\ENGINE_VERSION") -and (Test-Path "$d\engine\mk8d-engine.exe")) {
+    $stamp = (Get-Content "$d\engine\ENGINE_VERSION" -Raw).Trim()
+    if (-not [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$d\engine\mk8d-engine.exe")).Contains($stamp)) { $fail += "engine\ENGINE_VERSION ($stamp) is not the stamp compiled into the engine" }
+}
 if ($RequirePlugins) {
     if (-not (Test-Path "$d\engine\mimalloc-LICENSE.txt")) { $fail += 'no mimalloc-LICENSE.txt in engine (mimalloc is linked into the engine)' }
     foreach ($f in 'kr_upscaler_fsr3.dll', 'kr_framegen_fsr3.dll', 'kr_upscaler_fsr4.dll', 'kr_framegen_fsr4.dll', 'amd_fidelityfx_loader_vk.dll', 'amd_fidelityfx_upscaler_vk.dll', 'amd_fidelityfx_framegeneration_vk.dll', 'AMD-FSR-SDK-LICENSE.txt') {
