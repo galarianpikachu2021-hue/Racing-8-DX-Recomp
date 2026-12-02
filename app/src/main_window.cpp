@@ -1625,7 +1625,7 @@ void MainWindow::importCtgp() {
     mod_info = info;
     if (QMessageBox::question(this, tr("Add CTGP DX"),
                               tr("This adds CTGP DX's 64 tracks as extra cups. None of the game's own courses are changed or replaced.\n\n%1\n\n"
-                                 "It takes a few minutes and about 5 GB. Continue?").arg(ModAddon::CodeRecompBlocker(info))) != QMessageBox::Yes) return;
+                                 "It takes a few minutes and about 6 GB (the tracks are 4.6 GB, a cached copy of the game's menu files 1.3 GB). Continue?").arg(ModAddon::CodeRecompBlocker(info))) != QMessageBox::Yes) return;
     const QString root = package.root();
     const QString out = QDir(root).filePath(QStringLiteral("mods/%1/CTGP DX Cups").arg(QLatin1String(ModAddon::kMk8dTitleId)));
     // Where the converted mod goes; an older conversion (or a disabled one) is replaced.

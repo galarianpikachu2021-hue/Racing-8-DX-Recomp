@@ -29,7 +29,7 @@ struct SetupInputs {
     /// the update applied) and its data (a folder of the RomFS files, or a romfs.bin image). Used when `exefs` is set.
     QString exefs, romfs;
     bool decrypted() const { return !exefs.isEmpty(); }
-    /// Delete the build's work files (the read game code and the compiled pieces, ~6 GB) once the game is built and tested; the
+    /// Delete the build's work files (the read game code and the compiled pieces, ~5 GB) once the game is built and tested; the
     /// next build then starts from scratch (a few minutes longer).
     bool deleteBuildFiles = false;
 };

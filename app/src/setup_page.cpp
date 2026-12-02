@@ -104,7 +104,7 @@ SetupPage::SetupPage(QWidget* parent)
                            "(no JIT): every player's view is drawn every frame. When the PC can't keep 60, the race slows down. "
                            "Changing it needs Rebuild game, which only rebuilds the part that changes."));
     top->addWidget(split60);
-    delete_build_files = new QCheckBox(tr("Delete the build files after building (saves about 6 GB)"));
+    delete_build_files = new QCheckBox(tr("Delete the build files after building (saves about 5 GB)"));
     delete_build_files->setToolTip(tr("The game runs from the built module alone. The read game code and the compiled pieces are kept only "
                                       "so that a later build can reuse them; without them the next build takes a few minutes longer."));
     top->addWidget(delete_build_files);
