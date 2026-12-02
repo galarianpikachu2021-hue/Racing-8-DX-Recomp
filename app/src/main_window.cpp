@@ -870,6 +870,15 @@ void MainWindow::packageAppImage() {
 }
 #endif
 
+namespace {
+// The high-resolution models pack, however its folder or zip is named ("High Resolution Models (v2.0.0b)", "high_resolution_models_v200b_").
+bool IsHiResMod(const QString& name) {
+    QString n = name.toLower();
+    n.replace(QLatin1Char('_'), QLatin1Char(' '));
+    return n.contains(QLatin1String("high resolution models"));
+}
+} // namespace
+
 QWidget* MainWindow::buildGraphicsTab() {
     // Everything the in-game menu (F10) also has. Shared both ways: a change in game is saved and shown here; a change here is what
     // the game starts with. Locked while the game runs.
@@ -952,6 +961,34 @@ QWidget* MainWindow::buildGraphicsTab() {
     form->addRow(tr("HDR paper white:"), hdr_paper_combo);
     form->addRow(tr("HDR peak brightness:"), hdr_peak_combo);
 
+    ultra_check = new QCheckBox(tr("Ultra quality"));
+    ultra_check->setToolTip(tr("16x texture filtering on surfaces and shadow maps twice as large per side. Costs some speed, most on weak "
+                               "GPUs; shadow detail applies from the next course."));
+    form->addRow(ultra_check);
+    // The high-resolution models pack (the user's own download): imported here as an ordinary mod, switched on and off here.
+    hires_check = new QCheckBox(tr("High-resolution character and kart models"));
+    hires_import_button = new QPushButton(tr("Import the pack..."));
+    hires_label = new QLabel;
+    hires_label->setWordWrap(true);
+    {
+        auto* row = new QHBoxLayout;
+        row->addWidget(hires_check);
+        row->addWidget(hires_import_button);
+        row->addStretch();
+        form->addRow(row);
+        form->addRow(hires_label);
+    }
+    connect(hires_import_button, &QPushButton::clicked, this, &MainWindow::importHiRes);
+    connect(hires_check, &QCheckBox::clicked, this, [this](bool on) {
+        for (const auto& m : ModAddon::ListMods(package.root()))
+            if (IsHiResMod(m.name)) {
+                QString error;
+                if (!ModAddon::SetModEnabled(package.root(), m.name, on, &error)) QMessageBox::warning(this, tr("Graphics"), error);
+            }
+        refreshHiRes();
+        refreshMods();
+    });
+
     fps_check = new QCheckBox(tr("Show an FPS counter"));
     form->addRow(fps_check);
 
@@ -976,7 +1013,7 @@ QWidget* MainWindow::buildGraphicsTab() {
     for (auto* combo : {upscaler_combo, scale_combo, sharpness_combo, framegen_combo, hdr_paper_combo, hdr_peak_combo, present_combo}) {
         connect(combo, &QComboBox::currentIndexChanged, this, save);
     }
-    for (auto* check : {jitter_check, hdr_check, fps_check}) {
+    for (auto* check : {jitter_check, hdr_check, fps_check, ultra_check}) {
         connect(check, &QCheckBox::toggled, this, save);
     }
     connect(hdr_check, &QCheckBox::toggled, this, [this](bool on) {
@@ -984,6 +1021,30 @@ QWidget* MainWindow::buildGraphicsTab() {
         hdr_peak_combo->setEnabled(on);
     });
     return page;
+}
+
+void MainWindow::refreshHiRes() {
+    if (!hires_check) return;
+    bool found = false, on = false;
+    for (const auto& m : ModAddon::ListMods(package.root()))
+        if (IsHiResMod(m.name)) found = true, on = m.enabled;
+    const QSignalBlocker block(hires_check);
+    hires_check->setEnabled(found);
+    hires_check->setChecked(found && on);
+    hires_import_button->setText(found ? tr("Import again...") : tr("Import the pack..."));
+    hires_label->setText(found ? tr("The pack is imported. It replaces the characters' and karts' models with sharper ones; the game loads "
+                                    "them when it starts.")
+                               : tr("Your own copy of the \"High Resolution Models\" pack (a zip or its folder). It is imported like any "
+                                    "other mod and only replaces character and kart models."));
+}
+
+void MainWindow::importHiRes() {
+    const QString zip = QFileDialog::getOpenFileName(this, tr("Select the High Resolution Models zip"), {}, tr("Zip files (*.zip)"));
+    if (zip.isEmpty()) return;
+    const QString root = package.root();
+    runImport([zip, root](QString* error, const std::function<bool(int, int, const QString&)>& progress) {
+        return ModAddon::ImportModZip(zip, root, error, progress);
+    });
 }
 
 void MainWindow::setupDlss() {
@@ -1039,7 +1100,7 @@ void MainWindow::setupDlss() {
 void MainWindow::loadOverlay() {
     loading_settings = true;
     const QSignalBlocker b1(upscaler_combo), b2(scale_combo), b3(sharpness_combo), b4(framegen_combo), b5(hdr_paper_combo), b6(hdr_peak_combo),
-        b7(present_combo), b8(jitter_check), b9(hdr_check), b10(fps_check);
+        b7(present_combo), b8(jitter_check), b9(hdr_check), b10(fps_check), b11(ultra_check);
     overlay.load(package.overlayFile());
 
     upscaler_ids = QStringList{QStringLiteral("off"), QStringLiteral("fsr1")} + FindPluginIds(package.pluginsParent(), QStringLiteral("upscaler"), {DataLayout::Default().pluginsDir()});
@@ -1079,6 +1140,7 @@ void MainWindow::loadOverlay() {
     hdr_peak_combo->setEnabled(hdr_check->isChecked());
     present_combo->setCurrentIndex(qBound(0, overlay.intValue(QStringLiteral("present"), 0), 2));
     fps_check->setChecked(overlay.intValue(QStringLiteral("fps"), 0) != 0);
+    ultra_check->setChecked(overlay.intValue(QStringLiteral("ultra"), 0) != 0);
     loading_settings = false;
     loadSharedRows();
 }
@@ -1135,6 +1197,7 @@ void MainWindow::saveOverlay() {
     overlay.setInt(QStringLiteral("hdr_peak"), hdr_peak_combo->currentIndex());
     overlay.setInt(QStringLiteral("present"), present_combo->currentIndex());
     overlay.setInt(QStringLiteral("fps"), fps_check->isChecked() ? 1 : 0);
+    overlay.setInt(QStringLiteral("ultra"), ultra_check->isChecked() ? 1 : 0);
     if (!overlay.save()) {
         status_label->setText(tr("Could not write %1").arg(overlay.path()));
     }
@@ -1293,6 +1356,7 @@ QWidget* MainWindow::buildModsTab() {
 }
 
 void MainWindow::refreshMods() {
+    refreshHiRes();
     const QString root = package.root();
     const bool have_root = !root.isEmpty();
     const bool idle = !importing && game.state() == QProcess::NotRunning;
@@ -1505,7 +1569,8 @@ bool MainWindow::resolveCtgpConflict(bool ctgp_wanted, bool other_wanted) {
     const bool ctgp_on = ctgp_wanted || ModAddon::CtgpState(root) == ModAddon::State::Enabled;
     QStringList others;
     for (const auto& m : ModAddon::ListMods(root)) {
-        if (m.enabled) others << m.name;
+        // The high-resolution models only replace character and kart models: nothing CTGP's cups rely on.
+        if (m.enabled && !IsHiResMod(m.name)) others << m.name;
     }
     if (!ctgp_on || (others.isEmpty() && !other_wanted)) return true;
     if (ctgp_wanted) {

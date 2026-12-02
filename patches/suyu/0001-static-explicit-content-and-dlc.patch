@@ -14664,10 +14664,10 @@ index 0000000000..292a550e85
 +} // namespace KartOverlay
 diff --git a/src/suyu_cmd/native_gpu/overlay_menu.cpp b/src/suyu_cmd/native_gpu/overlay_menu.cpp
 new file mode 100644
-index 0000000000..279bd77c2e
+index 0000000000..5f5887564f
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/overlay_menu.cpp
-@@ -0,0 +1,672 @@
+@@ -0,0 +1,674 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include <cstdlib>
 +#include "common/kart_data_path.h"
@@ -14745,6 +14745,7 @@ index 0000000000..279bd77c2e
 +    items[kPresent] = {"Present mode", {"Mailbox", "FIFO (vsync)", "Immediate"}, 0, true, ""};
 +    items[kSpeed] = {"Speed limit", {"50%", "75%", "100%", "125%", "150%", "200%", "Off"}, kSpeedDefault, true, ""};
 +    items[kFps] = {"FPS counter", {"Off", "On"}, 0, true, ""};
++    items[kUltra] = {"Ultra quality", {"Off", "On"}, 0, true, "16x texture filtering, sharper shadows; applies to the next course"};
 +    items[kRecord] = {"Record my inputs", {"Off", "Recording"}, 0, true, ""};
 +    for (int i = 0; i < 4; ++i) {
 +        items[kPlayer1 + i] = {"Player " + std::to_string(i + 1) + " controller", {"Disconnected", "Keyboard"}, 1, false, "no controller info yet"};
@@ -14847,6 +14848,7 @@ index 0000000000..279bd77c2e
 +    case kPresent: live.present_mode = v; return kChangePresent;
 +    case kSpeed: live.speed_limit = v; return kChangeSpeed;
 +    case kFps: live.fps_counter = v != 0; return kChangeOther;
++    case kUltra: live.ultra = v != 0; return kChangeOther;
 +    case kCtgpMusic:
 +    case kCtgpTimer:
 +    case kCtgpOnline:
@@ -15342,10 +15344,10 @@ index 0000000000..279bd77c2e
 +} // namespace KartOverlay
 diff --git a/src/suyu_cmd/native_gpu/overlay_menu.h b/src/suyu_cmd/native_gpu/overlay_menu.h
 new file mode 100644
-index 0000000000..6d8257d9ac
+index 0000000000..2c983094a8
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/overlay_menu.h
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,146 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: the in-game overlay menu (model and layout; drawing is in vk_shadow_backend.cpp).
 +//
@@ -15386,6 +15388,7 @@ index 0000000000..6d8257d9ac
 +    int present_mode = 0; ///< 0 mailbox, 1 fifo, 2 immediate
 +    int speed_limit = 2;  ///< index into the speed limits (50, 75, 100, 125, 150, 200, off)
 +    bool fps_counter = false;
++    bool ultra = false;   ///< ultra quality: 16x texture filtering and larger shadow maps (the launcher's Graphics tab has the same switch)
 +};
 +
 +enum Change : uint32_t {
@@ -15446,7 +15449,7 @@ index 0000000000..6d8257d9ac
 +    void SetJitter(bool on) { live.jitter = on; items[kJitter].value = on ? 1 : 0; }
 +
 +    static constexpr int kSpeedDefault = 2; ///< 100%
-+    enum Row { kUpscaler, kModel, kGraphics, kResolution, kQuality, kSharp, kJitter, kFrameGen, kHdr, kHdrPaper, kHdrPeak, kPresent, kSpeed, kFps, kRecord, kPlayer1, kPlayer2, kPlayer3, kPlayer4, kCtgpMusic, kCtgpTimer, kCtgpOnline, kCtgpSpeedo, kControls, kMods, kQuit, kClose, kRowCount };
++    enum Row { kUpscaler, kModel, kGraphics, kResolution, kQuality, kSharp, kJitter, kFrameGen, kHdr, kHdrPaper, kHdrPeak, kPresent, kSpeed, kFps, kUltra, kRecord, kPlayer1, kPlayer2, kPlayer3, kPlayer4, kCtgpMusic, kCtgpTimer, kCtgpOnline, kCtgpSpeedo, kControls, kMods, kQuit, kClose, kRowCount };
 +    /// Sets a row's value (clamped) and applies it; returns the Change bits it caused.
 +    uint32_t Set(Row row, int value);
 +    int Get(Row row) const { return items[row].value; }
@@ -16506,10 +16509,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..e1707e5b66
+index 0000000000..30e448a81f
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,10452 @@
+@@ -0,0 +1,10470 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -17276,6 +17279,7 @@ index 0000000000..e1707e5b66
 +    bool scalable = false;                    ///< a screen-size target: follows the current scale
 +    float scale = 1.0f;                       ///< its scale when `scaled`
 +    float wide = 1.0f;                        ///< extra horizontal factor when `scaled` (ultrawide), see wide_x
++    bool shadow_map = false;                  ///< a depth target that is not screen-sized (a light's shadow map): Ultra quality draws it larger
 +    u32 levels = 1;
 +    u32 layers = 1; ///< array layers (layered targets, cube faces)
 +    bool cube = false;
@@ -18672,6 +18676,8 @@ index 0000000000..e1707e5b66
 +        const float lod_shift = !material || depth_compare || lod_zero || tsc.mipmap_filter == Tegra::Texture::TextureMipmapFilter::None
 +                                    ? 0.0f : SceneLodBias();
 +        key ^= static_cast<u64>(static_cast<s64>(std::lround(lod_shift * 4.0f)) + 64) * 0xD6E8FEB86659FD93ULL;
++        const bool ultra = overlay && overlay->Settings().ultra && material;
++        key ^= ultra ? 0x5851F42D4C957F2DULL : 0;
 +        if (const auto it = game_samplers.find(key); it != game_samplers.end()) {
 +            return it->second;
 +        }
@@ -18710,7 +18716,9 @@ index 0000000000..e1707e5b66
 +            sci.minLod = 0.0f;
 +            sci.maxLod = 0.0f;
 +        }
-+        const float aniso = tsc.MaxAnisotropy();
++        float aniso = tsc.MaxAnisotropy();
++        // Ultra quality: surfaces are filtered 16x (the game asks for little), which keeps ground and walls sharp at a slant.
++        if (ultra && material && !no_mips && !depth_compare && !lod_zero) aniso = 16.0f;
 +        if (anisotropy_supported && aniso > 1.0f) {
 +            sci.anisotropyEnable = VK_TRUE;
 +            sci.maxAnisotropy = std::min(aniso, 16.0f);
@@ -19003,6 +19011,13 @@ index 0000000000..e1707e5b66
 +        return v == 0 ? 0u : std::max(1u, static_cast<u32>(std::lround(static_cast<double>(v) * scale)));
 +    }
 +
++    /// Ultra quality: shadow maps are made twice as large per side (on top of the resolution factor), up to 8192 px.
++    float ShadowBoost(const Image& img, float base_scale) const {
++        if (!img.shadow_map || !overlay || !overlay->Settings().ultra) return 1.0f;
++        const float longest = static_cast<float>(std::max(img.guest_width, img.guest_height)) * std::max(base_scale, 0.01f);
++        return std::clamp(8192.0f / std::max(longest, 1.0f), 1.0f, 2.0f);
++    }
++
 +    Image* GetImage(const TextureDesc& t, bool create = true, bool render_target = false) {
 +        if (!t.valid || t.width == 0 || t.height == 0) {
 +            return nullptr;
@@ -19022,9 +19037,10 @@ index 0000000000..e1707e5b66
 +        if (const auto it = images.find(key); it != images.end()) {
 +            Image& existing = it->second;
 +            if (create && render_target && existing.scalable) {
-+                const bool want = ScaleActive(cur_scale) || ScaleActive(cur_wide);
++                const float eff_scale = cur_scale * ShadowBoost(existing, cur_scale);
++                const bool want = ScaleActive(eff_scale) || ScaleActive(cur_wide);
 +                if (existing.scaled != want ||
-+                    (want && (std::fabs(existing.scale - cur_scale) > 1e-4f || std::fabs(existing.wide - cur_wide) > 1e-4f))) {
++                    (want && (std::fabs(existing.scale - eff_scale) > 1e-4f || std::fabs(existing.wide - cur_wide) > 1e-4f))) {
 +                    ResizeImageScale(existing);
 +                }
 +            }
@@ -19065,12 +19081,14 @@ index 0000000000..e1707e5b66
 +                         static_cast<int>(info->format), screen_size ? " - screen size" : " - NOT screen size (shadow map?)");
 +            }
 +            if (!scale_shadow && !screen_size) img.scalable = false;
++            img.shadow_map = !screen_size;
 +        }
-+        img.scaled = img.scalable && (ScaleActive(cur_scale) || ScaleActive(cur_wide));
-+        img.scale = img.scaled ? cur_scale : 1.0f;
++        const float eff_scale = cur_scale * ShadowBoost(img, cur_scale);
++        img.scaled = img.scalable && (ScaleActive(eff_scale) || ScaleActive(cur_wide));
++        img.scale = img.scaled ? eff_scale : 1.0f;
 +        img.wide = img.scaled ? cur_wide : 1.0f;
-+        img.width = img.scaled ? ScaleDim(t.width, cur_scale * cur_wide) : t.width;
-+        img.height = img.scaled ? ScaleDim(t.height, cur_scale) : t.height;
++        img.width = img.scaled ? ScaleDim(t.width, eff_scale * cur_wide) : t.width;
++        img.height = img.scaled ? ScaleDim(t.height, eff_scale) : t.height;
 +        {
 +            // The game renders mip chains level by level (bloom: 480x272, 5 levels).
 +            u32 max_levels = 1;
@@ -19161,7 +19179,8 @@ index 0000000000..e1707e5b66
 +    /// A screen-size render target whose scale no longer matches the current one (the overlay's render scale, or
 +    /// the switch between the scene's and the output's scale): recreated in place, contents not kept.
 +    void ResizeImageScale(Image& img) {
-+        const bool want = ScaleActive(cur_scale) || ScaleActive(cur_wide);
++        const float eff_scale = cur_scale * ShadowBoost(img, cur_scale);
++        const bool want = ScaleActive(eff_scale) || ScaleActive(cur_wide);
 +        Image old = img;
 +        TextureCopyRetire(old);
 +        img.views.clear();
@@ -19170,10 +19189,10 @@ index 0000000000..e1707e5b66
 +        img.memory = VK_NULL_HANDLE;
 +        img.attach_view = img.sample_view = VK_NULL_HANDLE;
 +        img.scaled = want;
-+        img.scale = want ? cur_scale : 1.0f;
++        img.scale = want ? eff_scale : 1.0f;
 +        img.wide = want ? cur_wide : 1.0f;
-+        img.width = want ? ScaleDim(img.guest_width, cur_scale * cur_wide) : img.guest_width;
-+        img.height = want ? ScaleDim(img.guest_height, cur_scale) : img.guest_height;
++        img.width = want ? ScaleDim(img.guest_width, eff_scale * cur_wide) : img.guest_width;
++        img.height = want ? ScaleDim(img.guest_height, eff_scale) : img.guest_height;
 +        if (!AllocImageStorage(img, &img.info, img.depth > 1)) {
 +            LOG_ERROR(Frontend, "nvn-host vulkan: could not resize a render target");
 +            img = old;
@@ -22669,6 +22688,7 @@ index 0000000000..e1707e5b66
 +                }
 +            }
 +            else if (key == "fps") overlay->Set(M::kFps, n);
++            else if (key == "ultra") overlay->Set(M::kUltra, n);
 +        }
 +        if (!upscaler_id.empty()) {
 +            const auto it = std::find(overlay_upscaler_ids.begin(), overlay_upscaler_ids.end(), upscaler_id);
@@ -22714,7 +22734,8 @@ index 0000000000..e1707e5b66
 +            << "hdr_paper=" << overlay->Get(M::kHdrPaper) << '\n'
 +            << "hdr_peak=" << overlay->Get(M::kHdrPeak) << '\n'
 +            << "speed_percent=" << overlay->SpeedLimitPercent() << '\n'
-+            << "fps=" << overlay->Get(M::kFps) << '\n';
++            << "fps=" << overlay->Get(M::kFps) << '\n'
++            << "ultra=" << overlay->Get(M::kUltra) << '\n';
 +    }
 +
 +    void InitOverlay() {

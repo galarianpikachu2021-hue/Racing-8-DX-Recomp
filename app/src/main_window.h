@@ -133,6 +133,12 @@ private:
     QComboBox* hdr_peak_combo = nullptr;
     QComboBox* present_combo = nullptr;
     QCheckBox* fps_check = nullptr;
+    QCheckBox* ultra_check = nullptr;       ///< Graphics tab: Ultra quality (overlay key `ultra`)
+    QCheckBox* hires_check = nullptr;       ///< Graphics tab: the high-resolution models mod on/off
+    QPushButton* hires_import_button = nullptr;
+    QLabel* hires_label = nullptr;
+    void refreshHiRes();
+    void importHiRes();
     QStringList upscaler_ids;
     QStringList framegen_ids;
     QCheckBox* malloc_check = nullptr;

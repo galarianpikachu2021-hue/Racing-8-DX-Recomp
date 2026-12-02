@@ -16,6 +16,20 @@ void Write(const QString& path, const QByteArray& data) {
 class TestModAddon : public QObject {
     Q_OBJECT
 private slots:
+    // Opt-in: KARTRECOMP_TEST_HIRES_ZIP=<the user's High Resolution Models zip>: it imports as one mod with a romfs and no code.
+    void highResolutionModelsZipImports() {
+        const QString zip = qEnvironmentVariable("KARTRECOMP_TEST_HIRES_ZIP");
+        if (zip.isEmpty()) QSKIP("set KARTRECOMP_TEST_HIRES_ZIP");
+        QTemporaryDir root;
+        QString error;
+        QVERIFY2(ModAddon::ImportModZip(zip, root.path(), &error, {}), qPrintable(error));
+        const auto mods = ModAddon::ListMods(root.path());
+        QCOMPARE(mods.size(), 1);
+        QVERIFY2(mods[0].name.toLower().replace('_', ' ').contains("high resolution models"), qPrintable(mods[0].name));
+        QVERIFY(mods[0].has_romfs);
+        QVERIFY(!mods[0].has_exefs);
+        QVERIFY(QFileInfo::exists(root.filePath("mods/0100152000022000/" + mods[0].name + "/romfs/Driver/Mario.szs")));
+    }
     // The installed layout (AppImage, Windows zip) keeps the config outside the game folder: the disabled-mods list must come from it.
     // Then: the clean-up call made after every change must not delete a menu merge that is still wanted (4.0.1 froze at the flag
     // screen because the merged menus were removed right after they were made).

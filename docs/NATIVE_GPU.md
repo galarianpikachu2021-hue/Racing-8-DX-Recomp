@@ -814,3 +814,10 @@ functions (`KARTRECOMP_NATIVE_FNS=0`), placeholder textures, and uniform data ch
   NaN -> 0, +-Inf -> +-65504, finite values unchanged. AMD: picture identical with it on (runs ti-scs720 vs ti-scssafe).
   Test AppImage local/b235/release-perf11. If it fixes NVIDIA: find the draw (shots + KARTRECOMP_NATIVE_SHOTS around the start) and
   decide whether to keep the guard on by default.
+
+## Ultra quality (2026-12-02)
+Overlay key `ultra=0/1` (launcher Graphics tab, in-game menu row "Ultra quality"). It does two things in the renderer: surface samplers
+(material textures with a mip filter, not shadow or look-up samplers) get 16x anisotropy, and depth targets that are not screen-sized (shadow
+maps) are drawn twice as large per side on top of the resolution factor, up to 8192 px (`ShadowBoost`). Not done yet: the game's model
+detail (LOD) distances (no g3d symbols in the game; needs a decompilation pass over nn::g3d shape LOD selection). The launcher's Graphics tab
+also imports the user's "High Resolution Models" zip as an ordinary mod and switches it (exempt from the CTGP "other mods off" rule).
