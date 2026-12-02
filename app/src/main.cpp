@@ -10,6 +10,8 @@
 #include "launcher_language.h"
 #include "main_window.h"
 #include "mii_render.h"
+#include "settings_storage.h"
+#include "setup_paths.h"
 #include "storage.h"
 
 int main(int argc, char** argv) {
@@ -17,6 +19,10 @@ int main(int argc, char** argv) {
     QApplication::setOrganizationName(QStringLiteral("KartRecomp"));
     QApplication::setApplicationName(QStringLiteral("KartRecomp"));
     QApplication::setApplicationVersion(QStringLiteral(PROJECT_VERSION_STRING));
+#ifdef Q_OS_WIN
+    // Portable: the launcher's settings go in the userdata folder beside it, not into the registry (values from an older install are copied once).
+    SettingsStorage::UseFolder(DataLayout::ConfigRoot(), true);
+#endif
 
     // Development: --mii-render <resource folder> <out.png> [key=value ...] draws a default Mii with the given values changed
     // (mii_db.h field keys; "female=1" starts from the default female Mii); --mii-astc-job <resource folder> <out> writes the

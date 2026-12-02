@@ -22,6 +22,7 @@ kart_test(storage)
 kart_test(aspect_ui)
 kart_test(update_logic)
 kart_test(emu_import)
+kart_test(settings_storage)
 # The launcher's Online play tab (a widget: built from its source with Qt Widgets).
 add_executable(test_multiplayer_page test_multiplayer_page.cpp ../app/src/multiplayer_page.cpp ../app/src/multiplayer_page.h
                ../app/src/nextendo_auth.cpp ../app/src/nextendo_auth.h)
