@@ -6438,10 +6438,10 @@ index 0000000000..276599a0bb
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..e528b9c3c7
+index 0000000000..70f0b199f8
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,574 @@
+@@ -0,0 +1,579 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -6483,6 +6483,11 @@ index 0000000000..e528b9c3c7
 +Mode GetMode() {
 +    static const Mode mode = [] {
 +        const char* v = std::getenv("KARTRECOMP_NATIVE_FNS");
++#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
++        // These functions use FMA instructions: on a CPU without them (Sandy/Ivy Bridge, older Xeons) the game's own code answers.
++        __builtin_cpu_init();
++        if (!__builtin_cpu_supports("fma")) return Mode::Off;
++#endif
 +        if (!v || !*v) return Mode::On;
 +        if (std::string{v} == "0") return Mode::Off;
 +        if (std::string{v} == "verify") return Mode::Verify;

@@ -1,7 +1,7 @@
 # Windows session: build the v0.2.5 zip from `main` (Linux session, 2026-12-02)
 
 `main` now has everything for v0.2.5 on the Linux side (merge of `windows-port` d7ffa41 included; PRs #53 and #54 merged on GitHub).
-**Engine stamp `db0dbe1b85-abi6`** (`cat patches/suyu/*.patch | sha256sum | cut -c1-10` + `-abi6`; the patches are re-exported, **0004 is gone,
+**Engine stamp `70a86818d0-abi6`** (`cat patches/suyu/*.patch | sha256sum | cut -c1-10` + `-abi6`; the patches are re-exported, **0004 is gone,
 folded into 0001/0002**: use `packaging/windows/fetch-fork.sh` on an empty folder; it applies the three files). Release candidate AppImage
 passed the clean-machine test (Setup 201 s, 59.8 fps); a release waits for your zip.
 
@@ -32,7 +32,7 @@ passed the clean-machine test (Setup 201 s, 59.8 fps); a release waits for your 
    in the game: the online menu (Worldwide / Regional / Friends / Tournaments) should open.
 
 **Please build and report (one line each):**
-- zip from `main`, stamp `db0dbe1b85-abi6`, no DLSS/NVIDIA files, `tests/windows` checks; Setup end to end (the shader step of PR #53 runs after
+- zip from `main`, stamp `70a86818d0-abi6`, no DLSS/NVIDIA files, `tests/windows` checks; Setup end to end (the shader step of PR #53 runs after
   the test boot; #54's profile is optional and not shipped yet); 1P and 4P race; Wireless Play host; a whole Grand Prix; Squeaky Clean Sprint at
   4K on NVIDIA (#43; Linux/RTX 3050 was clean at 4K; the switch `KARTRECOMP_SAFE_FLOATS=1` is a test aid); CTGP cups (#28).
 - Put the zip and its `.sha256` on the USB drive and note the results here.

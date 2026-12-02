@@ -32,7 +32,7 @@ namespace {
 constexpr qint64 kGiB = 1024LL * 1024 * 1024;
 
 QStringList CommonArgs(bool hot, const QString& includeDir) {
-    QStringList a = {"-std=gnu11", "-O2", "-foptimize-sibling-calls", "-ffunction-sections", "-march=x86-64-v3", "-Wno-error",
+    QStringList a = {"-std=gnu11", "-O2", "-foptimize-sibling-calls", "-ffunction-sections", "-march=" + BuildRunner::TargetArch(), "-Wno-error",
                      "-ffp-contract=off", "-fno-fast-math", "-fvisibility=hidden", "-DNDEBUG", "-DSUYU_HOSTED_RECOMP=1",
                      "-DRECOMP_SHARED_MODULE=1", "-I" + includeDir};
 #ifndef Q_OS_WIN
@@ -52,6 +52,21 @@ QStringList CommonArgs(bool hot, const QString& includeDir) {
     return a;
 }
 } // namespace
+
+// The instruction set the game's code is compiled for. The generated code guards its vector and FMA fast paths with the compiler's
+// own feature macros (arm64_to_c.h), so a lower level only drops those fast paths: results are identical, just slower.
+QString BuildRunner::TargetArch() {
+    const QString forced = qEnvironmentVariable("KARTRECOMP_TARGET_ARCH");
+    if (!forced.isEmpty()) return forced;
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+    __builtin_cpu_init();
+    if (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("bmi2") && __builtin_cpu_supports("fma")) return QStringLiteral("x86-64-v3");
+    if (__builtin_cpu_supports("sse4.2") && __builtin_cpu_supports("popcnt")) return QStringLiteral("x86-64-v2");
+    return QStringLiteral("x86-64");
+#else
+    return QStringLiteral("x86-64-v3");
+#endif
+}
 
 bool BuildRunner::FastCode() { return qEnvironmentVariable("KARTRECOMP_NO_FAST_CODE") != QLatin1String("1"); }
 
