@@ -806,3 +806,11 @@ Ruled out on the way (each with a two-instance run): the static vertex-buffer sh
 functions (`KARTRECOMP_NATIVE_FNS=0`), placeholder textures, and uniform data changed after submit. New diagnostics kept:
 `KARTRECOMP_UBO_LATE_CHECK=1` (counts and logs uniform / vertex buffer binds whose memory changed between submit and recording) and
 `KARTRECOMP_NO_UBO_SNAPSHOT=1` (no submit-time uniform copies: the render thread reads them live).
+
+## Squeaky Clean Sprint black screen on NVIDIA (issue #43), 2026-11-28
+- New detail from the user: black only at the start line; it clears after driving away (position-based, so one draw near the start,
+  not the 4K size itself). Not reproducible on AMD (720p and 4K). Suspect: a draw writing NaN/Inf that bloom/tonemap spread.
+- Test switch `KARTRECOMP_SAFE_FLOATS=1` (shader_recompiler emit_spirv_context_get_set.cpp `SafeFloat`): float colour outputs
+  NaN -> 0, +-Inf -> +-65504, finite values unchanged. AMD: picture identical with it on (runs ti-scs720 vs ti-scssafe).
+  Test AppImage local/b235/release-perf11. If it fixes NVIDIA: find the draw (shots + KARTRECOMP_NATIVE_SHOTS around the start) and
+  decide whether to keep the guard on by default.

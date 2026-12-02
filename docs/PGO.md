@@ -54,3 +54,9 @@ Record again after any change to:
 
 A function whose code no longer matches its profile is compiled as if there were no profile, silently: the warnings are
 off, as there would be one line per function. To count the misses, build once with `KARTRECOMP_EXTRA_CFLAGS=-Wbackend-plugin`.
+
+## Linux check (2026-11-27, PR #54 on the local `prtest` branch)
+Linux 4 cores, uncapped, cups the profile never saw: main thread -11.0 / -15.2 / -9.1 % (cups 2/5/9, 2 runs each, no overlap). A
+Linux profile has to be recorded with clang 20's `libclang_rt.profile.a` and `llvm-profdata` and linked with
+`-Wl,-u,__llvm_profile_runtime` (without it no `.profraw` is written). Recorded profile: `local/exp/pgoprof/game.profdata` (37 MB,
+cups 0/3/6/10). Shipping a profile per game version is a release decision (size ~37 MB each).

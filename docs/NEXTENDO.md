@@ -84,3 +84,24 @@ Launcher: the mode choice, "Sign in with Nextendo" (PKCE browser flow with a loc
 - https://git.nextendo.network/NextendoNetwork/nextendo-docs (ARCHITECTURE.md, DEPLOYMENT.md), nextendo-account (oauth.go),
   baas-jwks and nx-dauth READMEs
 - https://github.com/Nycolazs/ACNHRecomp/blob/main/docs/NEXTENDO.md (how a recompiled game connects: DNS, TLS pins, tokens)
+
+## Verified on 2026-11-28 (first successful login)
+- The game reaches the Online menu after: nifm online, nsd `lp1`, DNS redirect (MK8 NEX host -> nat.nextendo.network), id token from
+  `acc` (IManagerForApplication 2 EnsureIdTokenCacheAsync / 3 LoadIdTokenCache), TLS to the NEX host (TLSv1.3, no ALPN chosen by
+  the server), then the WebSocket. The game asks for verify option 3 and sets option 1 (cert chain) = false; it imports no server PKI.
+- `network_config.ca_pem` contains one certificate: "Nintendo Class 2 CA - G3" (D7:6B:...:0A:01). The "Nextendo Network CA" root
+  (A6:54:...:6D:49, signs accounts/BAAS/eShop...) is NOT in it.
+- `g2b309e01-lp1.s.n.srv.nintendo.net` presents a self-signed `CN=nintendo-private-server` (no SAN), valid 2026-07-13 to 2036-07-10,
+  identical on 164.132.111.120 and 51.178.29.194; SPKI SHA-256 `dwVR8TFS89VTcN5sA504Wc/w05iC8nxsn8bP2zJ9dLg=`. The engine pins
+  this key for that host only (ask Nextendo whether a root should cover it instead).
+
+## Session, friends, player name (2026-11-28)
+- Launcher (`NextendoAuth::startSession`, started/stopped with the game): every 60 s `POST /api/presence` (access token; status 2,
+  app_id 0100152000022000, platform emulator; status 0 on stop), `POST /api/nex-session` (**Bearer = the nx2 game token**; the access
+  token gets 401), token renewal, `GET /api/friends?images=0` -> `<config>/nextendo_friends.json` (pid, username, favorite, status,
+  app_id) = KARTRECOMP_NEXTENDO_FRIENDS.
+- Engine friend service (`kart_runtime/services/system.h` MakeFriends + FriendRecord): 10100 ids, 10101 records, 10102 update.
+  nn::friends::Friend = 0x200 bytes, layout from the 4.0.1 SDK accessors: 0x00 Uid, 0x10 NSA id, 0x18 nickname, 0x40 presence
+  (0xE0: +0x10 last update time, +0x18 status u32, +0x1C same presence group, +0x20 app fields 0xC0), 0x120 favorite, 0x121 newly,
+  0x128 valid. Friends playing MK8 get status 2 + same group; their room info (app fields) is not in Nextendo's public API.
+- Player name: Nextendo username (first 10 characters) as KARTRECOMP_PROFILE_NAME when Nextendo is on.
