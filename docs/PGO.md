@@ -60,3 +60,12 @@ Linux 4 cores, uncapped, cups the profile never saw: main thread -11.0 / -15.2 /
 Linux profile has to be recorded with clang 20's `libclang_rt.profile.a` and `llvm-profdata` and linked with
 `-Wl,-u,__llvm_profile_runtime` (without it no `.profraw` is written). Recorded profile: `local/exp/pgoprof/game.profdata` (37 MB,
 cups 0/3/6/10). Shipping a profile per game version is a release decision (size ~37 MB each).
+
+## Delivering profiles (plan, 2026-12-02)
+A profile is used when the game is compiled (Setup), so it cannot be a `launch.env` setting. Plan: pre-made profiles published as release
+assets, one per (game version, engine stamp), `game-<version>-<stamp>.profdata` plus a small index; Setup downloads the one that matches,
+checks its SHA-256 and compiles with it; no match or no network = the normal build. This keeps installs small and never applies a profile
+recorded for different generated code (a profile is only valid for the code it was recorded on, so one is recorded per release build and
+platform: `local/exp/pgoab.sh` on Linux). Open: whether a profile (derived from the generated code's structure, no game bytes) may be
+published (LEGAL.md), and the Setup download step (not written yet).
+
