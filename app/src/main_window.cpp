@@ -1157,6 +1157,10 @@ QWidget* MainWindow::buildModsTab() {
     mod_toggle_button = new QPushButton(tr("Disable"));
     mod_remove_button = new QPushButton(tr("Remove"));
     mod_recomp_button = new QPushButton(tr("About this conversion"));
+    mod_data_button = new QPushButton(tr("Update CTGP DX data…"));
+    mod_data_button->setToolTip(tr("Your CTGP DX was added by an older launcher: its data lacks the music sets, so the in-race music switch and the "
+                                   "now-playing banner cannot work. Choose the CTGP DX zip again to read them (the tracks are not copied again)."));
+    connect(mod_data_button, &QPushButton::clicked, this, [this] { updateCtgpData(); });
     connect(mods_list, &QListWidget::currentRowChanged, this, [this] { refreshMods(); });
     // Each mod has its own check box: ticking turns it on, clearing turns it off (the folder is renamed, nothing is deleted).
     connect(mods_list, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) {
@@ -1269,6 +1273,7 @@ QWidget* MainWindow::buildModsTab() {
     buttons2->addWidget(mod_remove_button);
     buttons2->addStretch();
     buttons2->addWidget(mod_recomp_button);
+    buttons2->addWidget(mod_data_button);
     layout->addWidget(note);
     layout->addWidget(mods_list, 1);
     layout->addWidget(mod_details);
@@ -1346,6 +1351,10 @@ void MainWindow::refreshMods() {
     mod_toggle_button->setEnabled(idle && selected_exists);
     mod_toggle_button->setText(selected_enabled ? tr("Disable") : tr("Enable"));
     mod_remove_button->setEnabled(idle && selected_exists);
+    // An older import has no music sets in its data: offered only then.
+    mod_data_button->setVisible(row <= 0 && ctgp != ModAddon::State::NotImported && have_root &&
+                                !CtgpConvert::TablesCurrent(QDir(root).filePath(QStringLiteral("mods/%1/CTGP DX Cups").arg(QLatin1String(ModAddon::kMk8dTitleId)))));
+    mod_data_button->setEnabled(idle);
     mod_recomp_button->setEnabled(row <= 0 && ctgp != ModAddon::State::NotImported);
     mod_recomp_button->setToolTip(tr("Shows why the pack's code cannot be recompiled into this build yet."));
 }
@@ -1490,6 +1499,20 @@ bool MainWindow::resolveCtgpConflict(bool ctgp_wanted, bool other_wanted) {
     refreshMods();
     syncTextMerge();
     return true;
+}
+
+void MainWindow::updateCtgpData() {
+    const QString zip = QFileDialog::getOpenFileName(this, tr("Select the CTGP DX zip"), {}, tr("Zip files (*.zip)"));
+    if (zip.isEmpty()) return;
+    const QString out = QDir(package.root()).filePath(QStringLiteral("mods/%1/CTGP DX Cups").arg(QLatin1String(ModAddon::kMk8dTitleId)));
+    QString error;
+    if (!CtgpConvert::RefreshTables(zip, out, &error)) {
+        QMessageBox::warning(this, tr("CTGP DX"), error);
+        return;
+    }
+    appendLog(tr("CTGP DX data updated from %1\n").arg(QFileInfo(zip).fileName()));
+    QMessageBox::information(this, tr("CTGP DX"), tr("Updated. On tracks with two music sets the music switch now shows during the race intro, and the banner names the song."));
+    refreshMods();
 }
 
 void MainWindow::importCtgp() {

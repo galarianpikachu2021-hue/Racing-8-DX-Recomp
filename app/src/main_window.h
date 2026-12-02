@@ -71,6 +71,7 @@ private:
     /// The aspect the UI layouts are made for: the Aspect ratio row's ultrawide choice (width / height), 0 for 16:9 and the stretched ones.
     double wantedUiAspect() const;
     void importCtgp();
+    void updateCtgpData();
     bool resolveCtgpConflict(bool ctgp_wanted, bool other_wanted);
     void runImport(const std::function<bool(QString*, const std::function<bool(int, int, const QString&)>&)>& job);
     void launch();
@@ -145,6 +146,7 @@ private:
     QPushButton* mod_toggle_button = nullptr;
     QPushButton* mod_remove_button = nullptr;
     QPushButton* mod_recomp_button = nullptr;
+    QPushButton* mod_data_button = nullptr;
     QProgressBar* mod_progress = nullptr;
     std::atomic<bool> import_cancel{false};
     bool importing = false;

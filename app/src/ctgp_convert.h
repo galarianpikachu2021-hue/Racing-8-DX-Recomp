@@ -48,6 +48,12 @@ struct Options {
 using Progress = std::function<bool(int done, int total, const QString& what)>;
 
 // `vanilla_ui_dir` holds UI/<lang>/message.sarc dumped from the user's game (no mods). Writes <out_dir>/romfs/... Returns false with `error`.
+/// The mod folder's ctgp_tables.txt has everything the engine uses (the music sets that the in-race music switch and the now-playing
+/// banner need were added after the first imports: an old file has no "music" lines).
+bool TablesCurrent(const QString& out_dir);
+/// Rewrites only ctgp_tables.txt of an imported mod from the user's CTGP DX zip (the old one is kept as ctgp_tables.txt.bak); the 4 GB
+/// of tracks are not touched.
+bool RefreshTables(const QString& zip_path, const QString& out_dir, QString* error);
 bool Convert(const QString& zip_path, const QString& vanilla_ui_dir, const QString& out_dir, const Options& options, QString* error,
              const Progress& progress);
 
