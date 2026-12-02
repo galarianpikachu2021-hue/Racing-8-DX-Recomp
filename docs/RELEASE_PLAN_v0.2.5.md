@@ -21,6 +21,16 @@ Engine (fork, uncommitted diffs; must be exported to `patches/suyu/` before the 
 - Mii editor applet answered natively (a new save could stop at "Create a Mii"; found by the Windows session).
 - Diagnostics: `KARTRECOMP_SAFE_FLOATS`, output-height log line, `KARTRECOMP_UBO_LATE_CHECK`, `KARTRECOMP_NO_UBO_SNAPSHOT`.
 
+## State on 2026-12-01 (everything below is on local `prtest`; the user asked for a push to `main` when done)
+- Engine patches re-exported (0004 folded into 0001/0002; 3 files) and checked against a clean checkout; **engine stamp db0dbe1b85-abi6**
+  (both places set). Release-candidate AppImage `local/b235/release-perf12` passes `tests/test_release_contents.sh` and the clean-machine
+  `tests/acceptance-linux.sh` (Setup 201 s, 59.8 fps, nothing outside the fresh folders touched). 19 launcher tests pass.
+- **Updater decision:** the 0.2.5 betas report version 0.2.5, so they will never be offered the final `v0.2.5` as newer. They need a tag
+  greater than 0.2.5 (for example v0.2.5.1), or a note at the top of the beta release pages telling testers to update by hand. From this
+  release on the launcher knows its own tag (`-DKARTRECOMP_RELEASE_TAG`, default `v<project version>`; use `BETA-0.2.5-7` style for betas).
+- New in the launcher since the plan was written: update channel (releases only / releases and betas), data folder `system/`, Storage-tab
+  import from Eden/yuzu/suyu/citron/sudachi, "Update CTGP DX data".
+
 ## Decisions for the user (before the build)
 
 1. **PGO profile:** ship `game.profdata` per game version (~37 MB each, ~10-15% less main-thread CPU measured) or leave PGO as

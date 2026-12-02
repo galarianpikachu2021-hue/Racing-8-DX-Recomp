@@ -301,3 +301,13 @@ the cost, not the call); fps unchanged.
 Steam Deck profile removed (user: the Deck is fast enough now): the launcher no longer reacts to steamdeck=1 / --steamdeck / Steam's own
 SteamDeck=1 (which had forced handheld quality, an 800p output and no frame generation on the user's Deck); the engine ignores
 KARTRECOMP_DECK. The in-game Graphics quality row still offers Low.
+
+## Engine class (cc) costs CPU (2026-12-01)
+
+`tools/make-menu-tas.py --cc=N` (0 = 50cc, 1 = 100cc, 2 = 150cc, 3 = Mirror, 4 = 200cc; the class list is vertical) and `local/exp/cctas.py`
+(CC=<n>) pick the class. **Every earlier TAS benchmark and profile raced at 50cc.** Uncapped, 4 cores, 4.0.1, plain race, game thread
+(`mainus.sh`, 20 s profile from 65 s): 50cc 3,582 us/frame (186.7 fps), 150cc 3,732 (174.5 fps, +4%), 200cc 3,945 (168.8 fps, +10%).
+Function diff 200cc vs 50cc (`fndiff.py`): the extra is spread over the NVN hook handlers, memcpy, ReadBlock and a dozen game blocks
+(each +5-20 us); no single hot function. Part of it is the different track sections reached in the window. On a 60 fps-capped PC with headroom
+nothing shows; on the Deck (main thread ~80% busy) 200cc has less margin. Benchmarks that matter for the Deck should be run at 150cc.
+
