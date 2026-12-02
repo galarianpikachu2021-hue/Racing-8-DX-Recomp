@@ -16509,7 +16509,7 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..a7d128135c
+index 0000000000..2ab824e3fe
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 @@ -0,0 +1,10668 @@
@@ -19117,7 +19117,7 @@ index 0000000000..a7d128135c
 +            static int created_lines = 0;
 +            if (face_trace && t.height == 256 && (t.width == 128 || t.width == 256) && created_lines++ < 100)
 +                fmt::print(stderr, "face-trace frame {} image created {}x{} fmt {} levels {} render_target {} pool={:#x} off={:#x} caller {:#x}\n", frames, t.width, t.height,
-+                           t.format, t.levels, render_target ? 1 : 0, t.pool, t.offset, reinterpret_cast<u64>(__builtin_return_address(0)) & 0xffffff);
++                           t.format, t.levels, render_target ? 1 : 0, t.pool, t.offset, u64{0});
 +        }
 +        auto [it, _] = images.emplace(key, img);
 +        pending_init.push_back(&it->second);
@@ -21008,19 +21008,19 @@ index 0000000000..a7d128135c
 +        if (!trace) return DrawImpl(st, c);
 +        const auto d0 = skip_deferred, n0 = skip_no_target, p0 = skip_no_program;
 +        const auto td0 = textures_dummy, tn0 = textures_native, tu0 = textures_uploaded;
-+        const bool ok = DrawImpl(st, c);
++        const bool draw_ok = DrawImpl(st, c);
 +        static int lines = 0;
 +        static int null_lines = 0;
-+        if ((st.colors.empty() || !st.colors[0]) && !ok && null_lines++ < 150)
++        if ((st.colors.empty() || !st.colors[0]) && !draw_ok && null_lines++ < 150)
 +            fmt::print(stderr, "face-trace frame {} draw without a colour target: ok 0 deferred {} no-target {} no-program {} colours {} depth {}\n", frames,
 +                     skip_deferred - d0, skip_no_target - n0, skip_no_program - p0, st.colors.size(), st.depth ? 1 : 0);
 +        if (!st.colors.empty() && st.colors[0] && st.colors[0]->guest_width >= 128 && st.colors[0]->guest_width <= 256 && st.colors[0]->guest_height == 256 && lines++ < 4000) {
 +            fmt::print(stderr, "face-trace frame {} rt {}x{} scaled {} ok {} deferred {} no-target {} no-program {} prog {} vp {},{} {}x{} sc {},{} {}x{} tex dummy {} native {} uploaded {} blend0 {:x} ch {:x}\n", frames, st.colors[0]->width,
-+                     st.colors[0]->height, st.colors[0]->scaled ? 1 : 0, ok ? 1 : 0, skip_deferred - d0, skip_no_target - n0, skip_no_program - p0,
++                     st.colors[0]->height, st.colors[0]->scaled ? 1 : 0, draw_ok ? 1 : 0, skip_deferred - d0, skip_no_target - n0, skip_no_program - p0,
 +                     st.program.empty() ? 0 : 1, st.viewport[0], st.viewport[1], st.viewport[2], st.viewport[3], st.scissor[0], st.scissor[1], st.scissor[2], st.scissor[3],
 +                     textures_dummy - td0, textures_native - tn0, textures_uploaded - tu0, st.blend[0], st.channel_mask);
 +        }
-+        return ok;
++        return draw_ok;
 +    }
 +    bool DrawImpl(DrawState& st, const Command& c) {
 +        hit_deferred = false;
@@ -21316,10 +21316,10 @@ index 0000000000..a7d128135c
 +                                    ++late_changed;
 +                                    if (late_logged < 60) {
 +                                        ++late_logged;
-+                                        size_t first = 0;
-+                                        while (first < n && late_buf[first] == current_frame->snapshot.data()[u.snapshot - 1 + first]) ++first;
++                                        size_t first_diff = 0;
++                                        while (first_diff < n && late_buf[first_diff] == current_frame->snapshot.data()[u.snapshot - 1 + first_diff]) ++first_diff;
 +                                        LOG_INFO(Frontend, "ubo late change: frame {} pass {} draw {} ubo {:#x} size {} first diff at +{:#x}",
-+                                                 frames, pass_index, pass_draws, u.address, n, first);
++                                                 frames, pass_index, pass_draws, u.address, n, first_diff);
 +                                    }
 +                                }
 +                            }
