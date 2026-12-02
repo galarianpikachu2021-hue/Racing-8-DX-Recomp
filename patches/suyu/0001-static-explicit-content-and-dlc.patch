@@ -16509,10 +16509,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..30e448a81f
+index 0000000000..09e8509459
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,10470 @@
+@@ -0,0 +1,10666 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -19112,6 +19112,13 @@ index 0000000000..30e448a81f
 +        if (!AllocImageStorage(img, &*info, is_3d)) {
 +            return nullptr;
 +        }
++        {
++            static const bool face_trace = [] { const char* v = std::getenv("KARTRECOMP_FACE_TRACE"); return v && *v == '1'; }();
++            static int created_lines = 0;
++            if (face_trace && t.height == 256 && (t.width == 128 || t.width == 256) && created_lines++ < 100)
++                fmt::print(stderr, "face-trace frame {} image created {}x{} fmt {} levels {} render_target {} pool={:#x} off={:#x} caller {:#x}\n", frames, t.width, t.height,
++                           t.format, t.levels, render_target ? 1 : 0, t.pool, t.offset, reinterpret_cast<u64>(__builtin_return_address(0)) & 0xffffff);
++        }
 +        auto [it, _] = images.emplace(key, img);
 +        pending_init.push_back(&it->second);
 +        if (t.width <= 4 && t.height <= 4) {
@@ -20181,7 +20188,16 @@ index 0000000000..30e448a81f
 +            const auto t1 = std::chrono::steady_clock::now();
 +            for (size_t i = done; i < end; ++i) {
 +                decoded_bytes += decoded[i - done].output.size();
++                const auto status_before = decoded[i - done].status;
++                const auto info_before = decoded[i - done].info;
 +                SampledTexture tex = CreateTexture(jobs[i].second, decoded[i - done]);
++                {
++                    static const bool face_trace = [] { const char* v = std::getenv("KARTRECOMP_FACE_TRACE"); return v && *v == '1'; }();
++                    static int pf_lines = 0;
++                    if (face_trace && !tex.ok && pf_lines++ < 60)
++                        fmt::print(stderr, "face-trace frame {} prefetch failed: status {} pixel format {} -> vk {} {}x{} levels {}\n", frames, static_cast<int>(status_before),
++                                   static_cast<int>(info_before.format), static_cast<int>(tex.format), info_before.size.width, info_before.size.height, info_before.resources.levels);
++                }
 +                decoded[i - done] = {}; // release the CPU copy early
 +                if (tex.ok || tex.format == VK_FORMAT_UNDEFINED) {
 +                    sampled.emplace(jobs[i].first, std::move(tex));
@@ -20987,6 +21003,26 @@ index 0000000000..30e448a81f
 +
 +    /// Executes one NVN draw natively. Returns false when it had to be skipped.
 +    bool Draw(DrawState& st, const Command& c) {
++        // KARTRECOMP_FACE_TRACE=1: every draw into a small colour target (the Mii faces are made in those), with its outcome.
++        static const bool trace = [] { const char* v = std::getenv("KARTRECOMP_FACE_TRACE"); return v && *v == '1'; }();
++        if (!trace) return DrawImpl(st, c);
++        const auto d0 = skip_deferred, n0 = skip_no_target, p0 = skip_no_program;
++        const auto td0 = textures_dummy, tn0 = textures_native, tu0 = textures_uploaded;
++        const bool ok = DrawImpl(st, c);
++        static int lines = 0;
++        static int null_lines = 0;
++        if ((st.colors.empty() || !st.colors[0]) && !ok && null_lines++ < 150)
++            fmt::print(stderr, "face-trace frame {} draw without a colour target: ok 0 deferred {} no-target {} no-program {} colours {} depth {}\n", frames,
++                     skip_deferred - d0, skip_no_target - n0, skip_no_program - p0, st.colors.size(), st.depth ? 1 : 0);
++        if (!st.colors.empty() && st.colors[0] && st.colors[0]->guest_width >= 128 && st.colors[0]->guest_width <= 256 && st.colors[0]->guest_height == 256 && lines++ < 4000) {
++            fmt::print(stderr, "face-trace frame {} rt {}x{} scaled {} ok {} deferred {} no-target {} no-program {} prog {} vp {},{} {}x{} sc {},{} {}x{} tex dummy {} native {} uploaded {} blend0 {:x} ch {:x}\n", frames, st.colors[0]->width,
++                     st.colors[0]->height, st.colors[0]->scaled ? 1 : 0, ok ? 1 : 0, skip_deferred - d0, skip_no_target - n0, skip_no_program - p0,
++                     st.program.empty() ? 0 : 1, st.viewport[0], st.viewport[1], st.viewport[2], st.viewport[3], st.scissor[0], st.scissor[1], st.scissor[2], st.scissor[3],
++                     textures_dummy - td0, textures_native - tn0, textures_uploaded - tu0, st.blend[0], st.channel_mask);
++        }
++        return ok;
++    }
++    bool DrawImpl(DrawState& st, const Command& c) {
 +        hit_deferred = false;
 +        defer_ok = !st.colors.empty() && st.colors[0] && current_frame && st.colors[0]->guest_width == current_frame->present.width;
 +        if (st.program.empty()) {
@@ -21714,6 +21750,13 @@ index 0000000000..30e448a81f
 +                    KartRe::Log("big texture resolved to a native image: id={:#x} {}x{} fmt {} pool={:#x} off={:#x}",
 +                                handle & 0xFFFFF, t.width, t.height, t.format, t.pool, t.offset);
 +                }
++                if (img && t.height == 256 && (t.width == 128 || t.width == 256)) {
++                    static const bool face_trace2 = [] { const char* v = std::getenv("KARTRECOMP_FACE_TRACE"); return v && *v == '1'; }();
++                    static int native_lines = 0;
++                    if (face_trace2 && native_lines++ < 150)
++                        fmt::print(stderr, "face-trace frame {} sampled from the render target: {}x{} (image {}x{} levels {}) pool={:#x} off={:#x}\n", frames, t.width, t.height,
++                                 img->width, img->height, img->levels, t.pool, t.offset);
++                }
 +                if (img && (img->info.depth || !td.is_depth)) {
 +                    const auto as = MapFormat(t.format);
 +                    // The texture's own channel swizzle (TIC), e.g. views that read a
@@ -21783,6 +21826,18 @@ index 0000000000..30e448a81f
 +        // Not a native render target: upload it from guest memory via its TIC.
 +        if (td.cbuf_index == 2 && slot < 32 && !td.is_depth) {
 +            const u64 handle = st.textures[nvn_stage][slot];
++            {
++                static const bool face_trace = [] { const char* v = std::getenv("KARTRECOMP_FACE_TRACE"); return v && *v == '1'; }();
++                static int face_lines = 0;
++                if (face_trace && handle != 0 && face_lines < 400) {
++                    const TextureDesc t2 = Core::NvnHost::LookupTextureId(static_cast<u32>(handle & 0xFFFFF));
++                    if (t2.valid && t2.height == 256 && (t2.width == 128 || t2.width == 256)) {
++                        ++face_lines;
++                        fmt::print(stderr, "face-trace frame {} sampled from guest memory: {}x{} fmt {} levels {} pool={:#x} off={:#x}\n", frames, t2.width,
++                                 t2.height, t2.format, t2.levels, t2.pool, t2.offset);
++                    }
++                }
++            }
 +            // Debug: KARTRECOMP_NATIVE_WHITE=w[,w...] replaces guest textures of
 +            // those widths with the white stand-in (isolates a bad upload).
 +            // "pfN" entries match textures 4000+ wide of PixelFormat N (lightmap atlases).
@@ -21843,6 +21898,16 @@ index 0000000000..30e448a81f
 +            else if (st.textures[nvn_stage][slot] == 0) reason = "no handle bound";
 +            else if (td.is_depth) reason = "depth compare texture";
 +            ++dummy_reasons[fmt::format("{} type={}", reason, static_cast<int>(td.type))];
++            {
++                static const bool face_trace = [] { const char* v = std::getenv("KARTRECOMP_FACE_TRACE"); return v && *v == '1'; }();
++                static int dummy_lines = 0;
++                if (face_trace && !st.colors.empty() && st.colors[0] && st.colors[0]->guest_height == 256 && st.colors[0]->guest_width <= 256 && dummy_lines++ < 100) {
++                    const u64 hh = slot < 32 ? st.textures[nvn_stage][slot] : 0;
++                    const TextureDesc t3 = hh ? Core::NvnHost::LookupTextureId(static_cast<u32>(hh & 0xFFFFF)) : TextureDesc{};
++                    fmt::print(stderr, "face-trace frame {} DUMMY texture ({}) slot {} handle {:#x} desc valid {} {}x{} fmt {} levels {} target {}\n", frames, reason, slot, hh, t3.valid,
++                               t3.width, t3.height, t3.format, t3.levels, t3.target);
++                }
++            }
 +        }
 +        info.sampler = sampler;
 +        switch (td.type) {
@@ -21876,6 +21941,11 @@ index 0000000000..30e448a81f
 +            return VK_NULL_HANDLE;
 +        }
 +        const auto log_fail = [&](const char* why, u64 key) {
++            {
++                static const bool face_trace = [] { const char* v = std::getenv("KARTRECOMP_FACE_TRACE"); return v && *v == '1'; }();
++                static int fail_lines = 0;
++                if (face_trace && fail_lines++ < 100) fmt::print(stderr, "face-trace frame {} sampled view failed ({}): id={:#x} tic {}x{} type {}\n", frames, why, id, tic.Width(), tic.Height(), static_cast<int>(tic.texture_type.Value()));
++            }
 +            if (view_fail_logged.insert(key).second && view_fail_logged.size() < 400) {
 +                const VideoCommon::ImageInfo info{tic};
 +                KartRe::Log("sampled view failed ({}): id={:#x} shader type {} gpu={:#x} tic_type={} "
@@ -22042,6 +22112,16 @@ index 0000000000..30e448a81f
 +
 +    SampledTexture UploadTexture(const Tegra::Texture::TICEntry& tic) {
 +        SampledTexture tex = UploadTextureInner(tic);
++        {
++            static const bool face_trace = [] { const char* v = std::getenv("KARTRECOMP_FACE_TRACE"); return v && *v == '1'; }();
++            static int up_lines = 0;
++            if (face_trace && !tex.ok && up_lines++ < 40) {
++                const VideoCommon::ImageInfo info{tic};
++                fmt::print(stderr, "face-trace frame {} texture upload failed: format {} ({}) {}x{} levels {} layers {} type {} vkfmt {} guest bytes {}\n", frames,
++                           static_cast<int>(info.format), static_cast<int>(MapPixelFormat(info.format)), info.size.width, info.size.height, info.resources.levels,
++                           info.resources.layers, static_cast<int>(info.type), static_cast<int>(tex.format), VideoCommon::CalculateGuestSizeInBytes(info));
++            }
++        }
 +        if (!tex.ok && upload_fail_logs < 60) {
 +            ++upload_fail_logs;
 +            const VideoCommon::ImageInfo info{tic};
@@ -22570,6 +22650,13 @@ index 0000000000..30e448a81f
 +        if (!img || img->info.depth) {
 +            return;
 +        }
++        {
++            static const bool face_trace = [] { const char* v = std::getenv("KARTRECOMP_FACE_TRACE"); return v && *v == '1'; }();
++            static int copy_lines = 0;
++            if (face_trace && img->guest_height == 256 && (img->guest_width == 128 || img->guest_width == 256) && copy_lines++ < 200)
++                fmt::print(stderr, "face-trace frame {} buffer copy into {}x{} fmt {} levels {}: level {} extent {}x{} bytes {}\n", frames, img->width, img->height,
++                         static_cast<int>(img->info.format), img->levels, c.words[6], c.words[3], c.words[4], fc.snap_size);
++        }
 +        EndRendering();
 +        Prepare(img);
 +        const u64 bytes = fc.snap_size;
@@ -22598,6 +22685,102 @@ index 0000000000..30e448a81f
 +        vk.vkCmdCopyBufferToImage(cmd, src, img->image, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
 +        MemoryBarrier();
 +        ++buffer_copies;
++    }
++
++    /// nvnCommandBufferCopyTextureToTexture: the game builds the Mii face textures (and their mip levels) this way. Same-format
++    /// copies are plain image copies (compressed formats too); other pairs are blits. Screen-size targets are scaled like the draws.
++    void CopyTextureToTexture(const Command& c) {
++        if (c.Ex().colors.size() < 2 || c.words.size() < 16) return;
++        {
++            static const bool trace = [] { const char* v = std::getenv("KARTRECOMP_FACE_TRACE"); return v && *v == '1'; }();
++            static int lines = 0;
++            if (trace && lines++ < 300) {
++                const TextureDesc& d = c.Ex().colors[0];
++                const TextureDesc& sd = c.Ex().colors[1];
++                fmt::print(stderr, "face-trace frame {} copy-t2t src {}x{} fmt {} lv {} pool={:#x} off={:#x} existing {} -> dst {}x{} fmt {} lv {} pool={:#x} off={:#x} existing {} regions {} {} {}x{} -> {} {} {}x{} levels {}/{}\n",
++                           frames, sd.width, sd.height, sd.format, sd.levels, sd.pool, sd.offset, GetImage(sd, false) ? 1 : 0, d.width, d.height, d.format, d.levels,
++                           d.pool, d.offset, GetImage(d, false) ? 1 : 0, static_cast<s32>(c.words[0]), static_cast<s32>(c.words[1]), static_cast<s32>(c.words[3]),
++                           static_cast<s32>(c.words[4]), static_cast<s32>(c.words[6]), static_cast<s32>(c.words[7]), static_cast<s32>(c.words[9]),
++                           static_cast<s32>(c.words[10]), c.words[12], c.words[14]);
++            }
++        }
++        Image* dst = GetImage(c.Ex().colors[0]);
++        Image* src = GetImage(c.Ex().colors[1]);
++        if (!dst || !src || dst->info.depth || src->info.depth) return;
++        EndRendering();
++        const u32 sl = std::min(c.words[12], src->levels - 1);
++        const u32 dl = c.words[14];
++        if (dl >= dst->levels) GrowImageLevels(dst, std::min(dl + 1, 16u));
++        const u32 dlc = std::min(dl, dst->levels - 1);
++        const u32 sy = std::min(c.words[13], src->layers - 1), dy = std::min(c.words[15], dst->layers - 1);
++        Prepare(src);
++        Prepare(dst);
++        const auto level_dim = [](u32 v, u32 l) { return std::max(1u, v >> l); };
++        const float sxs = src->scaled ? src->scale * src->wide : 1.0f, sys = src->scaled ? src->scale : 1.0f;
++        const float dxs = dst->scaled ? dst->scale * dst->wide : 1.0f, dys = dst->scaled ? dst->scale : 1.0f;
++        const s32* sr = reinterpret_cast<const s32*>(&c.words[0]);
++        const s32* dr = reinterpret_cast<const s32*>(&c.words[6]);
++        // A region of 0 x 0 means the whole level.
++        const u32 sw = sr[3] > 0 ? static_cast<u32>(sr[3]) : level_dim(src->guest_width, sl), sh = sr[4] > 0 ? static_cast<u32>(sr[4]) : level_dim(src->guest_height, sl);
++        const u32 dw = dr[3] > 0 ? static_cast<u32>(dr[3]) : sw, dh = dr[4] > 0 ? static_cast<u32>(dr[4]) : sh;
++        const auto px = [](s32 v, float f) { return static_cast<s32>(std::lround(static_cast<double>(v) * f)); };
++        const bool plain = src->info.format == dst->info.format && !src->scaled && !dst->scaled && sw == dw && sh == dh;
++        if (plain) {
++            VkImageCopy r{};
++            r.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, sl, sy, 1};
++            r.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, dlc, dy, 1};
++            r.srcOffset = {sr[0], sr[1], 0};
++            r.dstOffset = {dr[0], dr[1], 0};
++            r.extent = {std::min(sw, level_dim(src->width, sl)), std::min(sh, level_dim(src->height, sl)), 1};
++            MemoryBarrier();
++            vk.vkCmdCopyImage(cmd, src->image, VK_IMAGE_LAYOUT_GENERAL, dst->image, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
++            MemoryBarrier();
++            return;
++        }
++        if (src->info.compressed || dst->info.compressed) {
++            static int logged = 0;
++            if (logged++ < 8) LOG_WARNING(Frontend, "texture copy between different compressed formats skipped ({}x{} -> {}x{})", sw, sh, dw, dh);
++            return;
++        }
++        VkImageBlit b{};
++        b.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, sl, sy, 1};
++        b.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, dlc, dy, 1};
++        b.srcOffsets[0] = {px(sr[0], sxs), px(sr[1], sys), 0};
++        b.srcOffsets[1] = {px(sr[0] + static_cast<s32>(sw), sxs), px(sr[1] + static_cast<s32>(sh), sys), 1};
++        b.dstOffsets[0] = {px(dr[0], dxs), px(dr[1], dys), 0};
++        b.dstOffsets[1] = {px(dr[0] + static_cast<s32>(dw), dxs), px(dr[1] + static_cast<s32>(dh), dys), 1};
++        const bool same_size = (b.srcOffsets[1].x - b.srcOffsets[0].x) == (b.dstOffsets[1].x - b.dstOffsets[0].x) &&
++                               (b.srcOffsets[1].y - b.srcOffsets[0].y) == (b.dstOffsets[1].y - b.dstOffsets[0].y);
++        MemoryBarrier();
++        vk.vkCmdBlitImage(cmd, src->image, VK_IMAGE_LAYOUT_GENERAL, dst->image, VK_IMAGE_LAYOUT_GENERAL, 1, &b,
++                          same_size ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
++        MemoryBarrier();
++    }
++
++    /// nvnCommandBufferClearTexture: a whole mip level and layer to a color. (A smaller region is cleared as a whole as well when it
++    /// covers the level; other regions are left alone and logged.)
++    void ClearTexture(const Command& c) {
++        if (c.Ex().colors.empty() || c.words.size() < 8) return;
++        Image* img = GetImage(c.Ex().colors[0]);
++        if (!img || img->info.depth || img->info.compressed) return;
++        EndRendering();
++        const u32 level = std::min(c.words[6], img->levels - 1), layer = std::min(c.words[7], img->layers - 1);
++        const s32* r = reinterpret_cast<const s32*>(&c.words[0]);
++        const u32 lw = std::max(1u, img->width >> level), lh = std::max(1u, img->height >> level);
++        const float sx = img->scaled ? img->scale * img->wide : 1.0f, sy = img->scaled ? img->scale : 1.0f;
++        const bool whole = r[3] <= 0 || r[4] <= 0 || (r[0] <= 0 && r[1] <= 0 && static_cast<u32>(std::lround(r[3] * sx)) >= lw && static_cast<u32>(std::lround(r[4] * sy)) >= lh);
++        if (!whole) {
++            static int logged = 0;
++            if (logged++ < 8) LOG_WARNING(Frontend, "partial texture clear skipped ({},{} {}x{} of a {}x{} level)", r[0], r[1], r[3], r[4], lw, lh);
++            return;
++        }
++        Prepare(img);
++        VkClearColorValue v{};
++        std::copy(std::begin(c.rgba), std::end(c.rgba), v.float32);
++        const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, level, 1, layer, 1};
++        MemoryBarrier();
++        vk.vkCmdClearColorImage(cmd, img->image, VK_IMAGE_LAYOUT_GENERAL, &v, 1, &range);
++        MemoryBarrier();
 +    }
 +
 +    /// Compute dispatch. Bring-up: translate and describe each compute program once.
@@ -25813,6 +25996,13 @@ index 0000000000..30e448a81f
 +                if (c.index < st.colors.size() && st.colors[c.index] && !st.colors[c.index]->info.depth) {
 +                    EndRendering();
 +                    Image* img = st.colors[c.index];
++                    {
++                        static const bool face_trace = [] { const char* v = std::getenv("KARTRECOMP_FACE_TRACE"); return v && *v == '1'; }();
++                        static int clear_lines = 0;
++                        if (face_trace && img->guest_height == 256 && (img->guest_width == 128 || img->guest_width == 256) && clear_lines++ < 200)
++                            fmt::print(stderr, "face-trace frame {} clear {}x{} levels {} to {:.2f} {:.2f} {:.2f} {:.2f}\n", frames, img->width, img->height, img->levels,
++                                     c.rgba[0], c.rgba[1], c.rgba[2], c.rgba[3]);
++                    }
 +                    Prepare(img);
 +                    VkClearColorValue v{};
 +                    std::copy(std::begin(c.rgba), std::end(c.rgba), v.float32);
@@ -25873,6 +26063,12 @@ index 0000000000..30e448a81f
 +                break;
 +            case Op::CopyBufferToTexture:
 +                CopyBufferToTexture(fc);
++                break;
++            case Op::CopyTextureToTexture:
++                CopyTextureToTexture(c);
++                break;
++            case Op::ClearTexture:
++                ClearTexture(c);
 +                break;
 +            case Op::Dispatch:
 +                ++dispatches_seen;

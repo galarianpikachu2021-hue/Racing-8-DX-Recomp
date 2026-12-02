@@ -108606,10 +108606,10 @@ index a7dc92a2e3..6a761feb42 100644
                      "Attempted to read input state, but applet resource is not initialized!");
 diff --git a/src/core/nvn_host/nvn_host.cpp b/src/core/nvn_host/nvn_host.cpp
 new file mode 100644
-index 0000000000..0ea9f92094
+index 0000000000..253ad1adec
 --- /dev/null
 +++ b/src/core/nvn_host/nvn_host.cpp
-@@ -0,0 +1,1532 @@
+@@ -0,0 +1,1620 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/nvn_host/nvn_host.h"
 +#include "common/settings.h"
@@ -108686,6 +108686,9 @@ index 0000000000..0ea9f92094
 +    std::unordered_map<u64, TextureDesc> textures;
 +    std::unordered_map<u64, MemoryPool> pool_builders;
 +    std::unordered_map<u64, MemoryPool> pools;
++    /// Pools the game has finalized, kept readable for a moment (see the nvnMemoryPoolFinalize hook): key in `pools`, time of the finalize.
++    std::vector<std::pair<u64, std::chrono::steady_clock::time_point>> retired_pools;
++    u64 retired_seq = 0;
 +    std::unordered_map<u64, std::vector<TextureDesc>> window_builders;
 +    std::unordered_map<u64, std::vector<TextureDesc>> windows;
 +    // Command buffers being recorded, and finished command lists by handle.
@@ -108934,6 +108937,29 @@ index 0000000000..0ea9f92094
 +
 +/// Rebuilds State::ranges from the pools (call with State::lock held, after
 +/// any change to a pool's storage or GPU mappings).
++/// Drops retired pools that are old enough (or, with `overlap_of`, that share GPU addresses with a pool just created). Lock held.
++bool ReapRetiredPools(State& s, const MemoryPool* overlap_of = nullptr) {
++    const auto now = std::chrono::steady_clock::now();
++    bool changed = false;
++    for (auto it = s.retired_pools.begin(); it != s.retired_pools.end();) {
++        const auto found = s.pools.find(it->first);
++        bool drop = found == s.pools.end() || now - it->second > std::chrono::milliseconds(400);
++        if (!drop && overlap_of) {
++            for (const u64 a : found->second.gpu_bases)
++                for (const u64 b : overlap_of->gpu_bases)
++                    if (a < b + overlap_of->size && b < a + found->second.size) drop = true;
++        }
++        if (drop) {
++            if (found != s.pools.end()) s.pools.erase(found);
++            it = s.retired_pools.erase(it);
++            changed = true;
++        } else {
++            ++it;
++        }
++    }
++    return changed;
++}
++
 +void RebuildRanges(State& s) {
 +    std::vector<State::Range> ranges;
 +    ranges.reserve(s.pools.size() * 2);
@@ -109170,12 +109196,28 @@ index 0000000000..0ea9f92094
 +                    }
 +                }
 +                it->second.gpu_base = it->second.gpu_bases.empty() ? 0 : it->second.gpu_bases[0];
++                const MemoryPool created = it->second;
++                ReapRetiredPools(st, &created);
 +                RebuildRanges(st);
 +            }
 +        });
 +    };
++    // The renderer runs a frame or two after the game recorded it, and the game finalizes a pool as soon as it has recorded the last use
++    // (the Mii library builds a face this way: its part textures live in a pool that is gone before the frame is drawn, which left the
++    // faces black). A finalized pool that has CPU bytes stays readable for a short while; its entry goes when it is old or a new pool
++    // is created over the same GPU addresses. KARTRECOMP_RETIRE_POOLS=0 drops pools at once (the old behaviour).
 +    h["nvnMemoryPoolFinalize"] = [](HookContext& ctx, State& s) {
-+        s.pools.erase(ctx.x[0]);
++        static const bool retire = [] { const char* v = std::getenv("KARTRECOMP_RETIRE_POOLS"); return !(v && *v == '0'); }();
++        if (const auto it = s.pools.find(ctx.x[0]); it != s.pools.end()) {
++            MemoryPool pool = it->second;
++            s.pools.erase(it);
++            if (retire && pool.storage != 0 && pool.size != 0 && !pool.gpu_bases.empty()) {
++                const u64 key = (u64{1} << 62) | ++s.retired_seq;
++                s.pools.emplace(key, std::move(pool));
++                s.retired_pools.emplace_back(key, std::chrono::steady_clock::now());
++            }
++        }
++        ReapRetiredPools(s);
 +        RebuildRanges(s);
 +    };
 +
@@ -109574,6 +109616,52 @@ index 0000000000..0ea9f92094
 +                    ctx.x[1], dst.valid, dst.target, dst.format, dst.width, dst.height, dst.depth,
 +                    dst.levels, dst.pool, dst.offset, ctx.x[3], region[0], region[1], region[2],
 +                    region[3], region[4], region[5], Arg32(ctx, 5));
++    };
++    // (cmdbuf, source texture, source view, source region, destination texture, destination view, destination region, flags): the game
++    // builds the Mii face textures (and their mip levels) with these.
++    const auto read_view = [](HookContext& ctx, u64 view, u32& level, u32& layer) {
++        level = 0;
++        layer = 0;
++        if (!view) return;
++        u32 words[8]{};
++        Mem(ctx).ReadBlock(view, words, sizeof(words));
++        if (words[0] & 1) level = (words[0] >> 8) & 0xFF;
++        if (words[0] & 2) layer = words[1] & 0xFFFF;
++    };
++    h["nvnCommandBufferCopyTextureToTexture"] = [read_view](HookContext& ctx, State& s) {
++        const TextureDesc src = ResolveTexture(ctx, s, ctx.x[1]);
++        const TextureDesc dst = ResolveTexture(ctx, s, ctx.x[4]);
++        s32 src_region[6]{}, dst_region[6]{};
++        if (ctx.x[3]) Mem(ctx).ReadBlock(ctx.x[3], src_region, sizeof(src_region));
++        if (ctx.x[6]) Mem(ctx).ReadBlock(ctx.x[6], dst_region, sizeof(dst_region));
++        u32 src_level, src_layer, dst_level, dst_layer;
++        read_view(ctx, ctx.x[2], src_level, src_layer);
++        read_view(ctx, ctx.x[5], dst_level, dst_layer);
++        if (!src.valid || !dst.valid) return;
++        Command c{.op = Op::CopyTextureToTexture};
++        c.MutableEx().colors.push_back(dst);
++        c.MutableEx().colors.push_back(src);
++        for (const s32 v : src_region) c.words.push_back(static_cast<u32>(v));
++        for (const s32 v : dst_region) c.words.push_back(static_cast<u32>(v));
++        c.words.insert(c.words.end(), {src_level, src_layer, dst_level, dst_layer});
++        c.index = Arg32(ctx, 7);
++        Append(s, ctx.x[0], std::move(c));
++    };
++    // (cmdbuf, texture, view, region, float color[4], channel mask)
++    h["nvnCommandBufferClearTexture"] = [read_view](HookContext& ctx, State& s) {
++        const TextureDesc tex = ResolveTexture(ctx, s, ctx.x[1]);
++        if (!tex.valid) return;
++        s32 region[6]{};
++        if (ctx.x[3]) Mem(ctx).ReadBlock(ctx.x[3], region, sizeof(region));
++        u32 level, layer;
++        read_view(ctx, ctx.x[2], level, layer);
++        Command c{.op = Op::ClearTexture};
++        c.MutableEx().colors.push_back(tex);
++        for (const s32 v : region) c.words.push_back(static_cast<u32>(v));
++        c.words.insert(c.words.end(), {level, layer});
++        if (ctx.x[4]) Mem(ctx).ReadBlock(ctx.x[4], c.rgba, sizeof(c.rgba));
++        c.mask = Arg32(ctx, 5);
++        Append(s, ctx.x[0], std::move(c));
 +    };
 +    // Uniform data embedded in the command stream: applied to the buffer when the
 +    // GPU reaches this point, so later draws in the same frame see the new values.
@@ -110144,10 +110232,10 @@ index 0000000000..0ea9f92094
 +} // namespace Core::NvnHost
 diff --git a/src/core/nvn_host/nvn_host.h b/src/core/nvn_host/nvn_host.h
 new file mode 100644
-index 0000000000..97affebe32
+index 0000000000..ee9e5ec9e4
 --- /dev/null
 +++ b/src/core/nvn_host/nvn_host.h
-@@ -0,0 +1,244 @@
+@@ -0,0 +1,249 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: nvn-host, the native NVN implementation (shadow stage).
 +//
@@ -110237,6 +110325,11 @@ index 0000000000..97affebe32
 +    BlendColor,    ///< rgba = blend constant
 +    Call,          ///< call = a nested command list (CallCommands), executed in place
 +    ReportCounter, ///< native queue: index = NVN counter type, address = GPU address of the 16-byte report
++    /// colors[0] = destination, colors[1] = source; words = source region (x, y, z, w, h, d), destination region (6), source level and
++    /// layer, destination level and layer; index = NVN copy flags.
++    CopyTextureToTexture,
++    /// colors[0] = texture; words = region (6), level, layer; rgba = the clear color; mask = channel mask.
++    ClearTexture,
 +};
 +
 +enum class DrawKind : u8 {
