@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ctgp_convert.h"
+
+#include <functional>
 #include "ctgp_tables.h"
 #include "menu_merge.h"
 
@@ -68,6 +70,18 @@ const char* const kCtgpCupIcons[16] = {"Boo", "Blooper", "Penguin", "Packun", "C
                                        "SuperLeaf", "Squid", "Heart", "ShineSprite", "ExtraMushroom", "IceFlower", "PranksterComet", "Coin"};
 const char* const kIconVariants[4] = {"130x130^h", "Line128x128^s", "Line^s", "Nml^l"};
 const char* const kLanguages[15] = {"CNzh", "EUde", "EUen", "EUes", "EUfr", "EUit", "EUnl", "EUpt", "EUru", "JPja", "KRko", "TWzh", "USen", "USes", "USfr"};
+
+/// The pack's own files for CTGP's 16 cup icons (UI/cmn/race/ym_CupIcon<name>_<variant>.bntx): the game shows them on the course
+/// introduction ("flyover") and the cup screens. They are only CTGP's, so the game's own cup icons are never replaced.
+QStringList CupIconFiles(const std::function<bool(const QString&)>& has) {
+    QStringList out;
+    for (const char* icon : kCtgpCupIcons)
+        for (const char* variant : kIconVariants) {
+            const QString rel = QStringLiteral("UI/cmn/race/ym_CupIcon%1_%2.bntx").arg(QLatin1String(icon), QLatin1String(variant));
+            if (has(rel)) out << rel;
+        }
+    return out;
+}
 
 // CTGP DX's real cup layout (cup-major: cup k holds tracks 4k..4k+3, which are also the pack's CT_xx numbers). The pack's name labels are
 // not in this order, so each track's name is looked up by its text.
@@ -317,6 +331,16 @@ bool RefreshTables(const QString& zip_path, const QString& out_dir, QString* err
         if (error) *error = tables.error;
         return false;
     }
+    // The cup icons of older imports are missing (the course introduction showed an empty emblem): added from the same zip.
+    {
+        QHash<QString, const ZipEntry*> in_zip;
+        for (const auto& e : zip.entries())
+            if (!e.is_directory() && e.name.startsWith(kPackPrefix)) in_zip.insert(e.name.mid(kPackPrefix.size()), &e);
+        for (const QString& rel : CupIconFiles([&](const QString& n) { return in_zip.contains(n); })) {
+            const QString dest = QDir(out_dir).filePath(QStringLiteral("romfs/") + rel);
+            if (!QFileInfo::exists(dest) && !zip.extract(*in_zip.value(rel), dest, error)) return false;
+        }
+    }
     const QString path = QDir(out_dir).filePath(QStringLiteral("ctgp_tables.txt"));
     QFile::remove(path + QStringLiteral(".bak"));
     QFile::copy(path, path + QStringLiteral(".bak"));
@@ -359,6 +383,9 @@ bool Convert(const QString& zip_path, const QString& vanilla_ui_dir, const QStri
         if (!zip.extract(*names.value(rel), QDir(out_dir).filePath(QStringLiteral("romfs/") + rel), error)) return false;
         if (!step(rel)) return fail(QStringLiteral("Cancelled"));
     }
+    // 1a. CTGP's cup icons (course introduction, cup screens).
+    for (const QString& rel : CupIconFiles([&](const QString& n) { return names.contains(n); }))
+        if (!zip.extract(*names.value(rel), QDir(out_dir).filePath(QStringLiteral("romfs/") + rel), error)) return false;
     // 1b. CTGP DX's course and cup tables, read from the pack's own plugin (app/src/ctgp_tables.cpp): the engine's CTGP code
     //     (core/arm/recomp/ctgp_dx.cpp) uses them for the extra course ids, cups and the cup screen.
     if (const ZipEntry* plugin = names.value(QStringLiteral("skyline/plugins/CTGPDX.nro"), nullptr)) {

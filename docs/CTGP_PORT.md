@@ -153,3 +153,17 @@ Known limits / next:
 - **Speed vs engine class** (docs/NATIVE_PERF.md, 2026-12-01): game-thread CPU per frame 3.58 ms at 50cc, 3.73 at 150cc (+4%), 3.95 at 200cc
   (+10%), spread over game blocks, graphics-call handling and copies; no single function. All earlier TAS benchmarks were 50cc.
 
+
+## 2026-12-02: black Kingdom Way, blank flyover emblem, Vulkan validation
+
+- **CT_34 (Kingdom Way) rendered black** (HUD fine, no 3D, karts invisible). Cause: the first race frame uploaded more than one
+  frame's part of the 256 MB upload ring (128 MB; the track's model is 59 MB), the draws that did not fit were lost for good. Ring is now
+  512 MB (256 MB when the driver will not give that), and a full ring logs a warning (`upload ring full`). Other tracks tested fine
+  (cups 27, 28, 30, 33, 36, 39 first tracks).
+- **Course introduction ("flyover") showed a blank white circle instead of the cup emblem:** the import never copied CTGP's cup icon files
+  (`UI/cmn/race/ym_CupIcon<Boo|...|Coin>_{130x130^h,Line128x128^s,Line^s,Nml^l}.bntx`, 64 files; `kCtgpCupIcons` was unused). Import now
+  copies them and "Update CTGP DX data" adds them to an existing import (needs the CTGP zip once). Checked: the Ice Flower emblem shows.
+- **Vulkan validation** (layer from the Arch package, `VK_LAYER_PATH` + `VK_LOADER_LAYERS_ENABLE=*validation*`, first races of six CTGP cups):
+  the same few messages on every track and nothing track-specific: vertex attribute `R8_UINT`/`R8G8B8A8_UINT` read as float
+  (VUID-08733, game vertex formats), the motion-vector shader's debug image `vis_out` declared `rgb10_a2` but bound as `rg16f` (never
+  written unless `KARTRECOMP_MV_DEBUG`), a 3D-image barrier `layerCount` warning, unconsumed outputs, objects left at device destroy.
