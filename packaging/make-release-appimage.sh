@@ -27,7 +27,7 @@ cp "$eng/engine/ENGINE_VERSION" "$appdir/usr/bin/"
 cp "$eng"/engine/plugins/* "$appdir/usr/bin/plugins/" 2>/dev/null || true
 echo "[2/4] Adding the compiler and the hot block list"
 cp -a "$tc" "$appdir/usr/lib/kartrecomp/toolchain"
-for d in "$repo"/data/mk8d-*/; do v="$(basename "$d")"; mkdir -p "$appdir/usr/lib/kartrecomp/data/$v"; cp "$d"/*.txt "$appdir/usr/lib/kartrecomp/data/$v/"; done  # per supported update: hot block list, menu-merge hashes (3.0.4)
+for d in "$repo"/data/mk8d-*/; do v="$(basename "$d")"; mkdir -p "$appdir/usr/lib/kartrecomp/data/$v"; cp "$d"/*.txt "$appdir/usr/lib/kartrecomp/data/$v/"; for prof in "$d"/game.profdata; do [ -f "$prof" ] && cp "$prof" "$appdir/usr/lib/kartrecomp/data/$v/"; done; done  # per supported update: hot block list, menu-merge hashes (3.0.4)
 rm -f "$appdir/AppRun"; cp "$here/AppRun.release" "$appdir/AppRun"; chmod +x "$appdir/AppRun"
 cp "$here/linux/collect-logs.sh" "$appdir/usr/lib/kartrecomp/"
 echo "[3/4] Checking that nothing from a game is inside"

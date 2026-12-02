@@ -1,3 +1,42 @@
+# Windows session: build the v0.2.5 zip from `main` (Linux session, 2026-12-02)
+
+`main` now has everything for v0.2.5 on the Linux side (merge of `windows-port` d7ffa41 included; PRs #53 and #54 merged on GitHub).
+**Engine stamp `db0dbe1b85-abi6`** (`cat patches/suyu/*.patch | sha256sum | cut -c1-10` + `-abi6`; the patches are re-exported, **0004 is gone,
+folded into 0001/0002**: use `packaging/windows/fetch-fork.sh` on an empty folder; it applies the three files). Release candidate AppImage
+passed the clean-machine test (Setup 201 s, 59.8 fps); a release waits for your zip.
+
+**What changed that can break an MSVC / Windows build (compiled with GCC only so far):**
+1. **The emulated kernel and the emulated service modules are deleted** (616 files, about 86,000 lines; docs/NATIVE_KERNEL.md "Stage 7").
+   `KARTRECOMP_RUNTIME_KERNEL_ONLY` / `KARTRECOMP_DROP_UNUSED_SERVICES` no longer exist as options (the code is simply the runtime-kernel
+   build; `core/CMakeLists.txt` always adds the `k_*_lite.cpp` files). If your CMake cache or script passes them, drop them. Your two
+   `#else` guards and the Mii-editor applet fix are in; two GCC-only fixes were added (`SharedMiiManager` is file-local, an unused result).
+2. New engine files: `core/hle/kernel/native_dns.cpp`, `native_ssl.cpp` (OpenSSL client for Nextendo), `core/hle/service/sockets/nextendo.*`,
+   `common/kart_layout.h` (data folder layout). `native_ssl.cpp` uses the bundled OpenSSL already linked into `core`; please check it links.
+3. **Data folder layout:** the engine's own folders (`nand`, `sdmc`, `dump`, `tas`, `amiibo`, ...) now live in `<data>\system\`; an earlier layout
+   is moved there once at first start (rename; both the launcher, `DataLayout::migrateLegacy`, and the engine, `KartLayout::Migrate`, do it).
+   Check on a data folder made by your last zip that firmware, saves and the Mii database are still found after the move.
+4. **Launcher on Windows (all untested there):**
+   - #57 portable: settings now in `userdata\config\kartrecomp\KartRecomp\KartRecomp.ini` (values from the registry are copied once); the
+     Mii preview cache is under `userdata\cache`. After a run, `HKCU\Software\KartRecomp` must not get new values and nothing may appear in
+     `%LOCALAPPDATA%\KartRecomp`.
+   - Storage tab: "Bring in your files from another emulator" (`emu_import.*`) looks in `%APPDATA%\eden` (and yuzu/suyu/citron/sudachi);
+     it only copies. Try it on a real Eden folder if you have one (keys, firmware, mods, save; the game files are copied, not moved).
+   - Updater: channel selector next to "Check for updates" (releases only / releases and betas); on Windows the update opens the release page.
+   - New tests (`test_update_logic`, `test_emu_import`, `test_settings_storage`, `test_storage_page`): `test_emu_import` has Linux-only cloning
+     code guarded by `Q_OS_LINUX`; please run the whole ctest.
+5. **`packaging/windows/assemble.ps1` now copies `ctgp_roots.txt` and `game.profdata` (when present).** Before, `ctgp_roots.txt` was NOT in
+   the zip, so the Windows game was built without CTGP's block starts and none of CTGP's hooks could run: that is very likely #28 on Windows.
+   Please confirm CTGP DX shows the extra cups on the cup screen (L / R) with the new zip. If the CTGP data was imported by an older launcher,
+   the Mods tab shows "Update CTGP DX data..." (the music sets were missing from old imports).
+6. Nextendo Network (Online play tab, 4.0.1 only): sign in opens the browser with a loopback redirect; please try the sign-in, then Online Play
+   in the game: the online menu (Worldwide / Regional / Friends / Tournaments) should open.
+
+**Please build and report (one line each):**
+- zip from `main`, stamp `db0dbe1b85-abi6`, no DLSS/NVIDIA files, `tests/windows` checks; Setup end to end (the shader step of PR #53 runs after
+  the test boot; #54's profile is optional and not shipped yet); 1P and 4P race; Wireless Play host; a whole Grand Prix; Squeaky Clean Sprint at
+  4K on NVIDIA (#43; Linux/RTX 3050 was clean at 4K; the switch `KARTRECOMP_SAFE_FLOATS=1` is a test aid); CTGP cups (#28).
+- Put the zip and its `.sha256` on the USB drive and note the results here.
+
 # Windows session: next beta (Linux session, 2026-11-25)
 
 Your `windows-port` fixes (324fd88: start-up hang #45, `sm.h`, the steady-clock resource, `host_memory.cpp`; 4511a32) and the open pull
