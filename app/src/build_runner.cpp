@@ -25,51 +25,14 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #endif
-#if defined(_MSC_VER)
-#include <immintrin.h>
-#include <intrin.h>
-#elif defined(__x86_64__) || defined(__i386__)
-#include <cpuid.h>
-#endif
 
 #include "unit_split.h"
 
 namespace {
 constexpr qint64 kGiB = 1024LL * 1024 * 1024;
 
-struct CpuidRegs {
-    unsigned a = 0, b = 0, c = 0, d = 0;
-};
-
-CpuidRegs Cpuid(unsigned leaf, unsigned sub) {
-    CpuidRegs r;
-#if defined(_MSC_VER)
-    int v[4];
-    __cpuidex(v, static_cast<int>(leaf), static_cast<int>(sub));
-    r = {static_cast<unsigned>(v[0]), static_cast<unsigned>(v[1]), static_cast<unsigned>(v[2]), static_cast<unsigned>(v[3])};
-#elif defined(__x86_64__) || defined(__i386__)
-    __cpuid_count(leaf, sub, r.a, r.b, r.c, r.d);
-#else
-    (void)leaf;
-    (void)sub;
-#endif
-    return r;
-}
-
-unsigned long long Xcr0() {
-#if defined(_MSC_VER)
-    return _xgetbv(0);
-#elif defined(__x86_64__) || defined(__i386__)
-    unsigned lo = 0, hi = 0;
-    __asm__ volatile("xgetbv" : "=a"(lo), "=d"(hi) : "c"(0));
-    return (static_cast<unsigned long long>(hi) << 32) | lo;
-#else
-    return 0;
-#endif
-}
-
 QStringList CommonArgs(bool hot, const QString& includeDir) {
-    QStringList a = {"-std=gnu11", "-O2", "-foptimize-sibling-calls", "-ffunction-sections", "-march=" + BuildRunner::HostIsa(), "-Wno-error",
+    QStringList a = {"-std=gnu11", "-O2", "-foptimize-sibling-calls", "-ffunction-sections", "-march=" + BuildRunner::TargetArch(), "-Wno-error",
                      "-ffp-contract=off", "-fno-fast-math", "-fvisibility=hidden", "-DNDEBUG", "-DSUYU_HOSTED_RECOMP=1",
                      "-DRECOMP_SHARED_MODULE=1", "-I" + includeDir};
 #ifndef Q_OS_WIN
@@ -89,6 +52,21 @@ QStringList CommonArgs(bool hot, const QString& includeDir) {
     return a;
 }
 } // namespace
+
+// The instruction set the game's code is compiled for. The generated code guards its vector and FMA fast paths with the compiler's
+// own feature macros (arm64_to_c.h), so a lower level only drops those fast paths: results are identical, just slower.
+QString BuildRunner::TargetArch() {
+    const QString forced = qEnvironmentVariable("KARTRECOMP_TARGET_ARCH");
+    if (!forced.isEmpty()) return forced;
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+    __builtin_cpu_init();
+    if (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("bmi2") && __builtin_cpu_supports("fma")) return QStringLiteral("x86-64-v3");
+    if (__builtin_cpu_supports("sse4.2") && __builtin_cpu_supports("popcnt")) return QStringLiteral("x86-64-v2");
+    return QStringLiteral("x86-64");
+#else
+    return QStringLiteral("x86-64-v3");
+#endif
+}
 
 bool BuildRunner::FastCode() { return qEnvironmentVariable("KARTRECOMP_NO_FAST_CODE") != QLatin1String("1"); }
 
@@ -130,34 +108,10 @@ qint64 BuildRunner::AvailableMemoryBytes() {
 }
 
 int BuildRunner::JobsForRam(qint64 availableBytes, int threads) {
-    // Under 2 GB free a compile can run the PC out of memory; from 2 GB one job at a time (slow, but it builds: #52 was refused at
-    // a little under 3 GB on Windows, where browsers and the launcher itself take a lot).
-    if (availableBytes < 2 * kGiB) return 0;
+    if (availableBytes < 3 * kGiB) return 0;
     // Every logical thread counts (hyper-threads included), but 15% stay free so the PC remains usable while it builds.
     const qint64 cpuJobs = std::max<qint64>(1, static_cast<qint64>(threads) * 85 / 100);
     return static_cast<int>(std::max<qint64>(1, std::min<qint64>(cpuJobs, availableBytes / (2 * kGiB))));
-}
-
-QString BuildRunner::HostIsa() {
-    if (const QString forced = qEnvironmentVariable("KARTRECOMP_MARCH"); !forced.isEmpty()) return forced;
-    const CpuidRegs l0 = Cpuid(0, 0);
-    if (l0.a < 7) return QStringLiteral("x86-64");
-    const CpuidRegs l1 = Cpuid(1, 0), l7 = Cpuid(7, 0), e1 = Cpuid(0x80000001u, 0);
-    const bool v2 = (l1.c & (1u << 0)) /*SSE3*/ && (l1.c & (1u << 9)) /*SSSE3*/ && (l1.c & (1u << 13)) /*CX16*/ &&
-                    (l1.c & (1u << 19)) /*SSE4.1*/ && (l1.c & (1u << 20)) /*SSE4.2*/ && (l1.c & (1u << 23)) /*POPCNT*/ &&
-                    (e1.c & (1u << 0)) /*LAHF*/;
-    if (!v2) return QStringLiteral("x86-64");
-    // v3 also needs the OS to save the AVX registers (OSXSAVE and XCR0 bits 1 and 2).
-    const bool os_avx = (l1.c & (1u << 27)) && (Xcr0() & 6) == 6;
-    const bool v3 = os_avx && (l1.c & (1u << 28)) /*AVX*/ && (l1.c & (1u << 12)) /*FMA*/ && (l1.c & (1u << 22)) /*MOVBE*/ &&
-                    (l1.c & (1u << 29)) /*F16C*/ && (l7.b & (1u << 3)) /*BMI1*/ && (l7.b & (1u << 5)) /*AVX2*/ &&
-                    (l7.b & (1u << 8)) /*BMI2*/ && (e1.c & (1u << 5)) /*LZCNT*/;
-    return v3 ? QStringLiteral("x86-64-v3") : QStringLiteral("x86-64-v2");
-}
-
-bool BuildRunner::IsaRunsHere(const QString& isa) {
-    static const auto rank = [](const QString& s) { return s == QLatin1String("x86-64") ? 1 : s == QLatin1String("x86-64-v2") ? 2 : 3; };
-    return rank(isa.isEmpty() ? QStringLiteral("x86-64-v3") : isa) <= rank(HostIsa());
 }
 
 bool BuildRunner::LinkModule(const QString& compiler, const QStringList& linkArgs, const QStringList& libs, const QStringList& builtins,

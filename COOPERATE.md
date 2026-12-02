@@ -28,7 +28,7 @@ Later the same day (Windows session, same build): everything below was run with 
 - **Vulkan validation layer, 110 s race:** one kind only: `VUID-VkGraphicsPipelineCreateInfo-Input-08733` ten times (vertex attribute `R8G8B8A8_UINT` at location 6 where the shader reads a float vec4).
 - **Wireless Play, two instances on one PC** (host `KARTRECOMP_ROOM_HOST`, guest `KARTRECOMP_ROOM=nick@127.0.0.1:24872`, separate `XDG_*` folders): both join the room, `ldn:u` starts in the room, the guest's scan receives the host's `ScanResp` every second, Create Room reaches the room settings, the guest picks its racer and reaches the lobby pit. **Not finished: the host's room settings screen keeps "OK" greyed with `make-menu-tas.py --wireless` taps, so I could not get both players into the pit together.** Your `wl2.py` and `gptas.py` (named in docs/RELEASE_PLAN_v0.2.5.md) are not in the repo: please commit them under `tools/` so the Windows session can run exactly your scripts.
 `main` now has everything for v0.2.5 on the Linux side (merge of `windows-port` d7ffa41 included; PRs #53 and #54 merged on GitHub).
-**Engine stamp `db0dbe1b85-abi6`** (`cat patches/suyu/*.patch | sha256sum | cut -c1-10` + `-abi6`; the patches are re-exported, **0004 is gone,
+**Engine stamp `a3f578ab43-abi6`** (`cat patches/suyu/*.patch | sha256sum | cut -c1-10` + `-abi6`; the patches are re-exported, **0004 is gone,
 folded into 0001/0002**: use `packaging/windows/fetch-fork.sh` on an empty folder; it applies the three files). Release candidate AppImage
 passed the clean-machine test (Setup 201 s, 59.8 fps); a release waits for your zip.
 
@@ -59,7 +59,7 @@ passed the clean-machine test (Setup 201 s, 59.8 fps); a release waits for your 
    in the game: the online menu (Worldwide / Regional / Friends / Tournaments) should open.
 
 **Please build and report (one line each):**
-- zip from `main`, stamp `db0dbe1b85-abi6`, no DLSS/NVIDIA files, `tests/windows` checks; Setup end to end (the shader step of PR #53 runs after
+- zip from `main`, stamp `a3f578ab43-abi6`, no DLSS/NVIDIA files, `tests/windows` checks; Setup end to end (the shader step of PR #53 runs after
   the test boot; #54's profile is optional and not shipped yet); 1P and 4P race; Wireless Play host; a whole Grand Prix; Squeaky Clean Sprint at
   4K on NVIDIA (#43; Linux/RTX 3050 was clean at 4K; the switch `KARTRECOMP_SAFE_FLOATS=1` is a test aid); CTGP cups (#28).
 - Put the zip and its `.sha256` on the USB drive and note the results here.

@@ -69,3 +69,13 @@ recorded for different generated code (a profile is only valid for the code it w
 platform: `local/exp/pgoab.sh` on Linux). Open: whether a profile (derived from the generated code's structure, no game bytes) may be
 published (LEGAL.md), and the Setup download step (not written yet).
 
+## Check of the Linux profile on the v0.2.5 build (2026-12-02)
+Same game built twice from scratch with the release candidate AppImage (without / with `game.profdata`, recorded 2026-11-27 on cups 0/3/6/10
+of 4.0.1; the generated code had not changed since), same engine, 4 cores, uncapped, game-thread CPU per frame (`mainus.sh`, A/B alternated):
+- 150cc Mushroom Cup (in the training set): 3.59 -> 3.06 ms (-15%), 182 -> 204 fps.
+- Cups the profile never saw (150cc): Flower 3.69 -> 3.00 ms (-19%), cup 5 3.66 -> 3.33 (-9%), cup 9 3.29 -> 3.13 (-5%).
+- Time Trial: 244 -> 275 fps (+13%). 4-player split-screen: 4.28 -> 3.55 ms (-17%) and 4.04 -> 3.74 (-8%).
+No scenario got slower. Setup with the profile takes ~30 s longer (233 s vs 201 s here). Setup hides clang's profile-mismatch warnings
+(`-Wno-backend-plugin`), so a stale profile shows up only as a smaller gain: re-measure after any change to the generated code.
+Not measured: 2-player, Wireless Play, the Grand Prix menus and credits, CTGP DX.
+

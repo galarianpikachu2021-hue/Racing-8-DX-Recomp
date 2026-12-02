@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "setup_pipeline.h"
 
+#include <QStorageInfo>
+
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -57,6 +59,34 @@ void PreparePipelines(const QString& list, const DataLayout& layout, const Build
 }
 } // namespace
 
+namespace {
+/// The disk a path is (or would be) on: the closest parent that exists.
+QString DiskOf(const QString& path) {
+    QString probe = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    while (!QFileInfo::exists(probe)) {
+        const QString parent = QFileInfo(probe).absolutePath();
+        if (parent == probe) break;
+        probe = parent;
+    }
+    return QStorageInfo(probe).rootPath();
+}
+} // namespace
+
+qint64 BytesCopiedAcrossDisks(const SetupInputs& in, const DataLayout& layout) {
+    if (in.decrypted()) return 0;
+    qint64 total = 0;
+    const auto add = [&](const QString& from, const QString& to) {
+        const QFileInfo src(from);
+        if (from.isEmpty() || !src.isFile()) return;
+        if (QFileInfo(to).exists() && QFileInfo(to).canonicalFilePath() == src.canonicalFilePath()) return; // already in place
+        if (DiskOf(from) != DiskOf(to)) total += src.size(); // QFile::rename fails across disks: the file is copied
+    };
+    add(in.base, layout.base());
+    add(in.update, layout.update());
+    for (const QString& d : in.dlc) add(d, layout.dlcDir() + "/" + QFileInfo(d).fileName());
+    return total;
+}
+
 PipelineResult RunSetupPipeline(const SetupInputs& in, const DataLayout& layout, const BuilderPaths& paths,
                                 const std::function<void(int, const QString&)>& progress, const std::atomic<bool>* cancel, const PipelineLimits& limits) {
     const auto report = [&](int permille, const QString& text) { if (progress) progress(permille, text); };
@@ -73,11 +103,16 @@ PipelineResult RunSetupPipeline(const SetupInputs& in, const DataLayout& layout,
     if (Cancelled(cancel)) return {false, QStringLiteral("Cancelled.")};
     const int jobs = BuildRunner::JobsForRam(AvailableRam(), QThread::idealThreadCount());
     if (jobs == 0) return {false, QCoreApplication::translate("Messages", "Not enough free memory: close other programs (the build needs at least 3 GB free) and try again.")};
-    // The build's work files (about 6 GB) go to the cache folder; the finished game (about 1.5 GB) and the installed files to the data folder.
+    // The build's work files (measured: 4.9 GB at the peak) go to the cache folder; the finished game (1.4 GB) and the installed files to
+    // the data folder, plus the game files themselves when they are on another disk (copied there, then removed from where they were).
     if (!BuildRunner::HasDiskSpace(layout.cacheRoot, limits.cacheBytes))
-        return {false, QCoreApplication::translate("Messages", "Not enough free disk space in %1: the build needs about 7 GB there.").arg(layout.cacheRoot)};
-    if (!BuildRunner::HasDiskSpace(layout.dataRoot, limits.dataBytes))
-        return {false, QCoreApplication::translate("Messages", "Not enough free disk space in %1: the game needs about 2 GB there.").arg(layout.dataRoot)};
+        return {false, QCoreApplication::translate("Messages", "Not enough free disk space in %1: the build needs about 6 GB there.").arg(layout.cacheRoot)};
+    const qint64 copied = limits.dataBytes > 0 ? BytesCopiedAcrossDisks(in, layout) : 0;
+    if (!BuildRunner::HasDiskSpace(layout.dataRoot, limits.dataBytes + copied)) {
+        const double gb = static_cast<double>(limits.dataBytes + copied) / 1e9;
+        return {false, copied > 0 ? QCoreApplication::translate("Messages", "Not enough free disk space in %1: the game needs about %2 GB there (your game files are on another disk and are copied over).").arg(layout.dataRoot).arg(gb, 0, 'f', 0)
+                                  : QCoreApplication::translate("Messages", "Not enough free disk space in %1: the game needs about 2 GB there.").arg(layout.dataRoot)};
+    }
 
     report(5, QCoreApplication::translate("Messages", "Installing your files"));
     if (const QString err = InstallInputs(in, layout); !err.isEmpty()) return {false, err};
@@ -135,8 +170,7 @@ PipelineResult RunSetupPipeline(const SetupInputs& in, const DataLayout& layout,
         QFile list(QDir(layout.exportDir()).filePath("code_patches.txt"));
         if (list.open(QIODevice::ReadOnly)) plan.codePatches = list.readAll();
     }
-    plan.stamp = paths.engineVersion + "|" + FileText(paths.toolchain + "/TOOLCHAIN_VERSION") + "|" + FileHash(hotList) + "|" + updateName + (BuildRunner::DirectMemory() ? "|hot-O3-fast2" : BuildRunner::FastCode() ? "|hot-O3-fast2-nodm" : "|hot-O3") +
-                 (BuildRunner::HostIsa() == QLatin1String("x86-64-v3") ? QString() : "|" + BuildRunner::HostIsa()); // other CPU level: its own build
+    plan.stamp = paths.engineVersion + "|" + FileText(paths.toolchain + "/TOOLCHAIN_VERSION") + "|" + FileHash(hotList) + "|" + updateName + (BuildRunner::DirectMemory() ? "|hot-O3-fast2" : BuildRunner::FastCode() ? "|hot-O3-fast2-nodm" : "|hot-O3");
     // BuildRunner's KARTRECOMP_EXTRA_* flags rebuild the game when they change, and leave the stamp alone when unset.
     const QString extra = qEnvironmentVariable("KARTRECOMP_EXTRA_CFLAGS") + "|" + qEnvironmentVariable("KARTRECOMP_EXTRA_LDFLAGS");
     if (extra != "|") plan.stamp += "|extra " + extra;
@@ -179,8 +213,7 @@ PipelineResult RunSetupPipeline(const SetupInputs& in, const DataLayout& layout,
 
     QFile stamp(layout.moduleDir() + "/module.json");
     if (!stamp.open(QIODevice::WriteOnly)) return {false, QCoreApplication::translate("Messages", "Cannot write %1.").arg(stamp.fileName())};
-    stamp.write("{ \"engineVersion\": \"" + paths.engineVersion.toUtf8() + "\", \"update\": \"" + updateName.toUtf8() + "\", \"isa\": \"" +
-                BuildRunner::HostIsa().toUtf8() + "\" }\n");
+    stamp.write("{ \"engineVersion\": \"" + paths.engineVersion.toUtf8() + "\", \"update\": \"" + updateName.toUtf8() + "\" }\n");
     report(1000, QCoreApplication::translate("Messages", "The game is built"));
     return {true, {}};
 }

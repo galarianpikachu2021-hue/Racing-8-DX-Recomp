@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
     plan.outDir = positional[2];
     const int by_ram = BuildRunner::JobsForRam(AvailableRam(), QThread::idealThreadCount());
     if (by_ram == 0) {
-        std::fprintf(stderr, "Not enough free memory: the build needs at least 2 GB free (close other programs and try again).\n");
+        std::fprintf(stderr, "Not enough free memory: the build needs at least 3 GB free (close other programs and try again).\n");
         return 2;
     }
     plan.jobs = jobs > 0 ? jobs : by_ram;

@@ -145,11 +145,39 @@ Known limits / next:
 - **Music glitch at a new track.** Recorded the game's mixed audio (`KARTRECOMP_AUDIO_DUMP=<file.raw>`, analyse with
   `tools/audio-peaks.py <file> --channels 6`) over a whole 4-race CTGP cup: peak 14,670 of 32,767, no clipping, no burst at any stream start
   or lap-3 stream. Not reproduced; needs the track and the moment from the user.
-- **Grand Prix finish.** At the end the game opens `BGM_GOAL2_GP`, `BGM_RESULT2_GP`, then the cup's FIRST track's files (`Course/CT_0C/...`)
-  for the ceremony (as the real game uses the cup's first course); the trophy shown is the game cup the engine maps the CTGP cup to ("shown for
-  game cup 0"). The credits roll afterwards. Not changed yet: what a CTGP cup should show instead (no trophy assets ship with the pack).
+- **Grand Prix finish / ceremony (2026-12-02).** The game opens `BGM_GOAL2_GP`, `BGM_RESULT2_GP`, then the first track's files for the
+  ceremony. Its page (`ed_Page_Award`, code at main 0x52cf20 and 0x502180) takes the background from
+  `UI/cmn/ending/ym_AwardBG_<first course folder>_00^o.bntx` (1280x720 BC1; a missing file falls back to `Gu_Cloud`, the default sky)
+  and the trophy from `Trophy/<name>/<name>.szs`, `<name>` from a table (0x1283300, 26 entries: Kinoko ... Bell, C1_1..C6_2 = the
+  Booster Course Pass cups, CrownTrophy, Normal) indexed by the cup id of the FIRST course (`record + 0xc80`; ids of CTGP's courses read
+  record 0: Mushroom). The pack has no trophy or background files and its plugin has no trophy strings.
+  What is done: `app/src/ctgp_ceremony.cpp` (at import and "Update CTGP DX data") writes, from the user's own files,
+  `Trophy/CTGP/<icon>.szs` (the DLC trophy `C1_1` with its emblem, in the three metal textures `DL_C1_1_Metal_Alb.1-3`, replaced by the
+  cup icon `ym_CupIcon<icon>_130x130^h`, blocks re-encoded, Yaz0 repacked) and `ym_AwardBG_CT_xx_00^o.bntx` (the course picture's BC7
+  blocks, 288x164 of the 304x256 atlas, same container). Engine: site `award_trophy` (main 0x502278, before `str w8, [x19, #0xac]`)
+  sets the trophy index to 12 (`C1_1`) when the first course is CTGP's and the patched file exists, and `CtgpDx::RedirectRomfsPath` makes
+  the file layer serve `Trophy/CTGP/<icon>.szs` for `Trophy/C1_1/C1_1.szs` meanwhile. Needs the DLC (the trophy comes from it).
 - **Highlight reel only shows the last race:** not tested yet (`local/exp/hltas.py` is the vanilla script; the post-race menu needs timing for
   race 4).
 - **Speed vs engine class** (docs/NATIVE_PERF.md, 2026-12-01): game-thread CPU per frame 3.58 ms at 50cc, 3.73 at 150cc (+4%), 3.95 at 200cc
   (+10%), spread over game blocks, graphics-call handling and copies; no single function. All earlier TAS benchmarks were 50cc.
 
+
+## 2026-12-02: black Kingdom Way, blank flyover emblem, Vulkan validation
+
+- **CT_34 (Kingdom Way) rendered black** (HUD fine, no 3D, karts invisible). Cause: the first race frame uploaded more than one
+  frame's part of the 256 MB upload ring (128 MB; the track's model is 59 MB), the draws that did not fit were lost for good. Ring is now
+  512 MB (256 MB when the driver will not give that), and a full ring logs a warning (`upload ring full`). Other tracks tested fine
+  (cups 27, 28, 30, 33, 36, 39 first tracks).
+- **Course introduction ("flyover") showed a blank white circle instead of the cup emblem:** the import never copied CTGP's cup icon files
+  (`UI/cmn/race/ym_CupIcon<Boo|...|Coin>_{130x130^h,Line128x128^s,Line^s,Nml^l}.bntx`, 64 files; `kCtgpCupIcons` was unused). Import now
+  copies them and "Update CTGP DX data" adds them to an existing import (needs the CTGP zip once). Checked: the Ice Flower emblem shows.
+- **Vulkan validation** (layer from the Arch package, `VK_LAYER_PATH` + `VK_LOADER_LAYERS_ENABLE=*validation*`, first races of six CTGP cups):
+  the same few messages on every track and nothing track-specific: vertex attribute `R8_UINT`/`R8G8B8A8_UINT` read as float
+  (VUID-08733, game vertex formats), the motion-vector shader's debug image `vis_out` declared `rgb10_a2` but bound as `rg16f` (never
+  written unless `KARTRECOMP_MV_DEBUG`), a 3D-image barrier `layerCount` warning, unconsumed outputs, objects left at device destroy.
+
+## 2026-12-02 (evening): ceremony trophy off by default, bloom at supersampling
+- The DLC trophy with the cup's emblem (H_AwardTrophy, `Trophy/CTGP/<icon>.szs`) is **off by default** (`KARTRECOMP_CTGP_TROPHIES=1` turns the engine hook and the launcher's file making on): the user saw the game's own emblem over ours, and the log had 8 "call to null" recoveries when the ceremony scene was built, so other parts of the scene still follow the course record's cup (Mushroom for CTGP courses). The ceremony background (first track's picture) stays. To finish the trophy: find every read of the cup in the ceremony scene (0xc80 loads at 0x501a00 / 0x502274, the 2D trophy panes `L_Trophy_*`) and make them agree, or patch the Kinoko trophy's emblem instead of switching to the DLC one.
+- Music glitch on the second race: a 3-race CTGP Grand Prix audio dump (`KARTRECOMP_AUDIO_DUMP=au.raw`, `tools/audio-peaks.py`) shows no clip, burst or dropout at the start of race 2 (levels match race 1); not reproduced in the signal.
+- DLC page: R / L / d-pad paging reaches the CTGP cups in a scripted run (Boo, Blooper, Bell ...); the report could not be reproduced.

@@ -814,3 +814,25 @@ functions (`KARTRECOMP_NATIVE_FNS=0`), placeholder textures, and uniform data ch
   NaN -> 0, +-Inf -> +-65504, finite values unchanged. AMD: picture identical with it on (runs ti-scs720 vs ti-scssafe).
   Test AppImage local/b235/release-perf11. If it fixes NVIDIA: find the draw (shots + KARTRECOMP_NATIVE_SHOTS around the start) and
   decide whether to keep the guard on by default.
+
+## Ultra quality (2026-12-02)
+Overlay key `ultra=0/1` (launcher Graphics tab, in-game menu row "Ultra quality"). It does two things in the renderer: surface samplers
+(material textures with a mip filter, not shadow or look-up samplers) get 16x anisotropy, and depth targets that are not screen-sized (shadow
+maps) are drawn twice as large per side on top of the resolution factor, up to 8192 px (`ShadowBoost`). Not done yet: the game's model
+detail (LOD) distances (no g3d symbols in the game; needs a decompilation pass over nn::g3d shape LOD selection). The launcher's Graphics tab
+also imports the user's "High Resolution Models" zip as an ordinary mod and switches it (exempt from the CTGP "other mods off" rule).
+
+## Mii faces (2026-12-02): two missing pieces
+Symptom: on the character select a custom Mii's face was black (sometimes with the face parts piled up), in the race map icon too. Found with
+`KARTRECOMP_FACE_TRACE=1` (a trace of the draws into the small face targets, their textures, copies and uploads) and the RomFS-independent
+`KARTRECOMP_NATIVE_DUMP` of the targets:
+- **Finalized memory pools.** The Mii library builds a face from part textures (ASTC, 152x128 and the like) that live in a memory pool
+  which the game finalizes right after it recorded the last use; the renderer draws the frame one or two frames later and found the
+  pool gone (`prefetch failed: status 3` = Unmapped), so the parts came out as black stand-ins. The `nvnMemoryPoolFinalize` hook now keeps
+  a pool with CPU bytes readable for 400 ms (`ReapRetiredPools`; dropped early when a new pool is created over its addresses).
+  `KARTRECOMP_RETIRE_POOLS=0` restores the old behaviour. It was a race with the renderer's lag, hence "sometimes".
+- **Texture-to-texture copies and texture clears were not implemented** (the game calls `nvnCommandBufferCopyTextureToTexture` ~140 times and
+  `ClearTexture` ~60 times in the first minutes; the Mii face mip chain is made with the copies). Both are now recorded
+  (`Op::CopyTextureToTexture`, `Op::ClearTexture`) and executed as image copies / blits / full-level clears; a clear of part of a level is
+  still skipped and logged.
+Trace switches: `KARTRECOMP_FACE_TRACE=1` (stderr lines `face-trace ...`).

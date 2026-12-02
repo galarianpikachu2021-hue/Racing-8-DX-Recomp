@@ -349,3 +349,6 @@ takes the first tonemap-format image after the scene that is not one of those as
 first later pass into the UI image as the upscale point; `ApplyUiScale` draws every pass into the UI image (`ui_key`) at the output
 size, before the split too. Only the trophy goes through FSR. (User: "i just want the trophy upscaled on the results screen".)
 Debug switch `KARTRECOMP_DUMP_MULTI_TONEMAP=1` (dumps two frames of a screen that tonemaps into two images; the title screen does too).
+
+## Bloom at 150% / 200% supersampling (2026-12-02)
+The effect chain after the averaging point ran at the scene scale (`ApplyUiScale` put `cur_scale` back to the scene scale for every pass but the UI one), so the bloom chain was twice as large as at 100% and its fixed kernels half as wide on screen: the glow shrank. From the averaging point (`ss_alias` set) the passes now run at the output scale. Checked by the bloom chain sizes (640x363 at 100%, 1280x725 before the fix at 200%) and by screenshots of the lit signs in Mario Kart Stadium.

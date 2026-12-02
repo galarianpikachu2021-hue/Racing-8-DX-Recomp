@@ -1993,8 +1993,8 @@ Continue?</source>
         <translation>ファイルを確認しています</translation>
     </message>
     <message>
-        <source>Not enough free memory: close other programs (the build needs at least 2 GB free) and try again.</source>
-        <translation>空きメモリが足りません。他のプログラムを閉じて（ビルドには2 GB以上の空きが必要です）、もう一度試してください。</translation>
+        <source>Not enough free memory: close other programs (the build needs at least 3 GB free) and try again.</source>
+        <translation>空きメモリが足りません。他のプログラムを閉じて（ビルドには3 GB以上の空きが必要です）、もう一度試してください。</translation>
     </message>
     <message>
         <source>Not enough free disk space in %1: the build needs about 7 GB there.</source>

@@ -1993,8 +1993,8 @@ Fortfahren?</translation>
         <translation>Deine Dateien werden geprüft</translation>
     </message>
     <message>
-        <source>Not enough free memory: close other programs (the build needs at least 2 GB free) and try again.</source>
-        <translation>Nicht genug freier Arbeitsspeicher: Schließe andere Programme (der Build braucht mindestens 2 GB frei) und versuche es erneut.</translation>
+        <source>Not enough free memory: close other programs (the build needs at least 3 GB free) and try again.</source>
+        <translation>Nicht genug freier Arbeitsspeicher: Schließe andere Programme (der Build braucht mindestens 3 GB frei) und versuche es erneut.</translation>
     </message>
     <message>
         <source>Not enough free disk space in %1: the build needs about 7 GB there.</source>

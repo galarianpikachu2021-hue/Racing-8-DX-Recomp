@@ -2,48 +2,86 @@
 
 You bring your own game files; nothing from the game is in this release. No JIT anywhere.
 
-Download: **Linux** `Racing_8_DX_Recomp-x86_64.AppImage` (with a `.sha256`). The Windows zip follows from the Windows build.
+Download: **Linux** `Racing_8_DX_Recomp-x86_64.AppImage` (with a `.sha256`). There is **no Windows zip in this release**; it follows from the
+Windows build.
 
-**Your game is rebuilt once** the first time you press Play or Build. The builder makes faster code ("fast code" below) and adds the
-points the ultrawide option needs.
+**Your game is rebuilt once** the first time you press Play or Build (the engine changed a lot; the launcher tells you). Running the
+beta? The betas call themselves 0.2.5 too, so the in-app updater will not offer this one: download it here.
+
+## Disk space (measured on a fresh Setup of update 4.0.1)
+
+| what | size |
+|---|---|
+| your game files (base game, update, DLC), kept in the data folder | about 12 GB (moved there, not copied, when they are on the same disk) |
+| the built game and the installed keys and firmware | about 1.4 GB |
+| the build's work files (cache folder), deletable after the build ("Delete the build files" on the Setup page) | about 5 GB; Setup wants 6 GB free there |
+| CTGP DX | about 6 GB (the tracks 4.6 GB, a cached copy of the game's menu files 1.3 GB) |
+
+If your game files are on another disk than the data folder, Setup copies them there and now checks that they fit first.
 
 ## New
 
-- **Online play** (new *Online play* tab). Play the game's **Wireless Play** with people anywhere, through a multiplayer room (a small
-  relay server):
-  - Tick **Enable online play**, then either **Host a room on this computer** or **Join a room** (address, port, password).
-  - The host gets its address and a **Copy join details** button.
-  - In the game, one player chooses *Create Room* in Wireless Play; the others see it in the lobby.
-  - Rooms run by suyu/yuzu-style room servers work too.
-  - Players outside your network need the host's UDP port (24872 by default) forwarded.
-  - New in this version: tested here with a hosted room (Create Room works), not yet with several players.
-- **Launcher in the game's 12 languages** (choose on the Setup page). Every launcher and build message is translated.
-- **Ultrawide** (Display tab, *Picture shape*): 21:9 / 32:9 / automatic, for single-player races.
-- **Frame rate tab**: 60 / 120 / 180 / 240 fps through frame generation (the game itself always runs 60 steps a second).
-- **Mii preview**: the Mii editor shows the Mii (needs your firmware).
-- **Setup without keys or firmware**: a *decrypted files* mode that takes your game's ExeFS folder plus its RomFS folder or image.
-- **Faster game builds**: only the parts whose code or options changed are compiled again.
+- **Eight tabs, every setting in one place** (Setup, Play, Storage, Graphics, Controllers, Mods, Miis, Online play). The output
+  resolution, graphics quality and speed limit are the in-game menu's (F10) and follow it both ways. The Steam Deck profile is gone: pick
+  what you want.
+- **Aspect ratio** (Play tab): ultrawide 21:9 / 32:9, "match my screen", and 16:10 (Steam Deck). The game's menus and HUD get layouts
+  made from your own UI files.
+- **Ultra quality** (Graphics tab and the F10 menu): 16x texture filtering and shadow maps twice as large per side. It costs speed.
+- **High-resolution models** (Graphics tab): import your own "High Resolution Models" pack (a zip) and switch it on or off there. It
+  is an ordinary mod that only replaces character and kart models.
+- **Online play** (Online play tab): Off / Rooms / **Nextendo Network** (sign in, who is online, friend list; your player name is your
+  Nextendo name). Nextendo is **experimental**: a race with other players has not been tested, and joining a friend's room may not work.
+- **Storage tab:** keep the game on an SD card or another drive. **Bring in your files from Eden, yuzu, suyu, citron or sudachi**
+  (keys, firmware, mods, your Mario Kart 8 Deluxe save, game files). Everything is copied; the other emulator's folder is only read.
+- **Updates:** a channel choice (releases only / releases and betas), verified downloads, atomic replace.
+- **The game's pipelines are prepared at Setup** (4.0.1) so the first race has no shader stutter (PR #53 by DoubleLama), and **the game
+  is built with a profile** when one ships for your update (PR #54): about 10% less main-thread CPU (4.0.1 on Linux).
+- **CPUs without AVX2** (#56): Setup builds for the CPU it runs on (x86-64-v3, else v2, else the baseline); the engine's native
+  functions turn off by themselves without FMA. **Not tested on a real CPU without AVX2** (none here): please report.
+- **The native engine:** no emulated kernel and no emulated services; waits, locks, threads, the file
+  system, controllers, audio and accounts are answered by the engine's own runtime. About 1 GB less memory and a quicker start.
 
-## Faster and lighter
+## CTGP Deluxe
 
-- **Fast code**: about 30% less CPU time on the game's main thread (direct memory access, chained branches, native calls).
-- **Native engine**: the game no longer runs on an emulated system underneath. Its services (controllers, audio, files and saves,
-  graphics driver, display, accounts, settings, fonts, Miis...) are answered by the engine's own runtime. Waits, locks and threads are
-  native, and the emulated GPU is gone. About 1 GB less memory, quicker start-up, and the same 60 fps in 1P and 4P.
+- **"Update CTGP DX data"** (Mods tab, pick your CTGP zip once if your import is old): adds the music tables (the in-race music switch
+  and the now-playing banner) and the cup icons. The course introduction showed an empty emblem before.
+- **Big tracks render:** Kingdom Way (and any track with a very large model) was black for the whole race; fixed.
+- **Grand Prix ceremony:** the background is the picture of the cup's first track. The ceremony trophy stays the game's own
+  (CTGP's cups have no trophy; a DLC trophy with the cup's emblem is in the code behind `KARTRECOMP_CTGP_TROPHIES=1` but was not finished).
+- Extra cups on every cup page, speedometer, race timer, per-track music: as before.
 
-## Fixes
+## Fixed
 
-- **Crash going into the next race** (after finishing a race of a Grand Prix). Checked with whole scripted Grand Prix runs: four
-  races and the trophy, no errors.
-- **Wireless Play stopped the game** (error 2021-0007) as soon as it was opened.
-- **Online Play froze on "A communication error has occurred"** with the new engine. Nintendo's online service cannot be used by a
-  recompiled game, so the game now gets a clean "no connection" answer and returns to the main menu. To play over the internet, use
-  Wireless Play with online play enabled (above).
-- Closing the game could crash.
+- **Mii faces were black** (or the face parts piled up) on the character select and in races, for custom Miis. The game builds a
+  face from part textures in a temporary memory block that it frees before the renderer draws the frame; the engine now keeps freed
+  blocks readable for a moment. The game's texture-to-texture copies and texture clears (the face's detail levels use them) are done
+  now. Found with a trace; checked with a custom Mii on 1440p, with Ultra quality on and off.
+- **Bloom at 150% and 200% render scale** (supersampling): the glow around bright things was half as wide; it matches 100% again.
+- **Pressing Play several times:** Play now starts the game by itself after the mod menus and texts are prepared, and the log is cleared
+  only when the game actually starts.
+- **Online kart shadows** were missing or misplaced (the shadow map is a two-layer target).
+- **The Mii editor** could stop a new save at "Create a Mii".
+- **FSR 3:** grey specks on the near road, the player's kart looking blocky, upscaling the HUD or the results board (all fixed in the
+  betas; this release carries them).
+- Crash at the award ceremony on NVIDIA (#27), the staff credits freezing the game, the amiibo screen, Sky-High Sundae's sky on AMD,
+  the speed limit row of the F10 menu, prod.keys with only master keys (#34), Setup saying why Play is greyed out when the game was
+  built by another version (#44).
+- Windows fixes in the code (start-up hang #45, direct memory, Wireless Play dropping): they ship with the Windows zip.
 
-## For testers: the new kernel (experimental, Linux)
+## Known issues
 
-The game can also run on the engine's own kernel instead of the emulated one, the last emulated part. 1P, 4P and the keyless setup
-race at 60 fps in testing. It is off by default. To try it, add this line to `~/.config/kartrecomp/launch.env`:
+- A rare freeze at the start-up menu movies has not been found. A watchdog now writes every thread's state to the log after 15 seconds
+  without a frame (`suyu_log.txt`, lines "WATCHDOG"): if it happens to you, please attach that log.
+- DLSS and Vulkan on NVIDIA were not run here: #42 (Linux DLSS, render scale and frame generation) and #43 (Squeaky Clean Sprint start on
+  one NVIDIA PC) need a report from an NVIDIA PC.
+- CTGP DX on Windows: L / R on the cup screen shows no new cups (#28). No Windows build in this release.
+- At 33% render scale, fine texture detail on moving characters is grainy (FSR 3 rebuilds 9 pixels from 1).
+- The ceremony trophy of a CTGP cup is the game's own.
+- Update 3.0.4 builds without the pipeline preparation and without a profile (they exist for 4.0.1 only).
 
-    KARTRECOMP_NATIVE_KERNEL=1
+## Downloads
+
+- `Racing_8_DX_Recomp-x86_64.AppImage` (Linux, x86-64 CPU, Vulkan 1.3 GPU) and its `.sha256`. Engine `a3f578ab43-abi6`: run Setup
+  again after updating (the game refuses modules built for an older engine and tells you so).
+- `KARTRECOMP_NO_XM=1`, `KARTRECOMP_NATIVE_LIBC=0`, `KARTRECOMP_NATIVE_FNS=0` in `launch.env` switch the native shortcuts off if you
+  suspect one.

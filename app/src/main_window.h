@@ -91,7 +91,7 @@ private:
     bool force_fullscreen = false;
     bool headless = false;          ///< --nolauncher: no window, no questions; the game starts on its own once mod merging is done
     bool start_after_merge = false; ///< headless: launch() again when the running merge finishes
-    int headless_merges = 0;        ///< headless: merges run so far (at most two: texts, then menus; never loop)
+    int merges_this_start = 0;      ///< merges run since the last start (at most two: texts, then menus; never loop)
     QCheckBox* nvn_capture_check = nullptr;
     QComboBox* native_res_combo = nullptr;
     QComboBox* pin_combo = nullptr;
@@ -133,6 +133,12 @@ private:
     QComboBox* hdr_peak_combo = nullptr;
     QComboBox* present_combo = nullptr;
     QCheckBox* fps_check = nullptr;
+    QCheckBox* ultra_check = nullptr;       ///< Graphics tab: Ultra quality (overlay key `ultra`)
+    QCheckBox* hires_check = nullptr;       ///< Graphics tab: the high-resolution models mod on/off
+    QPushButton* hires_import_button = nullptr;
+    QLabel* hires_label = nullptr;
+    void refreshHiRes();
+    void importHiRes();
     QStringList upscaler_ids;
     QStringList framegen_ids;
     QCheckBox* malloc_check = nullptr;

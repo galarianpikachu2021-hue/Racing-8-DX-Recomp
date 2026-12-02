@@ -12,6 +12,7 @@
 #include <QDesktopServices>
 #include <QUrl>
 
+#include "ctgp_ceremony.h"
 #include "ctgp_convert.h"
 #include "setup_page.h"
 #include "storage_page.h"
@@ -742,27 +743,30 @@ void MainWindow::launch() {
         QMessageBox::warning(this, tr("Settings"), tr("Could not write %1").arg(package.configFile()));
         return;
     }
-    log_view->clear();
     // Without the launcher nobody can answer: the mods stay as they were set in the launcher.
     if (!headless && !resolveCtgpConflict(false, false)) return;
     // Menu archives from mods are made for one update (nearly always 3.0.x); on 4.0.1 the game stalled on them at its first loading
-    // screen. They are merged onto the installed update's own archives (the "!Merged menus" mod), like the texts below.
-    if (!package.root().isEmpty() && ModAddon::NeedsMenuMerge(package.root()) && !(headless && (importing || headless_merges >= 2))) {
-        start_after_merge = headless;
-        headless_merges += headless ? 1 : 0;
-        syncTextMerge();
-        status_label->setText(tr("Adapting your menu mods to this game version; press Play again when it is done."));
+    // screen. They are merged onto the installed update's own archives (the "!Merged menus" mod), like the texts below. Merged mod texts
+    // are made from the game's own texts, which differ between updates (3.0.4 / 4.0.1): texts merged for another update stall the game at
+    // its first loading screen, so they are re-merged first. Either way the game starts by itself when the merge is done (at most two
+    // merges per press of Play, so a merge that does not fix things cannot loop).
+    if (importing && !headless) { // something is still being prepared: the game starts when it is done
+        start_after_merge = true;
+        status_label->setText(tr("Preparing your mods… the game starts when it is done."));
         return;
     }
-    // Merged mod texts are made from the game's own texts, which differ between updates (3.0.4 / 4.0.1): texts merged for another update
-    // stall the game at its first loading screen, so they are re-merged first.
-    if (!package.root().isEmpty() && ModAddon::NeedsTextMerge(package.root()) && !(headless && (importing || headless_merges >= 2))) {
-        start_after_merge = headless;
-        headless_merges += headless ? 1 : 0;
+    if (!package.root().isEmpty() && !importing && merges_this_start < 2 &&
+        (ModAddon::NeedsMenuMerge(package.root()) || ModAddon::NeedsTextMerge(package.root()))) {
+        const bool menus = ModAddon::NeedsMenuMerge(package.root());
+        start_after_merge = true;
+        ++merges_this_start;
         syncTextMerge();
-        status_label->setText(tr("Updating the merged mod texts for this game version; press Play again when it is done."));
+        status_label->setText(menus ? tr("Adapting your menu mods to this game version… the game starts when it is done.")
+                                    : tr("Updating the merged mod texts for this game version… the game starts when it is done."));
         return;
     }
+    merges_this_start = 0;
+    log_view->clear();
     game.setWorkingDirectory(package.workingDirectory());
     auto env = launchEnvironment();
     game.setProcessEnvironment(env);
@@ -866,6 +870,15 @@ void MainWindow::packageAppImage() {
 }
 #endif
 
+namespace {
+// The high-resolution models pack, however its folder or zip is named ("High Resolution Models (v2.0.0b)", "high_resolution_models_v200b_").
+bool IsHiResMod(const QString& name) {
+    QString n = name.toLower();
+    n.replace(QLatin1Char('_'), QLatin1Char(' '));
+    return n.contains(QLatin1String("high resolution models"));
+}
+} // namespace
+
 QWidget* MainWindow::buildGraphicsTab() {
     // Everything the in-game menu (F10) also has. Shared both ways: a change in game is saved and shown here; a change here is what
     // the game starts with. Locked while the game runs.
@@ -948,6 +961,34 @@ QWidget* MainWindow::buildGraphicsTab() {
     form->addRow(tr("HDR paper white:"), hdr_paper_combo);
     form->addRow(tr("HDR peak brightness:"), hdr_peak_combo);
 
+    ultra_check = new QCheckBox(tr("Ultra quality"));
+    ultra_check->setToolTip(tr("16x texture filtering on surfaces and shadow maps twice as large per side. Costs some speed, most on weak "
+                               "GPUs; shadow detail applies from the next course."));
+    form->addRow(ultra_check);
+    // The high-resolution models pack (the user's own download): imported here as an ordinary mod, switched on and off here.
+    hires_check = new QCheckBox(tr("High-resolution character and kart models"));
+    hires_import_button = new QPushButton(tr("Import the pack..."));
+    hires_label = new QLabel;
+    hires_label->setWordWrap(true);
+    {
+        auto* row = new QHBoxLayout;
+        row->addWidget(hires_check);
+        row->addWidget(hires_import_button);
+        row->addStretch();
+        form->addRow(row);
+        form->addRow(hires_label);
+    }
+    connect(hires_import_button, &QPushButton::clicked, this, &MainWindow::importHiRes);
+    connect(hires_check, &QCheckBox::clicked, this, [this](bool on) {
+        for (const auto& m : ModAddon::ListMods(package.root()))
+            if (IsHiResMod(m.name)) {
+                QString error;
+                if (!ModAddon::SetModEnabled(package.root(), m.name, on, &error)) QMessageBox::warning(this, tr("Graphics"), error);
+            }
+        refreshHiRes();
+        refreshMods();
+    });
+
     fps_check = new QCheckBox(tr("Show an FPS counter"));
     form->addRow(fps_check);
 
@@ -972,7 +1013,7 @@ QWidget* MainWindow::buildGraphicsTab() {
     for (auto* combo : {upscaler_combo, scale_combo, sharpness_combo, framegen_combo, hdr_paper_combo, hdr_peak_combo, present_combo}) {
         connect(combo, &QComboBox::currentIndexChanged, this, save);
     }
-    for (auto* check : {jitter_check, hdr_check, fps_check}) {
+    for (auto* check : {jitter_check, hdr_check, fps_check, ultra_check}) {
         connect(check, &QCheckBox::toggled, this, save);
     }
     connect(hdr_check, &QCheckBox::toggled, this, [this](bool on) {
@@ -980,6 +1021,30 @@ QWidget* MainWindow::buildGraphicsTab() {
         hdr_peak_combo->setEnabled(on);
     });
     return page;
+}
+
+void MainWindow::refreshHiRes() {
+    if (!hires_check) return;
+    bool found = false, on = false;
+    for (const auto& m : ModAddon::ListMods(package.root()))
+        if (IsHiResMod(m.name)) found = true, on = m.enabled;
+    const QSignalBlocker block(hires_check);
+    hires_check->setEnabled(found);
+    hires_check->setChecked(found && on);
+    hires_import_button->setText(found ? tr("Import again...") : tr("Import the pack..."));
+    hires_label->setText(found ? tr("The pack is imported. It replaces the characters' and karts' models with sharper ones; the game loads "
+                                    "them when it starts.")
+                               : tr("Your own copy of the \"High Resolution Models\" pack (a zip or its folder). It is imported like any "
+                                    "other mod and only replaces character and kart models."));
+}
+
+void MainWindow::importHiRes() {
+    const QString zip = QFileDialog::getOpenFileName(this, tr("Select the High Resolution Models zip"), {}, tr("Zip files (*.zip)"));
+    if (zip.isEmpty()) return;
+    const QString root = package.root();
+    runImport([zip, root](QString* error, const std::function<bool(int, int, const QString&)>& progress) {
+        return ModAddon::ImportModZip(zip, root, error, progress);
+    });
 }
 
 void MainWindow::setupDlss() {
@@ -1035,7 +1100,7 @@ void MainWindow::setupDlss() {
 void MainWindow::loadOverlay() {
     loading_settings = true;
     const QSignalBlocker b1(upscaler_combo), b2(scale_combo), b3(sharpness_combo), b4(framegen_combo), b5(hdr_paper_combo), b6(hdr_peak_combo),
-        b7(present_combo), b8(jitter_check), b9(hdr_check), b10(fps_check);
+        b7(present_combo), b8(jitter_check), b9(hdr_check), b10(fps_check), b11(ultra_check);
     overlay.load(package.overlayFile());
 
     upscaler_ids = QStringList{QStringLiteral("off"), QStringLiteral("fsr1")} + FindPluginIds(package.pluginsParent(), QStringLiteral("upscaler"), {DataLayout::Default().pluginsDir()});
@@ -1075,6 +1140,7 @@ void MainWindow::loadOverlay() {
     hdr_peak_combo->setEnabled(hdr_check->isChecked());
     present_combo->setCurrentIndex(qBound(0, overlay.intValue(QStringLiteral("present"), 0), 2));
     fps_check->setChecked(overlay.intValue(QStringLiteral("fps"), 0) != 0);
+    ultra_check->setChecked(overlay.intValue(QStringLiteral("ultra"), 0) != 0);
     loading_settings = false;
     loadSharedRows();
 }
@@ -1131,6 +1197,7 @@ void MainWindow::saveOverlay() {
     overlay.setInt(QStringLiteral("hdr_peak"), hdr_peak_combo->currentIndex());
     overlay.setInt(QStringLiteral("present"), present_combo->currentIndex());
     overlay.setInt(QStringLiteral("fps"), fps_check->isChecked() ? 1 : 0);
+    overlay.setInt(QStringLiteral("ultra"), ultra_check->isChecked() ? 1 : 0);
     if (!overlay.save()) {
         status_label->setText(tr("Could not write %1").arg(overlay.path()));
     }
@@ -1261,6 +1328,10 @@ QWidget* MainWindow::buildModsTab() {
         if (!ok || !error.isEmpty()) QMessageBox::warning(this, tr("Import"), error.isEmpty() ? tr("Nothing was imported.") : error);
         refreshMods();
         syncTextMerge();
+        if (start_after_merge && !headless && !importing) { // Play was pressed while the mods were being prepared
+            start_after_merge = false;
+            if (ok) QTimer::singleShot(0, this, [this] { launch(); });
+        }
     });
 
     auto* buttons = new QHBoxLayout;
@@ -1285,6 +1356,7 @@ QWidget* MainWindow::buildModsTab() {
 }
 
 void MainWindow::refreshMods() {
+    refreshHiRes();
     const QString root = package.root();
     const bool have_root = !root.isEmpty();
     const bool idle = !importing && game.state() == QProcess::NotRunning;
@@ -1351,9 +1423,10 @@ void MainWindow::refreshMods() {
     mod_toggle_button->setEnabled(idle && selected_exists);
     mod_toggle_button->setText(selected_enabled ? tr("Disable") : tr("Enable"));
     mod_remove_button->setEnabled(idle && selected_exists);
-    // An older import has no music sets in its data: offered only then.
+    // An older import has no music sets, cup icons or ceremony files in its data: offered only then.
+    const QString ctgp_dir = QDir(root).filePath(QStringLiteral("mods/%1/CTGP DX Cups").arg(QLatin1String(ModAddon::kMk8dTitleId)));
     mod_data_button->setVisible(row <= 0 && ctgp != ModAddon::State::NotImported && have_root &&
-                                !CtgpConvert::TablesCurrent(QDir(root).filePath(QStringLiteral("mods/%1/CTGP DX Cups").arg(QLatin1String(ModAddon::kMk8dTitleId)))));
+                                (!CtgpConvert::TablesCurrent(ctgp_dir) || !CtgpCeremony::UpToDate(ctgp_dir)));
     mod_data_button->setEnabled(idle);
     mod_recomp_button->setEnabled(row <= 0 && ctgp != ModAddon::State::NotImported);
     mod_recomp_button->setToolTip(tr("Shows why the pack's code cannot be recompiled into this build yet."));
@@ -1405,6 +1478,22 @@ bool DumpVanillaMenus(const QString& exe, const QString& workDir, const QStringL
     dump.start(exe, args);
     if (!dump.waitForFinished(240000) || dump.exitCode() != 0 || !QFileInfo::exists(QDir(dir).filePath(QStringLiteral("UI/cmn/menu.sarc")))) {
         if (error) *error = QStringLiteral("Could not read the game's menu files (is the game package set up?)");
+        return false;
+    }
+    return true;
+}
+
+// The game's Booster Course Pass trophy (Trophy/C1_1, from the DLC) into `dir`/Trophy/C1_1, for CTGP's ceremony trophies.
+bool DumpVanillaTrophy(const QString& exe, const QString& workDir, const QStringList& args, QProcessEnvironment env, const QString& dir, QString* error) {
+    QProcess dump;
+    env.insert(QStringLiteral("KARTRECOMP_ROMFS_DUMP"), QStringLiteral("tree=Trophy/C1_1=%1/Trophy/C1_1").arg(dir));
+    env.insert(QStringLiteral("KARTRECOMP_NO_MODS"), QStringLiteral("1"));
+    dump.setProcessEnvironment(env);
+    dump.setWorkingDirectory(workDir);
+    dump.start(exe, args);
+    // Without the DLC there is no such trophy: not an error, the cups then keep the game's own trophies.
+    if (!dump.waitForFinished(240000)) {
+        if (error) *error = QStringLiteral("Could not read the game's trophy files");
         return false;
     }
     return true;
@@ -1480,7 +1569,8 @@ bool MainWindow::resolveCtgpConflict(bool ctgp_wanted, bool other_wanted) {
     const bool ctgp_on = ctgp_wanted || ModAddon::CtgpState(root) == ModAddon::State::Enabled;
     QStringList others;
     for (const auto& m : ModAddon::ListMods(root)) {
-        if (m.enabled) others << m.name;
+        // The high-resolution models only replace character and kart models: nothing CTGP's cups rely on.
+        if (m.enabled && !IsHiResMod(m.name)) others << m.name;
     }
     if (!ctgp_on || (others.isEmpty() && !other_wanted)) return true;
     if (ctgp_wanted) {
@@ -1504,15 +1594,24 @@ bool MainWindow::resolveCtgpConflict(bool ctgp_wanted, bool other_wanted) {
 void MainWindow::updateCtgpData() {
     const QString zip = QFileDialog::getOpenFileName(this, tr("Select the CTGP DX zip"), {}, tr("Zip files (*.zip)"));
     if (zip.isEmpty()) return;
-    const QString out = QDir(package.root()).filePath(QStringLiteral("mods/%1/CTGP DX Cups").arg(QLatin1String(ModAddon::kMk8dTitleId)));
+    const QString root = package.root();
+    const QString out = QDir(root).filePath(QStringLiteral("mods/%1/CTGP DX Cups").arg(QLatin1String(ModAddon::kMk8dTitleId)));
     QString error;
     if (!CtgpConvert::RefreshTables(zip, out, &error)) {
         QMessageBox::warning(this, tr("CTGP DX"), error);
         return;
     }
     appendLog(tr("CTGP DX data updated from %1\n").arg(QFileInfo(zip).fileName()));
-    QMessageBox::information(this, tr("CTGP DX"), tr("Updated. On tracks with two music sets the music switch now shows during the race intro, and the banner names the song."));
-    refreshMods();
+    // The ceremony files (background of the first track, trophy with the cup's emblem) are made from the game's own files.
+    const QStringList args = package.launchArguments(false);
+    const auto env = package.launchEnvironment();
+    const QString exe = package.executable(), workDir = package.workingDirectory();
+    runImport([root, out, args, env, exe, workDir](QString* err, const std::function<bool(int, int, const QString&)>& progress) {
+        const QString tmp = ModAddon::VanillaUiDir(root);
+        if (!QFileInfo::exists(QDir(tmp).filePath(QStringLiteral("UI/cmn/menu.sarc"))) && !DumpVanillaMenus(exe, workDir, args, env, tmp, err)) return false;
+        if (qEnvironmentVariable("KARTRECOMP_CTGP_TROPHIES") == QLatin1String("1") && !QFileInfo::exists(QDir(tmp).filePath(QStringLiteral("Trophy/C1_1/C1_1.szs"))) && !DumpVanillaTrophy(exe, workDir, args, env, tmp, err)) return false;
+        return CtgpCeremony::Build(out, tmp, err, progress);
+    });
 }
 
 void MainWindow::importCtgp() {
@@ -1526,7 +1625,7 @@ void MainWindow::importCtgp() {
     mod_info = info;
     if (QMessageBox::question(this, tr("Add CTGP DX"),
                               tr("This adds CTGP DX's 64 tracks as extra cups. None of the game's own courses are changed or replaced.\n\n%1\n\n"
-                                 "It takes a few minutes and about 5 GB. Continue?").arg(ModAddon::CodeRecompBlocker(info))) != QMessageBox::Yes) return;
+                                 "It takes a few minutes and about 6 GB (the tracks are 4.6 GB, a cached copy of the game's menu files 1.3 GB). Continue?").arg(ModAddon::CodeRecompBlocker(info))) != QMessageBox::Yes) return;
     const QString root = package.root();
     const QString out = QDir(root).filePath(QStringLiteral("mods/%1/CTGP DX Cups").arg(QLatin1String(ModAddon::kMk8dTitleId)));
     // Where the converted mod goes; an older conversion (or a disabled one) is replaced.
@@ -1545,7 +1644,10 @@ void MainWindow::importCtgp() {
         options.baseline_path = MenuBaseline();
         QString old_error;
         ModAddon::SetModEnabled(root, QStringLiteral("CTGP DX (tracks)"), false, &old_error); // the old slot-replacing conversion must not stay on
-        return CtgpConvert::Convert(zip, tmp, out, options, error, progress);
+        if (!CtgpConvert::Convert(zip, tmp, out, options, error, progress)) return false;
+        // The Grand Prix ceremony of the cups: the first track's picture as background, the DLC trophy with the cup's emblem.
+        if (qEnvironmentVariable("KARTRECOMP_CTGP_TROPHIES") == QLatin1String("1") && !QFileInfo::exists(QDir(tmp).filePath(QStringLiteral("Trophy/C1_1/C1_1.szs"))) && !DumpVanillaTrophy(exe, workDir, args, env, tmp, error)) return false;
+        return CtgpCeremony::Build(out, tmp, error);
     });
 }
 

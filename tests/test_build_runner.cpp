@@ -44,25 +44,9 @@ private slots:
         BuildRunner::OrderForScheduling(jobs);
         QCOMPARE(jobs, (QList<const CompileJob*>{&hotSmall, &big, &small}));
     }
-    void refusesBelowTwoGigabytesFree() {
+    void refusesBelowThreeGigabytesFree() {
         constexpr qint64 GiB = 1024LL * 1024 * 1024;
-        QCOMPARE(BuildRunner::JobsForRam(GiB + GiB / 2, 8), 0);
-        QCOMPARE(BuildRunner::JobsForRam(2 * GiB + GiB / 2, 8), 1); // a little under 3 GB free builds, one job at a time (#52)
-    }
-    void cpuLevelOfTheBuild() {
-        // A game is built for the level this CPU has; on a CPU without AVX2 that is x86-64-v2 (#56). Forced here to test both.
-        qputenv("KARTRECOMP_MARCH", "x86-64-v2");
-        QCOMPARE(BuildRunner::HostIsa(), QStringLiteral("x86-64-v2"));
-        QVERIFY(BuildRunner::IsaRunsHere("x86-64-v2"));
-        QVERIFY(BuildRunner::IsaRunsHere("x86-64"));
-        QVERIFY(!BuildRunner::IsaRunsHere("x86-64-v3"));
-        QVERIFY(!BuildRunner::IsaRunsHere(QString())); // a build from before the level was recorded is v3
-        qputenv("KARTRECOMP_MARCH", "x86-64-v3");
-        QVERIFY(BuildRunner::IsaRunsHere(QString()));
-        qunsetenv("KARTRECOMP_MARCH");
-        const QString real = BuildRunner::HostIsa();
-        QVERIFY(real == "x86-64-v3" || real == "x86-64-v2" || real == "x86-64");
-        QVERIFY(BuildRunner::IsaRunsHere(real));
+        QCOMPARE(BuildRunner::JobsForRam(2 * GiB + GiB / 2, 8), 0);
     }
     void diskSpaceCheckFailsForAnImpossibleRequest() {
         QTemporaryDir dir;
@@ -249,7 +233,7 @@ private slots:
         QVERIFY(!BuildRunner::IsDone(jobs[2]));
         QVERIFY(jobs[2].hot && !jobs[1].hot);
         QVERIFY(jobs[1].args.contains("-O0") && !jobs[2].args.contains("-O0"));
-        QVERIFY(jobs[2].args.contains("-O2") && jobs[2].args.contains("-march=x86-64-v3"));
+        QVERIFY(jobs[2].args.contains("-O2") && jobs[2].args.contains("-march=" + BuildRunner::TargetArch()));
         QCOMPARE(jobs[2].args.contains("-DRECOMP_GUARD_WHOLE=1"), BuildRunner::FastCode());
         QCOMPARE(jobs[2].args.contains("-DRECOMP_DIRECT_MEM=1"), BuildRunner::DirectMemory());
     }

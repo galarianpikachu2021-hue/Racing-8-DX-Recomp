@@ -1993,8 +1993,8 @@ Continue?</source>
         <translation>正在檢查你的檔案</translation>
     </message>
     <message>
-        <source>Not enough free memory: close other programs (the build needs at least 2 GB free) and try again.</source>
-        <translation>可用記憶體不足：請關閉其他程式（建置至少需要 2 GB 可用記憶體）後再試一次。</translation>
+        <source>Not enough free memory: close other programs (the build needs at least 3 GB free) and try again.</source>
+        <translation>可用記憶體不足：請關閉其他程式（建置至少需要 3 GB 可用記憶體）後再試一次。</translation>
     </message>
     <message>
         <source>Not enough free disk space in %1: the build needs about 7 GB there.</source>

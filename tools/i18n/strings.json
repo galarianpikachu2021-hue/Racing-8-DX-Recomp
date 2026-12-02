@@ -2401,7 +2401,7 @@ false
 ],
 [
 "Messages",
-"Not enough free memory: close other programs (the build needs at least 2 GB free) and try again.",
+"Not enough free memory: close other programs (the build needs at least 3 GB free) and try again.",
 false
 ],
 [

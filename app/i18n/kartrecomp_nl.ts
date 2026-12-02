@@ -1993,8 +1993,8 @@ Doorgaan?</translation>
         <translation>Je bestanden worden gecontroleerd</translation>
     </message>
     <message>
-        <source>Not enough free memory: close other programs (the build needs at least 2 GB free) and try again.</source>
-        <translation>Niet genoeg vrij geheugen: sluit andere programma's (het bouwen heeft minstens 2 GB vrij nodig) en probeer het opnieuw.</translation>
+        <source>Not enough free memory: close other programs (the build needs at least 3 GB free) and try again.</source>
+        <translation>Niet genoeg vrij geheugen: sluit andere programma's (het bouwen heeft minstens 3 GB vrij nodig) en probeer het opnieuw.</translation>
     </message>
     <message>
         <source>Not enough free disk space in %1: the build needs about 7 GB there.</source>

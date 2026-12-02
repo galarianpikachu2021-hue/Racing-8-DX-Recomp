@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <QStorageInfo>
 #include <QtTest>
 
 #include "build_runner.h"
@@ -64,6 +65,21 @@ struct Fixture {
 class TestSetupPipeline : public QObject {
     Q_OBJECT
 private slots:
+    // A game file on another disk than the data folder is copied, not renamed: its size must be free there.
+    void bytesCopiedAcrossDisks() {
+        QTemporaryDir ram; // /tmp is usually another disk than the build folder
+        QTemporaryDir disk(QDir::currentPath() + "/kr-test-XXXXXX");
+        QVERIFY(ram.isValid() && disk.isValid());
+        Write(ram.filePath("base.nsp"), QByteArray(1 << 20, 'x'));
+        SetupInputs in;
+        in.base = ram.filePath("base.nsp");
+        const DataLayout layout = DataLayout::FromRoots(disk.filePath("data"), disk.filePath("cache"));
+        const bool same_disk = QStorageInfo(ram.path()).rootPath() == QStorageInfo(disk.path()).rootPath();
+        QCOMPARE(BytesCopiedAcrossDisks(in, layout), same_disk ? qint64(0) : qint64(1 << 20));
+        Write(layout.base(), QByteArray(10, 'y'));
+        in.base = layout.base(); // already in place: nothing to copy
+        QCOMPARE(BytesCopiedAcrossDisks(in, layout), qint64(0));
+    }
     void aGoodRunExportsBuildsVerifiesAndStamps() {
         NEEDS_SH();
         Fixture f;

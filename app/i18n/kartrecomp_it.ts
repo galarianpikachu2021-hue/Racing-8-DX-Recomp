@@ -1993,8 +1993,8 @@ Continuare?</translation>
         <translation>Controllo dei tuoi file</translation>
     </message>
     <message>
-        <source>Not enough free memory: close other programs (the build needs at least 2 GB free) and try again.</source>
-        <translation>Memoria libera insufficiente: chiudi altri programmi (la compilazione richiede almeno 2 GB liberi) e riprova.</translation>
+        <source>Not enough free memory: close other programs (the build needs at least 3 GB free) and try again.</source>
+        <translation>Memoria libera insufficiente: chiudi altri programmi (la compilazione richiede almeno 3 GB liberi) e riprova.</translation>
     </message>
     <message>
         <source>Not enough free disk space in %1: the build needs about 7 GB there.</source>
