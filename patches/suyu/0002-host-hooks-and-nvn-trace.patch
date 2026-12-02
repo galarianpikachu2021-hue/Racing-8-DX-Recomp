@@ -5435,10 +5435,10 @@ index 0000000000..276599a0bb
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..e528b9c3c7
+index 0000000000..301878142c
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,574 @@
+@@ -0,0 +1,581 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -5461,11 +5461,13 @@ index 0000000000..e528b9c3c7
 +
 +#include "common/logging/log.h"
 +#include "common/kart_native_fns.h"
++#include "common/cpu_features.h"
 +#include "core/arm/recomp/host_hooks.h"
 +#include "core/core.h"
 +#include "core/memory.h"
 +
-+// MSVC has no target attribute; its FMA intrinsics compile without one (as with GCC, the CPU must have FMA when they run).
++// MSVC has no target attribute; its FMA intrinsics compile without one. Either way the CPU must have FMA when they run: NoteModule
++// leaves the game's own code in place on a CPU without it.
 +#if defined(_MSC_VER) && !defined(__clang__)
 +#define KR_TARGET_FMA
 +#else
@@ -5923,6 +5925,11 @@ index 0000000000..e528b9c3c7
 +
 +void NoteModule(Core::System& system, std::span<const u8> image, u64 load_base, std::string_view name) {
 +    if (name != "main" || GetMode() == Mode::Off) return;
++    if (!Common::g_cpu_caps.fma) {
++        // The native version needs FMA (one rounding per fused multiply-add, as on ARM); older CPUs would stop on the first call.
++        LOG_INFO(Core_ARM, "native game functions: this CPU has no FMA; the game's code runs");
++        return;
++    }
 +    const std::vector<size_t> hits = KartNativeFns::Find(image.data(), image.size());
 +    if (hits.size() != 1) {
 +        LOG_INFO(Core_ARM, "native game functions: sphere-from-bones not found; the game's code runs");
@@ -19424,10 +19431,10 @@ index 0000000000..97affebe32
 +} // namespace Core::NvnHost
 diff --git a/src/core/nvn_host/shader_translate.cpp b/src/core/nvn_host/shader_translate.cpp
 new file mode 100644
-index 0000000000..9fc4e141b5
+index 0000000000..709ceda127
 --- /dev/null
 +++ b/src/core/nvn_host/shader_translate.cpp
-@@ -0,0 +1,424 @@
+@@ -0,0 +1,436 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/nvn_host/shader_translate.h"
 +
@@ -19452,7 +19459,19 @@ index 0000000000..9fc4e141b5
 +#include "video_core/textures/texture.h"
 +
 +namespace Core::NvnHost {
++namespace {
++thread_local const std::unordered_map<u32, Shader::TextureType>* t_texture_types = nullptr;
++} // namespace
++
++void SetThreadTextureTypes(const std::unordered_map<u32, Shader::TextureType>* types) {
++    t_texture_types = types;
++}
++
 +Shader::TextureType TextureTypeForHandle(u32 raw_handle) {
++    if (t_texture_types) {
++        const auto it = raw_handle ? t_texture_types->find(raw_handle & 0xFFFFF) : t_texture_types->end();
++        return it == t_texture_types->end() ? Shader::TextureType::Color2D : it->second;
++    }
 +    Tegra::Texture::TICEntry tic{};
 +    if (raw_handle == 0 || !NvnHost::ReadTextureDescriptor(raw_handle & 0xFFFFF, &tic)) {
 +        return Shader::TextureType::Color2D;
@@ -19854,10 +19873,10 @@ index 0000000000..9fc4e141b5
 +} // namespace Core::NvnHost
 diff --git a/src/core/nvn_host/shader_translate.h b/src/core/nvn_host/shader_translate.h
 new file mode 100644
-index 0000000000..ff89224f17
+index 0000000000..575c404818
 --- /dev/null
 +++ b/src/core/nvn_host/shader_translate.h
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,97 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: Maxwell shader -> SPIR-V for nvn-host, with no emulated GPU.
 +//
@@ -19870,6 +19889,7 @@ index 0000000000..ff89224f17
 +#include <array>
 +#include <functional>
 +#include <string>
++#include <unordered_map>
 +#include <vector>
 +
 +#include "common/common_types.h"
@@ -19934,6 +19954,10 @@ index 0000000000..ff89224f17
 +/// The texture type the translator assumes for a texture handle: from the
 +/// handle's TIC, Color2D when there is none (handle 0 or unreadable).
 +Shader::TextureType TextureTypeForHandle(u32 raw_handle);
++
++/// Precompile (no game memory to read descriptors from): this thread's TextureTypeForHandle answers from `types` (texture
++/// id = handle & 0xFFFFF -> type, Color2D when absent) instead of the TIC. Null turns it off.
++void SetThreadTextureTypes(const std::unordered_map<u32, Shader::TextureType>* types);
 +
 +/// uint_outputs: bit i set = fragment color output i is an unsigned integer (the
 +/// render target is a UINT format), as suyu's pipeline cache tells its compiler.
