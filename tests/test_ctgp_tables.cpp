@@ -5,11 +5,51 @@
 #include <QFile>
 #include <QtTest>
 
+#include "ctgp_convert.h"
 #include "ctgp_tables.h"
 
 class TestCtgpTables : public QObject {
     Q_OBJECT
 private slots:
+    void staleTablesAreRefreshedFromTheZip() {
+        // Opt-in: KARTRECOMP_TEST_CTGP_ZIP=<the user's CTGP DX zip>. An old-format file (no music lines) is detected and replaced.
+        const QString zip = qEnvironmentVariable("KARTRECOMP_TEST_CTGP_ZIP");
+        if (zip.isEmpty()) QSKIP("set KARTRECOMP_TEST_CTGP_ZIP to the CTGP DX zip");
+        QTemporaryDir dir;
+        QFile old(dir.filePath("ctgp_tables.txt"));
+        QVERIFY(old.open(QIODevice::WriteOnly));
+        old.write("# old\ncourse 0 a b index=0\n");
+        old.close();
+        QVERIFY(!CtgpConvert::TablesCurrent(dir.path()));
+        QString error;
+        QVERIFY2(CtgpConvert::RefreshTables(zip, dir.path(), &error), qPrintable(error));
+        QVERIFY(CtgpConvert::TablesCurrent(dir.path()));
+        QVERIFY(QFileInfo::exists(dir.filePath("ctgp_tables.txt.bak")));
+        QFile now(dir.filePath("ctgp_tables.txt"));
+        QVERIFY(now.open(QIODevice::ReadOnly));
+        const QByteArray text = now.readAll();
+        QVERIFY(text.count("\ncourse ") >= 188);
+        QVERIFY(text.count("\nmusic ") > 10);
+        // Optional: keep the result for a test install (KARTRECOMP_TEST_CTGP_OUT=<file>).
+        const QString keep = qEnvironmentVariable("KARTRECOMP_TEST_CTGP_OUT");
+        if (!keep.isEmpty()) {
+            QFile::remove(keep);
+            QVERIFY(QFile::copy(dir.filePath("ctgp_tables.txt"), keep));
+        }
+    }
+    void noMusicLinesMeansStale() {
+        QTemporaryDir dir;
+        QVERIFY(CtgpConvert::TablesCurrent(dir.path())); // nothing imported: nothing stale
+        QFile f(dir.filePath("ctgp_tables.txt"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("# x\ncourse 0 a b\n");
+        f.close();
+        QVERIFY(!CtgpConvert::TablesCurrent(dir.path()));
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Append));
+        f.write("music 40 0 0 1 2 3 4 5\n");
+        f.close();
+        QVERIFY(CtgpConvert::TablesCurrent(dir.path()));
+    }
     void rejectsGarbage() {
         const auto r = ReadCtgpTables(QByteArray(4096, '\0'));
         QVERIFY(!r.ok);

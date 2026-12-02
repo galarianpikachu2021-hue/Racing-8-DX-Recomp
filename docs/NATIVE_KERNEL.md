@@ -276,3 +276,25 @@ generator emitting plain pointer loads for guest VA == host VA) and the optional
 **Quit crash fixed (2026-11-19):** on the runtime-kernel-only build `KernelCore::SuspendEmulation` (called by `System::Pause`
 and shutdown) waited on the emulated schedulers' current threads, which are null there: every quit ended in SIGSEGV
 (coredumpctl showed it for each test run). It is a no-op on that build now (`NativeGame::Shutdown` ends the game's threads).
+
+## Stage 7: the emulated kernel is deleted, every platform (2026-11-28)
+
+The Windows session confirmed the runtime kernel on Windows (COOPERATE.md, 2026-11-27: the earlier "does not boot" was a test with
+`KARTRECOMP_NATIVE_SERVICES=1` instead of `all`; with the Linux set the game races, 1P and 4P at 60 fps) and switched the Windows
+engine to the runtime-kernel-only build. With both shipped platforms on it, the emulated parts were removed from the fork's source:
+
+- **Files:** 354 `.cpp` and 262 headers, about 86,000 lines: the emulated kernel's system calls (`hle/kernel/svc*`), scheduler, physical
+  cores, light locks, address arbiter, condition variables, IPC ports/sessions, process/page-table/memory-manager implementations, and
+  the emulated service modules the runtime answers instead (am, vi, nvnflinger, audio, hid shells, fsp, acc/apm/mii/set/ns shells,
+  sockets/ssl/nifm/friend/..., bcat, psc, caps, ...). List: `local/exp/unifdef/deleted.txt` (made by `local/exp/unifdef/prune.py`:
+  the two former CMake filters, minus the kept files, and a header only when nothing left includes it, in quotes or angle brackets).
+  51 headers in those folders stay because kept library code still includes them.
+- **Code:** every `#ifdef KARTRECOMP_RUNTIME_KERNEL_ONLY` / `KARTRECOMP_DROP_UNUSED_SERVICES` resolved as defined
+  (`local/exp/unifdef/unifdef2.py`; 22 files, 1,368 lines of the other branch removed). `NativeGame::Enabled()` is always true;
+  `KARTRECOMP_NATIVE_KERNEL=0` does nothing any more.
+- **CMake:** the two options and their filters are gone; `core` always builds the lite kernel objects (`k_*_lite.cpp`).
+- **Kept on purpose:** the library code the runtime drives (profile manager, Mii manager, file-system controllers, font loader, settings
+  tables, `hid_core`, `audio_core`, kernel object types those still use), and video_core's shader recompiler. Android (patch 0003)
+  still expects the emulated kernel: it does not build from this source until it moves to the runtime kernel too.
+- Checked after the deletion: every engine target builds; 1P races on 4.0.1 and 3.0.4, Wireless Play hosting a room and Nextendo
+  Online Play (see `local/exp/postdelete.sh` and docs/NATIVE_ENGINE.md "Plan status").

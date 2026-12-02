@@ -134,3 +134,22 @@ Known limits / next:
   (builder 0x466604, offsets to re-derive), title-menu button and decide handler (0x4d8274, 0x4d93dc). All sites have block starts.
 * (rest of the original list:)
   race timer, honk visibility, online (packets, `CTGPDelux010101`): mapped (agent_*.md), not implemented.
+
+## Status (2026-12-01): findings from the user's report (GP finish, music, replay, speed)
+
+- **Music switch / banner "do nothing": stale data.** An import made before 2026-11-18 has no `music` lines in `ctgp_tables.txt`, so every
+  track reads "sets 0" (log: `CTGP: race phase 3 (sets 0 ...)`) and neither the switch nor the now-playing banner can appear. With a fresh
+  file the switch works (log: `sets 2`, `music set Author's Pick`). Fix: launcher Mods tab "Update CTGP DX data..." (`CtgpConvert::RefreshTables`;
+  it shows only when the file lacks music lines). A single stick press (L3 or R3, not both) now changes the music as well as L / R.
+  The switch appears only on tracks with two sets (e.g. cup 27, tracks 136 / 138 and 11 others).
+- **Music glitch at a new track.** Recorded the game's mixed audio (`KARTRECOMP_AUDIO_DUMP=<file.raw>`, analyse with
+  `tools/audio-peaks.py <file> --channels 6`) over a whole 4-race CTGP cup: peak 14,670 of 32,767, no clipping, no burst at any stream start
+  or lap-3 stream. Not reproduced; needs the track and the moment from the user.
+- **Grand Prix finish.** At the end the game opens `BGM_GOAL2_GP`, `BGM_RESULT2_GP`, then the cup's FIRST track's files (`Course/CT_0C/...`)
+  for the ceremony (as the real game uses the cup's first course); the trophy shown is the game cup the engine maps the CTGP cup to ("shown for
+  game cup 0"). The credits roll afterwards. Not changed yet: what a CTGP cup should show instead (no trophy assets ship with the pack).
+- **Highlight reel only shows the last race:** not tested yet (`local/exp/hltas.py` is the vanilla script; the post-race menu needs timing for
+  race 4).
+- **Speed vs engine class** (docs/NATIVE_PERF.md, 2026-12-01): game-thread CPU per frame 3.58 ms at 50cc, 3.73 at 150cc (+4%), 3.95 at 200cc
+  (+10%), spread over game blocks, graphics-call handling and copies; no single function. All earlier TAS benchmarks were 50cc.
+

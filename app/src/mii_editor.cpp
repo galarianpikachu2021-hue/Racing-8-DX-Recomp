@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mii_editor.h"
+#include "setup_paths.h"
 
 #include <QComboBox>
 #include <QDir>
@@ -256,7 +257,8 @@ Mii::StoreData MiiEditor::edited() const {
 }
 
 QString MiiEditor::resourceDir() const {
-    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/mii-model");
+    // With the other caches (the cache folder of the data layout: portable on Windows, ~/.cache on Linux), not in %LOCALAPPDATA%.
+    return DataLayout::Default().cacheRoot + QStringLiteral("/mii-model");
 }
 
 void MiiEditor::setEngine(const QString& path, const QStringList& arguments, const QProcessEnvironment& environment, const QString& working_dir,

@@ -23,7 +23,12 @@ struct DataLayout {
     QString update() const { return content() + "/update-3.0.4.nsp"; }
     QString dlcDir() const { return content() + "/dlc"; }
     QString keysFile() const { return dataRoot + "/keys/prod.keys"; }
-    QString firmwareDir() const { return dataRoot + "/nand/system/Contents/registered"; }
+    QString firmwareDir() const { return systemDir() + "/nand/system/Contents/registered"; }
+    /// The engine's own folders (NAND, SD card, dumps, TAS scripts ...): kept apart from what the player works with.
+    QString systemDir() const { return dataRoot + "/system"; }
+    /// Moves the earlier layout's engine folders (nand, sdmc, dump, tas, ...) into systemDir() once; same drive, so a rename. Nothing is
+    /// copied or deleted. Call before anything reads the folders.
+    void migrateLegacy() const;
     // What an earlier Setup already installed (empty / none when it is not there): the Setup page shows these when its own settings are gone.
     QString installedKeys() const;
     QString installedFirmware() const;

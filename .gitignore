@@ -54,3 +54,6 @@ mk8d.pre-*
 /.claude/
 /docs/HANDOFF.md
 /docs/cup-table-dump.txt
+
+# Profiles are release assets, never committed (docs/PGO.md)
+data/mk8d-*/game.profdata

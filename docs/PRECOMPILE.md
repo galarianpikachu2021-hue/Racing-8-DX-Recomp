@@ -80,3 +80,7 @@ had them. On an earlier engine, the Mushroom Cup's second course (water) went fr
 
 **Not measured yet:** a PC whose driver never saw these pipelines (where each costs tens of ms), and Linux: the steps are
 platform neutral, but nothing here ran on Linux.
+
+## Linux check (2026-11-27, PR #53 on the local `prtest` branch)
+Mesa cache off (`MESA_SHADER_CACHE_DISABLE=true`), two Mushroom Cup races: slow frames 16 -> 1, pipeline build time in the races
+434 ms -> 0 ms, worst frame 189 ms -> 64 ms. Precompile 8.7 s, 5,498 of 5,498 pipelines, cache 13 MB. Planned for v0.2.5.

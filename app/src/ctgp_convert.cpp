@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSaveFile>
 
 #include <algorithm>
 
@@ -288,6 +289,44 @@ QByteArray Msbt::write() const {
 }
 
 // -------------------------------------------------------------------------------------------------------------------------- convert
+
+bool TablesCurrent(const QString& out_dir) {
+    QFile f(QDir(out_dir).filePath(QStringLiteral("ctgp_tables.txt")));
+    if (!f.open(QIODevice::ReadOnly)) return true; // nothing imported: nothing stale
+    return f.readAll().contains("\nmusic ");
+}
+
+bool RefreshTables(const QString& zip_path, const QString& out_dir, QString* error) {
+    ZipArchive zip;
+    if (!zip.open(zip_path, error)) return false;
+    const ZipEntry* plugin = nullptr;
+    for (const auto& e : zip.entries())
+        if (!e.is_directory() && e.name.startsWith(kPackPrefix) && e.name.endsWith(QLatin1String("skyline/plugins/CTGPDX.nro"))) plugin = &e;
+    if (!plugin) {
+        if (error) *error = QCoreApplication::translate("Messages", "This zip has no CTGPDX.nro: choose the CTGP Deluxe release for Mario Kart 8 Deluxe.");
+        return false;
+    }
+    const QString tmp = QDir(out_dir).filePath(QStringLiteral("CTGPDX.nro.tmp"));
+    if (!zip.extract(*plugin, tmp, error)) return false;
+    QFile f(tmp);
+    const QByteArray nro = f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    f.close();
+    QFile::remove(tmp);
+    const CtgpTablesResult tables = ReadCtgpTables(nro);
+    if (!tables.ok) {
+        if (error) *error = tables.error;
+        return false;
+    }
+    const QString path = QDir(out_dir).filePath(QStringLiteral("ctgp_tables.txt"));
+    QFile::remove(path + QStringLiteral(".bak"));
+    QFile::copy(path, path + QStringLiteral(".bak"));
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly) || out.write(tables.text) != tables.text.size() || !out.commit()) {
+        if (error) *error = QCoreApplication::translate("Messages", "Cannot write %1").arg(path);
+        return false;
+    }
+    return true;
+}
 
 bool Convert(const QString& zip_path, const QString& vanilla_ui_dir, const QString& out_dir, const Options& options, QString* error,
              const Progress& progress) {

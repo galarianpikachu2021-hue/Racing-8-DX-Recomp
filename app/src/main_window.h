@@ -35,12 +35,6 @@ public:
     bool launchWithoutWindow();
     /// -f / --fullscreen on the command line: this run starts the game fullscreen whatever the saved setting says.
     void forceFullscreen() { force_fullscreen = true; }
-    /// Steam Deck profile (steamdeck=1 / --steamdeck in Steam's launch options, or Steam's own SteamDeck=1): fullscreen at the
-    /// Deck's 800p, the game's handheld quality, no frame generation, no CPU pinning.
-    void setSteamDeck(bool on) {
-        steam_deck = on;
-        if (on) force_fullscreen = true;
-    }
     ~MainWindow() override;
 
 signals:
@@ -52,13 +46,12 @@ protected:
 
 private:
     QWidget* buildPlayTab();
-    QWidget* buildDisplayTab();
-    QWidget* buildFrameRateTab();
-    QWidget* buildEnhancementsTab();
+    QWidget* buildGraphicsTab();
+    void createConfigWidgets(QWidget* parent);
     QWidget* buildModsTab();
     QWidget* buildControllersTab();
     QWidget* buildMiiTab();
-    QWidget* buildDlcTab();
+    QWidget* buildDlcBox();
 
     void reloadPackage();
     void loadSettings();
@@ -70,9 +63,15 @@ private:
     void loadOverlay();
     void setupDlss();
     void saveOverlay();
+    /// The rows the in-game menu shares with the Play and Graphics tabs (output resolution, graphics quality, speed limit).
+    void loadSharedRows();
+    void saveSharedRow(const QString& key, int value);
     void refreshMods();
     void syncTextMerge();
+    /// The aspect the UI layouts are made for: the Aspect ratio row's ultrawide choice (width / height), 0 for 16:9 and the stretched ones.
+    double wantedUiAspect() const;
     void importCtgp();
+    void updateCtgpData();
     bool resolveCtgpConflict(bool ctgp_wanted, bool other_wanted);
     void runImport(const std::function<bool(QString*, const std::function<bool(int, int, const QString&)>&)>& job);
     void launch();
@@ -88,9 +87,8 @@ private:
     QLineEdit* root_edit = nullptr;
     QLineEdit* home_edit = nullptr;
     QLabel* status_label = nullptr;
-    QCheckBox* fullscreen_check = nullptr;
+    QComboBox* window_combo = nullptr; ///< Window / borderless / exclusive fullscreen (QSettings window_mode)
     bool force_fullscreen = false;
-    bool steam_deck = false;
     bool headless = false;          ///< --nolauncher: no window, no questions; the game starts on its own once mod merging is done
     bool start_after_merge = false; ///< headless: launch() again when the running merge finishes
     int headless_merges = 0;        ///< headless: merges run so far (at most two: texts, then menus; never loop)
@@ -117,15 +115,13 @@ private:
     QComboBox* fullscreen_mode_combo = nullptr;
     QComboBox* docked_combo = nullptr;
     QSpinBox* fsr_sharpness_spin = nullptr;
-    QWidget* display_page = nullptr;
-    QWidget* frame_rate_page = nullptr;
+    QWidget* graphics_page = nullptr;
     bool loading_settings = false;
     // Frame rate
     QCheckBox* limit_check = nullptr;
     QSpinBox* limit_spin = nullptr;
     // Enhancements (the in-game overlay's settings file)
     OverlaySettings overlay;
-    QWidget* enhancements_page = nullptr;
     QComboBox* upscaler_combo = nullptr;
     QPushButton* dlss_button = nullptr;
     QComboBox* scale_combo = nullptr;
@@ -150,6 +146,7 @@ private:
     QPushButton* mod_toggle_button = nullptr;
     QPushButton* mod_remove_button = nullptr;
     QPushButton* mod_recomp_button = nullptr;
+    QPushButton* mod_data_button = nullptr;
     QProgressBar* mod_progress = nullptr;
     std::atomic<bool> import_cancel{false};
     bool importing = false;
@@ -160,5 +157,4 @@ private:
     class MiiEditor* mii_editor = nullptr;
     QTabWidget* tabs = nullptr;
     QComboBox* wide_combo = nullptr;
-    QComboBox* rate_combo = nullptr;
 };

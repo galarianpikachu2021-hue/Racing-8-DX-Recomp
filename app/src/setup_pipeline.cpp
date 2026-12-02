@@ -72,7 +72,7 @@ PipelineResult RunSetupPipeline(const SetupInputs& in, const DataLayout& layout,
     if (!QFileInfo::exists(hotList)) hotList.clear();
     if (Cancelled(cancel)) return {false, QStringLiteral("Cancelled.")};
     const int jobs = BuildRunner::JobsForRam(AvailableRam(), QThread::idealThreadCount());
-    if (jobs == 0) return {false, QCoreApplication::translate("Messages", "Not enough free memory: close other programs (the build needs at least 2 GB free) and try again.")};
+    if (jobs == 0) return {false, QCoreApplication::translate("Messages", "Not enough free memory: close other programs (the build needs at least 3 GB free) and try again.")};
     // The build's work files (about 6 GB) go to the cache folder; the finished game (about 1.5 GB) and the installed files to the data folder.
     if (!BuildRunner::HasDiskSpace(layout.cacheRoot, limits.cacheBytes))
         return {false, QCoreApplication::translate("Messages", "Not enough free disk space in %1: the build needs about 7 GB there.").arg(layout.cacheRoot)};
@@ -137,6 +137,17 @@ PipelineResult RunSetupPipeline(const SetupInputs& in, const DataLayout& layout,
     }
     plan.stamp = paths.engineVersion + "|" + FileText(paths.toolchain + "/TOOLCHAIN_VERSION") + "|" + FileHash(hotList) + "|" + updateName + (BuildRunner::DirectMemory() ? "|hot-O3-fast2" : BuildRunner::FastCode() ? "|hot-O3-fast2-nodm" : "|hot-O3") +
                  (BuildRunner::HostIsa() == QLatin1String("x86-64-v3") ? QString() : "|" + BuildRunner::HostIsa()); // other CPU level: its own build
+    // BuildRunner's KARTRECOMP_EXTRA_* flags rebuild the game when they change, and leave the stamp alone when unset.
+    const QString extra = qEnvironmentVariable("KARTRECOMP_EXTRA_CFLAGS") + "|" + qEnvironmentVariable("KARTRECOMP_EXTRA_LDFLAGS");
+    if (extra != "|") plan.stamp += "|extra " + extra;
+    // A clang profile of the game code next to the hot list (data/mk8d-<version>/game.profdata). It is recorded on fast code (with or
+    // without direct memory), so only fast code uses it. Functions whose code no longer matches the profile are compiled without it
+    // (each one warns under -Wbackend-plugin, silenced: there would be one line per function).
+    const QString profile = QFileInfo(hotList).dir().filePath(QStringLiteral("game.profdata"));
+    if (!hotList.isEmpty() && BuildRunner::FastCode() && QFileInfo::exists(profile)) {
+        plan.compileArgs << "-fprofile-use=" + profile << QStringLiteral("-Wno-backend-plugin");
+        plan.stamp += "|pgo " + FileHash(profile);
+    }
     const auto built = BuildRunner::Build(plan, [&](int done, int total, const QString& what) {
         report(100 + 850 * done / std::max(total, 1), QCoreApplication::translate("Messages", "Compiling %1 of %2: %3").arg(done).arg(total).arg(what));
     }, cancel);

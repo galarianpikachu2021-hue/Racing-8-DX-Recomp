@@ -29,7 +29,16 @@ QString DataLayout::ConfigRoot() {
 #endif
 }
 
-DataLayout DataLayout::Default() { return Storage::LayoutFor(Storage::Chosen()); }
+DataLayout DataLayout::Default() {
+    const DataLayout layout = Storage::LayoutFor(Storage::Chosen());
+    // The first time a data folder is looked at, the earlier layout's engine folders are moved into system/ (cheap checks after that).
+    static QSet<QString> migrated;
+    if (!migrated.contains(layout.dataRoot)) {
+        migrated.insert(layout.dataRoot);
+        layout.migrateLegacy();
+    }
+    return layout;
+}
 
 DataLayout DataLayout::Standard() {
 #ifdef Q_OS_WIN
@@ -218,6 +227,20 @@ QString BuiltForVersion(const DataLayout& l) {
     QFile f(l.moduleDir() + "/module.json");
     if (!f.open(QIODevice::ReadOnly)) return {};
     return QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("engineVersion")).toString();
+}
+
+void DataLayout::migrateLegacy() const {
+    const QDir root(dataRoot);
+    for (const char* name : {"nand", "sdmc", "dump", "tas", "amiibo", "crash_dumps", "play_time", "icons", "themes", "recomp", "mods-none"}) {
+        const QString old = root.filePath(QLatin1String(name)), fresh = systemDir() + "/" + QLatin1String(name);
+        if (!QFileInfo::exists(old) || QFileInfo::exists(fresh)) continue;
+        QDir().mkpath(systemDir());
+        QDir().rename(old, fresh); // a failure leaves the old folder; the engine makes a new one beside it
+    }
+    for (const char* name : {"load", "config"}) { // empty leftovers
+        const QString dir = root.filePath(QLatin1String(name));
+        if (QFileInfo(dir).isDir() && QDir(dir).isEmpty()) QDir().rmdir(dir);
+    }
 }
 
 QString DataLayout::installedKeys() const { return QFileInfo(keysFile()).isFile() ? keysFile() : QString(); }

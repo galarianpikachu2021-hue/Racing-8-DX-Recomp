@@ -257,3 +257,57 @@ profile; frame time alone is too noisy for changes of 1-3%).
 CPU racers: the extra work of 11 computer racers (GP vs Time Trial, `local/exp/tttas.py`) is spread over hundreds of functions;
 the biggest is the one above at 38 us/frame extra, the top 40 together ~450 us/frame of ~1,800. Most of it is character skeleton
 and model work (the 0xa7xxxx animation library), not driving decisions. One function at a time gains well under 1% each.
+
+## After beta 6: render thread (2026-11-27, local only, branch perf-next)
+
+Deck beta 6 log at 1080p: 45-47 -> 53.7 fps at 1000+ draws; the main thread now waits 38% of the time, mostly on the render thread
+(record 12-15 ms at ~1,000 draws). Changes, measured with deckbench (record ms/frame, frames 3000-9000, two runs each):
+- Render-thread timers read the TSC on Linux too (clock_gettime through the vDSO was 8% of the render thread's samples).
+- Vertex uploads are queued (`UploadGpu(..., defer)`) and copied by two `NativeUpload` helper threads while recording goes on
+  (`StreamCopyPool`; helpers woken per 128 KB, not per copy); `FlushUploads` before every queue submit waits for the rest.
+  Only vertex data: uniform data is read back on the CPU (FindCamera, traces). `KARTRECOMP_DEFER_UPLOADS=0`,
+  `KARTRECOMP_UPLOAD_THREADS=0..3`.
+- Texture and sampler descriptors are cached per thread for the frame (`CachedDescriptor`, `KARTRECOMP_DESC_CACHE=0`).
+- `UpdateUniformBuffer` no longer adds to a shared atomic on every call.
+Record 3.21 -> 2.52 ms (-21%), upload 1.1 -> 0.37 ms. Tried and dropped (no gain): a per-frame cache of texture records
+(LookupTextureId), a memo of the previous draw's pipeline (pipeline lookups are 0.06 ms a frame). Full GP soak: 109,944 frames,
+0 draw-check lines, fully static, unmapped reads 207 (179-210 in earlier soaks), race frames checked by eye on four tracks.
+
+HDR (user: "HDR seems to kill performance"): (1) `DrawHdr` waited for the previous frame's GPU work (`WaitPrevFrame`) on every
+frame before rewriting its one descriptor set, so with HDR on the renderer never overlapped recording with the GPU; the real
+image now has a set per frame in flight (`kHdrSets`), only generated images (frame generation) still wait. (2) On a window larger
+than the picture (the Deck docked: 1080p picture, 3840x2160 window) the HDR shader ran per window pixel; it now runs at the
+picture size into `hdr_small` (swapchain format, if it can be blitted and filtered) and is scaled like the SDR picture.
+`KARTRECOMP_HDR_FULL=1` keeps the old way. Not measurable on this PC (GPU idle before the next frame; test window smaller than
+the picture), checked visually with a 240p picture in a 630x655 window and at 1080p with FSR 3.
+
+Fast exclusives (engine only): LDXR/STXR went through `StandaloneExclusiveMonitor` (one process-wide lock + page-table reads per
+operation; about 2.3% of the main thread here, more with the game's worker threads contending). Each game thread (each
+`ArmRecomp::Impl`) now keeps its own reservation (address, size, value read) and STXR is a compare-and-swap on the host pointer
+(`GetPointerSilent`); pairs (LDXP/STXP), unaligned and unmapped addresses still use the monitor. Differs from a real monitor only
+when another thread stores the same value in between (ABA), which value-based lock code tolerates. `KARTRECOMP_FAST_EXCLUSIVE=0`
+off. Exclusive share 2.3% -> 1.2% of the main thread; fps +4% in both pairs (188/186 vs 178/183); main-thread us/frame did not
+drop (3593/3596 vs 3479/3383: busier per frame, more frames; the metric's noise is about 3%).
+
+Launcher: Output resolution, Graphics quality and Speed limit (Play/Display tabs) now show the in-game menu's choice from
+kartrecomp_overlay.ini (`resolution`, `graphics`, `speed_percent`) and write it there when changed (`MainWindow::loadSharedRows`,
+`saveSharedRow`); before, the launcher kept its own values while the game used the in-game ones.
+
+Deck logs with perf2 (1080p, 2026-11-27): SDR 57.5 / 57.7 / 55.7 fps at 300-600 / 600-800 / 800-1000 draws; HDR 56.4 / 56.0 / 55.1
+(HDR now costs about 1 fps; "HDR pass at picture size: yes" with the 3840x2160 window). RL1 (inline block-index lookup in generated
+code) was tried and reverted: recomp_lookup 2.3% -> 1.5% of the main thread, the same time reappeared as game code (the index read is
+the cost, not the call); fps unchanged.
+
+Steam Deck profile removed (user: the Deck is fast enough now): the launcher no longer reacts to steamdeck=1 / --steamdeck / Steam's own
+SteamDeck=1 (which had forced handheld quality, an 800p output and no frame generation on the user's Deck); the engine ignores
+KARTRECOMP_DECK. The in-game Graphics quality row still offers Low.
+
+## Engine class (cc) costs CPU (2026-12-01)
+
+`tools/make-menu-tas.py --cc=N` (0 = 50cc, 1 = 100cc, 2 = 150cc, 3 = Mirror, 4 = 200cc; the class list is vertical) and `local/exp/cctas.py`
+(CC=<n>) pick the class. **Every earlier TAS benchmark and profile raced at 50cc.** Uncapped, 4 cores, 4.0.1, plain race, game thread
+(`mainus.sh`, 20 s profile from 65 s): 50cc 3,582 us/frame (186.7 fps), 150cc 3,732 (174.5 fps, +4%), 200cc 3,945 (168.8 fps, +10%).
+Function diff 200cc vs 50cc (`fndiff.py`): the extra is spread over the NVN hook handlers, memcpy, ReadBlock and a dozen game blocks
+(each +5-20 us); no single hot function. Part of it is the different track sections reached in the window. On a 60 fps-capped PC with headroom
+nothing shows; on the Deck (main thread ~80% busy) 200cc has less margin. Benchmarks that matter for the Deck should be run at 150cc.
+
