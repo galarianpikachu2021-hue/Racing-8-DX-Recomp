@@ -1825,7 +1825,7 @@ index 257b06d5e7..50f8cb7ded 100644
      /// Last progress seen while running. The driver rewinds its counter to zero
      /// when the script ends, so the final status cannot report how far it got.
 diff --git a/src/suyu_cmd/explicit_update.h b/src/suyu_cmd/explicit_update.h
-index ea309dd691..0d564edae5 100644
+index ea309dd691..e52962ac29 100644
 --- a/src/suyu_cmd/explicit_update.h
 +++ b/src/suyu_cmd/explicit_update.h
 @@ -6,11 +6,13 @@
@@ -1842,17 +1842,18 @@ index ea309dd691..0d564edae5 100644
  #include "core/file_sys/content_archive.h"
  #include "core/file_sys/common_funcs.h"
  #include "core/file_sys/patch_manager.h"
-@@ -38,7 +40,8 @@ public:
+@@ -38,7 +40,9 @@ public:
  inline bool ConfigureExplicitUpdate(Core::System& system, ExplicitUpdateProvider& provider,
                                      const std::string& base_path,
                                      const std::string& update_path,
 -                                    const std::string& dump_directory = {}) {
 +                                    const std::string& dump_directory = {},
-+                                    const std::vector<std::string>& dlc_paths = {}) {
++                                    const std::vector<std::string>& dlc_paths = {},
++                                    FileSys::VirtualFile* romfs_out = nullptr) {
      using FileSys::ContentRecordType;
      using FileSys::TitleType;
      const auto fail = [](const char* message) {
-@@ -123,9 +126,47 @@ inline bool ConfigureExplicitUpdate(Core::System& system, ExplicitUpdateProvider
+@@ -123,9 +127,47 @@ inline bool ConfigureExplicitUpdate(Core::System& system, ExplicitUpdateProvider
          return fail("updated main executable is missing");
      }
      if (!npdm || metadata.Load(npdm) != Loader::ResultStatus::Success ||
@@ -1901,6 +1902,14 @@ index ea309dd691..0d564edae5 100644
      system.RegisterContentProvider(FileSys::ContentProviderUnionSlot::FrontendManual, &provider);
      const FileSys::PatchManager pm{title_id, system.GetFileSystemController(),
                                     system.GetContentProvider()};
+@@ -164,6 +206,7 @@ inline bool ConfigureExplicitUpdate(Core::System& system, ExplicitUpdateProvider
+     LOG_INFO(Frontend, "CLI paired content verified title_id={:016X} update_id={:016X} "
+                       "version={} display={} is64=1 romfs_bytes={}", title_id, update_id,
+              selected.version, selected.version_string, effective_romfs->GetSize());
++    if (romfs_out) *romfs_out = effective_romfs; // the game's RomFS, base + update (precompile reads its shaders)
+     if (!dump_directory.empty()) {
+         try {
+             DumpVerifiedGameData(effective_exefs, effective_romfs, dump_directory);
 diff --git a/src/suyu_cmd/kart_mimalloc.cpp b/src/suyu_cmd/kart_mimalloc.cpp
 new file mode 100644
 index 0000000000..fd46dce571
@@ -6025,10 +6034,10 @@ index 0000000000..5d295d39a1
 +} // namespace KartOverlay
 diff --git a/src/suyu_cmd/native_gpu/native_surface.h b/src/suyu_cmd/native_gpu/native_surface.h
 new file mode 100644
-index 0000000000..2927b10756
+index 0000000000..1e58ae6cde
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/native_surface.h
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,48 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: where the native Vulkan backend presents. The desktop uses an SDL window (native_surface_sdl.cpp), Android
 +// the activity's ANativeWindow (native_surface_android.cpp); plan 3's second screen uses another one of these.
@@ -6072,7 +6081,8 @@ index 0000000000..2927b10756
 +std::unique_ptr<NativeSurface> MakeAndroidSurface(void* native_window);
 +void SetAndroidWindow(void* native_window);
 +#else
-+std::unique_ptr<NativeSurface> MakeSdlSurface();
++/// hidden: a window that is never shown (precompile: a surface to choose the device and make the swapchain with).
++std::unique_ptr<NativeSurface> MakeSdlSurface(bool hidden = false);
 +#endif
 +
 +} // namespace KartRecomp
@@ -6179,10 +6189,10 @@ index 0000000000..bdc8f7394c
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/native_surface_sdl.cpp b/src/suyu_cmd/native_gpu/native_surface_sdl.cpp
 new file mode 100644
-index 0000000000..28c0c72f44
+index 0000000000..64d8c57a41
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/native_surface_sdl.cpp
-@@ -0,0 +1,74 @@
+@@ -0,0 +1,77 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "suyu_cmd/native_gpu/native_surface.h"
 +
@@ -6197,6 +6207,7 @@ index 0000000000..28c0c72f44
 +
 +class SdlSurface final : public NativeSurface {
 +public:
++    explicit SdlSurface(bool hidden_) : hidden{hidden_} {}
 +    ~SdlSurface() override {
 +        SDL_RemoveEventWatch(&SdlSurface::Watch, this);
 +        if (window) SDL_DestroyWindow(window);
@@ -6206,7 +6217,8 @@ index 0000000000..28c0c72f44
 +        const bool exclusive = Core::NvnHost::Exclusive();
 +        window = SDL_CreateWindow(exclusive ? "Mario Kart 8 Deluxe - KartRecomp" : "KartRecomp - native GPU (shadow)",
 +                                  exclusive ? 1280 : 960, exclusive ? 720 : 540,
-+                                  SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (exclusive && fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
++                                  SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (exclusive && fullscreen ? SDL_WINDOW_FULLSCREEN : 0) |
++                                      (hidden ? SDL_WINDOW_HIDDEN : 0));
 +        if (!window) {
 +            LOG_ERROR(Frontend, "nvn-host vulkan: {}", SDL_GetError());
 +            return false;
@@ -6248,12 +6260,13 @@ index 0000000000..28c0c72f44
 +        return true;
 +    }
 +    SDL_Window* window = nullptr;
++    bool hidden = false;
 +};
 +
 +} // namespace
 +
-+std::unique_ptr<NativeSurface> MakeSdlSurface() {
-+    return std::make_unique<SdlSurface>();
++std::unique_ptr<NativeSurface> MakeSdlSurface(bool hidden) {
++    return std::make_unique<SdlSurface>(hidden);
 +}
 +
 +} // namespace KartRecomp
@@ -16493,10 +16506,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..5811dd015e
+index 0000000000..11f582d0fa
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,9685 @@
+@@ -0,0 +1,10370 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -16522,6 +16535,7 @@ index 0000000000..5811dd015e
 +#include <algorithm>
 +#include <array>
 +#include <atomic>
++#include <bit>
 +#if defined(__x86_64__) && !defined(_MSC_VER)
 +#include <x86intrin.h>
 +#endif
@@ -16533,6 +16547,7 @@ index 0000000000..5811dd015e
 +#include <cstring>
 +#include <filesystem>
 +#include <fstream>
++#include <sstream>
 +#include <string_view>
 +#include <deque>
 +#ifdef _MSC_VER
@@ -16548,6 +16563,7 @@ index 0000000000..5811dd015e
 +
 +#include <tuple>
 +#include <unordered_map>
++#include <unordered_set>
 +#include <vector>
 +
 +#include <fmt/format.h>
@@ -17262,6 +17278,94 @@ index 0000000000..5811dd015e
 +    return Common::CityHash64(reinterpret_cast<const char*>(data), size);
 +}
 +
++/// SHA-1 as 40 hex digits. KARTRECOMP_RECORD_PIPELINES names stage code by it for offline tools; the engine links no SHA-1.
++std::string Sha1Hex(const u8* data, size_t size) {
++    std::vector<u8> msg(data, data + size);
++    msg.push_back(0x80);
++    while (msg.size() % 64 != 56) msg.push_back(0);
++    const u64 bits = u64{size} * 8;
++    for (int i = 7; i >= 0; --i) msg.push_back(static_cast<u8>(bits >> (i * 8)));
++    u32 h[5] = {0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0};
++    for (size_t at = 0; at < msg.size(); at += 64) {
++        u32 w[80];
++        for (int i = 0; i < 16; ++i) {
++            const u8* p = &msg[at + 4 * i];
++            w[i] = u32{p[0]} << 24 | u32{p[1]} << 16 | u32{p[2]} << 8 | u32{p[3]};
++        }
++        for (int i = 16; i < 80; ++i) w[i] = std::rotl(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
++        u32 a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];
++        for (int i = 0; i < 80; ++i) {
++            const u32 f = i < 20 ? (b & c) | (~b & d) : i < 40 ? b ^ c ^ d : i < 60 ? (b & c) | (b & d) | (c & d) : b ^ c ^ d;
++            const u32 k = i < 20 ? 0x5A827999u : i < 40 ? 0x6ED9EBA1u : i < 60 ? 0x8F1BBCDCu : 0xCA62C1D6u;
++            const u32 t = std::rotl(a, 5) + f + e + k + w[i];
++            e = d;
++            d = c;
++            c = std::rotl(b, 30);
++            b = a;
++            a = t;
++        }
++        h[0] += a, h[1] += b, h[2] += c, h[3] += d, h[4] += e;
++    }
++    return fmt::format("{:08x}{:08x}{:08x}{:08x}{:08x}", h[0], h[1], h[2], h[3], h[4]);
++}
++
++/// KARTRECOMP_RECORD_PIPELINES=<file>: one line per distinct pipeline created, to build the shipped precompile list offline
++/// (format at RecordPipeline). Empty when unset, or when the SHA-1 fails its known answer.
++const std::string& RecordPipelinesPath() {
++    static const std::string path = [] {
++        const char* v = std::getenv("KARTRECOMP_RECORD_PIPELINES");
++        if (!v || !*v) return std::string{};
++        const u8 abc[] = {'a', 'b', 'c'};
++        if (Sha1Hex(abc, sizeof(abc)) != "a9993e364706816aba3e25717850c26c9cd0d89d") {
++            LOG_ERROR(Frontend, "nvn-host vulkan: SHA-1 self-check failed, KARTRECOMP_RECORD_PIPELINES ignored");
++            return std::string{};
++        }
++        return std::string{v};
++    }();
++    return path;
++}
++
++/// Yaz0 (Nintendo LZ77) stream at `at` of `in`: its decompressed bytes, empty when it is not one or is cut short.
++std::vector<u8> Yaz0Decode(const std::vector<u8>& in, size_t at = 0) {
++    if (in.size() < at + 16 || std::memcmp(in.data() + at, "Yaz0", 4) != 0) return {};
++    const u8* h = in.data() + at + 4;
++    const size_t size = size_t{h[0]} << 24 | size_t{h[1]} << 16 | size_t{h[2]} << 8 | h[3];
++    std::vector<u8> out;
++    out.reserve(size);
++    size_t i = at + 16;
++    while (out.size() < size) {
++        if (i >= in.size()) return {};
++        const u8 code = in[i++];
++        for (int bit = 7; bit >= 0 && out.size() < size; --bit) {
++            if (code >> bit & 1) {
++                if (i >= in.size()) return {};
++                out.push_back(in[i++]);
++                continue;
++            }
++            if (i + 2 > in.size()) return {};
++            const u8 b1 = in[i++], b2 = in[i++];
++            const size_t dist = (size_t{b1 & 0xFu} << 8 | b2) + 1;
++            size_t n = b1 >> 4;
++            if (n == 0) {
++                if (i >= in.size()) return {};
++                n = size_t{in[i++]} + 0x12;
++            } else {
++                n += 2;
++            }
++            if (dist > out.size()) return {};
++            for (; n && out.size() < size; --n) out.push_back(out[out.size() - dist]);
++        }
++    }
++    return out;
++}
++
++/// Known answer for Yaz0Decode: two literals, then a 4-byte copy from 2 back (overlapping).
++bool Yaz0SelfCheck() {
++    const std::vector<u8> in{'Y', 'a', 'z', '0', 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0xC0, 'a', 'b', 0x20, 0x01};
++    const std::vector<u8> want{'a', 'b', 'a', 'b', 'a', 'b'};
++    return Yaz0Decode(in) == want;
++}
++
 +/// A guest texture decoded on the CPU (read + unswizzled), ready for upload.
 +/// Produced off the render thread for a frame's new textures.
 +struct DecodedTexture {
@@ -17294,6 +17398,8 @@ index 0000000000..5811dd015e
 +        u64 constants = 0; ///< hardware cbuf 1: the compiler's literal constants
 +        bool far_plane = false; ///< vertex stage with Position.z = Position.w (sky domes): drawn with depth range [1, 1]
 +        VkShaderModule module_xfb = VK_NULL_HANDLE; ///< kart-recomp: vertex stage with its position captured (object motion)
++        u32 code_size = 0;     ///< recorder only: size at +4 of the prefix, 0 when unknown
++        std::string code_sha1; ///< recorder only: of [data + 0x30, data + 0x30 + code_size) as translated
 +    };
 +    std::vector<Stage> stages;
 +    std::vector<DescriptorRef> descriptors;
@@ -17307,6 +17413,9 @@ index 0000000000..5811dd015e
 +    std::vector<std::pair<int, u32>> texture_queries; ///< (NVN stage, slot) asked
 +    u64 code_hash = 0; ///< of the stages' code: shader memory is reused across courses
 +    VkPipelineLayout motion_layout = VK_NULL_HANDLE; ///< kart-recomp: set 0 = set_layout, set 1 = object-motion resources
++    u32 uint_outputs = 0; ///< as translated
++    /// Recorder only: the translator's cbuf questions, (NVN stage, index, offset, value, TextureTypeForHandle(value)).
++    std::vector<std::array<u32, 5>> record_answers;
 +};
 +
 +/// Vertex buffers up to this size are captured at submit (dynamic per-frame data).
@@ -17403,6 +17512,355 @@ index 0000000000..5811dd015e
 +        return ok;
 +    }
 +
++    /// Install-time precompilation (PrecompilePipelines): translates every program of the list from the game files and creates
++    /// each listed pipeline, then the backend's own ones, through the pipeline cache, and saves it. Runs on the caller's thread
++    /// while the render thread idles (no frame is ever queued). Returns the process exit code.
++    int Precompile(const std::string& list_path, const RomfsRead& read_romfs) {
++        const auto start = std::chrono::steady_clock::now();
++        std::ifstream in(list_path, std::ios::binary);
++        std::string line;
++        if (!in || !std::getline(in, line) || !line.starts_with("# kartrecomp pipelines 1")) {
++            std::fprintf(stderr, "precompile: %s is not a pipeline list\n", list_path.c_str());
++            return 2;
++        }
++        if (!pipeline_cache || !Yaz0SelfCheck()) {
++            std::fprintf(stderr, "precompile: %s\n", pipeline_cache ? "Yaz0 self-check failed" : "no Vulkan pipeline cache");
++            return 1;
++        }
++        LOG_INFO(Frontend, "precompile: list {} ({})", list_path, line);
++        std::mutex out_mutex;
++        int last_step = -1;
++        // PROGRESS <permille> <text> on stdout, once per 2% of each phase (lo..hi permille).
++        const auto progress = [&](int lo, int hi, const char* what, size_t done, size_t total) {
++            const int step = total ? static_cast<int>(done * 50 / total) : 50;
++            std::scoped_lock lock{out_mutex};
++            if (step == last_step) return;
++            last_step = step;
++            std::printf("PROGRESS %d %s %zu/%zu\n", lo + (hi - lo) * step / 50, what, done, total);
++            std::fflush(stdout);
++        };
++        const u32 worker_count = std::clamp<u32>(std::thread::hardware_concurrency(), 1, 16);
++        const auto run_workers = [worker_count](size_t count, const auto& job) {
++            std::atomic<size_t> next{0};
++            std::vector<std::thread> workers;
++            for (u32 w = 0; w < std::min<size_t>(worker_count, count); ++w) {
++                workers.emplace_back([&] {
++                    for (size_t i; (i = next.fetch_add(1)) < count;) job(i);
++                });
++            }
++            for (auto& t : workers) t.join();
++        };
++
++        // The list (format at RecordPipeline; build-list.py adds each stage's game file and the offset of its 0x30-byte prefix).
++        struct StageRef {
++            u32 size = 0;
++            std::string sha1;
++            std::string path; ///< RomFS file, "file@0x<offset>[@0x<offset>...]" when the code sits in (nested) Yaz0 streams, "exefs:<nso>" in the executable
++            u64 offset = 0;   ///< of the prefix, in the (decompressed) file or stream
++        };
++        struct Program {
++            std::vector<StageRef> stages;
++            TextureTable textures{}; ///< the recorded cbuf 2 answers, as the handles the translation asked for
++            std::unordered_map<u32, Shader::TextureType> types; ///< recorded texture type by texture id
++            u32 uint_outputs = 0;
++            bool resolved = false; ///< every stage's code found in the game files
++            ProgramEntry entry;
++        };
++        struct Pipe {
++            Program* prog = nullptr;
++            bool motion = false, shadow_map = false;
++            VkPrimitiveTopology topology{};
++            std::vector<VkVertexInputAttributeDescription> attrs;
++            std::vector<VkVertexInputBindingDescription> binds;
++            DrawState st;
++        };
++        std::deque<Program> listed;
++        std::unordered_map<std::string, Program*> program_by_key;
++        std::vector<Pipe> pipes;
++        // CreatePipeline reads only whether a color target is bound (its format comes from color_formats) and the depth format.
++        Image color_image;
++        color_image.info = {VK_FORMAT_R8G8B8A8_UNORM, false};
++        std::map<int, Image> depth_images;
++        size_t bad_lines = 0, type_conflicts = 0;
++        while (std::getline(in, line)) {
++            if (!line.empty() && line.back() == '\r') line.pop_back();
++            if (line.empty() || line[0] == '#') continue;
++            std::istringstream ss(line);
++            const auto word = [&ss] {
++                std::string w;
++                if (!(ss >> w)) throw std::runtime_error("short line");
++                return w;
++            };
++            const auto tag = [&word](std::string_view t) {
++                if (word() != t) throw std::runtime_error("unexpected token");
++            };
++            const auto dec = [&ss] {
++                long long v = 0;
++                if (!(ss >> std::dec >> v)) throw std::runtime_error("bad number");
++                return v;
++            };
++            const auto hex = [&ss] {
++                u64 v = 0;
++                if (!(ss >> std::hex >> v)) throw std::runtime_error("bad number");
++                return v;
++            };
++            try {
++                Pipe pipe;
++                Program prog;
++                tag("P");
++                pipe.motion = dec() != 0;
++                tag("topo");
++                pipe.topology = static_cast<VkPrimitiveTopology>(dec());
++                tag("uint");
++                prog.uint_outputs = static_cast<u32>(hex());
++                tag("st");
++                prog.resolved = true;
++                for (long long n = dec(); n > 0; --n) {
++                    StageRef r;
++                    dec(); // Shader::Stage: the translator reads it from the code
++                    r.size = static_cast<u32>(hex());
++                    r.sha1 = word();
++                    r.path = word();
++                    // build-list.py escapes '%' as %25, then ' ' as %20: undone in reverse order.
++                    for (size_t at = 0; (at = r.path.find("%20", at)) != std::string::npos; ++at) r.path.replace(at, 3, " ");
++                    for (size_t at = 0; (at = r.path.find("%25", at)) != std::string::npos; ++at) r.path.replace(at, 3, "%");
++                    r.offset = hex();
++                    if (!r.size || r.sha1 == "-" || r.path == "-") prog.resolved = false;
++                    prog.stages.push_back(std::move(r));
++                }
++                tag("q");
++                for (long long n = dec(); n > 0; --n) {
++                    const long long stage = dec(), index = dec();
++                    const u32 offset = static_cast<u32>(hex()), value = static_cast<u32>(hex());
++                    const auto type = static_cast<Shader::TextureType>(dec());
++                    if (index == 2 && stage >= 0 && stage < 6 && offset >= kTextureHandleBase && TextureSlot(offset) < 32) {
++                        prog.textures[stage][TextureSlot(offset)] |= offset % 8 == 0 ? u64{value} : u64{value} << 32;
++                    }
++                    if (value) {
++                        const auto [it, added] = prog.types.emplace(value & 0xFFFFF, type);
++                        if (!added && it->second != type) ++type_conflicts;
++                    }
++                }
++                tag("va");
++                for (long long n = dec(); n > 0; --n) {
++                    VkVertexInputAttributeDescription a{};
++                    a.location = static_cast<u32>(dec());
++                    a.binding = static_cast<u32>(dec());
++                    a.format = static_cast<VkFormat>(dec());
++                    a.offset = static_cast<u32>(dec());
++                    pipe.attrs.push_back(a);
++                }
++                tag("vb");
++                for (long long n = dec(); n > 0; --n) {
++                    VkVertexInputBindingDescription b{};
++                    b.binding = static_cast<u32>(dec());
++                    b.stride = static_cast<u32>(dec());
++                    b.inputRate = static_cast<VkVertexInputRate>(dec());
++                    pipe.binds.push_back(b);
++                }
++                DrawState& st = pipe.st;
++                tag("ds");
++                st.depth_stencil = hex();
++                tag("df");
++                if (const int df = static_cast<int>(dec())) {
++                    Image& depth = depth_images[df];
++                    depth.info = {static_cast<VkFormat>(df), true};
++                    st.depth = &depth;
++                }
++                tag("ct");
++                st.color = 0;
++                st.channel_mask = 0;
++                const long long colors = dec();
++                if (colors > 8) throw std::runtime_error("too many color targets");
++                for (u32 i = 0; i < colors; ++i) {
++                    st.colors.push_back(dec() ? &color_image : nullptr);
++                    st.color_formats.push_back(static_cast<VkFormat>(dec()));
++                    st.channel_mask |= static_cast<u32>(hex() & 0xF) << (4 * i);
++                    if (dec()) st.color |= u64{1} << (8 + i);
++                    st.blend[i] = hex();
++                }
++                tag("pg");
++                st.polygon = static_cast<u32>(hex());
++                tag("po");
++                st.polygon_offset = static_cast<u32>(hex());
++                tag("dc");
++                st.depth_clamp = dec() != 0;
++                tag("sm");
++                pipe.shadow_map = dec() != 0;
++                // One program per stage code, translation answers and uint mask: the line from "uint" up to "va".
++                const size_t key_at = line.find(" uint "), key_end = line.find(" va ");
++                auto [it, added] = program_by_key.try_emplace(line.substr(key_at, key_end - key_at), nullptr);
++                if (added) it->second = &listed.emplace_back(std::move(prog));
++                pipe.prog = it->second;
++                pipes.push_back(std::move(pipe));
++            } catch (const std::exception&) {
++                ++bad_lines;
++            }
++        }
++
++        // The stages' code from the game files: each file read once (Yaz0-decoded, as are the streams inside it), each code kept
++        // under its SHA-1 when that is the recorded one.
++        using CodeRef = std::tuple<std::string, u64, u32, std::string>; // path, offset, size, SHA-1
++        std::map<std::string, std::set<CodeRef>> by_file;
++        for (const Program& p : listed) {
++            for (const StageRef& r : p.stages) {
++                if (p.resolved) by_file[r.path.substr(0, r.path.find('@'))].emplace(r.path, r.offset, r.size, r.sha1);
++            }
++        }
++        const std::vector<std::pair<std::string, std::set<CodeRef>>> files(by_file.begin(), by_file.end());
++        std::mutex code_mutex;
++        std::unordered_map<std::string, std::vector<u8>> codes;
++        std::atomic<size_t> files_done{0}, files_missing{0}, code_mismatches{0};
++        run_workers(files.size(), [&](size_t i) {
++            const auto& [file, refs] = files[i];
++            std::vector<u8> bytes = read_romfs(file);
++            if (bytes.empty()) {
++                // an exefs file logs its own line (ReadNsoSegments)
++                if (files_missing++ < 8 && !file.starts_with("exefs:")) LOG_WARNING(Frontend, "precompile: game file {} not found", file);
++            } else if (auto decoded = Yaz0Decode(bytes); !decoded.empty()) {
++                bytes = std::move(decoded);
++            }
++            // Yaz0 streams inside the file, nested ones too ("file@0x<offset>@0x<offset in that one>"), by "@..." chain.
++            std::map<std::string, std::vector<u8>> streams;
++            for (const auto& [path, offset, size, sha1] : refs) {
++                const std::vector<u8>* src = &bytes;
++                const size_t chain = path.find('@');
++                for (size_t at = chain; at != std::string::npos; at = path.find('@', at + 1)) {
++                    const std::string key = path.substr(chain, path.find('@', at + 1) - chain);
++                    auto it = streams.find(key);
++                    if (it == streams.end()) {
++                        it = streams.emplace(key, Yaz0Decode(*src, std::strtoull(path.c_str() + at + 1, nullptr, 16))).first;
++                    }
++                    src = &it->second;
++                }
++                const u64 begin = offset + 0x30;
++                if (begin > src->size() || size > src->size() - begin || Sha1Hex(src->data() + begin, size) != sha1) {
++                    if (!bytes.empty() && code_mismatches++ < 8) {
++                        LOG_WARNING(Frontend, "precompile: {} +{:#x}: not the recorded shader {}", path, offset, sha1);
++                    }
++                    continue;
++                }
++                std::scoped_lock lock{code_mutex};
++                codes.try_emplace(sha1, src->begin() + begin, src->begin() + begin + size);
++            }
++            progress(0, 100, "shaders", ++files_done, files.size());
++        });
++
++        // Programs, translated from that code laid out as in game: each stage at its own address, its 0x30-byte prefix holding
++        // the marker and the code size the game writes there (StageCodeSize), the code after it.
++        static constexpr u64 kStageBase = 0x10'0000'0000, kStageStride = 0x20'0000; // > 0x30 + the largest size StageCodeSize takes
++        std::vector<Program*> builds;
++        for (Program& p : listed) {
++            for (const StageRef& r : p.stages) p.resolved = p.resolved && codes.contains(r.sha1);
++            if (p.resolved) builds.push_back(&p);
++        }
++        last_step = -1;
++        std::atomic<size_t> programs_done{0}, programs_ok{0};
++        run_workers(builds.size(), [&](size_t i) {
++            Program& p = *builds[i];
++            std::vector<std::vector<u8>> memory;
++            std::vector<u64> datas;
++            for (const StageRef& r : p.stages) {
++                const std::vector<u8>& code = codes.at(r.sha1);
++                std::vector<u8>& m = memory.emplace_back(0x30 + code.size());
++                const u32 head[2] = {0x12345678, r.size};
++                std::memcpy(m.data(), head, sizeof(head));
++                std::memcpy(m.data() + 0x30, code.data(), code.size());
++                datas.push_back(kStageBase + (memory.size() - 1) * kStageStride);
++            }
++            const Core::NvnHost::GpuReader reader = [&memory](u64 gpu, void* out, size_t size) {
++                if (gpu < kStageBase) return false;
++                const u64 stage = (gpu - kStageBase) / kStageStride, at = (gpu - kStageBase) % kStageStride;
++                if (stage >= memory.size() || at > memory[stage].size() || size > memory[stage].size() - at) return false;
++                std::memcpy(out, memory[stage].data() + at, size);
++                return true;
++            };
++            Core::NvnHost::SetThreadTextureTypes(&p.types);
++            p.entry = BuildProgram(datas, p.textures, p.uint_outputs, &reader);
++            Core::NvnHost::SetThreadTextureTypes(nullptr);
++            if (p.entry.ok) {
++                ++programs_ok;
++            } else {
++                static std::atomic<int> logged{0};
++                if (logged++ < 8) LOG_WARNING(Frontend, "precompile: program {} not translated: {}", p.stages[0].sha1, p.entry.error);
++            }
++            progress(100, 300, "programs", ++programs_done, builds.size());
++        });
++
++        // Pipelines. Motion variants need the program's motion layout, made here: GetMotionPipeline is not thread-safe.
++        for (Pipe& pipe : pipes) {
++            if (pipe.motion && pipe.prog->entry.ok) EnsureMotionLayout(pipe.prog->entry);
++        }
++        last_step = -1;
++        std::atomic<size_t> pipes_done{0}, created{0}, failed{0}, skipped{0};
++        run_workers(pipes.size(), [&](size_t i) {
++            const Pipe& pipe = pipes[i];
++            const ProgramEntry& prog = pipe.prog->entry;
++            const auto motion_module = [](const ProgramEntry::Stage& s) { return s.stage == Shader::Stage::Fragment || s.module_xfb; };
++            const bool motion_ready =
++                !pipe.motion || (prog.motion_layout && std::all_of(prog.stages.begin(), prog.stages.end(), motion_module));
++            if (!pipe.prog->resolved) {
++                ++skipped; // its code is not in these game files
++            } else if (!prog.ok) {
++                ++failed;
++            } else if (!motion_ready || pipe.shadow_map != IsShadowMapPass(pipe.st)) {
++                ++skipped; // not one this device and configuration draw with
++            } else if (const VkPipeline made = CreatePipeline(prog, pipe.st, pipe.topology, pipe.attrs, pipe.binds, pipe.motion)) {
++                vk.vkDestroyPipeline(device, made, nullptr); // the cache keeps it
++                ++created;
++            } else {
++                ++failed;
++            }
++            progress(300, 970, "pipelines", ++pipes_done, pipes.size());
++        });
++
++        // The backend's own pipelines, for each format they are made for in game: the swapchain's with HDR off and on, and the
++        // FSR 1 upscale point's, which renders into the tonemap's RGB10A2 image (the passes' tonemap_format).
++        std::string internal_failed;
++        const auto internal = [&internal_failed](const char* name, bool made) {
++            if (!made) internal_failed += fmt::format(" {}", name);
++        };
++        internal("motion-vectors", InitMv());
++        internal("sharpen", InitSharpen());
++        internal("frame-generation", InitFrameGen());
++        internal("fsr1-upscale", InitFsr(VK_FORMAT_A2B10G10R10_UNORM_PACK32) != nullptr);
++        const VkFormat current_swap_format = swap_format;
++        for (const VkFormat f : {sdr_swap_format, hdr_swap_format}) {
++            if (f == VK_FORMAT_UNDEFINED) continue;
++            DestroyPresentPipelines(); // made for one swapchain format
++            swap_format = f;
++            const bool hdr = f == hdr_swap_format;
++            internal(hdr ? "overlay-hdr" : "overlay", InitOverlayPipeline());
++            internal(hdr ? "fsr1-present-hdr" : "fsr1-present", InitFsr(f) != nullptr);
++            if (hdr) internal("hdr", InitHdrPipeline());
++        }
++        DestroyPresentPipelines();
++        swap_format = current_swap_format;
++
++        progress(970, 1000, "saving", 0, 1);
++        SavePipelineCache();
++        std::error_code ec;
++        const auto cache_bytes = std::filesystem::file_size(PipelineCachePath(), ec);
++        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
++        const std::string details = fmt::format(
++            "precompile details: {} lines ({} unreadable), {} programs listed, {} game files ({} missing), {} codes not matching, {} texture "
++            "type conflicts, internal pipelines failed:{}, cache {} bytes at {}",
++            pipes.size() + bad_lines, bad_lines, listed.size(), files.size(), files_missing.load(), code_mismatches.load(),
++            type_conflicts, internal_failed.empty() ? " none" : internal_failed, ec ? 0 : cache_bytes,
++            Common::FS::PathToUTF8String(PipelineCachePath()));
++        const std::string summary = fmt::format("precompile: {} programs, {} pipelines ({} failed, {} skipped), {:.1f} s",
++                                                programs_ok.load(), created.load(), failed.load(), skipped.load(), seconds);
++        LOG_INFO(Frontend, "{}", details);
++        LOG_INFO(Frontend, "{}", summary);
++        std::printf("PROGRESS 1000 done\n%s\n%s\n", details.c_str(), summary.c_str());
++        std::fflush(stdout);
++        if (!pipes.empty() && created == 0) {
++            std::fprintf(stderr, "precompile: no pipeline could be made: are these the game files (version) the list is for?\n");
++            return 4;
++        }
++        return 0;
++    }
++
 +    ~VulkanShadowBackend() override {
 +        if (native_surface) native_surface->on_resize = nullptr;
 +        {
@@ -17490,6 +17948,9 @@ index 0000000000..5811dd015e
 +                copy.snap = at + 1;
 +                copy.snap_size = bytes;
 +            } else if ((c->op == Op::BindUniformBuffer || c->op == Op::BindStorageBuffer) && c->address) {
++                // KARTRECOMP_NO_UBO_SNAPSHOT=1 (diagnostic): no submit-time copy; the render thread reads the buffer live.
++                static const bool no_ubo_snap = [] { const char* v = std::getenv("KARTRECOMP_NO_UBO_SNAPSHOT"); return v && *v == '1'; }();
++                if (no_ubo_snap) continue;
 +                const u64 bytes = std::min<u64>(c->size ? c->size : 0x10000, 0x10000);
 +                const auto [at, fresh] = SnapshotOnce(snap_dedupe, c->address, bytes);
 +                if (fresh) {
@@ -18340,6 +18801,8 @@ index 0000000000..5811dd015e
 +            }
 +        }
 +        const bool want_hdr = hdr_supported && overlay && overlay->Settings().hdr;
++        sdr_swap_format = chosen.format;
++        hdr_swap_format = hdr_supported ? hdr_choice.format : VK_FORMAT_UNDEFINED;
 +        if (want_hdr) chosen = hdr_choice;
 +        if (overlay) overlay->SetHdrAvailable(hdr_supported);
 +        hdr_active = want_hdr;
@@ -18489,6 +18952,14 @@ index 0000000000..5811dd015e
 +                    (want && (std::fabs(existing.scale - cur_scale) > 1e-4f || std::fabs(existing.wide - cur_wide) > 1e-4f))) {
 +                    ResizeImageScale(existing);
 +                }
++            }
++            // The same memory used again as a layered target with more layers than its first use (online: the Wireless Play menus
++            // use the kart shadow map's memory as a one-layer 1024x1024 target, the race then as a two-layer array): with the old
++            // image every layer was drawn into layer 0, so the race's second layer overwrote the kart shadow map in the first and
++            // online races had no (or misplaced) kart shadows.
++            if (create && render_target && (t.target == 4 || t.target == 6 || t.target == 8 || t.target == 9)) {
++                const u32 want = std::clamp<u32>(t.target == 8 ? std::max<u32>(t.depth, 6) : t.depth, 1, 2048);
++                if (want > existing.layers) GrowImageLayers(&existing, want, t.target);
 +            }
 +            return &existing;
 +        }
@@ -18671,6 +19142,48 @@ index 0000000000..5811dd015e
 +        MemoryBarrier();
 +        LOG_INFO(Frontend, "nvn-host vulkan: image {}x{} grown to {} mip levels", img->guest_width, img->guest_height,
 +                 levels);
++    }
++
++    /// A render pass asked for more array layers than the image has (its first use was a one-layer target at the same memory and
++    /// size): recreate it with `layers`, keeping the existing layers and levels, and retire the old storage once the GPU is done.
++    void GrowImageLayers(Image* img, u32 layers, u32 target) {
++        if (layers <= img->layers || img->depth > 1) return;
++        if (rendering) { // copies are not allowed inside a render pass (the next draw begins a new one)
++            vk.vkCmdEndRendering(cmd);
++            rendering = false;
++        }
++        Image old = *img;
++        TextureCopyRetire(old);
++        img->layers = layers;
++        img->cube = (target == 8 || target == 9) && layers % 6 == 0 && img->guest_width == img->guest_height;
++        img->views.clear();
++        img->sample_views.clear();
++        img->image = VK_NULL_HANDLE;
++        img->memory = VK_NULL_HANDLE;
++        img->attach_view = img->sample_view = VK_NULL_HANDLE;
++        if (!AllocImageStorage(*img, &img->info, false)) {
++            LOG_ERROR(Frontend, "nvn-host vulkan: could not grow an image to {} layers", layers);
++            *img = old; // keep the old one (its handles were only queued, never destroyed yet)
++            retired.pop_back();
++            return;
++        }
++        const VkImageAspectFlags aspect = img->info.depth ? static_cast<VkImageAspectFlags>(VK_IMAGE_ASPECT_DEPTH_BIT)
++                                                          : static_cast<VkImageAspectFlags>(VK_IMAGE_ASPECT_COLOR_BIT);
++        Barrier(img->image, VkImageSubresourceRange{aspect, 0, img->levels, 0, layers}, VK_IMAGE_LAYOUT_UNDEFINED,
++                VK_IMAGE_LAYOUT_GENERAL);
++        std::vector<VkImageCopy> copies;
++        for (u32 level = 0; level < old.levels && level < img->levels; ++level) {
++            VkImageCopy copy{};
++            copy.srcSubresource = {aspect, level, 0, old.layers};
++            copy.dstSubresource = copy.srcSubresource;
++            copy.extent = {std::max(1u, img->width >> level), std::max(1u, img->height >> level), 1};
++            copies.push_back(copy);
++        }
++        MemoryBarrier();
++        vk.vkCmdCopyImage(cmd, old.image, VK_IMAGE_LAYOUT_GENERAL, img->image, VK_IMAGE_LAYOUT_GENERAL,
++                          static_cast<u32>(copies.size()), copies.data());
++        MemoryBarrier();
++        LOG_INFO(Frontend, "nvn-host vulkan: image {}x{} grown to {} layers", img->guest_width, img->guest_height, layers);
 +    }
 +
 +    /// Queues an image's old storage for destruction after the frame that may still use it.
@@ -19128,12 +19641,28 @@ index 0000000000..5811dd015e
 +    /// of the shader's control section. Matches the emulated GPU's cbuf 1 binds
 +    /// for every one of 508 shaders checked (the constants follow the code,
 +    /// 256-byte aligned); the data address itself is only right when that is 0.
++    /// Shader memory: the game's GPU memory, or `memory` when given (precompile: the game files laid out as in game).
++    static bool ReadShaderMemory(const Core::NvnHost::GpuReader* memory, u64 gpu, void* out, size_t size) {
++        return memory ? (*memory)(gpu, out, size) : Core::NvnHost::ReadGpuMemory(gpu, out, size);
++    }
++
 +    static u64 ConstantsAddress(u64 data) {
 +        u32 offset = 0;
 +        if (const u64 control = Core::NvnHost::ShaderControlAddress(data)) {
 +            Core::NvnHost::ReadGuestMemory(control + 0x700, &offset, sizeof(offset));
 +        }
 +        return data + offset;
++    }
++
++    /// A graphics stage's code size: the game writes it at +4 of the 0x30-byte prefix, after the 0x12345678 marker (it equals
++    /// the BNSH code-size field in the game files). 0 when the prefix is not there or the size is implausible.
++    static u32 StageCodeSize(u64 data, const Core::NvnHost::GpuReader* memory = nullptr) {
++        u32 prefix[2]{};
++        if (!ReadShaderMemory(memory, data, prefix, sizeof(prefix)) || prefix[0] != 0x12345678 || prefix[1] == 0 ||
++            prefix[1] >= (1u << 20)) {
++            return 0;
++        }
++        return prefix[1];
 +    }
 +
 +    using TextureTable = std::array<std::array<u64, 32>, 6>;
@@ -19243,12 +19772,12 @@ index 0000000000..5811dd015e
 +    }
 +
 +    /// Hash of the first 1 KB of each stage's code (enough to tell programs apart).
-+    static u64 CodeHash(const std::vector<u64>& datas) {
++    static u64 CodeHash(const std::vector<u64>& datas, const Core::NvnHost::GpuReader* memory = nullptr) {
 +        u64 h = 0;
 +        std::array<u8, 0x400> code{};
 +        for (const u64 data : datas) {
 +            code.fill(0);
-+            Core::NvnHost::ReadGpuMemory(data, code.data(), code.size());
++            ReadShaderMemory(memory, data, code.data(), code.size());
 +            h = h * 0x9E3779B97F4A7C15ULL ^ HashBytes(code.data(), code.size());
 +        }
 +        return h;
@@ -19579,13 +20108,56 @@ index 0000000000..5811dd015e
 +        }
 +    }
 +
++    /// Recorder: names a stage's code by its SHA-1 and writes it, cut at its size, once to <file>.code/<sha1>.bin.
++    static void RecordStageCode(ProgramEntry::Stage& s) {
++        std::vector<u8> code(s.code_size);
++        if (!s.code_size || !Core::NvnHost::ReadGpuMemory(s.data + 0x30, code.data(), code.size())) {
++            s.code_size = 0;
++            s.code_sha1 = "-";
++            return;
++        }
++        s.code_sha1 = Sha1Hex(code.data(), code.size());
++        static std::mutex m;
++        static std::unordered_set<std::string> written;
++        std::scoped_lock lock{m};
++        if (!written.insert(s.code_sha1).second) return;
++        const std::filesystem::path dir = RecordPipelinesPath() + ".code";
++        std::error_code ec;
++        std::filesystem::create_directories(dir, ec);
++        const std::filesystem::path file = dir / (s.code_sha1 + ".bin");
++        // Kept only when whole: a crash can leave one cut short.
++        if (std::filesystem::file_size(file, ec) == code.size() && !ec) return;
++        std::ofstream(file, std::ios::binary)
++            .write(reinterpret_cast<const char*>(code.data()), static_cast<std::streamsize>(code.size()));
++    }
++
 +    /// Translates one NVN program and creates its Vulkan objects. Thread-safe:
 +    /// touches no backend state besides the (thread-safe) device.
++    /// memory: where the code is read from instead of the game's GPU memory (precompile).
 +    ProgramEntry BuildProgram(const std::vector<u64>& datas, const TextureTable& textures,
-+                              u32 uint_outputs = 0) const {
++                              u32 uint_outputs = 0, const Core::NvnHost::GpuReader* memory = nullptr) const {
 +        ProgramEntry entry;
-+        const Core::NvnHost::GpuReader reader = [](u64 gpu, void* out, size_t size) {
-+            return Core::NvnHost::ReadGpuMemory(gpu, out, size);
++        // A stage's code ends at data + 0x30 + its size. Served past that, the translator could read the next shader in
++        // memory, so the SPIR-V depended on what follows the code; cut there, the game files translate as in game.
++        // (data, end) by data; end 0 = size unknown, read unbounded as before.
++        std::vector<std::pair<u64, u64>> code_ends;
++        for (const u64 data : datas) {
++            const u32 size = StageCodeSize(data, memory);
++            code_ends.emplace_back(data, size ? data + 0x30 + size : 0);
++        }
++        std::sort(code_ends.begin(), code_ends.end());
++        const Core::NvnHost::GpuReader reader = [&code_ends, memory](u64 gpu, void* out, size_t size) {
++            // The read belongs to the stage with the highest data at or below it.
++            const auto it = std::upper_bound(code_ends.begin(), code_ends.end(), std::pair<u64, u64>{gpu, ~u64{0}});
++            if (it != code_ends.begin() && std::prev(it)->second != 0 && gpu + size > std::prev(it)->second) {
++                static std::atomic<int> logged{0};
++                if (logged++ < 8) {
++                    LOG_INFO(Frontend, "nvn-host vulkan: shader {:#x} read at +{:#x} past its code end +{:#x}: refused",
++                             std::prev(it)->first, gpu - std::prev(it)->first, std::prev(it)->second - std::prev(it)->first);
++                }
++                return false;
++            }
++            return ReadShaderMemory(memory, gpu, out, size);
 +        };
 +        // Texture handles bound for this (first) draw shape the translation:
 +        // cbuf 2 holds one 8-byte handle per NVN slot.
@@ -19600,11 +20172,26 @@ index 0000000000..5811dd015e
 +            return static_cast<u32>(offset % 8 == 0 ? handle : handle >> 32);
 +        };
 +        // Hashed before translating: code that changes meanwhile then fails SpeculationHolds instead of passing it.
-+        entry.code_hash = CodeHash(datas);
-+        const auto translated = Core::NvnHost::TranslateProgramStages(reader, datas, cbuf, uint_outputs);
++        entry.code_hash = CodeHash(datas, memory);
++        const bool record = !RecordPipelinesPath().empty();
++        std::vector<std::array<u32, 5>> answers;
++        const Core::NvnHost::CbufQuery recorded = [&cbuf, &answers](int stage, u32 index, u32 offset) {
++            const u32 value = cbuf(stage, index, offset);
++            answers.push_back({static_cast<u32>(stage), index, offset, value, 0});
++            return value;
++        };
++        const auto translated = Core::NvnHost::TranslateProgramStages(reader, datas, record ? recorded : cbuf, uint_outputs);
 +        std::sort(queries.begin(), queries.end());
 +        queries.erase(std::unique(queries.begin(), queries.end()), queries.end());
 +        entry.texture_queries = std::move(queries);
++        entry.uint_outputs = uint_outputs;
++        if (record) {
++            // Texture types now: the handles' descriptors can change before the pipeline is made.
++            for (auto& a : answers) a[4] = static_cast<u32>(Core::NvnHost::TextureTypeForHandle(a[3]));
++            std::sort(answers.begin(), answers.end());
++            answers.erase(std::unique(answers.begin(), answers.end()), answers.end());
++            entry.record_answers = std::move(answers);
++        }
 +        for (const auto& t : translated) {
 +            if (!t.ok) {
 +                entry.error = t.error;
@@ -19629,6 +20216,12 @@ index 0000000000..5811dd015e
 +            entry.stages.push_back({t.stage, module, t.info, t.data, t.spirv, ConstantsAddress(t.data)});
 +            entry.stages.back().far_plane = t.far_plane;
 +            if (t.far_plane && KartRe::Enabled()) KartRe::Log("far-plane vertex shader {:x}", t.data);
++            if (record) {
++                for (const auto& [data, end] : code_ends) {
++                    if (data == t.data && end) entry.stages.back().code_size = static_cast<u32>(end - data - 0x30);
++                }
++                RecordStageCode(entry.stages.back());
++            }
 +            // KARTRECOMP_OBJMV_DUMP=1: every capture variant (and its normal shader) into log/objmv_spv/, to check with spirv-val.
 +            static const bool objmv_dump = [] { const char* v = std::getenv("KARTRECOMP_OBJMV_DUMP"); return v && *v == '1'; }();
 +            if (objmv_dump && !t.spirv_xfb.empty()) {
@@ -19981,7 +20574,21 @@ index 0000000000..5811dd015e
 +    VkPipeline GetMotionPipeline(ProgramEntry& prog, const DrawState& st, VkPrimitiveTopology topology,
 +                                 const std::vector<VkVertexInputAttributeDescription>& attrs,
 +                                 const std::vector<VkVertexInputBindingDescription>& binds) {
-+        if (!InitObjMv()) return VK_NULL_HANDLE;
++        if (!EnsureMotionLayout(prog)) return VK_NULL_HANDLE;
++        std::string key;
++        PipelineKeyInto(key, prog, st, topology, attrs, binds);
++        key.append("\x01objmv");
++        if (const auto it = pipelines.find(key); it != pipelines.end()) {
++            return it->second;
++        }
++        const VkPipeline pipeline = CreatePipeline(prog, st, topology, attrs, binds, true);
++        pipelines.emplace(std::move(key), pipeline);
++        return pipeline;
++    }
++
++    /// The program's motion layout (set 1 = object-motion resources), made on first use.
++    bool EnsureMotionLayout(ProgramEntry& prog) {
++        if (!InitObjMv()) return false;
 +        if (!prog.motion_layout) {
 +            const VkDescriptorSetLayout sets[2] = {prog.set_layout, objmv_dsl};
 +            const VkPushConstantRange push{VK_SHADER_STAGE_ALL_GRAPHICS, 0, kPushSize + static_cast<u32>(sizeof(ObjMvPush))};
@@ -19992,18 +20599,10 @@ index 0000000000..5811dd015e
 +            plci.pPushConstantRanges = &push;
 +            if (vk.vkCreatePipelineLayout(device, &plci, nullptr, &prog.motion_layout) != VK_SUCCESS) {
 +                prog.motion_layout = VK_NULL_HANDLE;
-+                return VK_NULL_HANDLE;
++                return false;
 +            }
 +        }
-+        std::string key;
-+        PipelineKeyInto(key, prog, st, topology, attrs, binds);
-+        key.append("\x01objmv");
-+        if (const auto it = pipelines.find(key); it != pipelines.end()) {
-+            return it->second;
-+        }
-+        const VkPipeline pipeline = CreatePipeline(prog, st, topology, attrs, binds, true);
-+        pipelines.emplace(std::move(key), pipeline);
-+        return pipeline;
++        return true;
 +    }
 +
 +    static bool IsShadowMapPass(const DrawState& st) {
@@ -20066,12 +20665,62 @@ index 0000000000..5811dd015e
 +        put(&depth_format, sizeof(depth_format));
 +    }
 +
++    /// Recorder (KARTRECOMP_RECORD_PIPELINES): one line per distinct pipeline CreatePipeline is asked for, space-separated
++    /// tokens, decimal unless marked hex (hex without 0x):
++    ///   P <motion 0|1> topo <VkPrimitiveTopology> uint <uint_outputs hex> st <n> then n x <Shader::Stage> <code size hex> <sha1>
++    ///   q <n> then n x <NVN stage> <cbuf index> <offset hex> <value hex> <Shader::TextureType of value>
++    ///   va <n> then n x <location> <binding> <VkFormat> <offset>      vb <n> then n x <binding> <stride> <VkVertexInputRate>
++    ///   ds <depth_stencil & 0xF3 hex, 0 without depth> df <depth VkFormat, 0 without depth>
++    ///   ct <n> then n x <present 0|1> <VkFormat, 0 when absent> <write mask hex> <blend enable 0|1> <raw blend hex>
++    ///   pg <polygon & 7 hex> po <polygon_offset & 4 hex> dc <depth_clamp 0|1> sm <IsShadowMapPass 0|1>
++    /// A stage of unknown size reads "<stage> 0 -". The state is the draw's, also for motion (CreatePipeline then ignores
++    /// depth and colors). Each line is flushed: a crash keeps the lines before it.
++    static void RecordPipeline(const ProgramEntry& prog, const DrawState& st, VkPrimitiveTopology topology,
++                               const std::vector<VkVertexInputAttributeDescription>& attrs,
++                               const std::vector<VkVertexInputBindingDescription>& binds, bool motion) {
++        std::string line = fmt::format("P {} topo {} uint {:x} st {}", motion ? 1 : 0, static_cast<int>(topology),
++                                       prog.uint_outputs, prog.stages.size());
++        for (const auto& s : prog.stages) {
++            line += fmt::format(" {} {:x} {}", static_cast<int>(s.stage), s.code_size, s.code_sha1.empty() ? "-" : s.code_sha1);
++        }
++        line += fmt::format(" q {}", prog.record_answers.size());
++        for (const auto& a : prog.record_answers) line += fmt::format(" {} {} {:x} {:x} {}", a[0], a[1], a[2], a[3], a[4]);
++        line += fmt::format(" va {}", attrs.size());
++        for (const auto& a : attrs) line += fmt::format(" {} {} {} {}", a.location, a.binding, static_cast<int>(a.format), a.offset);
++        line += fmt::format(" vb {}", binds.size());
++        for (const auto& b : binds) line += fmt::format(" {} {} {}", b.binding, b.stride, static_cast<int>(b.inputRate));
++        line += fmt::format(" ds {:x} df {}", st.depth ? (st.depth_stencil & 0xF3) : u64{0},
++                            st.depth ? static_cast<int>(st.depth->info.format) : 0);
++        const size_t colors = std::min<size_t>(st.colors.size(), 8);
++        line += fmt::format(" ct {}", colors);
++        for (size_t i = 0; i < colors; ++i) {
++            line += fmt::format(" {} {} {:x} {} {:x}", st.colors[i] ? 1 : 0, st.colors[i] ? static_cast<int>(st.color_formats[i]) : 0,
++                                (st.channel_mask >> (4 * i)) & 0xF, ((st.color >> 8) >> i) & 1, st.blend[i]);
++        }
++        line += fmt::format(" pg {:x} po {:x} dc {} sm {}\n", st.polygon & 7, st.polygon_offset & 4, st.depth_clamp ? 1 : 0,
++                            IsShadowMapPass(st) ? 1 : 0);
++        static std::mutex m;
++        static std::unordered_set<std::string> seen;
++        static std::ofstream out;
++        std::scoped_lock lock{m};
++        if (!out.is_open()) {
++            // Runs append to the same file: what earlier runs wrote is not written again.
++            std::ifstream earlier(RecordPipelinesPath(), std::ios::binary);
++            for (std::string l; std::getline(earlier, l);) seen.insert(l + '\n');
++            out.open(RecordPipelinesPath(), std::ios::binary | std::ios::app);
++        }
++        if (!seen.insert(line).second) return;
++        out << line;
++        out.flush();
++    }
++
 +    /// Thread-safe: reads only its arguments and the (thread-safe) device.
 +    /// motion: the per-object motion variant (the vertex stage with its position captured, the object-motion fragment shader,
 +    /// no attachments, no depth test or blending; same vertex input, culling and depth bias, so the same pixels and depths).
 +    VkPipeline CreatePipeline(const ProgramEntry& prog, const DrawState& st, VkPrimitiveTopology topology,
 +                              const std::vector<VkVertexInputAttributeDescription>& attrs,
 +                              const std::vector<VkVertexInputBindingDescription>& binds, bool motion = false) const {
++        if (!RecordPipelinesPath().empty()) RecordPipeline(prog, st, topology, attrs, binds, motion);
 +        const VkFormat depth_format = motion ? VK_FORMAT_UNDEFINED : st.depth ? st.depth->info.format : VK_FORMAT_UNDEFINED;
 +        std::vector<VkPipelineShaderStageCreateInfo> stages;
 +        for (const auto& s : prog.stages) {
@@ -20429,6 +21078,25 @@ index 0000000000..5811dd015e
 +            bytes = std::min<u64>(bytes, 64ull << 20);
 +            std::optional<u64> off;
 +            if (vb.snapshot && current_frame && vb.snapshot - 1 + vb.size <= current_frame->snapshot.size()) {
++                // KARTRECOMP_UBO_LATE_CHECK=1 also checks vertex buffer snapshots (see the uniform buffers below).
++                static const bool late_check_vb = [] { const char* v = std::getenv("KARTRECOMP_UBO_LATE_CHECK"); return v && *v == '1'; }();
++                if (late_check_vb && vb.address) {
++                    const u64 n = std::min<u64>(bytes, vb.size);
++                    late_buf.resize(n);
++                    if (Core::NvnHost::ReadGpuMemory(vb.address, late_buf.data(), n)) {
++                        ++late_vb_checked;
++                        if (std::memcmp(late_buf.data(), current_frame->snapshot.data() + (vb.snapshot - 1), n) != 0) {
++                            ++late_vb_changed;
++                            if (late_vb_logged < 200 && frames > 2400) {
++                                ++late_vb_logged;
++                                LOG_INFO(Frontend, "vb late change: frame {} pass {} draw {} vb {:#x} size {} stride {}", frames, pass_index,
++                                         pass_draws, vb.address, n, stride);
++                            }
++                        }
++                        if (late_vb_checked % 200000 == 0)
++                            LOG_INFO(Frontend, "vb late check: {} of {} vertex buffer uses changed after submit", late_vb_changed, late_vb_checked);
++                    }
++                }
 +                const u64 snap_key = (vb.snapshot << 1) * 0xC2B2AE3D27D4EB4FULL ^ bytes ^ 0xA5A5;
 +                if (const auto it = upload_cache.find(snap_key);
 +                    it != upload_cache.end() && it->second.gpu == ~vb.snapshot && it->second.size == bytes) {
@@ -20502,6 +21170,27 @@ index 0000000000..5811dd015e
 +                            if (avail < size) std::memset(ring_ptr + *off + avail, 0, size - avail);
 +                        }
 +                    } else if (u.snapshot && current_frame) {
++                        // KARTRECOMP_UBO_LATE_CHECK=1 (diagnostic): does the game change a uniform buffer between its submit (when
++                        // the snapshot was taken) and now? The console's GPU reads such memory when it executes, which is later.
++                        static const bool late_check = [] { const char* v = std::getenv("KARTRECOMP_UBO_LATE_CHECK"); return v && *v == '1'; }();
++                        if (late_check) {
++                            const u64 n = std::min<u64>(size, u.size);
++                            late_buf.resize(n);
++                            if (Core::NvnHost::ReadGpuMemory(u.address, late_buf.data(), n)) {
++                                ++late_checked;
++                                if (std::memcmp(late_buf.data(), current_frame->snapshot.data() + (u.snapshot - 1), n) != 0) {
++                                    ++late_changed;
++                                    if (late_logged < 60) {
++                                        ++late_logged;
++                                        size_t first = 0;
++                                        while (first < n && late_buf[first] == current_frame->snapshot.data()[u.snapshot - 1 + first]) ++first;
++                                        LOG_INFO(Frontend, "ubo late change: frame {} pass {} draw {} ubo {:#x} size {} first diff at +{:#x}",
++                                                 frames, pass_index, pass_draws, u.address, n, first);
++                                    }
++                                }
++                            }
++                            if (late_checked % 200000 == 0) LOG_INFO(Frontend, "ubo late check: {} of {} uniform binds changed after submit", late_changed, late_checked);
++                        }
 +                        // Same snapshot bytes, same size: reuse this frame's copy.
 +                        const u64 snap_key = (u.snapshot << 1) * 0xC2B2AE3D27D4EB4FULL ^ size ^ 0x5A5A;
 +                        if (const auto it = upload_cache.find(snap_key);
@@ -22137,6 +22826,8 @@ index 0000000000..5811dd015e
 +                const auto& r = Settings::values.resolution_info;
 +                launcher_height = r.active ? static_cast<int>(std::lround(1080.0 * r.up_factor)) : 1080;
 +            }
++            LOG_INFO(Frontend, "nvn-host vulkan: output height {} (launcher/config), safe floats {}", launcher_height,
++                     std::getenv("KARTRECOMP_SAFE_FLOATS") ? std::getenv("KARTRECOMP_SAFE_FLOATS") : "off");
 +        }
 +        // Ultrawide (KARTRECOMP_ASPECT = "21:9", "2.37", or "auto" for the window's shape): how much wider than 16:9 the picture is.
 +        // The game's cameras get the same factor through the game's tuning point; a game built without it stays 16:9.
@@ -22793,7 +23484,7 @@ index 0000000000..5811dd015e
 +        cpci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_COMPUTE_BIT, mod, "main",
 +                      nullptr};
 +        cpci.layout = mv_layout;
-+        const VkResult r = vk.vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &cpci, nullptr, &mv_pipe);
++        const VkResult r = vk.vkCreateComputePipelines(device, pipeline_cache, 1, &cpci, nullptr, &mv_pipe);
 +        vk.vkDestroyShaderModule(device, mod, nullptr);
 +        if (r != VK_SUCCESS) {
 +            LOG_ERROR(Frontend, "motion vectors: cannot create the compute pipeline");
@@ -23350,7 +24041,7 @@ index 0000000000..5811dd015e
 +        VkComputePipelineCreateInfo cpci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
 +        cpci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_COMPUTE_BIT, mod, "main", nullptr};
 +        cpci.layout = sharpen_layout;
-+        const VkResult r = vk.vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &cpci, nullptr, &sharpen_pipe);
++        const VkResult r = vk.vkCreateComputePipelines(device, pipeline_cache, 1, &cpci, nullptr, &sharpen_pipe);
 +        vk.vkDestroyShaderModule(device, mod, nullptr);
 +        if (r != VK_SUCCESS) return false;
 +        sharpen_failed = false;
@@ -23596,7 +24287,7 @@ index 0000000000..5811dd015e
 +            gp.pColorBlendState = &cb;
 +            gp.pDynamicState = &ds;
 +            gp.layout = fsr_layout;
-+            return vk.vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &gp, nullptr, &out) == VK_SUCCESS;
++            return vk.vkCreateGraphicsPipelines(device, pipeline_cache, 1, &gp, nullptr, &out) == VK_SUCCESS;
 +        };
 +        if (!make(fsr_easu_mod, pipes.easu) || !make(fsr_rcas_mod, pipes.rcas)) {
 +            pipes = {};
@@ -23823,7 +24514,7 @@ index 0000000000..5811dd015e
 +        gp.pColorBlendState = &cb;
 +        gp.pDynamicState = &ds;
 +        gp.layout = ov_layout;
-+        const VkResult r = vk.vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &gp, nullptr, &ov_pipeline);
++        const VkResult r = vk.vkCreateGraphicsPipelines(device, pipeline_cache, 1, &gp, nullptr, &ov_pipeline);
 +        vk.vkDestroyShaderModule(device, vs, nullptr);
 +        vk.vkDestroyShaderModule(device, fs, nullptr);
 +        if (r != VK_SUCCESS) return false;
@@ -23915,7 +24606,7 @@ index 0000000000..5811dd015e
 +        gp.pColorBlendState = &cb;
 +        gp.pDynamicState = &ds;
 +        gp.layout = hdr_layout;
-+        const VkResult r = vk.vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &gp, nullptr, &hdr_pipeline);
++        const VkResult r = vk.vkCreateGraphicsPipelines(device, pipeline_cache, 1, &gp, nullptr, &hdr_pipeline);
 +        vk.vkDestroyShaderModule(device, vs, nullptr);
 +        vk.vkDestroyShaderModule(device, fs, nullptr);
 +        if (r != VK_SUCCESS) return false;
@@ -24084,7 +24775,7 @@ index 0000000000..5811dd015e
 +        VkComputePipelineCreateInfo cpci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
 +        cpci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_COMPUTE_BIT, mod, "main", nullptr};
 +        cpci.layout = fg_layout;
-+        const VkResult r = vk.vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &cpci, nullptr, &fg_pipe);
++        const VkResult r = vk.vkCreateComputePipelines(device, pipeline_cache, 1, &cpci, nullptr, &fg_pipe);
 +        vk.vkDestroyShaderModule(device, mod, nullptr);
 +        if (r != VK_SUCCESS) return false;
 +        fg_failed = false;
@@ -25824,6 +26515,8 @@ index 0000000000..5811dd015e
 +    int out_height = 1080;
 +    float scene_ratio = 1.0f;
 +    float cur_scale = 1.0f;       ///< scale new and resized screen-size targets get right now
++    std::vector<u8> late_buf;      ///< KARTRECOMP_UBO_LATE_CHECK scratch
++    u64 late_checked = 0, late_changed = 0, late_logged = 0, late_vb_checked = 0, late_vb_changed = 0, late_vb_logged = 0;
 +    float wide_x = 1.0f;          ///< ultrawide: screen-size targets are this much wider than the game's (1 = 16:9)
 +    bool wide_init = false, wide_auto = false;
 +    float cur_wide = 1.0f;          ///< this frame's factor: wide_x in a race, 1 in menus
@@ -25963,6 +26656,7 @@ index 0000000000..5811dd015e
 +    Image ov_font;
 +    bool ov_font_uploaded = false, ov_failed = false;
 +    VkFormat swap_format = VK_FORMAT_UNDEFINED;
++    VkFormat sdr_swap_format = VK_FORMAT_UNDEFINED, hdr_swap_format = VK_FORMAT_UNDEFINED; ///< swap_format with HDR off / on
 +    bool have_colorspace_ext = false;
 +    std::map<VkImage, VkImageView> swap_views;
 +    std::vector<VkSemaphore> rendered_sems, rendered2_sems; // per swapchain image (MakeRenderedSemaphores)
@@ -26181,13 +26875,17 @@ index 0000000000..5811dd015e
 +    return backend;
 +}
 +
++int PrecompilePipelines(Core::NvnHost::Backend& backend, const std::string& list_path, const RomfsRead& read_romfs) {
++    return static_cast<VulkanShadowBackend&>(backend).Precompile(list_path, read_romfs);
++}
++
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.h b/src/suyu_cmd/native_gpu/vk_shadow_backend.h
 new file mode 100644
-index 0000000000..e2b1b749b4
+index 0000000000..3eb7e7ec59
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.h
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,35 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: Vulkan backend for nvn-host (shadow stage).
 +//
@@ -26198,7 +26896,10 @@ index 0000000000..e2b1b749b4
 +// docs/NATIVE_GPU.md in kart-recomp.
 +#pragma once
 +
++#include <functional>
 +#include <memory>
++#include <string>
++#include <vector>
 +
 +#include "core/nvn_host/nvn_host.h"
 +#include "suyu_cmd/native_gpu/native_surface.h"
@@ -26210,6 +26911,14 @@ index 0000000000..e2b1b749b4
 +/// `surface`: where to present (null = an SDL window on the desktop; Android passes its activity surface).
 +std::unique_ptr<Core::NvnHost::Backend> CreateVulkanShadowBackend(bool fullscreen = false,
 +                                                                  std::unique_ptr<NativeSurface> surface = nullptr);
++
++/// A game file's bytes by RomFS path ("Shader/foo.bfsha"); empty when there is none. Called from several threads at once.
++using RomfsRead = std::function<std::vector<u8>(const std::string& path)>;
++
++/// Install-time precompilation (KARTRECOMP_PRECOMPILE=<list>): for a backend from CreateVulkanShadowBackend, with no game
++/// loaded, translates the list's programs from the game files and creates its pipelines and the backend's own through the
++/// pipeline cache, then saves vk_pipelines.bin. Prints PROGRESS lines and a summary on stdout; returns the exit code.
++int PrecompilePipelines(Core::NvnHost::Backend& backend, const std::string& list_path, const RomfsRead& read_romfs);
 +
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/sampling_profiler.cpp b/src/suyu_cmd/sampling_profiler.cpp
@@ -26486,7 +27195,7 @@ index aedbdd9285..1c6db4aafe 100644
  
  void SdlConfig::ReadSdlValues() {
 diff --git a/src/suyu_cmd/suyu.cpp b/src/suyu_cmd/suyu.cpp
-index 03f738eb63..d15733918d 100644
+index 03f738eb63..0141d24b0b 100644
 --- a/src/suyu_cmd/suyu.cpp
 +++ b/src/suyu_cmd/suyu.cpp
 @@ -1,6 +1,11 @@
@@ -26501,7 +27210,15 @@ index 03f738eb63..d15733918d 100644
  #include <algorithm>
  #include <atomic>
  #include <array>
-@@ -24,10 +29,13 @@
+@@ -10,6 +15,7 @@
+ #include <cstdlib>
+ #include <exception>
+ #include <fstream>
++#include <mutex>
+ #include <filesystem>
+ #include <iostream>
+ #include <memory>
+@@ -24,12 +30,16 @@
  #include <stb_image_write.h>
  #include <SDL3/SDL_messagebox.h>
  #include <SDL3/SDL_misc.h>
@@ -26514,8 +27231,11 @@ index 03f738eb63..d15733918d 100644
 +#include "suyu_cmd/sampling_profiler.h"
  #include "common/logging/log.h"
  #include "common/microprofile.h"
++#include "common/kart_layout.h"
  #include "common/fs/path_util.h"
-@@ -40,30 +48,52 @@
+ #include "common/nvidia_flags.h"
+ #include "common/scm_rev.h"
+@@ -40,30 +50,52 @@
  #include "core/arm/recomp/recomp_gap_session.h"
  #include "core/arm/recomp/recomp_image_features.h"
  #include "core/core.h"
@@ -26568,7 +27288,7 @@ index 03f738eb63..d15733918d 100644
  #include "suyu_cmd/emu_window/emu_window_sdl2.h"
  #include "suyu_cmd/emu_window/emu_window_sdl2_gl.h"
  #ifdef __APPLE__
-@@ -173,56 +203,6 @@ DiscordPackageSettings ReadDiscordIni(const std::filesystem::path& exe_dir) {
+@@ -173,56 +205,6 @@ DiscordPackageSettings ReadDiscordIni(const std::filesystem::path& exe_dir) {
  } // namespace
  #endif
  
@@ -26625,7 +27345,7 @@ index 03f738eb63..d15733918d 100644
  
  static void PrintHelp(const char* argv0) {
      std::cout << "Usage: " << argv0
-@@ -233,11 +213,16 @@ static void PrintHelp(const char* argv0) {
+@@ -233,11 +215,16 @@ static void PrintHelp(const char* argv0) {
                   "--app-name            Display name when the loader has no title metadata\n"
                   "--content-base        Read-only base XCI/NSP for an explicit update pair\n"
                   "--content-update      Read-only matching update NSP (both flags required)\n"
@@ -26644,7 +27364,7 @@ index 03f738eb63..d15733918d 100644
                   "-p, --program         Pass following string as arguments to executable\n"
                   "-t, --tas             Replay the TAS script from the user tas directory,\n"
                   "                      starting at the first displayed frame and exiting\n"
-@@ -272,7 +257,7 @@ static void OnStateChanged(const Network::RoomMember::State& state) {
+@@ -272,7 +259,7 @@ static void OnStateChanged(const Network::RoomMember::State& state) {
          LOG_DEBUG(Network, "Connection sequence to room started");
          break;
      case Network::RoomMember::State::Joined:
@@ -26653,7 +27373,7 @@ index 03f738eb63..d15733918d 100644
          break;
      case Network::RoomMember::State::Moderator:
          LOG_DEBUG(Network, "Successfully joined the room as a moderator");
-@@ -285,35 +270,29 @@ static void OnStateChanged(const Network::RoomMember::State& state) {
+@@ -285,35 +272,29 @@ static void OnStateChanged(const Network::RoomMember::State& state) {
  static void OnNetworkError(const Network::RoomMember::Error& error) {
      switch (error) {
      case Network::RoomMember::Error::LostConnection:
@@ -26690,7 +27410,7 @@ index 03f738eb63..d15733918d 100644
          break;
      case Network::RoomMember::Error::HostKicked:
          LOG_ERROR(Network, "You have been kicked by the host");
-@@ -366,9 +345,43 @@ bool g_native_export_mode = false;
+@@ -366,9 +347,43 @@ bool g_native_export_mode = false;
  bool g_export_package = false;
  SdlConfig* g_sdl_config = nullptr;
  
@@ -26734,7 +27454,17 @@ index 03f738eb63..d15733918d 100644
      }
  }
  
-@@ -917,7 +930,287 @@ static bool HasEntries(const std::filesystem::path& dir) {
+@@ -799,7 +814,8 @@ static std::filesystem::path RecordedSuyuExecutable(const std::filesystem::path&
+ // (Data Storage in qt-config.ini). Keys have no such setting. Like suyu's own
+ // reader, any non-empty value counts, whatever its "\default" flag says.
+ static std::filesystem::path InstalledNandDirectory(const std::filesystem::path& installed_root,
+-                                                    const std::filesystem::path& config_dir) {
++                                                    const std::filesystem::path& config_dir, bool kart_layout = false) {
++    if (kart_layout) return KartLayout::System(installed_root, "nand"); // this app's own data folder: no settings move it
+     std::ifstream in(config_dir / "qt-config.ini");
+     std::string line;
+     bool in_section = false;
+@@ -917,7 +933,369 @@ static bool HasEntries(const std::filesystem::path& dir) {
             std::filesystem::directory_iterator(dir, ec) != std::filesystem::directory_iterator();
  }
  
@@ -26817,6 +27547,88 @@ index 03f738eb63..d15733918d 100644
 +    // _Exit, not exit: every output file is closed by now, and running the static destructors under the game's live threads
 +    // crashed (SIGSEGV after the dump of any large file, e.g. a 62 MB course model) - callers then saw a failed dump.
 +    std::_Exit(0);
++}
++
++/// An NSO's segments text, ro, data, LZ4-decoded and concatenated (not at their memory offsets): the buffer build-list.py's
++/// "exefs:<name>" offsets index. Empty, with one log line, if the file is missing or malformed: its pipelines are then skipped.
++std::vector<u8> ReadNsoSegments(const std::filesystem::path& path) {
++    std::ifstream in(path, std::ios::binary);
++    const std::vector<u8> nso((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
++    const auto u32_at = [&nso](size_t at) {
++        u32 v;
++        std::memcpy(&v, nso.data() + at, 4);
++        return v;
++    };
++    std::vector<u8> out;
++    bool ok = nso.size() >= 0x100 && std::memcmp(nso.data(), "NSO0", 4) == 0;
++    for (u32 k = 0; ok && k < 3; ++k) {
++        const u32 file_offset = u32_at(0x10 + 0x10 * k), size = u32_at(0x18 + 0x10 * k), packed = u32_at(0x60 + 4 * k);
++        const bool compressed = (u32_at(0xC) >> k & 1) != 0;
++        const u64 stored = compressed ? packed : size;
++        if (u64{file_offset} + stored > nso.size()) {
++            ok = false;
++            break;
++        }
++        const size_t at = out.size();
++        out.resize(at + size);
++        if (compressed) {
++            ok = Common::Compression::DecompressDataLZ4(out.data() + at, size, nso.data() + file_offset, packed) ==
++                 static_cast<int>(size);
++        } else {
++            std::memcpy(out.data() + at, nso.data() + file_offset, size);
++        }
++    }
++    if (!ok) {
++        LOG_WARNING(Frontend, "precompile: executable {} {}: the pipelines using its shaders are skipped",
++                    Common::FS::PathToUTF8String(path), nso.empty() ? "not found" : "is not a readable NSO");
++        return {};
++    }
++    return out;
++}
++
++/// KARTRECOMP_PRECOMPILE=<list>, at install time: the native backend, in a hidden window, creates the list's pipelines from the
++/// game files into its pipeline cache (KartRecomp::PrecompilePipelines), then the process exits; the game is never loaded.
++/// romfs: the game's RomFS (base + update), null without --content-base; KARTRECOMP_ROMFS_DIR (decrypted installs) wins.
++[[noreturn]] void PrecompileAndExit(const std::string& list, const FileSys::VirtualFile& romfs,
++                                    const FileSys::VirtualFilesystem& vfs) {
++    const auto exit_with = [](int code) {
++        std::fflush(nullptr);
++        Common::Log::Stop(); // flushes the log: _Exit skips it (no static destructors, as in DumpRomfsAndExit)
++        std::_Exit(code);
++    };
++    FileSys::VirtualDir root;
++    if (const char* dir = std::getenv("KARTRECOMP_ROMFS_DIR"); dir && *dir) {
++        std::error_code ec;
++        if (std::filesystem::is_directory(dir, ec)) root = vfs->OpenDirectory(dir, FileSys::OpenMode::Read); // opens missing ones too
++    } else if (romfs) {
++        root = FileSys::ExtractRomFS(romfs);
++    }
++    if (!root) {
++        std::fprintf(stderr, "precompile: no game RomFS (give --content-base and --content-update, or KARTRECOMP_ROMFS_DIR)\n");
++        exit_with(2);
++    }
++    auto backend = KartRecomp::CreateVulkanShadowBackend(false, KartRecomp::MakeSdlSurface(true));
++    if (!backend) {
++        LOG_WARNING(Frontend, "precompile: no Vulkan backend with a hidden window, trying a visible one");
++        backend = KartRecomp::CreateVulkanShadowBackend(false);
++    }
++    if (!backend) {
++        std::fprintf(stderr, "precompile: no usable Vulkan device (see the log)\n");
++        exit_with(3);
++    }
++    // "exefs:<name>": shaders embedded in the game's executable, from the NSOs the setup exported.
++    const char* exefs_env = std::getenv("KARTRECOMP_PRECOMPILE_EXEFS");
++    const std::filesystem::path exefs_dir = exefs_env && *exefs_env
++        ? std::filesystem::path(exefs_env)
++        : Common::FS::GetSuyuPath(Common::FS::SuyuPath::CacheDir) / "export" / "nso";
++    std::mutex read_mutex;
++    const int code = KartRecomp::PrecompilePipelines(*backend, list, [&](const std::string& path) {
++        if (path.starts_with("exefs:")) return ReadNsoSegments(exefs_dir / path.substr(6));
++        std::scoped_lock lock{read_mutex}; // the RomFS reads through the NSP's decryption layers: one reader at a time
++        const FileSys::VirtualFile file = root->GetFileRelative(path);
++        return file ? file->ReadAllBytes() : std::vector<u8>{};
++    });
++    exit_with(code);
 +}
 +
 +} // namespace
@@ -27022,7 +27834,23 @@ index 03f738eb63..d15733918d 100644
  #ifdef SUYU_CMD_STATIC_RECOMP_STRICT
  #ifdef _WIN32
      _putenv_s("SUYU_RECOMP_STRICT", "1");
-@@ -978,7 +1271,16 @@ int main(int argc, char** argv) {
+@@ -933,8 +1311,13 @@ int main(int argc, char** argv) {
+ #endif
+ #ifdef _WIN32
+     if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+-        freopen("CONOUT$", "wb", stdout);
+-        freopen("CONOUT$", "wb", stderr);
++        // A stream the parent redirected to a file or a pipe stays there (an installer reads PROGRESS lines from it).
++        const auto redirected = [](DWORD which) {
++            const DWORD type = GetFileType(GetStdHandle(which));
++            return type == FILE_TYPE_DISK || type == FILE_TYPE_PIPE;
++        };
++        if (!redirected(STD_OUTPUT_HANDLE)) freopen("CONOUT$", "wb", stdout);
++        if (!redirected(STD_ERROR_HANDLE)) freopen("CONOUT$", "wb", stderr);
+     }
+ #endif
+ 
+@@ -978,7 +1361,16 @@ int main(int argc, char** argv) {
          const std::filesystem::path exe_dir =
              std::filesystem::canonical("/proc/self/exe", exe_ec).parent_path();
  #endif
@@ -27040,10 +27868,23 @@ index 03f738eb63..d15733918d 100644
  #ifdef SUYU_CMD_STATIC_RECOMP
          // Never a "user" folder relative to wherever this was started from.
          if (exe_dir.empty()) {
-@@ -1004,10 +1306,12 @@ int main(int argc, char** argv) {
-                                      "icons", "themes"}) {
+@@ -999,38 +1391,50 @@ int main(int argc, char** argv) {
+             // whatever subsystem first writes into them, but LoadDir/TASDir are
+             // read from (mod scan, TAS script lookup) before anything writes to
+             // them, so create every subdir up front instead of relying on that.
+-            for (const char* sub : {"config", "cache", "cache/shader", "log", "nand", "sdmc", "dump",
+-                                     "load", "screenshots", "play_time", "crash_dumps", "amiibo", "tas",
+-                                     "icons", "themes"}) {
++            // kart-recomp: the engine's own folders live in <user_root>/system (common/kart_layout.h); an earlier layout's folders
++            // are moved there first.
++            KartLayout::Migrate(user_root);
++            KartLayout::Fixed() = true;
++            for (const char* sub : {"log", "mods", "screenshots"}) {
                  std::filesystem::create_directories(user_root / sub);
              }
++            for (const char* sub : {"nand", "sdmc", "dump", "tas"}) {
++                std::filesystem::create_directories(KartLayout::System(user_root, sub));
++            }
 +            std::filesystem::create_directories(config_root);
 +            std::filesystem::create_directories(cache_root / "shader");
              FS::SetSuyuPath(FS::SuyuPath::EdenDir, user_root);
@@ -27054,9 +27895,32 @@ index 03f738eb63..d15733918d 100644
 +            FS::SetSuyuPath(FS::SuyuPath::CacheDir, cache_root);
 +            FS::SetSuyuPath(FS::SuyuPath::ShaderDir, cache_root / "shader");
              FS::SetSuyuPath(FS::SuyuPath::LogDir, user_root / "log");
-             FS::SetSuyuPath(FS::SuyuPath::NANDDir, user_root / "nand");
-             FS::SetSuyuPath(FS::SuyuPath::SaveDir, user_root / "nand");
-@@ -1026,11 +1330,15 @@ int main(int argc, char** argv) {
+-            FS::SetSuyuPath(FS::SuyuPath::NANDDir, user_root / "nand");
+-            FS::SetSuyuPath(FS::SuyuPath::SaveDir, user_root / "nand");
+-            FS::SetSuyuPath(FS::SuyuPath::SDMCDir, user_root / "sdmc");
+-            FS::SetSuyuPath(FS::SuyuPath::DumpDir, user_root / "dump");
+-            FS::SetSuyuPath(FS::SuyuPath::LoadDir, user_root / "load");
++            FS::SetSuyuPath(FS::SuyuPath::NANDDir, KartLayout::System(user_root, "nand"));
++            FS::SetSuyuPath(FS::SuyuPath::SaveDir, KartLayout::System(user_root, "nand"));
++            FS::SetSuyuPath(FS::SuyuPath::SDMCDir, KartLayout::System(user_root, "sdmc"));
++            FS::SetSuyuPath(FS::SuyuPath::DumpDir, KartLayout::System(user_root, "dump"));
++            FS::SetSuyuPath(FS::SuyuPath::LoadDir, user_root / "mods"); // the mods folder is the load folder
+             FS::SetSuyuPath(FS::SuyuPath::ScreenshotsDir, user_root / "screenshots");
+-            FS::SetSuyuPath(FS::SuyuPath::PlayTimeDir, user_root / "play_time");
+-            FS::SetSuyuPath(FS::SuyuPath::CrashDumpsDir, user_root / "crash_dumps");
+-            FS::SetSuyuPath(FS::SuyuPath::AmiiboDir, user_root / "amiibo");
+-            FS::SetSuyuPath(FS::SuyuPath::TASDir, user_root / "tas");
+-            FS::SetSuyuPath(FS::SuyuPath::IconsDir, user_root / "icons");
+-            FS::SetSuyuPath(FS::SuyuPath::ThemesDir, user_root / "themes");
++            // Not used by the game: folders made only when something writes there (the paths still have to name somewhere).
++            FS::SetSuyuPath(FS::SuyuPath::PlayTimeDir, KartLayout::System(user_root, "play_time"));
++            FS::SetSuyuPath(FS::SuyuPath::CrashDumpsDir, KartLayout::System(user_root, "crash_dumps"));
++            FS::SetSuyuPath(FS::SuyuPath::AmiiboDir, KartLayout::System(user_root, "amiibo"));
++            FS::SetSuyuPath(FS::SuyuPath::TASDir, KartLayout::System(user_root, "tas"));
++            FS::SetSuyuPath(FS::SuyuPath::IconsDir, KartLayout::System(user_root, "icons"));
++            FS::SetSuyuPath(FS::SuyuPath::ThemesDir, KartLayout::System(user_root, "themes"));
+             // Named outright rather than read back from the FS layer, which
+             // may already have derived its defaults from this user/ folder.
              // The suyu that made the export decides where that is: a portable
              // install keeps its data in a user/ folder beside its executable,
              // as path_util does for it; otherwise it is the usual location.
@@ -27074,7 +27938,7 @@ index 03f738eb63..d15733918d 100644
                  std::filesystem::is_directory(recorded_suyu.parent_path() / "user", portable_ec)) {
                  installed_root = recorded_suyu.parent_path() / "user";
                  installed_config = installed_root / "config";
-@@ -1039,8 +1347,8 @@ int main(int argc, char** argv) {
+@@ -1039,21 +1443,21 @@ int main(int argc, char** argv) {
                  installed_root = FS::GetAppDataRoamingDirectory() / "suyu";
                  installed_config = installed_root / "config";
  #else
@@ -27085,7 +27949,22 @@ index 03f738eb63..d15733918d 100644
  #endif
              }
              // Coverage gaps are pooled in the installed suyu's user folder, which
-@@ -1091,12 +1399,14 @@ int main(int argc, char** argv) {
+             // its exporter reads; with no installed suyu there is nowhere to pool.
+             const bool installed_found = std::filesystem::is_directory(installed_root, portable_ec);
+             Core::RecompGaps::SetSharedStoreDir(installed_found
+-                                                    ? installed_root / "recomp" / "gaps"
++                                                    ? (xdg_app ? KartLayout::System(installed_root, "recomp") / "gaps" : installed_root / "recomp" / "gaps")
+                                                     : std::filesystem::path{});
+             // SetSuyuPath ignores a folder that does not exist, which would
+             // leave keys pointing into this package; suyu creates it anyway.
+             std::filesystem::create_directories(installed_root / "keys", portable_ec);
+             FS::SetSuyuPath(FS::SuyuPath::KeysDir, installed_root / "keys");
+-            installed_nand = InstalledNandDirectory(installed_root, installed_config);
++            installed_nand = InstalledNandDirectory(installed_root, installed_config, xdg_app);
+             export_user_root = user_root;
+             g_export_package = true;
+         }
+@@ -1091,12 +1495,14 @@ int main(int argc, char** argv) {
      std::optional<std::string> config_path;
      std::optional<std::string> explicit_content_base;
      std::optional<std::string> explicit_content_update;
@@ -27100,7 +27979,7 @@ index 03f738eb63..d15733918d 100644
      bool fullscreen = false;
      bool tas_playback = false;
      std::optional<u32> app_version_override;
-@@ -1116,6 +1426,7 @@ int main(int argc, char** argv) {
+@@ -1116,6 +1522,7 @@ int main(int argc, char** argv) {
          {"game", required_argument, 0, 'g'},
          {"applet-params", optional_argument, 0, 'l'},
          {"multiplayer", required_argument, 0, 'm'},
@@ -27108,7 +27987,7 @@ index 03f738eb63..d15733918d 100644
          {"program", optional_argument, 0, 'p'},
          {"tas", no_argument, 0, 't'},
          {"user", required_argument, 0, 'u'},
-@@ -1126,12 +1437,13 @@ int main(int argc, char** argv) {
+@@ -1126,12 +1533,13 @@ int main(int argc, char** argv) {
          {"content-update", required_argument, 0, 'U'},
          {"content-probe", no_argument, 0, 'P'},
          {"content-dump", required_argument, 0, 'D'},
@@ -27123,7 +28002,7 @@ index 03f738eb63..d15733918d 100644
          if (arg != -1) {
              switch (static_cast<char>(arg)) {
              case 'B':
-@@ -1158,6 +1470,9 @@ int main(int argc, char** argv) {
+@@ -1158,6 +1566,9 @@ int main(int argc, char** argv) {
              case 'P':
                  explicit_content_probe = true;
                  break;
@@ -27133,7 +28012,7 @@ index 03f738eb63..d15733918d 100644
              case 'c':
                  config_path = optarg;
                  break;
-@@ -1195,34 +1510,28 @@ int main(int argc, char** argv) {
+@@ -1195,34 +1606,28 @@ int main(int argc, char** argv) {
                  break;
              }
              case 'm': {
@@ -27184,7 +28063,7 @@ index 03f738eb63..d15733918d 100644
                      return 0;
                  }
                  break;
-@@ -1279,7 +1588,8 @@ int main(int argc, char** argv) {
+@@ -1279,7 +1684,8 @@ int main(int argc, char** argv) {
  
      if (explicit_content_base.has_value() != explicit_content_update.has_value() ||
          (explicit_content_probe && !explicit_content_base) ||
@@ -27194,7 +28073,7 @@ index 03f738eb63..d15733918d 100644
          LOG_ERROR(Frontend, "Supply both --content-base and --content-update");
          return 2;
      }
-@@ -1291,13 +1601,36 @@ int main(int argc, char** argv) {
+@@ -1291,13 +1697,36 @@ int main(int argc, char** argv) {
          filepath = *explicit_content_base;
      }
  #ifdef SUYU_CMD_STATIC_RECOMP
@@ -27232,7 +28111,7 @@ index 03f738eb63..d15733918d 100644
  
      // apply the log_filter setting
      // the logger was initialized before and doesn't pick up the filter on its own
-@@ -1383,6 +1716,16 @@ int main(int argc, char** argv) {
+@@ -1383,6 +1812,16 @@ int main(int argc, char** argv) {
          rom_found:;
      }
  
@@ -27249,7 +28128,7 @@ index 03f738eb63..d15733918d 100644
      // Native recompiled CPU modules, in NSO load order: rtld(0), main(1),
      // subsdk0-N(2..N+1), sdk(last). Whichever way they arrive, registering any
      // of them makes ArmRecomp run the game's CPU natively instead of dynarmic.
-@@ -1427,94 +1770,6 @@ int main(int argc, char** argv) {
+@@ -1427,94 +1866,6 @@ int main(int argc, char** argv) {
      // Preferred path: modules compiled straight into this executable. Nothing
      // to find on disk, nothing to load, and no version skew between the exe and
      // its modules.
@@ -27344,7 +28223,7 @@ index 03f738eb63..d15733918d 100644
      // Compatibility path for exports that ship recompiled_*.dll beside the exe:
      // recompiled_rtld.dll, recompiled_image.dll (main), recompiled_subsdk0.dll,
      // recompiled_sdk.dll. Skipped entirely when modules are already linked in.
-@@ -1682,6 +1937,7 @@ int main(int argc, char** argv) {
+@@ -1682,6 +2033,7 @@ int main(int argc, char** argv) {
                  Core::RecompGaps::NoteImage(base, s_recomp_modules[index].name);
              }
          });
@@ -27352,7 +28231,7 @@ index 03f738eb63..d15733918d 100644
          // A window running native recompiled code is a standalone game export,
          // not the suyu dev frontend — the window chrome (title/icon) should
          // read as the game, not the emulator.
-@@ -1715,9 +1971,24 @@ int main(int argc, char** argv) {
+@@ -1715,9 +2067,24 @@ int main(int argc, char** argv) {
  #else
          const auto exe_dir = std::filesystem::path(argv[0]).parent_path();
  #endif
@@ -27371,14 +28250,14 @@ index 03f738eb63..d15733918d 100644
 +        }
 +        const auto local_mods = std::getenv("KARTRECOMP_MODS_DIR")
 +                                    ? std::filesystem::path(std::getenv("KARTRECOMP_MODS_DIR"))
-+                                    : mods_base / (std::getenv("KARTRECOMP_NO_MODS") ? "mods-none" : "mods");
++                                    : (std::getenv("KARTRECOMP_NO_MODS") ? KartLayout::System(mods_base, "mods-none") : mods_base / "mods");
          std::error_code ec;
          std::filesystem::create_directories(local_mods, ec);
 +        KartOverlay::ModsDir() = Common::FS::PathToUTF8String(local_mods);
          if (std::filesystem::is_directory(local_mods)) {
              Common::FS::SetSuyuPath(Common::FS::SuyuPath::LoadDir, local_mods);
              LOG_INFO(Frontend, "Using local mod directory: {}",
-@@ -1732,7 +2003,11 @@ int main(int argc, char** argv) {
+@@ -1732,7 +2099,11 @@ int main(int argc, char** argv) {
      // still reports keys that are present but unusable, handled further down.
      const std::filesystem::path suyu_exe =
          installed_nand.empty() ? std::filesystem::path{} : RecordedSuyuExecutable(export_user_root);
@@ -27391,12 +28270,41 @@ index 03f738eb63..d15733918d 100644
          const auto keys_dir = Common::FS::GetSuyuPath(Common::FS::SuyuPath::KeysDir);
          std::error_code keys_ec;
          // The same two names KeyManager loads production keys from. There is no
-@@ -1783,7 +2058,20 @@ int main(int argc, char** argv) {
+@@ -1752,7 +2123,7 @@ int main(int argc, char** argv) {
+         // Same rule as the filesystem fallback: this package's own NAND wins,
+         // otherwise the installed one is read.
+         const auto registered = std::filesystem::path("system") / "Contents" / "registered";
+-        if (!HasEntries(export_user_root / "nand" / registered) &&
++        if (!HasEntries(KartLayout::System(export_user_root, "nand") / registered) &&
+             !HasEntries(installed_nand / registered)) {
+             const auto firmware_dir = installed_nand / registered;
+             const auto message = fmt::format(
+@@ -1767,6 +2138,19 @@ int main(int argc, char** argv) {
+         }
+     }
+ 
++    // kart-recomp: install-time pipeline precompilation (PrecompileAndExit). The list is checked before any window is made.
++    const char* precompile_env = std::getenv("KARTRECOMP_PRECOMPILE");
++    const std::string precompile_list = precompile_env ? precompile_env : "";
++    FileSys::VirtualFile precompile_romfs;
++    if (!precompile_list.empty()) {
++        std::ifstream list{precompile_list};
++        std::string head;
++        if (!std::getline(list, head) || !head.starts_with("# kartrecomp pipelines 1")) {
++            std::fprintf(stderr, "precompile: %s is missing or not a pipeline list\n", precompile_list.c_str());
++            return 2;
++        }
++    }
++
+     LOG_INFO(Frontend, "suyu-cmd: Initializing system...");
+     // The VFS and explicit provider outlive System, which retains their file references.
+     const auto explicit_vfs = std::make_shared<FileSys::RealVfsFilesystem>();
+@@ -1783,7 +2167,20 @@ int main(int argc, char** argv) {
          system.GetFileSystemController().CreateFactories(*system.GetFilesystem());
          if (!SuyuCli::ConfigureExplicitUpdate(system, explicit_provider,
                                                *explicit_content_base, *explicit_content_update,
 -                                              explicit_content_dump)) {
-+                                              explicit_content_dump, explicit_content_dlc)) {
++                                              explicit_content_dump, explicit_content_dlc, &precompile_romfs)) {
 +#ifdef _WIN32
 +            // kart-recomp (Windows builds): say why, as the launcher shows stderr when a test boot or a start stops (GitHub issue #8:
 +            // before, a game file that needed a key missing from prod.keys ended the process with 0xc0000094; now it just fails to open).
@@ -27413,7 +28321,7 @@ index 03f738eb63..d15733918d 100644
              return 2;
          }
          if (explicit_content_probe) {
-@@ -1797,6 +2085,28 @@ int main(int argc, char** argv) {
+@@ -1797,6 +2194,28 @@ int main(int argc, char** argv) {
      // Apply the command line arguments
      system.ApplySettings();
  
@@ -27442,7 +28350,7 @@ index 03f738eb63..d15733918d 100644
      std::unique_ptr<EmuWindow_SDL2> emu_window;
      switch (Settings::values.renderer_backend.GetValue()) {
      case Settings::RendererBackend::OpenGL_GLSL:
-@@ -1825,6 +2135,34 @@ int main(int argc, char** argv) {
+@@ -1825,6 +2244,41 @@ int main(int argc, char** argv) {
  #endif
  
      LOG_INFO(Frontend, "suyu-cmd: Window created, loading game...");
@@ -27454,6 +28362,13 @@ index 03f738eb63..d15733918d 100644
 +        Kernel::NativeServices::SetOpenUrlHandler([](const std::string& url) { return SDL_OpenURL(url.c_str()); });
 +    }
 +    // kart-recomp: native GPU shadow window (KARTRECOMP_NATIVE_GPU=shadow).
++    if (!precompile_list.empty()) {
++        if (int count = 0; SDL_Window** windows = SDL_GetWindows(&count)) {
++            for (int i = 0; i < count; ++i) SDL_HideWindow(windows[i]); // the emulated renderer's: nothing is drawn
++            SDL_free(windows);
++        }
++        PrecompileAndExit(precompile_list, precompile_romfs, explicit_vfs);
++    }
 +    if (Core::NvnHost::Enabled()) {
 +        if (Core::NvnHost::Exclusive()) {
 +            // The emulated renderer draws nothing: hide its (blank) window. Input and
@@ -27477,7 +28392,7 @@ index 03f738eb63..d15733918d 100644
      if (!explicit_content_base) {
          system.SetContentProvider(std::make_unique<FileSys::ContentProviderUnion>());
          system.SetFilesystem(std::make_shared<FileSys::RealVfsFilesystem>());
-@@ -1857,8 +2195,45 @@ int main(int argc, char** argv) {
+@@ -1857,8 +2311,45 @@ int main(int argc, char** argv) {
                                               app_display_version_override);
      }
      system.GetFileSystemController().CreateFactories(*system.GetFilesystem());
@@ -27523,7 +28438,7 @@ index 03f738eb63..d15733918d 100644
      if (static_cast<u32>(load_parameters.applet_id)) {
          // code below based off of suyu/main.cpp : GMainWindow::OnHomeMenu()
          // Inline minimal mapping (AppletIdToProgramId is in an anonymous namespace)
-@@ -1911,6 +2286,36 @@ int main(int argc, char** argv) {
+@@ -1911,6 +2402,36 @@ int main(int argc, char** argv) {
      const Core::SystemResultStatus load_result{system.Load(*emu_window, filepath, load_parameters)};
      LOG_INFO(Frontend, "suyu-cmd: system.Load returned: {}", static_cast<int>(load_result));
  
@@ -27560,7 +28475,7 @@ index 03f738eb63..d15733918d 100644
      switch (load_result) {
      case Core::SystemResultStatus::ErrorGetLoader:
          LOG_CRITICAL(Frontend, "Failed to obtain loader for {}!", filepath);
-@@ -1925,6 +2330,9 @@ int main(int argc, char** argv) {
+@@ -1925,6 +2446,9 @@ int main(int argc, char** argv) {
          LOG_CRITICAL(Frontend, "Failed to initialize VideoCore!");
          return -1;
      case Core::SystemResultStatus::Success:
@@ -27570,7 +28485,7 @@ index 03f738eb63..d15733918d 100644
          break; // Expected case
      default:
          if (static_cast<u32>(load_result) >
-@@ -2043,23 +2451,51 @@ int main(int argc, char** argv) {
+@@ -2043,23 +2567,51 @@ int main(int argc, char** argv) {
      };
  #endif
  
@@ -27631,7 +28546,7 @@ index 03f738eb63..d15733918d 100644
      system.GetCpuManager().OnGpuReady();
  
      // A game export is launched over and over by a player, always for the same
-@@ -2075,7 +2511,7 @@ int main(int argc, char** argv) {
+@@ -2075,7 +2627,7 @@ int main(int argc, char** argv) {
          Settings::values.use_disk_shader_cache.SetValue(false);
      }
  
@@ -27640,7 +28555,7 @@ index 03f738eb63..d15733918d 100644
          // Build the cached shaders on their own thread, as the Qt frontend does from its
          // emulation thread. The progress callback runs on the shader workers, so it only
          // records counts; the window belongs to this thread, which keeps it responding and
-@@ -2147,6 +2583,7 @@ int main(int argc, char** argv) {
+@@ -2147,6 +2699,7 @@ int main(int argc, char** argv) {
      // emulator stops making progress, which is the case worth seeing. The
      // status sampler hands these counters no sample at all while this owns
      // them, so there is still only one reader of them.
@@ -27648,7 +28563,7 @@ index 03f738eb63..d15733918d 100644
      const bool perf_sampling = std::getenv("SUYU_CMD_PERF_SAMPLE") != nullptr;
      std::atomic<bool> perf_sampling_run{perf_sampling};
      std::thread perf_sampler;
-@@ -2171,6 +2608,30 @@ int main(int argc, char** argv) {
+@@ -2171,6 +2724,30 @@ int main(int argc, char** argv) {
                   "PERF sampling off: the window status refresh owns the perf counters");
      }
  
@@ -27679,7 +28594,7 @@ index 03f738eb63..d15733918d 100644
      const char* capture_dir_env = std::getenv("SUYU_CMD_CAPTURE_DIR");
      const std::filesystem::path capture_dir = capture_dir_env ? capture_dir_env : "";
      if (!capture_dir.empty()) {
-@@ -2188,6 +2649,17 @@ int main(int argc, char** argv) {
+@@ -2188,6 +2765,17 @@ int main(int argc, char** argv) {
          // The wait is bounded (see EmuWindow_SDL2::WaitEvent), so this loop also
          // runs with no input, which keeps a NetPlay join or leave current in Discord.
          emu_window->WaitEvent();
@@ -27697,7 +28612,7 @@ index 03f738eb63..d15733918d 100644
  #ifdef USE_DISCORD_PRESENCE
          if (discord_enabled) {
              std::string next_state = discord_title;
-@@ -2204,12 +2676,12 @@ int main(int argc, char** argv) {
+@@ -2204,12 +2792,12 @@ int main(int argc, char** argv) {
              }
          }
  #endif
@@ -27713,7 +28628,7 @@ index 03f738eb63..d15733918d 100644
          auto pixels = std::make_shared<std::vector<u8>>(width * height * 4);
          const std::string output =
              (capture_dir / ("frame-" + std::to_string(++capture_index) + ".png")).string();
-@@ -2236,6 +2708,11 @@ int main(int argc, char** argv) {
+@@ -2236,6 +2824,11 @@ int main(int argc, char** argv) {
          next_capture += capture_interval;
      }
  
@@ -27725,7 +28640,7 @@ index 03f738eb63..d15733918d 100644
      perf_sampling_run.store(false, std::memory_order_relaxed);
      if (perf_sampler.joinable()) {
          perf_sampler.join();
-@@ -2243,7 +2720,10 @@ int main(int argc, char** argv) {
+@@ -2243,7 +2836,10 @@ int main(int argc, char** argv) {
  
      system.DetachDebugger();
      void(system.Pause());
