@@ -4,6 +4,7 @@
 
 #include <QCoreApplication>
 #include <filesystem>
+#include <utility>
 #include <QDir>
 #include <QSet>
 #include <QDirIterator>
@@ -17,6 +18,15 @@
 #include "zip_archive.h"
 
 DataLayout DataLayout::FromRoots(const QString& data, const QString& cache) { return {data, cache}; }
+
+void DataLayout::ApplyRecompLauncherData() {
+    const QString root = QDir::cleanPath(QDir::fromNativeSeparators(qEnvironmentVariable("RECOMPLAUNCHER_DATA")));
+    if (root.isEmpty() || root == QLatin1String(".")) return;
+    for (const auto& [var, sub] : {std::pair{"XDG_DATA_HOME", "/data"}, std::pair{"XDG_CONFIG_HOME", "/config"}, std::pair{"XDG_CACHE_HOME", "/cache"}}) {
+        QDir().mkpath(root + QLatin1String(sub));
+        qputenv(var, (root + QLatin1String(sub)).toUtf8());
+    }
+}
 
 QString DataLayout::PortableRoot() { return QDir::cleanPath(QCoreApplication::applicationDirPath() + "/userdata"); }
 

@@ -16,6 +16,7 @@
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
+    DataLayout::ApplyRecompLauncherData(); // under RecompLauncher: data, settings and caches go in its folder
     const QStringList a = app.arguments().mid(1);
     if (a.value(0) == QLatin1String("ctgp-convert") && a.size() == 5) {
         CtgpConvert::Options options;

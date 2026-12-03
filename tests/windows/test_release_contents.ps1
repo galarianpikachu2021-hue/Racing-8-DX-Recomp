@@ -4,7 +4,7 @@ param([Parameter(Mandatory = $true)][string]$Dir, [switch]$RequirePlugins)
 $d = (Resolve-Path $Dir).Path
 $fail = @()
 foreach ($f in 'kartrecomp.exe', 'kartrecomp-setup.exe', 'kartrecomp-build.exe', 'engine\mk8d-engine.exe', 'engine\ENGINE_VERSION', 'tools\kartrecomp-export.exe',
-               'toolchain\bin\clang.exe', 'toolchain\bin\ld.lld.exe', 'data\mk8d-3.0.4\hot_blocks.txt', 'data\mk8d-3.0.4\ui_cmn_hashes.txt', 'data\mk8d-4.0.1\hot_blocks.txt', 'README-WINDOWS.txt', 'Collect-Logs.cmd', 'Diagnose-System.ps1') {
+               'toolchain\bin\clang.exe', 'toolchain\bin\ld.lld.exe', 'data\mk8d-3.0.4\hot_blocks.txt', 'data\mk8d-3.0.4\ui_cmn_hashes.txt', 'data\mk8d-4.0.1\hot_blocks.txt', 'README-WINDOWS.txt', 'Collect-Logs.cmd', 'Diagnose-System.ps1', 'recomplauncher.json') {
     if (-not (Test-Path "$d\$f")) { $fail += "missing $f" }
 }
 # every data file the repository has for a supported update (CTGP roots, menu-merge hashes, ...), not only the ones listed above
@@ -15,6 +15,14 @@ if (Test-Path $repoData) {
             if (-not (Test-Path "$d\data\$($_.Name)\$($f.Name)")) { $fail += "missing data\$($_.Name)\$($f.Name)" }
         }
     }
+}
+# recomplauncher.json: valid, and its programs are the Windows ones that are in the folder
+if (Test-Path "$d\recomplauncher.json") {
+    try {
+        $rl = Get-Content "$d\recomplauncher.json" -Raw | ConvertFrom-Json
+        foreach ($p in @($rl.prepare.program) + @($rl.start.program)) { if (-not (Test-Path "$d\$p")) { $fail += "recomplauncher.json names $p, which is not in the folder" } }
+        if ($rl.repo -ne 'galarianpikachu2021-hue/Racing-8-DX-Recomp') { $fail += 'recomplauncher.json: wrong repo' }
+    } catch { $fail += "recomplauncher.json is not valid JSON: $_" }
 }
 # ENGINE_VERSION must be the stamp compiled into the engine (Setup compares the game against it)
 if ((Test-Path "$d\engine\ENGINE_VERSION") -and (Test-Path "$d\engine\mk8d-engine.exe")) {
