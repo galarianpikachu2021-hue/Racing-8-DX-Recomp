@@ -5,6 +5,8 @@
 //   kartrecomp-setup ctgp-convert <CTGP zip> <game UI dump dir> <out mod dir> <baseline hashes>   (support: the launcher's CTGP import)
 // Uses the XDG data folders (or XDG_DATA_HOME / XDG_CACHE_HOME). Exit codes: 0 built and verified, 1 failed (reason on stderr).
 #include <QCoreApplication>
+#include <QFile>
+#include <QFileInfo>
 #include <cstdio>
 
 #include "ctgp_convert.h"
@@ -40,35 +42,70 @@ int main(int argc, char** argv) {
         return 0;
     }
     SetupInputs in;
-    for (int i = 0; i + 1 < a.size(); i += 2) {
-        if (a[i] == "--base") in.base = a[i + 1];
-        else if (a[i] == "--update") in.update = a[i + 1];
-        else if (a[i] == "--keys") in.keys = a[i + 1];
-        else if (a[i] == "--firmware") in.firmware = a[i + 1];
-        else if (a[i] == "--dlc") in.dlc << a[i + 1];
-        else if (a[i] == "--patch") in.patches << a[i + 1];
-        else if (a[i] == "--exefs") in.exefs = a[i + 1];
-        else if (a[i] == "--romfs") in.romfs = a[i + 1];
-        else { std::fprintf(stderr, "unknown argument %s\n", qPrintable(a[i])); return 1; }
+    bool launcher_mode = false; // --recomplauncher: RecompLauncher's setup step (progress lines "progress 0.4 text", the player's files stay)
+    QStringList args;
+    for (const QString& x : a) { // "--opt=value" and "--opt value" both
+        const int eq = x.startsWith(QLatin1String("--")) ? x.indexOf(QLatin1Char('=')) : -1;
+        if (eq > 0) args << x.left(eq) << x.mid(eq + 1);
+        else args << x;
+    }
+    for (int i = 0; i < args.size(); ++i) {
+        if (args[i] == "--recomplauncher") { launcher_mode = true; in.keepOriginals = true; continue; }
+        if (args[i] == "--keep-originals") { in.keepOriginals = true; continue; }
+        if (i + 1 >= args.size()) { std::fprintf(stderr, "unknown argument %s\n", qPrintable(args[i])); return 1; }
+        const QString& v = args[i + 1];
+        if (args[i] == "--base") in.base = v;
+        else if (args[i] == "--update") in.update = v;
+        else if (args[i] == "--keys") in.keys = v;
+        else if (args[i] == "--firmware") in.firmware = v;
+        else if (args[i] == "--dlc") in.dlc << v;
+        else if (args[i] == "--patch") in.patches << v;
+        else if (args[i] == "--exefs") in.exefs = v;
+        else if (args[i] == "--romfs") in.romfs = v;
+        else { std::fprintf(stderr, "unknown argument %s\n", qPrintable(args[i])); return 1; }
+        ++i;
     }
     const bool nsp = !in.base.isEmpty() && !in.update.isEmpty() && !in.keys.isEmpty() && !in.firmware.isEmpty();
     const bool decrypted = !in.exefs.isEmpty() && !in.romfs.isEmpty();
     if (!nsp && !decrypted) {
         std::fprintf(stderr, "or (decrypted files, no keys or firmware): kartrecomp-setup --exefs <code folder> --romfs <data folder or romfs.bin>\n");
-        std::fprintf(stderr, "usage: kartrecomp-setup --base <base.nsp> --update <update.nsp> --keys <prod.keys> --firmware <dir|zip> [--dlc <x.nsp>]... [--patch split60]\n");
+        std::fprintf(stderr, "usage: kartrecomp-setup --base <base.nsp> --update <update.nsp> --keys <prod.keys> --firmware <dir|zip> [--dlc <x.nsp>]... [--patch split60] [--recomplauncher]\n");
         return 1;
     }
     if (Storage::Missing()) {
         std::fprintf(stderr, "The game is kept in %s (the launcher's Storage tab), which is not there.\n", qPrintable(Storage::Chosen()));
         return 1;
     }
-    const auto result = RunSetupPipeline(in, DataLayout::Default(), BuilderPaths::Detect(), [](int permille, const QString& text) {
-        std::printf("PROGRESS %d %s\n", permille, qPrintable(text));
+    const DataLayout layout = DataLayout::Default();
+    const BuilderPaths paths = BuilderPaths::Detect();
+    // RecompLauncher runs this step again after every release and whenever the player changes their copy: when the game was built for this
+    // engine from the same files, say so and stop. The fingerprint is written after a build has finished.
+    const QString fingerprint_path = layout.moduleDir() + QStringLiteral("/recomplauncher.inputs");
+    QString fingerprint;
+    if (launcher_mode) {
+        for (const QString& f : QStringList{in.base, in.update, in.keys, in.exefs, in.romfs} + in.dlc)
+            if (!f.isEmpty()) fingerprint += QFileInfo(f).fileName() + QLatin1Char(':') + QString::number(QFileInfo(f).size()) + QLatin1Char('\n');
+        fingerprint += in.patches.join(QLatin1Char(',')) + QLatin1Char('\n') + paths.engineVersion;
+        QFile old(fingerprint_path);
+        if (IsBuilt(layout, paths.engineVersion) && old.open(QIODevice::ReadOnly) && old.readAll() == fingerprint.toUtf8()) {
+            std::printf("progress 1 Already built\n");
+            return 0;
+        }
+        QFile::remove(fingerprint_path);
+    }
+    const auto result = RunSetupPipeline(in, layout, paths, [launcher_mode](int permille, const QString& text) {
+        if (launcher_mode) std::printf("progress %.3f %s\n", permille / 1000.0, qPrintable(text));
+        else std::printf("PROGRESS %d %s\n", permille, qPrintable(text));
         std::fflush(stdout);
     }, nullptr);
     if (!result.ok) {
         std::fprintf(stderr, "%s\n", qPrintable(result.message));
+        if (launcher_mode) std::printf("%s\n", qPrintable(result.message)); // the last lines the player sees
         return 1;
+    }
+    if (launcher_mode) {
+        QFile out(fingerprint_path);
+        if (out.open(QIODevice::WriteOnly)) out.write(fingerprint.toUtf8());
     }
     return 0;
 }

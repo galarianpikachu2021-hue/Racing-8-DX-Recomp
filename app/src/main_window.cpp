@@ -196,7 +196,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // Updates from the project's GitHub releases: checked at start-up at most once a day, or with the button on the Play tab.
     updater = new Updater(this);
     connect(updater, &Updater::log, this, [this](const QString& line) { log_view->appendPlainText(line); });
-    QTimer::singleShot(1500, this, [this] { updater->check(true); });
+    // Under RecompLauncher (it sets RECOMPLAUNCHER=1) the launcher installs and updates the game: no self-update here.
+    const bool under_recomplauncher = qEnvironmentVariable("RECOMPLAUNCHER") == QLatin1String("1");
+    if (!under_recomplauncher) QTimer::singleShot(1500, this, [this] { updater->check(true); });
 
     connect(&game, &QProcess::readyReadStandardOutput, this, [this] {
         appendLog(QString::fromUtf8(game.readAllStandardOutput()));
@@ -341,12 +343,17 @@ QWidget* MainWindow::buildPlayTab() {
     auto* update_button = new QPushButton(tr("Check for updates"));
     connect(update_button, &QPushButton::clicked, this, [this] { updater->check(false); });
     buttons->addWidget(update_button);
+    if (qEnvironmentVariable("RECOMPLAUNCHER") == QLatin1String("1")) { // RecompLauncher installs and updates the game
+        update_button->setText(tr("RecompLauncher keeps this up to date"));
+        update_button->setEnabled(false);
+    }
     // Which releases the launcher offers: full releases only, or betas as well (they are tried by testers first and can be rough).
     auto* channel_combo = new QComboBox;
     channel_combo->addItem(tr("Updates: releases only"), QStringLiteral("release"));
     channel_combo->addItem(tr("Updates: releases and betas"), QStringLiteral("beta"));
     channel_combo->setToolTip(tr("Betas are test versions: they arrive earlier and may have bugs. Switching back to releases only keeps what you "
                                  "have; the launcher offers the next full release."));
+    if (qEnvironmentVariable("RECOMPLAUNCHER") == QLatin1String("1")) channel_combo->setEnabled(false);
     channel_combo->setCurrentIndex(Updater::channel() == QLatin1String("beta") ? 1 : 0);
     connect(channel_combo, &QComboBox::currentIndexChanged, this, [this, channel_combo] {
         Updater::setChannel(channel_combo->currentData().toString());

@@ -76,3 +76,10 @@ Engine (fork, uncommitted diffs; must be exported to `patches/suyu/` before the 
   the compiler's feature macros, so a lower level only drops them (same results, slower). Compiled one real unit at v2 and v3: both build.
 - The engine is baseline x86-64 (+SSE4.1); its native-function FMA code now turns itself off at run time on a CPU without FMA.
 - Not tested on a real non-AVX2 CPU (none here); the reporter of #56 was asked for their CPU. Stamp changes to a3f578ab43-abi6 (engine patch).
+
+## RecompLauncher (issue #39, 2026-12-02)
+`recomplauncher.json` (repo root, copied into the AppImage's root by `packaging/make-release-appimage.sh`) gives RecompLauncher Easy Setup: the player's base game,
+update, prod.keys, firmware folder and optional DLC are passed to `AppRun setup --recomplauncher ...` (progress lines `progress 0.4 text`; "Already built" when the
+same files were built for this engine; the player's files are hard-linked or copied, never moved) and the game starts with `AppRun play`. With
+`RECOMPLAUNCHER_DATA` set, `AppRun` puts everything (data, config, cache) under it. Under `RECOMPLAUNCHER=1` the launcher does not update itself.
+Checked against the schema (jsonschema); the whole flow was run by hand here, not through RecompLauncher itself (not installed).
