@@ -1,9 +1,8 @@
 # Native GPU: design and progress
 
 Goal: render MK8D by translating its **NVN** graphics API calls directly into a host graphics API
-(Vulkan on desktop and Android, Metal on Apple), with no emulated Maxwell GPU. The CPU side is already
+(Vulkan on desktop, Metal on Apple), with no emulated Maxwell GPU. The CPU side is already
 native (strict static recomp), so this is the last big emulation layer between the game and the hardware.
-It is also what makes an Android/ARM port realistic.
 
 ## Where the boundary is (verified ##########)
 
@@ -65,7 +64,7 @@ game (static C)  --NVN call-->  dispatcher host hook  -->  nvn-host (our C++)
                                                             |   (suyu's shader_recompiler, offline + cached)
                                                             |   -> MSL via SPIRV-Cross for Metal
                                                             '-- backend interface
-                                                                 |-- Vulkan (desktop, Android)
+                                                                 |-- Vulkan (desktop)
                                                                  '-- Metal (Apple)
 ```
 
@@ -97,13 +96,7 @@ Key decisions:
 | 4 | Programs (shader translation and cache), state objects, draws, so the first real game draw renders natively | in progress: shaders translate (99.9 %) |
 | 5 | Pre-recorded command buffers, sync, barriers; a full frame equal to the emulated reference | |
 | 6 | Remove the emulated GPU from the build; performance | |
-| 7 | Android (Vulkan) port of the runtime; Metal backend | |
-
-## Android / ARM note
-
-The recompiler emits portable C, so the same generated game code compiles for arm64 Android unchanged.
-Android needs the runtime (services, input, audio) built for Android plus the Vulkan backend above. Metal
-reuses the backend interface with SPIR-V → MSL.
+| 7 | Metal backend | |
 
 ## Phase 2 notes (shadow stage, ##########)
 

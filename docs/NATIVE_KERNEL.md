@@ -247,7 +247,7 @@ should be done event type by event type with `nkcheck.sh` after each.
 
 ## Stage 6 done for Linux: the emulated kernel's machinery is out of the build (2026-11-19)
 
-`KARTRECOMP_RUNTIME_KERNEL_ONLY` (CMake option, on by default for Linux; Windows and Android keep the emulated kernel until the
+`KARTRECOMP_RUNTIME_KERNEL_ONLY` (CMake option, on by default for Linux; Windows keeps the emulated kernel until the
 runtime kernel is tested there, COOPERATE.md) builds the engine with the game always on the runtime kernel. In order:
 
 | step | left out of the build | stands in |
@@ -294,7 +294,6 @@ engine to the runtime-kernel-only build. With both shipped platforms on it, the 
   `KARTRECOMP_NATIVE_KERNEL=0` does nothing any more.
 - **CMake:** the two options and their filters are gone; `core` always builds the lite kernel objects (`k_*_lite.cpp`).
 - **Kept on purpose:** the library code the runtime drives (profile manager, Mii manager, file-system controllers, font loader, settings
-  tables, `hid_core`, `audio_core`, kernel object types those still use), and video_core's shader recompiler. Android (patch 0003)
-  still expects the emulated kernel: it does not build from this source until it moves to the runtime kernel too.
+  tables, `hid_core`, `audio_core`, kernel object types those still use), and video_core's shader recompiler.
 - Checked after the deletion: every engine target builds; 1P races on 4.0.1 and 3.0.4, Wireless Play hosting a room and Nextendo
   Online Play (see `local/exp/postdelete.sh` and docs/NATIVE_ENGINE.md "Plan status").

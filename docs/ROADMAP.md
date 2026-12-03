@@ -79,11 +79,9 @@ The Storage tab stays its own tab for these (it already shows where the game is 
 
 ## Later
 - Rebuild the game's hot logic natively, one function at a time (docs/NATIVE_ENGINE.md "Docket"); each gives under 1%.
-- Android: patch 0003 still expects the emulated kernel (deleted 2026-11-28); it needs the runtime kernel before it builds again.
 - Custom frame rates above 60 (the simulation is tied to 60 Hz; needs game-side patches generated from the user's own game).
 - Mii editor (CharInfo records with correct CRCs in the system save).
 - More CTGP DX features (cup-screen rows, speedometer; the pack's own code is 32-bit and cannot run in this build).
-- Android (Snapdragon handhelds, dual-screen): the renderer and shader translation are backend-neutral.
 - Bloom at 150%/200% render scale.
 
 ## Open technical issues

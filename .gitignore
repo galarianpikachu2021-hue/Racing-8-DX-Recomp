@@ -57,3 +57,6 @@ mk8d.pre-*
 
 # Profiles are release assets, never committed (docs/PGO.md)
 data/mk8d-*/game.profdata
+
+# AI working folders
+.superpowers/

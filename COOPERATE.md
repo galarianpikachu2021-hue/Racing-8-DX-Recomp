@@ -381,3 +381,5 @@ runtime-kernel-only guards (now `#else` blocks in hle_ipc.cpp, server_manager.cp
 (0x12) was not answered by the runtime**, so a new save stopped at "Select a Mii" -> "Create a Mii" (2128-0002, terminate result
 0x2a2). That one affects Linux as well; it is answered now like the emulated applet did (random Mii added). Results and stamp
 `e2f4625381-abi6` are in the commit message. The zip is on the BETA-0.2.5-6 pre-release (the maintainer asked for it).
+
+Note (2026-12-02): the Android patch 0003 was deleted. The engine stamp (sha256 of patches/suyu/*.patch) of main is now ad2e349135-abi6; the released Linux AppImage still carries a3f578ab43-abi6 (hashed with 0003). Windows builds from main get the new stamp.

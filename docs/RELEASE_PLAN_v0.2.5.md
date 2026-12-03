@@ -38,8 +38,8 @@ Engine (fork, uncommitted diffs; must be exported to `patches/suyu/` before the 
 2. **3.0.4 pipeline list:** record one (a TAS pass over every cup, as for 4.0.1), or ship precompile for 4.0.1 only.
 3. **Nextendo:** label it "experimental" in the launcher and notes (a race with other players is untested; friend-room joining may not
    work), and whether to wait for Nextendo's answer on the self-signed MK8 server key before release.
-4. **Android:** patch 0003 no longer builds against the trimmed engine. Drop it from this release (keep the patch file for later) or
-   remove it.
+4. **Android:** the port is removed (patch 0003 and the branch were deleted 2026-12-02). (Was: drop it from this release or
+   remove it.)
 5. **Version and stamp:** "v0.2.5" final. A new engine stamp is unavoidable (engine code changed), so every player's Setup rebuilds
    the game once; say so at the top of the notes.
 

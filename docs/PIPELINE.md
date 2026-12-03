@@ -86,7 +86,7 @@ straight on a newer distro only runs on that glibc or newer (`make-release-appim
   module (no coverage there).
 - Where the cost comes from: a clang build with EVERYTHING at -O2 measured the same as the tiered one (effects race 41,639 vs
   42,117 core-0 samples, plain race 38,386 vs 37,438; gcc 40,944 / 36,316). So the tiers cost ~nothing; clang's code for these
-  blocks is ~3% slower than gcc's. Default for the pipeline (and the only option on Android): clang tiered. Desktop users who
+  blocks is ~3% slower than gcc's. Default for the pipeline: clang tiered. Desktop users who
   want the last 3% can build with gcc -O2 (~205 CPU-min).
 
 ## Modules as shared libraries (spike, 2026-11-04)

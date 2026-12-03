@@ -21,7 +21,7 @@ Windows work happens). Read `CLAUDE.md`, `docs/NATIVE_GPU.md` (renderer), `docs/
 Windows binaries are **built locally on the maintainer's Windows PC** with Visual Studio 2022 Build Tools, CMake, Ninja, the Vulkan SDK and
 Qt 6.7 (zlib built from source, static, /MD). GitHub Actions (`.github/workflows/windows-engine.yml`) still has the exact recipe (jobs `engine`,
 `toolchain`, `launcher`, `ffx-prepared`, `plugins`, `bundle`) but **runs only by hand**, because Actions minutes may be billed.
-The engine source of truth is `patches/suyu/0001..0003` applied to the pinned upstream by `packaging/windows/fetch-fork.sh`; to change engine
+The engine source of truth is `patches/suyu/0001..0002` applied to the pinned upstream by `packaging/windows/fetch-fork.sh`; to change engine
 code either edit the fork after running that script, or edit the patch hunks (no empty context lines: Windows checkouts are CRLF).
 The engine stamp is passed explicitly: Windows releases keep `9586f9ea01-abi6` as long as generated code and the module ABI do not change, so
 players' built games stay valid. `COOPERATE.md` holds the current build-and-hand-over instructions (the zip goes on the USB drive
