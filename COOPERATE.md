@@ -413,3 +413,5 @@ runtime-kernel-only guards (now `#else` blocks in hle_ipc.cpp, server_manager.cp
 (0x12) was not answered by the runtime**, so a new save stopped at "Select a Mii" -> "Create a Mii" (2128-0002, terminate result
 0x2a2). That one affects Linux as well; it is answered now like the emulated applet did (random Mii added). Results and stamp
 `e2f4625381-abi6` are in the commit message. The zip is on the BETA-0.2.5-6 pre-release (the maintainer asked for it).
+
+Windows (2026-12-04): ultrawide menus are 16:9 in the middle with chequered flag bars (engine: DrawFlagBars in vk_shadow_backend.cpp, folded into patch 0001; stamp now 649f9f6e45-abi6) and the launcher's ultrawide UI layouts now change only UI/cmn/race.sarc (aspect_ui.cpp; signature tag layouts:race-only), so menus are not stretched. --play also makes the ultrawide layouts when they are missing. Windows DLSS: Set up NVIDIA DLSS button (plugins/dlss/install-windows.ps1). Not on the v0.2.5 release; for 0.2.5b.

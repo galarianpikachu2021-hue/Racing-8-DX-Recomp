@@ -762,8 +762,12 @@ void MainWindow::launch() {
         status_label->setText(tr("Preparing your mods… the game starts when it is done."));
         return;
     }
+    // The ultrawide UI layouts are made when the Aspect ratio row changes; a start without the window (--play) or an old config may
+    // not have them yet: they are made first as well.
+    const double ui_aspect = wantedUiAspect();
+    const bool aspect_missing = ui_aspect > 0.0 && !package.root().isEmpty() && ModAddon::NeedsAspectUi(package.root(), ui_aspect);
     if (!package.root().isEmpty() && !importing && merges_this_start < 2 &&
-        (ModAddon::NeedsMenuMerge(package.root()) || ModAddon::NeedsTextMerge(package.root()))) {
+        (ModAddon::NeedsMenuMerge(package.root()) || ModAddon::NeedsTextMerge(package.root()) || aspect_missing)) {
         const bool menus = ModAddon::NeedsMenuMerge(package.root());
         start_after_merge = true;
         ++merges_this_start;
