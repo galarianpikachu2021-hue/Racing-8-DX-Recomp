@@ -30,7 +30,7 @@ Everything above is a row in the F10 menu. The launcher's Enhancements tab sets 
 | FSR 3.1 upscaling plugin, FSR 3 frame generation plugin | working on AMD (RDNA 4) / Vulkan; the SDK is fetched, never committed |
 | Built-in frame interpolator | working |
 | HDR10 output | working (needs the display in HDR mode) |
-| **DLSS upscaling / DLSS frame generation** | Windows: tested by the maintainer on an NVIDIA PC (you build the plugin yourself). Linux: the launcher's **Set up NVIDIA DLSS** button builds it on your PC; **not yet run on an NVIDIA GPU on Linux** |
+| **DLSS upscaling / DLSS frame generation** | Windows: tested by the maintainer on an NVIDIA PC; the launcher's **Set up NVIDIA DLSS** button builds the plugin on your PC (needs the free Visual Studio Build Tools). Linux: the launcher's **Set up NVIDIA DLSS** button builds it on your PC; **not yet run on an NVIDIA GPU on Linux** |
 | **FSR 4.1.2** (Windows) | AMD's official Vulkan release (SDK 2.4.0, 2026-10-28): plugin in the Windows zip (AMD's signed DLLs, unmodified, with their licence), **not yet run on an RX 9000**; model select (FP8 / INT8 / lightweight INT8) in the in-game menu. See `docs/WINDOWS_PLUGINS.md` |
 | Linux (AppImage, launcher with updater, mods) | working; built on Ubuntu 22.04, so it needs glibc 2.35+ (Ubuntu 22.04+, Fedora, SteamOS, Debian 12+) |
 | Windows | supports Windows 10/11 64-bit (portable zip, built locally with MSVC) |

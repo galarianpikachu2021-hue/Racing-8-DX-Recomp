@@ -220,6 +220,10 @@ int Generate(double aspect, const QStringList& source_dirs, const QString& vanil
     while (it.hasNext()) {
         const QString path = it.next();
         const QString rel = vanilla.relativeFilePath(path);
+        // Only the race HUD is made wide: menus, the title and loading screens keep the game's own 16:9 layouts, which the engine shows
+        // in the middle of the window with chequered flag bars at the sides (a race frame is the only wide one).
+        // (16:10, narrower than 16:9, still changes every layout: the 16:9 picture would otherwise have bars above and below.)
+        if (s < 1.0 && rel != QLatin1String("race.sarc")) continue;
         // The archive a mod already replaces (the first in load order) is the one to adapt, else the game's own.
         QString src = path;
         for (const QString& mod : source_dirs) {

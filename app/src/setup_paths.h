@@ -17,6 +17,9 @@ struct DataLayout {
     static QString ConfigRoot();   // the launcher's and the engine's settings folder
     static DataLayout Default();  // the folder chosen on the Storage tab (storage.h), else Standard()
     static DataLayout Standard(); // honours XDG_DATA_HOME / XDG_CACHE_HOME
+    /// RecompLauncher (RECOMPLAUNCHER_DATA set): everything goes under that folder, like packaging/AppRun.release does on Linux
+    /// (data/, config/, cache/ below it). Called first thing by the launcher and the setup tool; children inherit it.
+    static void ApplyRecompLauncherData();
 
     QString content() const { return dataRoot + "/content"; }
     QString base() const { return content() + "/base.nsp"; }

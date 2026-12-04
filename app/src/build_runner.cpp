@@ -108,7 +108,8 @@ qint64 BuildRunner::AvailableMemoryBytes() {
 }
 
 int BuildRunner::JobsForRam(qint64 availableBytes, int threads) {
-    if (availableBytes < 3 * kGiB) return 0;
+    // From 2 GB free one job at a time (slow, but it builds): #52 was refused at just under 3 GB on Windows.
+    if (availableBytes < 2 * kGiB) return 0;
     // Every logical thread counts (hyper-threads included), but 15% stay free so the PC remains usable while it builds.
     const qint64 cpuJobs = std::max<qint64>(1, static_cast<qint64>(threads) * 85 / 100);
     return static_cast<int>(std::max<qint64>(1, std::min<qint64>(cpuJobs, availableBytes / (2 * kGiB))));

@@ -469,7 +469,7 @@ QStringList AspectSources(const QString& root) {
 }
 
 QString AspectSignature(const QString& root, double aspect) {
-    QString sig = QStringLiteral("aspect:%1\nupdate:%2\n").arg(aspect, 0, 'f', 4).arg(UpdateId(root));
+    QString sig = QStringLiteral("aspect:%1\nupdate:%2\nlayouts:race-only\n").arg(aspect, 0, 'f', 4).arg(UpdateId(root));
     for (const auto& mod : AspectSources(root)) {
         QDirIterator it(QDir(mod).filePath(QStringLiteral("romfs/UI/cmn")), {QStringLiteral("*.sarc"), QStringLiteral("*.szs")}, QDir::Files,
                         QDirIterator::Subdirectories);

@@ -1,5 +1,37 @@
+# Windows session result: v0.2.5 from main (Windows session, 2026-12-02)
+
+## Windows: v0.2.5 final uploaded (2026-12-02)
+
+`KartRecomp-windows-x64.zip` (+ `.sha256` 2c9273490edd...) is on the v0.2.5 release, built from main d520903, engine stamp `577862b426-abi6` (main's patches plus Windows-only fixes folded into 0001/0002: `GetFreeSpace` macro clash, `__builtin_return_address` and shadowed locals on MSVC, FMA guard via cpuid on MSVC). Compile floor lowered to 2 GB free (#52). Fresh Setup from the zip, then a 1P race: about 60 fps, 0 dropped frames, 0 failed shaders, no Critical lines. Not re-tested on this build: Wireless Play with two players, a full Grand Prix to the ceremony, DLSS (earlier builds only). Please commit `wl2.py`/`gptas.py` under `tools/`.
+
+
+Built from `main` 8a9a32d + the Windows commits below, **engine stamp cd927475cf-abi6** (differs from your db0dbe1b85 because three Windows
+fixes are folded into 0001/0002; please take them). Zip: stamp cd927475cf-abi6, 3429 files, no game/NVIDIA files, `tests/windows` pass, 20/20 ctest.
+
+Needed to compile with MSVC (all in the patches now):
+- `GetFreeSpace` is a Windows macro (winbase.h): `kart_runtime/services/filesystem.h` + `native_fs_backend.cpp` renamed the method to `GetFreeSpaceBytes`.
+- `vk_shadow_backend.cpp` ubo late check: the local `first` shadowed another (`/we4456`): renamed `first_diff`.
+- `native_game_fns.cpp`: the replacement uses FMA; it now returns early (game code runs) when `Common::g_cpu_caps.fma` is false. Affects Linux CPUs without FMA too.
+- 0002 on a CRLF checkout (`core.autocrlf=true`) fails to apply (`k_thread.cpp`, `ssl_types.h`); LF works (what fetch-fork.sh does with autocrlf false).
+
+Tested on Windows (NVIDIA, 5-minute runs unless noted):
+- Setup end to end on an old-layout data folder: migration into `system\` OK (saves, Miis, keys found), pipelines 5498/5498, game built and boots.
+- 1P race 60.0 fps (0/45 s under 58), 4P 59.7 fps avg (min 50.5), mods off.
+- CTGP DX (#28): 188 courses, 40 cups, 162 hooks; L/R on the cup screen scrolls one cup per press and stays; the extra cups show with their track pictures and platform label; a CTGP track races. Cup/track *names* are blank with an October import (the pack's `CTGPText.msbt` is not in the merged message files): "Update CTGP DX data..." in the Mods tab is the fix (not run).
+- Squeaky Clean Sprint (#43) at 4K and 1440p on NVIDIA: picture normal, no crash.
+
+Windows launcher changes in the same commits: free-RAM floor 2 GB (#52), build for the PC's CPU level (v2/v3 by cpuid; AVX2 PCs unchanged, stamp unchanged for v3; Play is off when the game was built for a newer CPU), tests.
+
+Not tested here: Wireless Play, full Grand Prix to the ceremony, DLSS, non-AVX2 build (code path only), Nextendo sign-in, emu import from Eden.
 # Windows session: build the v0.2.5 zip from `main` (Linux session, 2026-12-02)
 
+Later the same day (Windows session, same build): everything below was run with real files, DLSS built locally from NVIDIA's public SDK (kept out of the zip):
+- **DLSS (#42, Windows/RTX A4500, 4.0.1, 67% at 4K, 1P):** `upscaler 'dlss' ready`, `camera matrix found`, `render scale on (race)`; 60 fps. Picture: static frames equal native; **in motion (mid-straight, frame 6100) the checker lines on the track and the crowd are smeared compared with native**, FSR 3 at the same settings is softer than native but cleaner than DLSS on the crowd; DLSS presets K and M (`model=K|M` in `kartrecomp_overlay.ini`) sharpen the crowd, the track-line smear stays with every temporal upscaler. Plugin and engine are your merged sources (no Windows changes). If Linux/RTX shows the same frame crisper, the difference is in the NVIDIA runtime (SDK `main` today) or driver; full-size crops are in the Windows session only.
+- **DLC (#32):** Booster Course Pass NSP (`--content-dlc`): the Golden Dash Cup and its courses show on the cup screen (Up from the base cups), Paris Promenade races at 60 fps, no crash. (Without `--content-dlc` the game says the pass is not owned; the launcher passes it.)
+- **CTGP DX (#28):** after a fresh import (`kartrecomp-setup ctgp-convert`, 3.0.4) the cup screen has the real CTGP icons, cup and track names, L/R/X arrows; a CTGP cup raced at 60 fps. The blank names seen earlier came from an October import.
+- **Non-AVX2 build:** `KARTRECOMP_MARCH=x86-64-v2` Setup builds (module.json `"isa": "x86-64-v2"`), races at 58-60 fps here.
+- **Vulkan validation layer, 110 s race:** one kind only: `VUID-VkGraphicsPipelineCreateInfo-Input-08733` ten times (vertex attribute `R8G8B8A8_UINT` at location 6 where the shader reads a float vec4).
+- **Wireless Play, two instances on one PC** (host `KARTRECOMP_ROOM_HOST`, guest `KARTRECOMP_ROOM=nick@127.0.0.1:24872`, separate `XDG_*` folders): both join the room, `ldn:u` starts in the room, the guest's scan receives the host's `ScanResp` every second, Create Room reaches the room settings, the guest picks its racer and reaches the lobby pit. **Not finished: the host's room settings screen keeps "OK" greyed with `make-menu-tas.py --wireless` taps, so I could not get both players into the pit together.** Your `wl2.py` and `gptas.py` (named in docs/RELEASE_PLAN_v0.2.5.md) are not in the repo: please commit them under `tools/` so the Windows session can run exactly your scripts.
 `main` now has everything for v0.2.5 on the Linux side (merge of `windows-port` d7ffa41 included; PRs #53 and #54 merged on GitHub).
 **Engine stamp `a3f578ab43-abi6`** (`cat patches/suyu/*.patch | sha256sum | cut -c1-10` + `-abi6`; the patches are re-exported, **0004 is gone,
 folded into 0001/0002**: use `packaging/windows/fetch-fork.sh` on an empty folder; it applies the three files). Release candidate AppImage
@@ -383,3 +415,4 @@ runtime-kernel-only guards (now `#else` blocks in hle_ipc.cpp, server_manager.cp
 `e2f4625381-abi6` are in the commit message. The zip is on the BETA-0.2.5-6 pre-release (the maintainer asked for it).
 
 Note (2026-12-02): the Android patch 0003 was deleted. The engine stamp (sha256 of patches/suyu/*.patch) of main is now ad2e349135-abi6; the released Linux AppImage still carries a3f578ab43-abi6 (hashed with 0003). Windows builds from main get the new stamp.
+Windows (2026-12-04): ultrawide menus are 16:9 in the middle with chequered flag bars (engine: DrawFlagBars in vk_shadow_backend.cpp, folded into patch 0001; stamp now 649f9f6e45-abi6) and the launcher's ultrawide UI layouts now change only UI/cmn/race.sarc (aspect_ui.cpp; signature tag layouts:race-only), so menus are not stretched. --play also makes the ultrawide layouts when they are missing. Windows DLSS: Set up NVIDIA DLSS button (plugins/dlss/install-windows.ps1). Not on the v0.2.5 release; for 0.2.5b.

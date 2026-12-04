@@ -1,0 +1,112 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Racing 8 DX Recomp",
+  "repo": "galarianpikachu2021-hue/Racing-8-DX-Recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Mario Kart 8 Deluxe base game (.nsp, dumped from your own Switch)",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "nsp"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "update",
+      "label": "Its update, version 4.0.1 or 3.0.4 (.nsp)",
+      "role": "update",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "nsp"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "keys",
+      "label": "prod.keys from your own Nintendo Switch",
+      "role": "key",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "keys"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "firmware",
+      "label": "Your Switch's firmware (the folder of .nca files, or a .zip of it)",
+      "help": "Used for the game's fonts and Mii data. Dumped from your own console.",
+      "role": "other",
+      "formats": [
+        {
+          "type": "folder"
+        },
+        {
+          "type": "file",
+          "extensions": [
+            "zip"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dlc1",
+      "label": "Booster Course Pass DLC (.nsp), if you have it",
+      "role": "dlc",
+      "optional": true,
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "nsp"
+          ]
+        }
+      ]
+    }
+  ],
+  "prepare": {
+    "program": [
+      "kartrecomp-setup.exe"
+    ],
+    "args": [
+      "--recomplauncher",
+      "--base={input:game}",
+      "--update={input:update}",
+      "--keys={input:keys}",
+      "--firmware={input:firmware}",
+      "--dlc={input:dlc1}"
+    ],
+    "label": "Building your game from your files (about 5 to 15 minutes; your files are not moved)",
+    "done": [
+      "{data}/data/kartrecomp/module/module.json"
+    ]
+  },
+  "start": {
+    "program": [
+      "kartrecomp.exe"
+    ],
+    "args": [
+      "--play"
+    ]
+  },
+  "saves": [
+    "{data}/data/kartrecomp/saves"
+  ],
+  "folders": {
+    "logs": [
+      {
+        "path": "{data}/data/kartrecomp/log"
+      }
+    ]
+  }
+}

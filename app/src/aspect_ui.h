@@ -11,6 +11,7 @@
 // shape; full-screen backgrounds and fades are widened back by 1/s so they fill the screen, and the race HUD's corner pieces
 // (position, item box, coins, lap, timer) move outwards by 1/s to the edges. Which panes get which treatment follows the community
 // MK8D-AAR tool (reimplemented here; the pane names are the game's, the layouts are the hashed member names its archives use).
+// Only the race HUD (UI/cmn/race.sarc) is changed: menus keep the game's 16:9 layouts and are shown in the middle of the window.
 // The 3D camera is widened by the engine (tuning points), not here. tools/aspect/aspect_ui.py is the reference version.
 namespace AspectUi {
 

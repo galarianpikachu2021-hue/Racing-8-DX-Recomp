@@ -456,7 +456,10 @@ and below; other angles land within ~1%. The matrix function itself is shared by
   wide target, unless it reads a wide image (a full-screen copy or effect, e.g. the final copy to the window image) or reads no
   texture at all (a fade or the pause dimmer): those fill the target.
 - Menus, their 3D previews and loading screens are drawn 16:9 exactly as before (their cameras are fixed 16:9) and shown in
-  the middle with black bars; the targets change size at the switch.
+  the middle; the targets change size at the switch. The bars left and right of that picture are a chequered flag (squares of
+  1/9 of the height, grid starting at the picture edge: `DrawFlagBars`), not black. With the launcher's ultrawide layouts
+  (`KARTRECOMP_UI_WIDE=1`) only `UI/cmn/race.sarc` (the race HUD) is made wide; menu, title and loading layouts stay the game's own,
+  so menus are no longer stretched across the window (16:10 still changes every layout).
 - Checked on 4.0.1 at 21:9 (3360x1440): menus, vehicle and cup select, the pause menu and a race look right, 60 fps.
   Not checked yet: split-screen, replays, the award ceremony, 32:9, frame generation and HDR together with ultrawide, handheld
   quality, effects that work in screen pixels (none seen wrong so far).

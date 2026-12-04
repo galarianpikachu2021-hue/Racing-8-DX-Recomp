@@ -44,9 +44,10 @@ private slots:
         BuildRunner::OrderForScheduling(jobs);
         QCOMPARE(jobs, (QList<const CompileJob*>{&hotSmall, &big, &small}));
     }
-    void refusesBelowThreeGigabytesFree() {
+    void refusesBelowTwoGigabytesFree() {
         constexpr qint64 GiB = 1024LL * 1024 * 1024;
-        QCOMPARE(BuildRunner::JobsForRam(2 * GiB + GiB / 2, 8), 0);
+        QCOMPARE(BuildRunner::JobsForRam(GiB + GiB / 2, 8), 0);
+        QCOMPARE(BuildRunner::JobsForRam(2 * GiB + GiB / 2, 8), 1); // from 2 GB one job at a time (#52)
     }
     void diskSpaceCheckFailsForAnImpossibleRequest() {
         QTemporaryDir dir;
