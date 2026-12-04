@@ -9,4 +9,9 @@ Racing 8 DX Recomp for Windows
 
 In the game: F11 switches fullscreen on and off. F10 (or both stick buttons) opens the settings menu.
 
+NVIDIA DLSS (NVIDIA GPUs only): NVIDIA's files cannot be shipped with the game, so the launcher builds the plugin on your PC. First install the
+free "Build Tools for Visual Studio" (https://aka.ms/vs/17/release/vs_BuildTools.exe) with the "Desktop development with C++" workload. Then open
+the Enhancements tab in kartrecomp.exe and press "Set up NVIDIA DLSS...". It downloads NVIDIA's SDK from github.com/NVIDIA/DLSS and puts the plugin
+in userdata\data\kartrecomp\plugins. Afterwards choose NVIDIA DLSS as the upscaler (launcher, or F10 in game).
+
 No game files, keys or firmware are included. Windows SmartScreen may warn about an unsigned program: choose "More info", then "Run anyway".

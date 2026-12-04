@@ -35,7 +35,14 @@ if ($RequirePlugins) {
         if (-not (Test-Path "$d\engine\plugins\$f")) { $fail += "no $f in engine\plugins" }
     }
 }
-$bad = Get-ChildItem $d -Recurse -File | Where-Object { $_.Extension -in '.nsp', '.nca', '.keys', '.nso', '.xci', '.nsz' -or $_.Name -like 'recompiled_*' -or $_.Name -like 'nvngx*' -or $_.Name -like '*dlss*' -or $_.Name -eq 'prod.keys' }
+# The launcher's "Set up NVIDIA DLSS" builds the plugin on the user's PC from our own GPL source in plugin-src\dlss (no NVIDIA file).
+$dlssSrc = "$d\plugin-src\dlss"
+foreach ($f in 'install-windows.ps1', 'kr_upscaler_dlss.cpp', 'kr_upscaler_abi.h', 'forwarder.c') { if (-not (Test-Path "$dlssSrc\$f")) { $fail += "no plugin-src\dlss\$f (the DLSS button needs it)" } }
+if (Test-Path $dlssSrc) {
+    $extra = Get-ChildItem $dlssSrc -Recurse | Where-Object { $_.Name -notin 'install-windows.ps1', 'kr_upscaler_dlss.cpp', 'kr_upscaler_abi.h', 'forwarder.c' }
+    foreach ($e in $extra) { $fail += "unexpected file in plugin-src\dlss: $($e.Name)" }
+}
+$bad = Get-ChildItem $d -Recurse -File | Where-Object { $_.FullName -notlike "$dlssSrc\*" } | Where-Object { $_.Extension -in '.nsp', '.nca', '.keys', '.nso', '.xci', '.nsz' -or $_.Name -like 'recompiled_*' -or $_.Name -like 'nvngx*' -or $_.Name -like '*dlss*' -or $_.Name -eq 'prod.keys' }
 foreach ($b in $bad) { $fail += "must not ship: $($b.FullName.Substring($d.Length))" }
 if ((Test-Path "$d\userdata")) { $fail += 'userdata folder must not be shipped' }
 # every exe and dll resolves its imports against the folder or the system

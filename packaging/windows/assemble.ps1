@@ -36,4 +36,7 @@ foreach ($f in 'LEGAL.md', 'LICENSE') { if (Test-Path "$repo\$f") { Copy-Item "$
 Copy-Item "$repo\packaging\windows\README-WINDOWS.txt", "$repo\packaging\windows\Collect-Logs.cmd", "$repo\packaging\windows\Diagnose-System.ps1" $Out
 # RecompLauncher reads this from the top of the release zip (issue #39); the Linux AppImage carries the repo's own recomplauncher.json.
 Copy-Item "$repo\packaging\windows\recomplauncher.json" $Out
+# The launcher's "Set up NVIDIA DLSS" builds the plugin on the user's PC from this GPL source; no NVIDIA file is in the zip (LEGAL.md).
+New-Item -ItemType Directory -Force "$Out\plugin-src\dlss" | Out-Null
+Copy-Item "$repo\plugins\dlss\install-windows.ps1", "$repo\plugins\dlss\kr_upscaler_dlss.cpp", "$repo\plugins\dlss\kr_upscaler_abi.h", "$repo\plugins\windows\forwarder.c" "$Out\plugin-src\dlss"
 Write-Host "assembled $Out"

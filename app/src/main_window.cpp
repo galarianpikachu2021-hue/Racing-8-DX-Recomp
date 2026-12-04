@@ -902,10 +902,15 @@ QWidget* MainWindow::buildGraphicsTab() {
     upscaler_combo->setToolTip(tr("Upscales (or, at 100%, anti-aliases) the 3D picture; the HUD is never upscaled. FSR 3 and DLSS are plugins "
                                   "found in the game's plugins folder; DLSS needs an NVIDIA GPU."));
     form->addRow(tr("Upscaler:"), upscaler_combo);
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
     dlss_button = new QPushButton(tr("Set up NVIDIA DLSS..."));
+#ifdef Q_OS_WIN
+    dlss_button->setToolTip(tr("For NVIDIA GPUs. Downloads NVIDIA's DLSS SDK to this PC and builds a small plugin here, because NVIDIA's "
+                               "files cannot be shipped with the game. Needs the Microsoft C++ Build Tools (free) and an internet connection."));
+#else
     dlss_button->setToolTip(tr("For NVIDIA GPUs. Downloads NVIDIA's DLSS SDK to this PC and builds a small plugin here, because NVIDIA's "
                                "files cannot be shipped with the game. Needs a C++ compiler and the Vulkan headers."));
+#endif
     connect(dlss_button, &QPushButton::clicked, this, &MainWindow::setupDlss);
     form->addRow(QString(), dlss_button);
 #endif
@@ -1055,11 +1060,16 @@ void MainWindow::importHiRes() {
 }
 
 void MainWindow::setupDlss() {
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+#ifdef Q_OS_WIN
+    const QString script = QStringLiteral("install-windows.ps1");
+#else
+    const QString script = QStringLiteral("install-linux.sh");
+#endif
     const QString app = QCoreApplication::applicationDirPath();
     QString src;
-    for (const QString& c : {app + "/../lib/kartrecomp/plugin-src/dlss", app + "/../../plugins/dlss", app + "/plugins/dlss"}) {
-        if (QFileInfo::exists(c + "/install-linux.sh") && QFileInfo::exists(c + "/kr_upscaler_dlss.cpp")) {
+    for (const QString& c : {app + "/../lib/kartrecomp/plugin-src/dlss", app + "/../../plugins/dlss", app + "/plugin-src/dlss", app + "/plugins/dlss"}) {
+        if (QFileInfo::exists(c + "/" + script) && QFileInfo::exists(c + "/kr_upscaler_dlss.cpp")) {
             src = QDir::cleanPath(c);
             break;
         }
@@ -1096,11 +1106,21 @@ void MainWindow::setupDlss() {
         if (code == 0) loadOverlay();
     });
     connect(proc, &QProcess::errorOccurred, dialog, [log, buttons](QProcess::ProcessError) {
+#ifdef Q_OS_WIN
+        log->appendPlainText(QStringLiteral("Could not start PowerShell to run the setup script."));
+#else
         log->appendPlainText(tr("Could not start the setup script (is bash installed?)."));
+#endif
         buttons->button(QDialogButtonBox::Close)->setEnabled(true);
     });
     dialog->show();
-    proc->start(QStringLiteral("bash"), {src + "/install-linux.sh", src, dest});
+#ifdef Q_OS_WIN
+    proc->start(QStringLiteral("powershell.exe"), {QStringLiteral("-NoProfile"), QStringLiteral("-ExecutionPolicy"), QStringLiteral("Bypass"), QStringLiteral("-File"),
+                                                   QDir::toNativeSeparators(src + "/" + script), QStringLiteral("-Src"), QDir::toNativeSeparators(src),
+                                                   QStringLiteral("-Dest"), QDir::toNativeSeparators(dest)});
+#else
+    proc->start(QStringLiteral("bash"), {src + "/" + script, src, dest});
+#endif
 #endif
 }
 
