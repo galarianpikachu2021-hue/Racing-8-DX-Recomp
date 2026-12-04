@@ -138,6 +138,11 @@ QByteArray PatchSzs(const QByteArray& szs, double s, int& changed) {
             key = QStringLiteral("%1").arg(hash, 8, 16, QLatin1Char('0'));
         }
         QByteArray member = raw.mid(static_cast<int>(start), static_cast<int>(end - start));
+        // Result screens come after the race, without a game camera: they are drawn 16:9 like the menus.
+        static const QSet<QString> results{QStringLiteral("64f64f62"), QStringLiteral("0468a66a"), QStringLiteral("4141b313"),
+                                           QStringLiteral("7d84b9fd"), QStringLiteral("92ce6cc2"), QStringLiteral("3b59d615"),
+                                           QStringLiteral("39dcd6cb"), QStringLiteral("2aae2038")};
+        if (s < 1.0 && results.contains(key)) continue;
         if (!member.startsWith("FLYT") || !PatchLayout(key, member, s)) continue;
         std::memcpy(raw.data() + start, member.constData(), static_cast<size_t>(member.size()));
         any = true;

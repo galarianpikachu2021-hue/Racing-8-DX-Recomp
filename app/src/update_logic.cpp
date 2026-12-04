@@ -19,13 +19,20 @@ struct Key {
     bool valid = false;
 };
 Key Parse(const QString& raw) {
-    static const QRegularExpression re(QStringLiteral("^(?:(BETA)[-_ ]?)?[vV]?(\\d+(?:\\.\\d+)*)(?:-(\\w+))?$"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression re(QStringLiteral("^(?:(BETA)[-_ ]?)?[vV]?(\\d+(?:\\.\\d+)*)([a-z])?(?:-(\\w+))?$"), QRegularExpression::CaseInsensitiveOption);
     const auto m = re.match(raw.trimmed());
     Key k;
     if (!m.hasMatch()) return k;
     k.valid = true;
     k.version = QVersionNumber::fromString(m.captured(2));
-    const QString suffix = m.captured(3);
+    // "v0.2.5b": a letter after the version is a revision of it (a = 1, b = 2), after v0.2.5 and before v0.2.6.
+    if (!m.captured(3).isEmpty()) {
+        QList<int> parts = k.version.segments();
+        while (parts.size() < 4) parts.append(0);
+        parts.append(m.captured(3).toLower().at(0).unicode() - u'a' + 1);
+        k.version = QVersionNumber(parts);
+    }
+    const QString suffix = m.captured(4);
     bool numeric = false;
     const int n = suffix.toInt(&numeric);
     if (!m.captured(1).isEmpty()) { // BETA-0.2.5[-N]

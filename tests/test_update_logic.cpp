@@ -12,6 +12,13 @@ private slots:
         QVERIFY(UpdateLogic::IsNewer("0.2.10", "0.2.9"));       // numbers, not text
         QVERIFY(UpdateLogic::IsNewer("v0.3.0", "0.2.9"));
         QVERIFY(UpdateLogic::IsNewer("v0.2.5.1", "0.2.5"));
+        QVERIFY(UpdateLogic::IsNewer("v0.2.5b", "v0.2.5"));       // a letter is a revision
+        QVERIFY(UpdateLogic::IsNewer("v0.2.5b", "BETA-0.2.5-6"));
+        QVERIFY(UpdateLogic::IsNewer("v0.2.5c", "v0.2.5b"));
+        QVERIFY(UpdateLogic::IsNewer("v0.2.6", "v0.2.5b"));
+        QVERIFY(!UpdateLogic::IsNewer("v0.2.5", "v0.2.5b"));
+        QVERIFY(!UpdateLogic::IsNewer("v0.2.5b", "v0.2.5b"));
+        QVERIFY(UpdateLogic::Newest({"v0.2.5", "v0.2.5b", "BETA-0.2.5-6"}) == "v0.2.5b");
         QVERIFY(!UpdateLogic::IsNewer("v0.2.4", "0.2.4"));
         QVERIFY(!UpdateLogic::IsNewer("v0.2.3", "0.2.4"));
         QVERIFY(!UpdateLogic::IsNewer("", "0.2.4"));
