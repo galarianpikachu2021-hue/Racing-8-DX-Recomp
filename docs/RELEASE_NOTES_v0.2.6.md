@@ -32,6 +32,11 @@ Download: **Linux** `Racing_8_DX_Recomp-x86_64.AppImage` and **Windows** `KartRe
 - **Mouse buttons** can be mapped (#62): in the Controllers tab, for a keyboard player, click a mouse button (left, right, middle,
   back, forward) in the "Press the key" window instead of pressing a key.
 
+## Mods
+
+- The **High-resolution character and kart models** pack now acts like the game's own models: it always loads after every other mod,
+  so a character or kart mod wins over it whatever the folder names are (before, a mod whose name sorted after "High..." lost to it).
+
 ## Known issues
 
 As in v0.2.5b: the ceremony trophy of a CTGP cup is the game's own; a rare freeze at the start-up movies; NVIDIA-only reports (#42,

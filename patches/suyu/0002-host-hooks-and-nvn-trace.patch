@@ -8902,10 +8902,18 @@ index 0000000000..6829fd4368
 +
 +} // namespace FileSys::KartText
 diff --git a/src/core/file_sys/patch_manager.cpp b/src/core/file_sys/patch_manager.cpp
-index 721934ebf1..25edbc4cf5 100644
+index 721934ebf1..c61d594de3 100644
 --- a/src/core/file_sys/patch_manager.cpp
 +++ b/src/core/file_sys/patch_manager.cpp
-@@ -25,6 +25,7 @@
+@@ -7,6 +7,7 @@
+ #include <algorithm>
+ #include <array>
+ #include <cstddef>
++#include <cctype>
+ #include <cstring>
+ #include <mutex>
+ #include <utility>
+@@ -25,6 +26,7 @@
  #include "core/file_sys/control_metadata.h"
  #include "core/file_sys/ips_layer.h"
  #include "core/file_sys/patch_manager.h"
@@ -8913,7 +8921,7 @@ index 721934ebf1..25edbc4cf5 100644
  #include "core/file_sys/registered_cache.h"
  #include "core/file_sys/romfs.h"
  #include "core/file_sys/vfs/vfs_cached.h"
-@@ -351,6 +352,16 @@ VirtualDir PatchManager::PatchExeFS(VirtualDir exefs) const {
+@@ -351,6 +353,16 @@ VirtualDir PatchManager::PatchExeFS(VirtualDir exefs) const {
              continue;
  
          auto exefs_dir = FindSubdirectoryCaseless(subdir, "exefs");
@@ -8930,7 +8938,23 @@ index 721934ebf1..25edbc4cf5 100644
          if (exefs_dir != nullptr)
              layers.push_back(std::move(exefs_dir));
      }
-@@ -585,8 +596,10 @@ static void ApplyLayeredFS(VirtualFile& romfs, u64 title_id, ContentRecordType t
+@@ -555,6 +567,15 @@ static void ApplyLayeredFS(VirtualFile& romfs, u64 title_id, ContentRecordType t
+     }
+     std::sort(patch_dirs.begin(), patch_dirs.end(),
+               [](const VirtualDir& l, const VirtualDir& r) { return l->GetName() < r->GetName(); });
++    // kart-recomp: the first layer wins a clash. The "High Resolution Models" pack acts like the game's own models: it goes
++    // last (just above the base game), so every other mod (characters, karts, CTGP) overrides it whatever its name.
++    // Same name test as the launcher's IsHiResMod.
++    std::stable_partition(patch_dirs.begin(), patch_dirs.end(), [](const VirtualDir& d) {
++        if (d == nullptr) return true;
++        std::string n = d->GetName();
++        for (char& c : n) c = c == '_' ? ' ' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
++        return n.find("high resolution models") == std::string::npos;
++    });
+ 
+     std::vector<VirtualDir> layers;
+     std::vector<VirtualDir> layers_ext;
+@@ -585,8 +606,10 @@ static void ApplyLayeredFS(VirtualFile& romfs, u64 title_id, ContentRecordType t
          }
      }
  
@@ -8942,7 +8966,7 @@ index 721934ebf1..25edbc4cf5 100644
          return;
      }
  
-@@ -598,6 +611,11 @@ static void ApplyLayeredFS(VirtualFile& romfs, u64 title_id, ContentRecordType t
+@@ -598,6 +621,11 @@ static void ApplyLayeredFS(VirtualFile& romfs, u64 title_id, ContentRecordType t
      layers.emplace_back(std::move(extracted));
  
      auto layered = LayeredVfsDirectory::MakeLayeredDirectory(std::move(layers));

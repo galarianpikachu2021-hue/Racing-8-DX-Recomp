@@ -62,6 +62,10 @@ bool RemoveMod(const QString& root, const QString& name, QString* error);
 /// (a game folder from the old layout). The installed layout (AppImage, Windows zip) keeps the config elsewhere: set it.
 void SetConfigFile(const QString& path);
 QStringList EnabledModDirs(const QString& root);
+/// The "High Resolution Models" pack, however its folder or zip is named ("High Resolution Models (v2.0.0b)",
+/// "high_resolution_models_v200b_"). It acts like the game's own models: it loads LAST of all mods (the engine's
+/// patch_manager.cpp does the same), so every other mod overrides it whatever its name.
+bool IsHiResMod(const QString& name);
 /// True when two enabled mods replace the same message file, so a merged copy is needed.
 bool NeedsTextMerge(const QString& root);
 bool HasTextConflict(const QString& root);

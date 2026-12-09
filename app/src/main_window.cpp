@@ -881,14 +881,7 @@ void MainWindow::packageAppImage() {
 }
 #endif
 
-namespace {
-// The high-resolution models pack, however its folder or zip is named ("High Resolution Models (v2.0.0b)", "high_resolution_models_v200b_").
-bool IsHiResMod(const QString& name) {
-    QString n = name.toLower();
-    n.replace(QLatin1Char('_'), QLatin1Char(' '));
-    return n.contains(QLatin1String("high resolution models"));
-}
-} // namespace
+using ModAddon::IsHiResMod;
 
 QWidget* MainWindow::buildGraphicsTab() {
     // Everything the in-game menu (F10) also has. Shared both ways: a change in game is saved and shown here; a change here is what
@@ -1059,8 +1052,8 @@ void MainWindow::refreshHiRes() {
     hires_check->setEnabled(found);
     hires_check->setChecked(found && on);
     hires_import_button->setText(found ? tr("Import again...") : tr("Import the pack..."));
-    hires_label->setText(found ? tr("The pack is imported. It replaces the characters' and karts' models with sharper ones; the game loads "
-                                    "them when it starts.")
+    hires_label->setText(found ? tr("The pack is imported. It replaces the characters' and karts' models with sharper ones, like the game's own "
+                                    "models: any other mod that changes a character or kart still wins over it.")
                                : tr("Your own copy of the \"High Resolution Models\" pack (a zip or its folder). It is imported like any "
                                     "other mod and only replaces character and kart models."));
 }

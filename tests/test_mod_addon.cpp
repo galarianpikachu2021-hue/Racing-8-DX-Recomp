@@ -30,6 +30,22 @@ private slots:
         QVERIFY(!mods[0].has_exefs);
         QVERIFY(QFileInfo::exists(root.filePath("mods/0100152000022000/" + mods[0].name + "/romfs/Driver/Mario.szs")));
     }
+    // The high-resolution models act like the game's own models: they load after every other mod, whatever the names.
+    void highResolutionModelsLoadLast() {
+        QTemporaryDir root, config;
+        const QString mods = root.filePath(QStringLiteral("mods/0100152000022000"));
+        for (const char* name : {"Aardvark kart", "High Resolution Models (v2.0.0b)", "Link HD", "zz last"})
+            Write(mods + QLatin1Char('/') + QLatin1String(name) + QStringLiteral("/romfs/Driver/Mario.szs"), "x");
+        const QString ini = config.filePath(QStringLiteral("sdl2-config.ini"));
+        Write(ini, "[DisabledAddOns]\nsize=0\n");
+        ModAddon::SetConfigFile(ini);
+        QStringList names;
+        for (const auto& d : ModAddon::EnabledModDirs(root.path())) names << QFileInfo(d).fileName();
+        QCOMPARE(names, (QStringList{"Aardvark kart", "Link HD", "zz last", "High Resolution Models (v2.0.0b)"}));
+        QVERIFY(ModAddon::IsHiResMod(QStringLiteral("high_resolution_models_v200b_")));
+        QVERIFY(!ModAddon::IsHiResMod(QStringLiteral("Link HD")));
+        ModAddon::SetConfigFile({});
+    }
     // The installed layout (AppImage, Windows zip) keeps the config outside the game folder: the disabled-mods list must come from it.
     // Then: the clean-up call made after every change must not delete a menu merge that is still wanted (4.0.1 froze at the flag
     // screen because the merged menus were removed right after they were made).

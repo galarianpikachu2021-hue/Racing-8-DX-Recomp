@@ -327,17 +327,24 @@ bool ImportModZip(const QString& zip_path, const QString& root, QString* error, 
 
 void SetConfigFile(const QString& path) { g_config_file = path; }
 
+bool IsHiResMod(const QString& name) {
+    QString n = name.toLower();
+    n.replace(QLatin1Char('_'), QLatin1Char(' '));
+    return n.contains(QLatin1String("high resolution models"));
+}
+
+// In load order (the first wins a clash): by name, except the high-resolution models pack, which goes last.
 QStringList EnabledModDirs(const QString& root) {
     const QDir dir(TitleModsDir(root));
     const QStringList disabled = ReadDisabled(root);
-    QStringList out;
+    QStringList out, hires;
     for (const auto& name : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
         if (name == QLatin1String(TextMerge::kMergedModName) || name == QLatin1String(MenuMerge::kMergedModName) ||
             name == QLatin1String(AspectUi::kModName) || disabled.contains(name))
             continue;
-        out << dir.filePath(name);
+        (IsHiResMod(name) ? hires : out) << dir.filePath(name);
     }
-    return out;
+    return out + hires;
 }
 
 namespace {
