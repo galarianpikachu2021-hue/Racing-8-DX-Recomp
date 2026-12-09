@@ -215,7 +215,7 @@ void main() {
     // chance matches a textured road gives.
     vec2 pp_best = mv;
     bool pp_ok = false;
-    if (bad && s_accept == 0u && view_dist_px < 2000.0) { // within ~20 m: the player's kart and what is right around it
+    if (bad && s_accept == 0u && view_dist_px < 1000.0) { // within ~10 m: the player's kart and what is right around it
         float best_cost = cam_cost_px;
         for (int dy = -1; dy <= 1; ++dy)
             for (int dx = -1; dx <= 1; ++dx) {
