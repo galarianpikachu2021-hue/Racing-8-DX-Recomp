@@ -311,3 +311,33 @@ Function diff 200cc vs 50cc (`fndiff.py`): the extra is spread over the NVN hook
 (each +5-20 us); no single hot function. Part of it is the different track sections reached in the window. On a 60 fps-capped PC with headroom
 nothing shows; on the Deck (main thread ~80% busy) 200cc has less margin. Benchmarks that matter for the Deck should be run at 150cc.
 
+
+## Steam Deck LCD pass (2026-12-09)
+
+Simulated, not run on a Deck: 4 cores of the desktop CPU held at 1.9 GHz (earlier Deck logs: this PC was 2.9x faster), 720p, Mesa's
+shader cache off, storage slowed to a memory card (95 MB/s, 600 us) or eMMC (250 MB/s, 200 us). Mostly one run per setting.
+
+| what | before | after |
+|---|---|---|
+| gaps over 25 ms in the race | 20 | 1 |
+| first course load, memory card | 5.8 s | 3.5 s, 2.6 s from the second start on (read ahead) |
+| engine CPU over 30 s of racing | 41.6 s | 37.7 s |
+| of it the thread with the game's reverb | 2.56 s | under 0.65 s |
+
+- **Native functions** (`common/kart_native_fns.h`, `core/arm/recomp/native_game_fns.cpp`): Yaz0 unpack (streamed, whole) and pack, the
+  resource name list and the lookup by name. Found by a hash over the whole function (4.0.1 and 3.0.4). `KARTRECOMP_NATIVE_FNS=verify`
+  runs the game's code too and compares: 0 mismatches over 131,072 lookups, 131,072 list inserts, 512 + 64 unpacks, 32 packs.
+- **Quiet FP forms** (`recomp_fpq_*`, `arm64_to_c.h`): the native FP fast path needs FPSR.IXC set already. A thread that only works on
+  zeros never sets it and took the software bodies for every operation. With the flag clear the operation now runs natively and the
+  host's inexact flag decides IXC; tiny results are kept too. Compared with the exact bodies on random and special inputs, value and
+  FPSR: 17.5 M scalar and 6.9 M vector results kept, 0 differences.
+- **Read history** (`kart_runtime/read_history.h`): `KARTRECOMP_READ_AHEAD_MB` (0: only record). Less or nothing is read ahead when
+  under 6 or 4 GB of memory are free.
+- **Shader preparation in the background** when `prepared.txt` beside the pipeline cache names another driver, device or list: one
+  quarter of the threads at low priority, one thread during races. The list now also gives the motion-vector variants (1,702).
+- GPU: about 4.2 ms per frame at 720p without upscaler on the RX 9070 held near 530 MHz. Scaled by shader count that is about 10 ms
+  on a Deck: an estimate only.
+- In verify mode `sphere-from-bones` can report a mismatch where only the saved x30 differs (a return trap address, which exists only
+  in that mode): the result is the same.
+- Still there: about 215 ms for a course's first frame, shown behind the loading screen; a character or item effect whose shader is
+  not in the list compiles once (16 ms here).

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "main_window.h"
+#include "setup_validate.h"
 
 #include <algorithm>
 #include <cmath>
+#include <QJsonObject>
+#include <QJsonDocument>
 #include <QGuiApplication>
 #include <QScreen>
 #include "multiplayer_page.h"
@@ -652,6 +655,12 @@ void MainWindow::refreshControllers() {
 
 QProcessEnvironment MainWindow::launchEnvironment() const {
     auto env = package.launchEnvironment();
+    // The shader list Setup prepared from: the engine prepares it again by itself when the graphics driver has changed since.
+    if (QFile stamp(QDir(package.root()).filePath(QStringLiteral("module/module.json"))); stamp.open(QIODevice::ReadOnly)) {
+        const QString update = QJsonDocument::fromJson(stamp.readAll()).object().value(QLatin1String("update")).toString();
+        const QString list = QFileInfo(HotListFor(BuilderPaths::Detect().hotList, update)).dir().filePath(QStringLiteral("pipelines.txt"));
+        if (!update.isEmpty() && QFileInfo::exists(list)) env.insert(QStringLiteral("KARTRECOMP_PIPELINE_LIST"), list);
+    }
     {
         env.insert(QStringLiteral("KARTRECOMP_NATIVE_GPU"), QStringLiteral("native")); // the only renderer
         static const int kHeights[] = {720, 1080, 1440, 2160};

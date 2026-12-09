@@ -8,6 +8,17 @@ Download: **Linux** `Racing_8_DX_Recomp-x86_64.AppImage` and **Windows** `KartRe
 
 - **New logo**, drawn by **tfundeca**: the launcher and game windows, the AppImage and the Windows `.exe` use it. Thank you!
 
+## Smoother and faster to load, above all on the Steam Deck
+
+**The game has to be built once more in the launcher for this** (it asks by itself).
+
+- **The regular hitch in races is gone.** The game packs its Mario Kart TV replay every 64 frames; that routine is now native code.
+- **Shorter loading**, most of all from a memory card or the 64 GB Deck's storage: unpacking game files is native, and the engine
+  remembers which parts of the game files it needs and reads them ahead while you are in the menus (from the second start on).
+- **Shaders are prepared again by themselves after a graphics driver update** (SteamOS brings them). Until now such an update threw
+  the prepared shaders away and races stuttered until every effect had been seen once. Only for game version 4.0.1.
+- Less CPU work overall: the game's sound effects no longer run through slow software arithmetic while they process silence.
+
 ## HDR, redone (#61)
 
 - Highlights now come from the game's own scene. The game grades its picture with a colour table whose range ends at SDR white, so

@@ -843,10 +843,10 @@ index 0000000000..378f8717d5
 +} // namespace KartLayout
 diff --git a/src/common/kart_native_fns.h b/src/common/kart_native_fns.h
 new file mode 100644
-index 0000000000..43a64e5d22
+index 0000000000..ba09ddc33b
 --- /dev/null
 +++ b/src/common/kart_native_fns.h
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,102 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: where the game functions that have host rewrites (core/arm/recomp/native_game_fns.cpp) start, found by their
 +// instruction pattern. Shared by the exporter (which keeps a hook check at their start, also inside hot regions) and the engine
@@ -882,6 +882,69 @@ index 0000000000..43a64e5d22
 +        }
 +    }
 +    if (hits == 1) found.push_back(hit);
++    return found;
++}
++
++/// Functions known by their whole code: the rewrite copies the algorithm, so it may only stand in for exactly that code.
++enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName };
++struct Function {
++    Id id;
++    const char* name;
++    std::uint32_t first[2]; ///< its first two instructions
++    std::uint32_t count;    ///< instructions
++    std::uint64_t hash;     ///< CodeHash over all of them
++};
++inline constexpr Function kFunctions[] = {
++    // 4.0.1 / 3.0.4 offsets in main
++    {Id::SzsStream, "szs-stream", {0x3940680e, 0x3400090e}, 242, 0x662145027e638448},     // 0xa8867c / 0xa83c44
++    {Id::SzsWhole, "szs-whole", {0xa9bd57f6, 0xa9014ff4}, 87, 0x4d4f819141d51567},        // 0xa88a44 / 0xa8400c
++    {Id::SzsEncode, "szs-encode", {0xd10383ff, 0xa9086ffc}, 508, 0x1a43553036072dff},     // 0x7a5ec4 / 0x7b2c68
++    {Id::NameListAdd, "name-list-add", {0xf81b0ff9, 0xa9015ff8}, 38, 0xbe600980dce94802}, // 0x784f50 / 0x791cf4
++    {Id::FindByName, "find-by-name", {0xf81b0ff9, 0xa9015ff8}, 74, 0x22a387a51c9a840e},   // 0x7528fc / 0x75f6a0
++};
++
++/// FNV-1a over the instructions with everything that depends on where code and data lie taken out: branch targets outside the
++/// compare/test forms, ADRP pages and the offset of the first load/store/add that uses an ADRP's register.
++inline std::uint64_t CodeHash(const std::uint8_t* text, std::size_t count) {
++    std::uint64_t hash = 0xcbf29ce484222325;
++    std::uint32_t paged = 0; // registers holding an ADRP page
++    for (std::size_t i = 0; i < count; ++i) {
++        std::uint32_t w;
++        std::memcpy(&w, text + 4 * i, 4);
++        if ((w & 0x7C000000u) == 0x14000000u) {
++            w &= 0xFC000000u; // b, bl
++        } else if ((w & 0x9F000000u) == 0x90000000u) {
++            paged |= 1u << (w & 31);
++            w &= 0x9F00001Fu; // adrp
++        } else if ((w & 0x3B000000u) == 0x39000000u || (w & 0xFF800000u) == 0x91000000u) {
++            const std::uint32_t base = 1u << ((w >> 5) & 31);
++            if (paged & base) {
++                paged &= ~base;
++                w &= 0xFFC003FFu;
++            }
++        }
++        hash = (hash ^ w) * 0x100000001b3;
++    }
++    return hash;
++}
++
++struct Hit {
++    const Function* fn;
++    std::size_t offset;
++};
++/// The kFunctions present in this build of main; one that is found twice is left out.
++inline std::vector<Hit> FindWhole(const std::uint8_t* text, std::size_t size) {
++    std::vector<Hit> found;
++    for (const Function& fn : kFunctions) {
++        std::size_t hit = 0, hits = 0;
++        for (std::size_t at = 0; at + 4 * std::size_t{fn.count} <= size; at += 4) {
++            if (std::memcmp(text + at, fn.first, sizeof(fn.first)) != 0) continue;
++            if (CodeHash(text + at, fn.count) != fn.hash) continue;
++            hit = at;
++            ++hits;
++        }
++        if (hits == 1) found.push_back({&fn, hit});
++    }
 +    return found;
 +}
 +
@@ -6482,10 +6545,10 @@ index 0000000000..276599a0bb
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..c7af86af79
+index 0000000000..9af6784aa5
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,588 @@
+@@ -0,0 +1,843 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -6514,6 +6577,8 @@ index 0000000000..c7af86af79
 +#include "core/arm/recomp/host_hooks.h"
 +#include "core/core.h"
 +#include "core/memory.h"
++#include "kart_runtime/direct_memory.h"
++#include "kart_runtime/yaz0.h"
 +
 +// MSVC has no target attribute; its FMA intrinsics compile without one (as with GCC, the CPU must have FMA when they run).
 +#if defined(_MSC_VER) && !defined(__clang__)
@@ -6980,10 +7045,263 @@ index 0000000000..c7af86af79
 +    return base + (((ldr >> 10) & 0xFFF) << 2);
 +}
 +
++// ---------------------------------------------------------------------------------------------------------------------------
++// Whole-function rewrites (KartNativeFns::kFunctions). They work on the game's memory through the direct-memory arena, like the
++// recompiled code they replace (unmapped reads give zeros, unmapped writes are dropped), so without the arena the game's code runs.
++
++/// Host address of game address 0, or null without direct memory.
++u8* Arena() {
++    return KartRuntime::DirectMemory::Detail::g_base.load(std::memory_order_relaxed);
++}
++/// [va, va+size) lies in the arena.
++bool InArena(u64 va, u64 size) {
++    const u64 all = KartRuntime::DirectMemory::Detail::g_size.load(std::memory_order_relaxed);
++    return va < all && size <= all - va;
++}
++
++struct WholeStats {
++    std::atomic<u64> calls{0}, compared{0}, mismatches{0}, left{0}, ns{0};
++};
++std::array<WholeStats, std::size(KartNativeFns::kFunctions)> g_whole_stats;
++
++void WholeReport(size_t index, bool same, u64 a, u64 b) {
++    auto& st = g_whole_stats[index];
++    const u64 n = st.compared.fetch_add(1) + 1;
++    const char* name = KartNativeFns::kFunctions[index].name;
++    if (!same && st.mismatches.fetch_add(1) < 10) LOG_WARNING(Core_ARM, "native {} mismatch: game {:#x} native {:#x}", name, a, b);
++    if ((n & (n - 1)) == 0) LOG_INFO(Core_ARM, "native {}: {} compared, {} mismatches", name, n, st.mismatches.load());
++}
++
++bool Answer(RecompHooks::HookContext& ctx, u64 value) {
++    ctx.x[0] = value;
++    ctx.pc = ctx.x[30];
++    return true;
++}
++
++using KartRuntime::Yaz0::StreamState;
++
++/// s32 decode(state, src, size)
++bool SzsStream(RecompHooks::HookContext& ctx, size_t index, bool verify) {
++    u8* const base = Arena();
++    const u64 state = ctx.x[0], src = ctx.x[1];
++    const u32 size = static_cast<u32>(ctx.x[2]);
++    if (!base || size == 0 || size > (1u << 30) || !InArena(state, sizeof(StreamState)) || !InArena(src, size)) return false;
++    StreamState st;
++    std::memcpy(&st, base + state, 0x1C);
++    if (st.dst < 0x1000 || st.left < 0 || !InArena(st.dst, u64{1} << 30)) return false;
++    if (!verify) {
++        const s32 r = KartRuntime::Yaz0::DecodeStream(st, base + st.dst, base + src, size);
++        std::memcpy(base + state, &st, 0x1C);
++        return Answer(ctx, static_cast<u32>(r));
++    }
++    // Into a copy of the output with the 4 KB before it. `left` may still be unknown (header): no token makes more than 273/2 bytes
++    // of output per byte of input.
++    const u64 room = std::min<u64>(u64{size} * 137 + 64, 64ull << 20);
++    auto out = std::make_shared<std::vector<u8>>(0x1000 + room);
++    std::memcpy(out->data(), base + st.dst - 0x1000, 0x1000);
++    const u64 from = st.dst;
++    const s32 r = KartRuntime::Yaz0::DecodeStream(st, out->data() + 0x1000, base + src, size);
++    RecompHooks::TrapReturn(ctx, [=](RecompHooks::HookContext& ret) {
++        StreamState game;
++        std::memcpy(&game, base + state, 0x1C);
++        bool same = static_cast<u32>(ret.x[0]) == static_cast<u32>(r) && std::memcmp(&game, &st, 0x1C) == 0;
++        same = same && std::memcmp(base + from, out->data() + 0x1000, st.dst - from) == 0;
++        WholeReport(index, same, ret.x[0], static_cast<u32>(r));
++    });
++    return false;
++}
++
++/// s32 decode(dst, capacity, src)
++bool SzsWhole(RecompHooks::HookContext& ctx, size_t index, bool verify) {
++    u8* const base = Arena();
++    const u64 dst = ctx.x[0], src = ctx.x[2];
++    const u32 capacity = static_cast<u32>(ctx.x[1]);
++    if (!base || dst < 0x1000 || !InArena(dst, u64{capacity} + 0x1000) || !InArena(src, u64{1} << 28)) return false;
++    if (!verify) return Answer(ctx, static_cast<u32>(KartRuntime::Yaz0::Decode(base + dst, capacity, base + src)));
++    auto out = std::make_shared<std::vector<u8>>(0x1000 + u64{capacity} + 0x200);
++    std::memcpy(out->data(), base + dst - 0x1000, 0x1000);
++    const s32 r = KartRuntime::Yaz0::Decode(out->data() + 0x1000, capacity, base + src);
++    RecompHooks::TrapReturn(ctx, [=](RecompHooks::HookContext& ret) {
++        const bool same = static_cast<u32>(ret.x[0]) == static_cast<u32>(r) &&
++                          (r <= 0 || std::memcmp(base + dst, out->data() + 0x1000, static_cast<size_t>(r)) == 0);
++        WholeReport(index, same, ret.x[0], static_cast<u32>(r));
++    });
++    return false;
++}
++
++/// u32 encode(dst, src, size, work)
++bool SzsEncode(RecompHooks::HookContext& ctx, size_t index, bool verify) {
++    using namespace KartRuntime::Yaz0;
++    u8* const base = Arena();
++    const u64 dst = ctx.x[0], src = ctx.x[1], work = ctx.x[3];
++    const u32 size = static_cast<u32>(ctx.x[2]);
++    const u64 most = u64{size} + size / 8 + 64;
++    if (!base || size > (1u << 28) || work < 1 || (work & 3) || !InArena(work, kWorkSize) || !InArena(dst, most) || !InArena(src, size)) return false;
++    if (!verify) return Answer(ctx, Encode(base + dst, base + src, size, base + work));
++    auto out = std::make_shared<std::vector<u8>>(most);
++    std::vector<u8> mem(kWorkSize + 4);
++    std::memcpy(mem.data() + 3, base + work - 1, kWorkSize + 1);
++    const u32 r = Encode(out->data(), base + src, size, mem.data() + 4);
++    RecompHooks::TrapReturn(ctx, [=](RecompHooks::HookContext& ret) {
++        const bool same = static_cast<u32>(ret.x[0]) == r && std::memcmp(base + dst, out->data(), r) == 0;
++        WholeReport(index, same, ret.x[0], r);
++    });
++    return false;
++}
++
++/// strcmp, bytes as unsigned.
++int CompareText(const u8* a, const u8* b) {
++    size_t i = 0;
++    // 16 bytes at a time while neither side crosses into another page (the next one may not be the game's).
++    while ((reinterpret_cast<uintptr_t>(a + i) & 0xFFF) <= 0xFF0 && (reinterpret_cast<uintptr_t>(b + i) & 0xFFF) <= 0xFF0) {
++        const __m128i x = _mm_loadu_si128(reinterpret_cast<const __m128i*>(a + i));
++        const __m128i y = _mm_loadu_si128(reinterpret_cast<const __m128i*>(b + i));
++        const int stop = _mm_movemask_epi8(_mm_or_si128(_mm_cmpeq_epi8(x, _mm_setzero_si128()), _mm_xor_si128(_mm_cmpeq_epi8(x, y), _mm_set1_epi8(-1))));
++        if (stop) {
++            i += static_cast<size_t>(std::countr_zero(static_cast<u32>(stop)));
++            return static_cast<int>(a[i]) - static_cast<int>(b[i]);
++        }
++        i += 16;
++    }
++    while (a[i] == b[i] && a[i] != 0) ++i;
++    return static_cast<int>(a[i]) - static_cast<int>(b[i]);
++}
++
++/// void add(list, u32 value, const char* name): appends {name, value} unless the name is there. The list: count at 0x68, entries
++/// {name, value} of 16 bytes at 0x70.
++bool NameListAdd(RecompHooks::HookContext& ctx, size_t index, bool verify) {
++    u8* const base = Arena();
++    const u64 list = ctx.x[0], name = ctx.x[2];
++    if (!base || !InArena(list, 0x78) || !InArena(name, 1)) return false;
++    s32 count;
++    u64 entries;
++    std::memcpy(&count, base + list + 0x68, 4);
++    std::memcpy(&entries, base + list + 0x70, 8);
++    if (count < 0 || count > (1 << 20) || !InArena(entries, (u64(count) + 1) * 16)) return false;
++    bool present = false;
++    const u8* const text = base + name;
++    for (s32 i = 0; i < count && !present; ++i) {
++        u64 other;
++        std::memcpy(&other, base + entries + u64(i) * 16, 8);
++        if (!InArena(other, 1)) return false;
++        const u8* const t = base + other;
++        present = other == name || (t[0] == text[0] && CompareText(t, text) == 0);
++    }
++    if (verify) {
++        RecompHooks::TrapReturn(ctx, [=](RecompHooks::HookContext&) {
++            s32 after;
++            std::memcpy(&after, base + list + 0x68, 4);
++            WholeReport(index, after == count + (present ? 0 : 1), u64(after), u64(count));
++        });
++        return false;
++    }
++    if (!present) {
++        const u32 value = static_cast<u32>(ctx.x[1]);
++        std::memcpy(base + entries + u64(count) * 16, &name, 8);
++        std::memcpy(base + entries + u64(count) * 16 + 8, &value, 4);
++        ++count;
++        std::memcpy(base + list + 0x68, &count, 4);
++    }
++    return Answer(ctx, 0);
++}
++
++/// item* find(table, const SafeString* name): the first item of a linked list whose name is the same. The table: list node at 0x30
++/// (next at +8), offset of the node inside an item at 0x44. An item: {.., SafeString {vtable, text} at 8}.
++bool FindByName(RecompHooks::HookContext& ctx, size_t index, bool verify) {
++    u8* const base = Arena();
++    const u64 table = ctx.x[0], wanted = ctx.x[1];
++    if (!base || !InArena(table, 0x48) || !InArena(wanted, 0x18)) return false;
++    const auto read64 = [base](u64 at) {
++        u64 v;
++        std::memcpy(&v, base + at, 8);
++        return v;
++    };
++    // The game first calls a virtual function of each string that ends its text. The plain string's does nothing (a lone "ret"); the
++    // fixed-size one's writes a 0 to the last byte of its buffer (size at 0x10). Any other kind is left to the game. Few kinds
++    // exist, so the latest of each is kept.
++    thread_local u64 plain_vtable = 0, fixed_vtable = 0;
++    const auto end_text = [&](u64 string) {
++        const u64 vtable = read64(string);
++        if (vtable == plain_vtable) return true;
++        if (vtable != fixed_vtable) {
++            static constexpr u32 kFixed[5] = {0xF9400408, 0xB9801009, 0x8B090108, 0x381FF11F, 0xD65F03C0};
++            if (!InArena(vtable, 0x20)) return false;
++            const u64 fn = read64(vtable + 0x18);
++            if (!InArena(fn, sizeof(kFixed))) return false;
++            if (std::memcmp(base + fn, &kFixed[4], 4) == 0) {
++                plain_vtable = vtable;
++                return true;
++            }
++            if (std::memcmp(base + fn, kFixed, sizeof(kFixed)) != 0) return false;
++            fixed_vtable = vtable;
++        }
++        s32 size;
++        std::memcpy(&size, base + string + 0x10, 4);
++        const u64 last = read64(string + 8) + static_cast<u64>(static_cast<s64>(size)) - 1;
++        if (!InArena(last, 1)) return false;
++        if (base[last] != 0) base[last] = 0;
++        return true;
++    };
++    const auto leave = [&] {
++        g_whole_stats[index].left.fetch_add(1, std::memory_order_relaxed);
++        return false;
++    };
++    if (!end_text(wanted)) return leave();
++    const u64 text = read64(wanted + 8), end = table + 0x30;
++    if (!InArena(text, 1)) return leave();
++    s32 offset;
++    std::memcpy(&offset, base + table + 0x44, 4);
++    u64 found = 0;
++    u32 steps = 0;
++    for (u64 node = read64(table + 0x38); node != end;) {
++        const u64 item = node - static_cast<u64>(static_cast<s64>(offset));
++        if (++steps > (1u << 20) || !InArena(item, 0x20) || !InArena(node, 16) || !end_text(item + 8)) return leave();
++        const u64 other = read64(item + 0x10);
++        if (!InArena(other, 1)) return leave();
++        if (other == text || (base[other] == base[text] && CompareText(base + other, base + text) == 0)) {
++            found = item;
++            break;
++        }
++        node = read64(node + 8);
++    }
++    if (verify) {
++        RecompHooks::TrapReturn(ctx, [=](RecompHooks::HookContext& ret) { WholeReport(index, ret.x[0] == found, ret.x[0], found); });
++        return false;
++    }
++    return Answer(ctx, found);
++}
++
++void InstallWhole(std::span<const u8> image, u64 load_base) {
++    // KARTRECOMP_NATIVE_FNS_SKIP=<name,...> leaves single ones to the game (tests).
++    const char* skip_env = std::getenv("KARTRECOMP_NATIVE_FNS_SKIP");
++    const std::string skip = skip_env ? skip_env : "";
++    const bool verify = GetMode() == Mode::Verify;
++    std::string names;
++    for (const KartNativeFns::Hit& hit : KartNativeFns::FindWhole(image.data(), image.size())) {
++        if (skip.find(hit.fn->name) != std::string::npos) continue;
++        const size_t index = static_cast<size_t>(hit.fn - KartNativeFns::kFunctions);
++        bool (*handler)(RecompHooks::HookContext&, size_t, bool) = nullptr;
++        switch (hit.fn->id) {
++        case KartNativeFns::Id::SzsStream: handler = SzsStream; break;
++        case KartNativeFns::Id::SzsWhole: handler = SzsWhole; break;
++        case KartNativeFns::Id::SzsEncode: handler = SzsEncode; break;
++        case KartNativeFns::Id::NameListAdd: handler = NameListAdd; break;
++        case KartNativeFns::Id::FindByName: handler = FindByName; break;
++        }
++        RecompHooks::Install(load_base + hit.offset, [handler, index, verify](RecompHooks::HookContext& ctx) {
++            g_whole_stats[index].calls.fetch_add(1, std::memory_order_relaxed);
++            return handler(ctx, index, verify);
++        });
++        names += fmt::format(" {}@{:#x}", hit.fn->name, hit.offset);
++    }
++    LOG_INFO(Core_ARM, "native game functions ({}):{}", verify ? "verify" : "on", names.empty() ? " none found" : names);
++}
++
 +} // namespace
 +
 +void NoteModule(Core::System& system, std::span<const u8> image, u64 load_base, std::string_view name) {
 +    if (name != "main" || GetMode() == Mode::Off) return;
++    InstallWhole(image, load_base);
 +    const std::vector<size_t> hits = KartNativeFns::Find(image.data(), image.size());
 +    if (hits.size() != 1) {
 +        LOG_INFO(Core_ARM, "native game functions: sphere-from-bones not found; the game's code runs");
@@ -7417,10 +7735,10 @@ index 0000000000..bf85c754dc
 +} // namespace Core::NativeHid
 diff --git a/src/core/arm/recomp/native_libc.cpp b/src/core/arm/recomp/native_libc.cpp
 new file mode 100644
-index 0000000000..748a5c408f
+index 0000000000..cdb937417e
 --- /dev/null
 +++ b/src/core/arm/recomp/native_libc.cpp
-@@ -0,0 +1,253 @@
+@@ -0,0 +1,268 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/native_libc.h"
 +#if defined(__linux__)
@@ -7441,6 +7759,7 @@ index 0000000000..748a5c408f
 +#include "core/arm/recomp/sdk_trace.h"
 +#include "core/core.h"
 +#include "core/memory.h"
++#include "kart_runtime/direct_memory.h"
 +
 +namespace Core::NativeLibc {
 +namespace {
@@ -7454,6 +7773,20 @@ index 0000000000..748a5c408f
 +
 +    /// Host pointer for [va, va+len) when it stays inside one page; null when unmapped.
 +    u8* Page(u64 va) { return mem.GetPointerSilent(va); }
++
++    /// The same for reading only: with direct memory the arena itself (reads of unmapped pages give zeros there, as for the game's
++    /// own code). Page() also tells the code guard that a write may follow, a memory fence per call; text compares come by the
++    /// hundred thousand while a course loads.
++    const u8* ReadPage(u64 va) {
++        const u8* const base = KartRuntime::DirectMemory::Detail::g_base.load(std::memory_order_relaxed);
++        if (base && va < KartRuntime::DirectMemory::Detail::g_size.load(std::memory_order_relaxed)) return base + va;
++        return mem.GetPointerSilent(va);
++    }
++    bool Readable(u64 va, u64 len) {
++        const u64 size = KartRuntime::DirectMemory::Detail::g_base.load(std::memory_order_relaxed)
++                             ? KartRuntime::DirectMemory::Detail::g_size.load(std::memory_order_relaxed) : 0;
++        return (va < size && len <= size - va) || Mapped(va, len);
++    }
 +
 +    bool Mapped(u64 va, u64 len) {
 +        if (len == 0) return true;
@@ -7494,7 +7827,7 @@ index 0000000000..748a5c408f
 +    }
 +    while (n) {
 +        const u64 len = std::min({n, kPage - (src & (kPage - 1)), kPage - (dst & (kPage - 1))});
-+        std::memcpy(g.Page(dst), g.Page(src), len);
++        std::memcpy(g.Page(dst), g.ReadPage(src), len);
 +        dst += len;
 +        src += len;
 +        n -= len;
@@ -7505,7 +7838,7 @@ index 0000000000..748a5c408f
 +s64 StrLen(Guest& g, u64 va, u64 limit = u64{1} << 20) {
 +    u64 n = 0;
 +    while (n < limit) {
-+        const u8* p = g.Page(va + n);
++        const u8* p = g.ReadPage(va + n);
 +        if (!p) return -1;
 +        const u64 room = kPage - ((va + n) & (kPage - 1));
 +        const void* z = std::memchr(p, 0, room);
@@ -7632,11 +7965,11 @@ index 0000000000..748a5c408f
 +    hook("memcmp", [sys](RecompHooks::HookContext& ctx) {
 +        Guest g{sys->ApplicationMemory()};
 +        u64 a = ctx.x[0], b = ctx.x[1], n = ctx.x[2];
-+        if (!g.Mapped(a, n) || !g.Mapped(b, n)) return false;
++        if (!g.Readable(a, n) || !g.Readable(b, n)) return false;
 +        while (n) {
 +            const u64 len = std::min({n, kPage - (a & (kPage - 1)), kPage - (b & (kPage - 1))});
-+            const u8* pa = g.Page(a);
-+            const u8* pb = g.Page(b);
++            const u8* pa = g.ReadPage(a);
++            const u8* pb = g.ReadPage(b);
 +            for (u64 i = 0; i < len; ++i)
 +                if (pa[i] != pb[i]) return Return(ctx, static_cast<u64>(static_cast<s64>(ByteDiff(pa[i], pb[i]))));
 +            a += len;
@@ -7657,8 +7990,8 @@ index 0000000000..748a5c408f
 +        Guest g{sys->ApplicationMemory()};
 +        u64 a = ctx.x[0], b = ctx.x[1];
 +        for (u64 done = 0; done < (u64{1} << 20);) {
-+            const u8* pa = g.Page(a);
-+            const u8* pb = g.Page(b);
++            const u8* pa = g.ReadPage(a);
++            const u8* pb = g.ReadPage(b);
 +            if (!pa || !pb) return false;
 +            const u64 len = std::min(kPage - (a & (kPage - 1)), kPage - (b & (kPage - 1))); // bytes left in both pages
 +            for (u64 i = 0; i < len; ++i)
@@ -9192,6 +9525,43 @@ index a96cb2cd2e..18f4ccf606 100644
  
      return out;
  }
+diff --git a/src/core/file_sys/vfs/vfs_real.cpp b/src/core/file_sys/vfs/vfs_real.cpp
+index b14e218069..739875b3d4 100644
+--- a/src/core/file_sys/vfs/vfs_real.cpp
++++ b/src/core/file_sys/vfs/vfs_real.cpp
+@@ -327,6 +327,11 @@ std::size_t RealVfsFile::Read(u8* data, std::size_t length, std::size_t offset)
+     if (!reference->file || !reference->file->Seek(static_cast<s64>(offset))) {
+         return 0;
+     }
++    if (!history_asked) {
++        history_asked = true;
++        if (perms == OpenMode::Read) history = KartRuntime::ReadHistory::Get().Open(path, reference->file->GetSize());
++    }
++    if (history) KartRuntime::ReadHistory::Get().Note(*history, offset, length);
+     return reference->file->ReadSpan(std::span{data, length});
+ }
+ 
+diff --git a/src/core/file_sys/vfs/vfs_real.h b/src/core/file_sys/vfs/vfs_real.h
+index cedb48bb22..db9776f1d4 100644
+--- a/src/core/file_sys/vfs/vfs_real.h
++++ b/src/core/file_sys/vfs/vfs_real.h
+@@ -13,6 +13,7 @@
+ #include "common/intrusive_list.h"
+ #include "core/file_sys/fs_filesystem.h"
+ #include "core/file_sys/vfs/vfs.h"
++#include "kart_runtime/read_history.h"
+ 
+ namespace Common::FS {
+ class IOFile;
+@@ -106,6 +107,8 @@ private:
+     std::vector<std::string> path_components;
+     std::optional<u64> size;
+     OpenMode perms;
++    mutable KartRuntime::ReadHistory::File* history = nullptr; ///< kart-recomp: what the game reads of the big content files
++    mutable bool history_asked = false;
+ };
+ 
+ // An implementation of VfsDirectory that represents a directory on the user's computer.
 diff --git a/src/core/frontend/applets/error.cpp b/src/core/frontend/applets/error.cpp
 index 6ec13ff094..cbe24685e3 100644
 --- a/src/core/frontend/applets/error.cpp
@@ -108644,10 +109014,10 @@ index a7dc92a2e3..6a761feb42 100644
                      "Attempted to read input state, but applet resource is not initialized!");
 diff --git a/src/core/nvn_host/nvn_host.cpp b/src/core/nvn_host/nvn_host.cpp
 new file mode 100644
-index 0000000000..253ad1adec
+index 0000000000..80474a6798
 --- /dev/null
 +++ b/src/core/nvn_host/nvn_host.cpp
-@@ -0,0 +1,1620 @@
+@@ -0,0 +1,1635 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/nvn_host/nvn_host.h"
 +#include "common/settings.h"
@@ -108718,6 +109088,7 @@ index 0000000000..253ad1adec
 +        u64 base, size, storage;
 +    };
 +    std::vector<Range> ranges;
++    bool ranges_stale = false; ///< a pool went without its ranges being taken out (under `lock`)
 +    std::shared_mutex range_lock;
 +    std::atomic<Core::System*> system_ptr{nullptr};
 +    std::unordered_map<u64, TextureDesc> texture_builders;
@@ -109012,6 +109383,18 @@ index 0000000000..253ad1adec
 +    std::sort(ranges.begin(), ranges.end(), [](const auto& a, const auto& b) { return a.base < b.base; });
 +    std::unique_lock lock{s.range_lock};
 +    s.ranges = std::move(ranges);
++    s.ranges_stale = false;
++}
++
++/// Adds a new pool's ranges to the sorted list. A course load makes and drops pools by the thousand; sorting all of them each time
++/// was a tenth of the main thread's work there.
++void AddRanges(State& s, const MemoryPool& pool) {
++    if (pool.storage == 0 || pool.size == 0) return;
++    std::unique_lock lock{s.range_lock};
++    for (const u64 base : pool.gpu_bases) {
++        const auto at = std::upper_bound(s.ranges.begin(), s.ranges.end(), base, [](u64 b, const State::Range& r) { return b < r.base; });
++        s.ranges.insert(at, {base, pool.size, pool.storage});
++    }
 +}
 +
 +bool ReadGpu(State& s, u64 gpu, void* out, size_t size, bool /*lock_held*/ = false) {
@@ -109216,6 +109599,7 @@ index 0000000000..253ad1adec
 +        s.pool_builders[ctx.x[0]].flags = Arg32(ctx, 1);
 +    };
 +    h["nvnMemoryPoolInitialize"] = [](HookContext& ctx, State& s) {
++        if (const auto old = s.pools.find(ctx.x[0]); old != s.pools.end() && !old->second.gpu_bases.empty()) s.ranges_stale = true;
 +        s.pools[ctx.x[0]] = s.pool_builders[ctx.x[1]];
 +        // The driver writes the pool's GPU base into the struct during init
 +        // (+0x50, learned from texture-derived bases; cross-checked below).
@@ -109235,8 +109619,8 @@ index 0000000000..253ad1adec
 +                }
 +                it->second.gpu_base = it->second.gpu_bases.empty() ? 0 : it->second.gpu_bases[0];
 +                const MemoryPool created = it->second;
-+                ReapRetiredPools(st, &created);
-+                RebuildRanges(st);
++                if (ReapRetiredPools(st, &created) || st.ranges_stale) RebuildRanges(st);
++                else AddRanges(st, created);
 +            }
 +        });
 +    };
@@ -109246,17 +109630,18 @@ index 0000000000..253ad1adec
 +    // is created over the same GPU addresses. KARTRECOMP_RETIRE_POOLS=0 drops pools at once (the old behaviour).
 +    h["nvnMemoryPoolFinalize"] = [](HookContext& ctx, State& s) {
 +        static const bool retire = [] { const char* v = std::getenv("KARTRECOMP_RETIRE_POOLS"); return !(v && *v == '0'); }();
++        bool changed = s.ranges_stale;
 +        if (const auto it = s.pools.find(ctx.x[0]); it != s.pools.end()) {
 +            MemoryPool pool = it->second;
 +            s.pools.erase(it);
++            if (!retire) changed = true; // a retired pool's ranges stay as they are
 +            if (retire && pool.storage != 0 && pool.size != 0 && !pool.gpu_bases.empty()) {
 +                const u64 key = (u64{1} << 62) | ++s.retired_seq;
 +                s.pools.emplace(key, std::move(pool));
 +                s.retired_pools.emplace_back(key, std::chrono::steady_clock::now());
 +            }
 +        }
-+        ReapRetiredPools(s);
-+        RebuildRanges(s);
++        if (ReapRetiredPools(s) || changed) RebuildRanges(s);
 +    };
 +
 +    // Texture builders and textures
@@ -111069,7 +111454,7 @@ index 0000000000..575c404818
 +
 +} // namespace Core::NvnHost
 diff --git a/src/core/recompiler/arm64_to_c.h b/src/core/recompiler/arm64_to_c.h
-index 699980238b..d24ba401fb 100644
+index 699980238b..f66d474a66 100644
 --- a/src/core/recompiler/arm64_to_c.h
 +++ b/src/core/recompiler/arm64_to_c.h
 @@ -329,6 +329,18 @@ inline bool g_emit_fpx = false;
@@ -111299,7 +111684,7 @@ index 699980238b..d24ba401fb 100644
      if (!g_emit_fpx) return {};
      if (g_emit_fpx_shadow) {
          static const char* const kinds[] = {"add", "sub", "mul", "div", "fma", "recps", "rsqrts", "sqrt"};
-@@ -502,7 +675,23 @@ inline std::string EmitFPNativeSuffix(bool dbl, const char* op) {
+@@ -502,7 +675,27 @@ inline std::string EmitFPNativeSuffix(bool dbl, const char* op) {
      return "}while(0);";
  }
  
@@ -111307,7 +111692,11 @@ index 699980238b..d24ba401fb 100644
 +/// does not apply); the caller emits the per-lane text and then EmitFpvClose.
 +inline std::string EmitFpvOpen(bool dbl, int lanes, const std::string& call) {
 +    if (!EmitFpo() || dbl || (lanes != 2 && lanes != 4)) return {};
-+    return "if(!(RECOMP_FPX_OPEN(c)&&RECOMP_LIKELY(" + call + "))){";
++    // Closed gate: the out-of-line twin recomp_fpq_<op>(c, the same arguments) tries it with the host's status flags.
++    std::string quiet = call;
++    quiet.replace(quiet.find("recomp_fpv_"), 11, "recomp_fpq_");
++    quiet.insert(quiet.find('(') + 1, "c,");
++    return "if(!(RECOMP_LIKELY(RECOMP_FPX_OPEN(c))?RECOMP_LIKELY(" + call + "):" + quiet + ")){";
 +}
 +inline std::string EmitFpvClose(bool dbl, int lanes) {
 +    if (!EmitFpo() || dbl || (lanes != 2 && lanes != 4)) return {};
@@ -111323,7 +111712,7 @@ index 699980238b..d24ba401fb 100644
      return EmitFPNativeValue(dbl, subtract ? "sub" : "add") +
          "{ const unsigned _f=" + std::string(dbl?"52":"23") +
          ";const uint64_t _hidden=1ULL<<_f,_frac=_hidden-1,_quiet=_hidden>>1,_exp="+
-@@ -545,6 +734,7 @@ inline std::string EmitFPAddSubValue(bool dbl, bool subtract) {
+@@ -545,6 +738,7 @@ inline std::string EmitFPAddSubValue(bool dbl, bool subtract) {
  // IEEE bit patterns. A multiply supplies a same-sign zero addend so its zero
  // result has the product sign in every rounding mode.
  inline std::string EmitFPDivideValue(bool dbl) {
@@ -111331,7 +111720,7 @@ index 699980238b..d24ba401fb 100644
      return EmitFPNativeValue(dbl, "div") +
          "{ const unsigned _f="+std::string(dbl?"52":"23")+",_bias="+(dbl?"1023":"127")+R"C(;
  const uint64_t _hidden=1ULL<<_f,_frac=_hidden-1,_quiet=_hidden>>1;
-@@ -658,6 +848,7 @@ else {
+@@ -658,6 +852,7 @@ else {
  // `mul` marks a multiply (FMUL/FNMUL), whose addend is the sign-matched zero
  // the caller supplies: the fast path then needs no fused multiply-add.
  inline std::string EmitFPMulAddValue(bool dbl, bool mul = false) {
@@ -111339,7 +111728,7 @@ index 699980238b..d24ba401fb 100644
      std::string s=EmitFPNativeValue(dbl, mul ? "mul" : "fma")+
          "{ const unsigned _f="+std::string(dbl?"52":"23")+
          ",_bias="+(dbl?"1023":"127")+",_count="+(dbl?"67":"9")+
-@@ -736,6 +927,7 @@ else {
+@@ -736,6 +931,7 @@ else {
  // access trap delivery and FEAT_AFP remain unsupported. The line breaks match
  // what put() emits, so the scalar text is unchanged by sharing it.
  inline std::string EmitFPStepValue(bool dbl, bool half) {
@@ -111347,7 +111736,7 @@ index 699980238b..d24ba401fb 100644
      std::string s = std::string("const unsigned _f=")+(dbl?"52":"23")+",_bias="+(dbl?"1023":"127")+
              ",_count="+(dbl?"67":"9")+";const int _base="+
              std::to_string((dbl?-2148:-298)-(half?1:0))+";"
-@@ -946,8 +1138,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -946,8 +1142,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
      if ((i & 0xFFFFF0FF) == 0xD503305F) { put("recomp_clrex(c);"); return true; }
  
      if ((i & 0xFFFFF0FF) == 0xD50330DF) {
@@ -111357,7 +111746,7 @@ index 699980238b..d24ba401fb 100644
      }
      if ((i & 0xFFFFF01F) == 0xD503301F) { put("recomp_barrier();"); return true; }
  
-@@ -1188,16 +1379,33 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -1188,16 +1383,33 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
          if ((i & 0xFC000000) == 0x94000000) {
              snprintf(buf, sizeof buf, "c->x[30]=g_module_base+0x%llxULL;", (unsigned long long)next);
              put(buf);
@@ -111395,7 +111784,7 @@ index 699980238b..d24ba401fb 100644
          snprintf(buf, sizeof buf,
                   "{ uint64_t _target=c->x[%u]; c->x[30]=g_module_base+0x%llxULL; "
                   "c->pc=_target; return; } /* BLR */",
-@@ -1209,16 +1417,11 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -1209,16 +1421,11 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
          const s64 off = ((s32)((i >> 5) << 13) >> 13);
          const u64 tt = pc + off * 4;
          const u32 cond = i & 15;
@@ -111415,7 +111804,7 @@ index 699980238b..d24ba401fb 100644
      if ((i & 0xFFE0001F) == 0xD4000001) { u32 imm = (i >> 5) & 0xFFFF; snprintf(buf, sizeof buf, "c->pc=g_module_base+0x%llxULL; c->pending_svc=%uULL; recomp_svc(c,%u); return;", (unsigned long long)next, imm, imm); put(buf); return false; }
      if ((i & 0xFFE0001F) == 0xD4200000) {
          const u32 imm = (i >> 5) & 0xFFFF;
-@@ -2174,7 +2377,9 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -2174,7 +2381,9 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
              const unsigned lanes=scalar||scalar_pair?1:(q?16:8)/(dbl?8:4);
              const bool sub=scalar?(i&0x1000)!=0:vector&&(i&0x800000)!=0;
              const std::string ct=dbl?"uint64_t":"uint32_t",count=dbl?"2":"4";
@@ -111426,7 +111815,7 @@ index 699980238b..d24ba401fb 100644
                  "memcpy(_n,c->vreg["+std::to_string(rn)+"],16);memcpy(_m,c->vreg["+std::to_string(rm)+"],16);");
              for(unsigned e=0;e<lanes;++e) {
                  const std::string src=vector_pair&&e>=lanes/2?"_m":"_n";
-@@ -2184,7 +2389,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -2184,7 +2393,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
                      (scalar_pair||vector_pair?src:"_m")+"["+std::to_string(b)+"],_v=0;"+
                      EmitFPAddSubValue(dbl,sub)+"_r["+std::to_string(e)+"]=("+ct+")_v;}");
              }
@@ -111435,7 +111824,7 @@ index 699980238b..d24ba401fb 100644
              return true;
          }
      }
-@@ -4282,7 +4487,12 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -4282,7 +4491,12 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
              const int bytes = scl_idx ? fsz : (Q ? 16 : 8);
              const int lanes = bytes / fsz;
              if (!(dbl && L)) {   // L must be zero for the 64-bit form
@@ -111449,7 +111838,7 @@ index 699980238b..d24ba401fb 100644
                                  "],_r[" + std::to_string(lanes) + "],_m; ";
                  s += "memcpy(_a,c->vreg[" + std::to_string(rn) + "]," + std::to_string(bytes) + "); ";
                  s += "memcpy(&_m,(const uint8_t*)c->vreg[" + std::to_string(rm) + "]+" +
-@@ -4299,7 +4509,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -4299,7 +4513,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
                  s+="_r[_i]=("+std::string(ct)+")_v;}}";
                  s += "c->vreg[" + std::to_string(rd) + "][0]=0; c->vreg[" + std::to_string(rd) +
                       "][1]=0; ";
@@ -111458,7 +111847,7 @@ index 699980238b..d24ba401fb 100644
                  put(s);
                  return true;
              }
-@@ -4708,7 +4918,8 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -4708,7 +4922,8 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
              // opcode 11001: FMLA (a=0) / FMLS (a=1), both U=0.
              if (opc5 == 0x19 && !U) {
                  const std::string ty=dbl?"uint64_t":"uint32_t";
@@ -111468,7 +111857,7 @@ index 699980238b..d24ba401fb 100644
                      "memcpy(_n,c->vreg["+std::to_string(rn)+"],"+std::to_string(vbytes)+");"
                      "memcpy(_m,c->vreg["+std::to_string(rm)+"],"+std::to_string(vbytes)+");"
                      "memcpy(_d,c->vreg["+std::to_string(rd)+"],"+std::to_string(vbytes)+");"
-@@ -4717,7 +4928,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -4717,7 +4932,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
                  put(EmitFPMulAddValue(dbl));
                  put("_d[_j]=("+ty+")_v;}memcpy(c->vreg["+std::to_string(rd)+"],_d,"+std::to_string(vbytes)+");");
                  if(!Q)put("c->vreg["+std::to_string(rd)+"][1]=0;");
@@ -111477,7 +111866,7 @@ index 699980238b..d24ba401fb 100644
                  return true;
              }
              // opcode 11011 with U=1 and a=0 is FMUL. The U=0 encoding at the
-@@ -4725,7 +4936,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -4725,7 +4940,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
              // it is deliberately left alone rather than aliased to FMUL.
              if (opc5 == 0x1B && U && !a) {
                  const std::string ty=dbl?"uint64_t":"uint32_t";
@@ -111486,7 +111875,7 @@ index 699980238b..d24ba401fb 100644
                      "memcpy(_n,c->vreg["+std::to_string(rn)+"],"+std::to_string(vbytes)+");"
                      "memcpy(_m,c->vreg["+std::to_string(rm)+"],"+std::to_string(vbytes)+");"
                      "for(unsigned _j=0;_j<"+std::to_string(fne)+";++_j){uint64_t _a=_n[_j],_b=_m[_j],_z=(_a^_b)&"+
-@@ -4733,20 +4944,20 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -4733,20 +4948,20 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
                  put(EmitFPMulAddValue(dbl,true));
                  put("_d[_j]=("+ty+")_v;}memcpy(c->vreg["+std::to_string(rd)+"],_d,"+std::to_string(vbytes)+");");
                  if(!Q)put("c->vreg["+std::to_string(rd)+"][1]=0;");
@@ -111510,7 +111899,7 @@ index 699980238b..d24ba401fb 100644
                  return true;
              }
          }
-@@ -5100,7 +5311,9 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5100,7 +5315,9 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
      // enough that a compiler needs hours and a great deal of memory, or gives
      // up outright. Splitting keeps each unit to a sane size and lets the build
      // compile them in parallel.
@@ -111521,7 +111910,7 @@ index 699980238b..d24ba401fb 100644
      const size_t unit_count =
          blocks.empty() ? 1 : (blocks.size() + kBlocksPerUnit - 1) / kBlocksPerUnit;
      // Written straight to disk rather than buffered. A whole module is over a
-@@ -5183,7 +5396,7 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5183,7 +5400,7 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
                   u);
          rcu += line;
          for (size_t i = lo; i < hi; ++i) {
@@ -111530,7 +111919,7 @@ index 699980238b..d24ba401fb 100644
              snprintf(line, sizeof line, "  {0x%llxULL, 0x%llxULL, %s},\n",
                       (unsigned long long)blocks[i].vaddr,
                       (unsigned long long)(blocks[i].vaddr + (u64)(blocks[i].count - 1) * 4),
-@@ -5219,6 +5432,80 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5219,6 +5436,80 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
          }
      } chain_scope;
  
@@ -111611,7 +112000,7 @@ index 699980238b..d24ba401fb 100644
      size_t cur_unit = 0;
      for (const auto& b : blocks) {
          const size_t unit = block_index / kBlocksPerUnit;
-@@ -5228,10 +5515,88 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5228,10 +5519,88 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
              cur_unit = unit;
          }
          ++block_index;
@@ -111701,7 +112090,7 @@ index 699980238b..d24ba401fb 100644
          const u32 first = (u32)((b.vaddr - base) / 4);
          rcu += "    static const uint32_t _expected[]={";
          if (EmitGuardGen()) {
-@@ -5257,12 +5622,36 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5257,12 +5626,36 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
              rcu += "};\n    recomp_code_guard(c,g_module_base+" + std::to_string(b.vaddr) +
                     "ULL,_expected," + std::to_string(b.count) + "U,g_recomp_guard_host_v2);\n";
          }
@@ -111739,7 +112128,7 @@ index 699980238b..d24ba401fb 100644
              char addr[32];
              rcu += "    { uint64_t _entry=c->pc-g_module_base; if(_entry!=0x";
              snprintf(addr, sizeof addr, "%llx", (unsigned long long)b.vaddr);
-@@ -5299,6 +5688,15 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5299,6 +5692,15 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
              bool unhandled = false;
              open = Translate(insn, insn_pc, body, &unhandled);
              rcu += body;
@@ -111755,7 +112144,7 @@ index 699980238b..d24ba401fb 100644
              ++stats.emitted;
              if (unhandled) {
                  ++stats.unhandled;
-@@ -5321,12 +5719,19 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5321,12 +5723,19 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
          // PC" path - which happily returns *some other module's* block at the
          // same offset and runs it against this module's register state.
          if (open) {
@@ -111779,7 +112168,7 @@ index 699980238b..d24ba401fb 100644
          flush_unit(unit, false);
      }
      emit_seg(cur_unit);
-@@ -5566,7 +5971,7 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5566,7 +5975,7 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
         // lower of that and the core count.
         << "cmake_host_system_information(RESULT _recomp_ram_mb QUERY TOTAL_PHYSICAL_MEMORY)\n"
         << "cmake_host_system_information(RESULT _recomp_cores QUERY NUMBER_OF_LOGICAL_CORES)\n"
@@ -111788,7 +112177,7 @@ index 699980238b..d24ba401fb 100644
         << "if(_recomp_ram_jobs LESS 1)\n  set(_recomp_ram_jobs 1)\nendif()\n"
         << "if(_recomp_ram_jobs LESS _recomp_cores)\n"
         << "  set(_recomp_default_jobs ${_recomp_ram_jobs})\n"
-@@ -5746,6 +6151,7 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5746,6 +6155,7 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
  
      std::ostringstream ex;
      ex << "/* auto-generated by suyu static recompiler - DO NOT EDIT */\n"
@@ -111796,7 +112185,7 @@ index 699980238b..d24ba401fb 100644
            "#include \"recomp_runtime.h\"\n\n"
            "/* The one symbol suyu resolves out of a recompiled image. Named\n"
            "   distinctly from the internal recomp_lookup so the export is\n"
-@@ -5758,7 +6164,8 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5758,7 +6168,8 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
            "/* The shared runtime is compiled once for the whole link and therefore\n"
            "   cannot own this - each module needs its own load base. */\n"
            "uint64_t g_module_base = 0;\n"
@@ -111806,7 +112195,7 @@ index 699980238b..d24ba401fb 100644
            "#define RECOMP_API __declspec(dllexport)\n"
            "#else\n"
            "#define RECOMP_API __attribute__((visibility(\"default\")))\n"
-@@ -5799,13 +6206,66 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5799,13 +6210,66 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
                "  return &g_recomp_gg_word;\n"
                "}\n";
      }
@@ -111874,7 +112263,7 @@ index 699980238b..d24ba401fb 100644
                "RECOMP_API unsigned recomp_image_fastmem_v1(uint32_t page_bits, uint32_t stride_log2,\n"
                "                                            uint64_t ptr_mask, uint32_t off_table,\n"
                "                                            uint32_t off_limit){\n"
-@@ -5838,12 +6298,25 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5838,12 +6302,25 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
            "   cross-library host dispatcher. Every additional block consumes the\n"
            "   same execution budget, bounding the interval between interrupt checks\n"
            "   and the host's executed-block accounting. */\n"
@@ -111902,7 +112291,7 @@ index 699980238b..d24ba401fb 100644
            "    first=0; f(c);\n"
            "  }\n"
            "}\n\n"
-@@ -5865,7 +6338,8 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5865,7 +6342,8 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
            "RECOMP_API void recomp_image_set_base(uint64_t base){ g_module_base = base;\n"
            "  /* Single-threaded here, which is what makes the index safe to\n"
            "     build without locking. */\n"
@@ -111912,7 +112301,7 @@ index 699980238b..d24ba401fb 100644
            "/* Reports the entry PC so the loader does not have to be told it\n"
            "   separately or parse the image again. */\n"
         << "RECOMP_API uint64_t recomp_image_entry(void){ return 0x"
-@@ -6368,6 +6842,70 @@ RECOMP_GG_STATIC RECOMP_NOINLINE void recomp_gg_miss(GuestContext* c,uint32_t* s
+@@ -6368,6 +6846,70 @@ RECOMP_GG_STATIC RECOMP_NOINLINE void recomp_gg_miss(GuestContext* c,uint32_t* s
  )RT";
  }
  
@@ -111983,7 +112372,7 @@ index 699980238b..d24ba401fb 100644
  // ABI 6 feature FPX1 pieces of the runtime header. Empty unless the option is on.
  // Kept under MSVC's 16380-byte limit per string literal.
  inline const char* FpxAbiH() {
-@@ -6495,7 +7033,7 @@ static RECOMP_INLINE int recomp_fpx_div32(uint64_t a, uint64_t b, uint64_t* v) {
+@@ -6495,7 +7037,7 @@ static RECOMP_INLINE int recomp_fpx_div32(uint64_t a, uint64_t b, uint64_t* v) {
      (void)a; (void)b; (void)v; return 0;
  }
  static RECOMP_INLINE int recomp_fpx_fma32(uint64_t a, uint64_t b, uint64_t z, uint64_t* v) {
@@ -111992,7 +112381,7 @@ index 699980238b..d24ba401fb 100644
      const uint64_t t = recomp_fpx_fb(__builtin_fmaf(recomp_fpx_f(a), recomp_fpx_f(b), recomp_fpx_f(z)));
  #elif RECOMP_FPX_HOST == 2
      const double s = (double)recomp_fpx_f(a) * (double)recomp_fpx_f(b) + (double)recomp_fpx_f(z);
-@@ -6511,7 +7049,7 @@ static RECOMP_INLINE int recomp_fpx_fma32(uint64_t a, uint64_t b, uint64_t z, ui
+@@ -6511,7 +7053,7 @@ static RECOMP_INLINE int recomp_fpx_fma32(uint64_t a, uint64_t b, uint64_t z, ui
  /* FRECPS: 2 - a*b; FRSQRTS: (3 - a*b)/2, each rounded once. inf*0 gives NaN
     here, which is never kept; the exact body returns 2.0 or 1.5. */
  static RECOMP_INLINE int recomp_fpx_recps32(uint64_t a, uint64_t b, uint64_t* v) {
@@ -112001,7 +112390,7 @@ index 699980238b..d24ba401fb 100644
      const uint64_t t = recomp_fpx_fb(__builtin_fmaf(-recomp_fpx_f(a), recomp_fpx_f(b), 2.0f));
  #elif RECOMP_FPX_HOST == 2
      const double s = 2.0 - (double)recomp_fpx_f(a) * (double)recomp_fpx_f(b);
-@@ -6525,7 +7063,7 @@ static RECOMP_INLINE int recomp_fpx_recps32(uint64_t a, uint64_t b, uint64_t* v)
+@@ -6525,7 +7067,7 @@ static RECOMP_INLINE int recomp_fpx_recps32(uint64_t a, uint64_t b, uint64_t* v)
      (void)a; (void)b; (void)v; return 0;
  }
  static RECOMP_INLINE int recomp_fpx_rsqrts32(uint64_t a, uint64_t b, uint64_t* v) {
@@ -112010,7 +112399,7 @@ index 699980238b..d24ba401fb 100644
      /* Halving a normal result is exact, and a normal result is all that is kept. */
      const uint64_t t = recomp_fpx_fb(__builtin_fmaf(-recomp_fpx_f(a), recomp_fpx_f(b), 3.0f) * 0.5f);
  #elif RECOMP_FPX_HOST == 2
-@@ -6558,6 +7096,7 @@ static RECOMP_INLINE int recomp_fpx_sqrt32(uint64_t a, uint64_t* v) {
+@@ -6558,6 +7100,7 @@ static RECOMP_INLINE int recomp_fpx_sqrt32(uint64_t a, uint64_t* v) {
  )RT";
  }
  
@@ -112018,7 +112407,7 @@ index 699980238b..d24ba401fb 100644
  inline const char* FpxH64() {
      return R"RT(
  static RECOMP_INLINE int recomp_fpx_add64(uint64_t a, uint64_t b, uint64_t* v) {
-@@ -6888,11 +7427,33 @@ typedef char recomp_layout_tpidrro[offsetof(GuestContext, tpidrro_el0) == 840 ?
+@@ -6888,11 +7431,33 @@ typedef char recomp_layout_tpidrro[offsetof(GuestContext, tpidrro_el0) == 840 ?
     real memory rather than near null. One global per image, since each module
     is its own shared library. */
  extern uint64_t g_module_base;
@@ -112052,7 +112441,7 @@ index 699980238b..d24ba401fb 100644
  BlockFn recomp_lookup(uint64_t pc); void recomp_run(GuestContext* c);
  /* Builds the direct block index. Called once at load, before any
     guest thread runs. */
-@@ -6960,11 +7521,19 @@ int  recomp_load_segments(GuestContext* c, const char* data_dir);
+@@ -6960,11 +7525,19 @@ int  recomp_load_segments(GuestContext* c, const char* data_dir);
          text.replace(text.find(abi5_line), abi5_line.size(),
                       std::string("#define RECOMP_IMAGE_ABI ") + (fastmem ? FastmemAbiH() : FpxAbiH()));
      }
@@ -112073,7 +112462,7 @@ index 699980238b..d24ba401fb 100644
                              (fpx == 2 ? "/* FPX1 shadow instrumentation build (never timed). */\n"
                                          "void recomp_fpx_shadow(unsigned kind, int gate, int kept, uint64_t fast,\n"
                                          "    uint64_t exact, uint64_t fpsr_before, uint64_t fpsr_after,\n"
-@@ -6978,6 +7547,106 @@ int  recomp_load_segments(GuestContext* c, const char* data_dir);
+@@ -6978,6 +7551,170 @@ int  recomp_load_segments(GuestContext* c, const char* data_dir);
      return text;
  }
  
@@ -112142,7 +112531,25 @@ index 699980238b..d24ba401fb 100644
 +static RECOMP_INLINE int recomp_fpv_muli(uint64_t* d,const uint64_t* n,const uint64_t* m,int i,int l){ return recomp_fpv_mulx(d,recomp_fpv_ld(n,l),recomp_fpv_dupl(m,i,l)); }
 +static RECOMP_INLINE int recomp_fpv_fmai(uint64_t* d,const uint64_t* n,const uint64_t* m,int i,int l){ return recomp_fpv_fmax(d,recomp_fpv_ld(n,l),recomp_fpv_dupl(m,i,l),recomp_fpv_ld(d,l)); }
 +static RECOMP_INLINE int recomp_fpv_fmsi(uint64_t* d,const uint64_t* n,const uint64_t* m,int i,int l){ return recomp_fpv_fmsx(d,recomp_fpv_ld(n,l),recomp_fpv_dupl(m,i,l),recomp_fpv_ld(d,l)); }
++/* "Quiet" forms (kart-recomp), for when the gate is closed only because FPSR.IXC is still clear. Arithmetic that is exact never
++   sets it, so a thread that works on silence (the game's reverb without input) took the software bodies for every operation, for
++   good. A result the vector form keeps can add no flag but IXC, and the host's own inexact flag says whether it does. */
++#define RECOMP_FPQ 1
++#define RECOMP_FPQ_PROTO3(op) RECOMP_COLDFN int recomp_fpq_##op(GuestContext*,uint64_t*,const uint64_t*,const uint64_t*,int);
++#define RECOMP_FPQ_PROTO4(op) RECOMP_COLDFN int recomp_fpq_##op(GuestContext*,uint64_t*,const uint64_t*,const uint64_t*,int,int);
++RECOMP_FPQ_PROTO3(add) RECOMP_FPQ_PROTO3(sub) RECOMP_FPQ_PROTO3(addp) RECOMP_FPQ_PROTO3(mul) RECOMP_FPQ_PROTO3(fma)
++RECOMP_FPQ_PROTO3(fms) RECOMP_FPQ_PROTO3(div) RECOMP_FPQ_PROTO4(muli) RECOMP_FPQ_PROTO4(fmai) RECOMP_FPQ_PROTO4(fmsi)
 +#else
++#define recomp_fpq_add(c,d,n,m,l) (0)
++#define recomp_fpq_sub(c,d,n,m,l) (0)
++#define recomp_fpq_addp(c,d,n,m,l) (0)
++#define recomp_fpq_mul(c,d,n,m,l) (0)
++#define recomp_fpq_fma(c,d,n,m,l) (0)
++#define recomp_fpq_fms(c,d,n,m,l) (0)
++#define recomp_fpq_div(c,d,n,m,l) (0)
++#define recomp_fpq_muli(c,d,n,m,i,l) (0)
++#define recomp_fpq_fmai(c,d,n,m,i,l) (0)
++#define recomp_fpq_fmsi(c,d,n,m,i,l) (0)
 +#define recomp_fpv_add(d,n,m,l) (0)
 +#define recomp_fpv_sub(d,n,m,l) (0)
 +#define recomp_fpv_addp(d,n,m,l) (0)
@@ -112157,17 +112564,63 @@ index 699980238b..d24ba401fb 100644
 +)RT";
 +}
 +
++/// The quiet forms (FpoH). recomp_fpq_s<op><bits> goes first in the exact body of the scalar operation. It also keeps tiny results,
++/// where the flags are known: below the smallest normal number, inexact means UFC and IXC. (At exactly that number ARM, which
++/// looks before rounding, and x86, which looks after it, can disagree: the exact body decides.)
++inline const char* FpqC() {
++    return R"RT(
++#ifdef RECOMP_FPQ
++/* The memory clobbers keep the operation (it loads its inputs and stores its result) between the two status accesses. */
++#define RECOMP_FPQ_BEGIN const unsigned _csr=_mm_getcsr(); _mm_setcsr(_csr&~0x3fu); __asm__ __volatile__("":::"memory");
++#define RECOMP_FPQ_END __asm__ __volatile__("":::"memory"); const unsigned _st=_mm_getcsr(); _mm_setcsr(_csr);
++#define RECOMP_FPQ_VEC(op,params,args) int recomp_fpq_##op params { int _r; \
++  if(c->fpcr&RECOMP_FPX_FPCR_MASK) return 0; \
++  { RECOMP_FPQ_BEGIN _r=recomp_fpv_##op args; RECOMP_FPQ_END if(_r&&(_st&0x20u)) c->fpsr|=16; } return _r; }
++#define RECOMP_FPQ_P3 (GuestContext* c,uint64_t* d,const uint64_t* n,const uint64_t* m,int l)
++#define RECOMP_FPQ_P4 (GuestContext* c,uint64_t* d,const uint64_t* n,const uint64_t* m,int i,int l)
++RECOMP_FPQ_VEC(add,RECOMP_FPQ_P3,(d,n,m,l))
++RECOMP_FPQ_VEC(sub,RECOMP_FPQ_P3,(d,n,m,l))
++RECOMP_FPQ_VEC(addp,RECOMP_FPQ_P3,(d,n,m,l))
++RECOMP_FPQ_VEC(mul,RECOMP_FPQ_P3,(d,n,m,l))
++RECOMP_FPQ_VEC(fma,RECOMP_FPQ_P3,(d,n,m,l))
++RECOMP_FPQ_VEC(fms,RECOMP_FPQ_P3,(d,n,m,l))
++RECOMP_FPQ_VEC(div,RECOMP_FPQ_P3,(d,n,m,l))
++RECOMP_FPQ_VEC(muli,RECOMP_FPQ_P4,(d,n,m,i,l))
++RECOMP_FPQ_VEC(fmai,RECOMP_FPQ_P4,(d,n,m,i,l))
++RECOMP_FPQ_VEC(fmsi,RECOMP_FPQ_P4,(d,n,m,i,l))
++#define RECOMP_FPQ_SCALAR(op,b,F,ld,bits,expr,ABSMASK,INF,MINN) \
++static RECOMP_INLINE int recomp_fpq_s##op##b(GuestContext* c,uint64_t _a,uint64_t _b,uint64_t _z,uint64_t* _out){ \
++  volatile uint64_t _in[3]; volatile uint64_t _res; uint64_t _t,_m; (void)_z; \
++  if(c->fpcr&RECOMP_FPX_FPCR_MASK) return 0; \
++  _in[0]=_a; _in[1]=_b; _in[2]=_z; \
++  { RECOMP_FPQ_BEGIN { const F x=ld(_in[0]),y=ld(_in[1]),z=ld(_in[2]); (void)z; _res=bits(expr); } RECOMP_FPQ_END \
++    _t=_res; _m=_t&ABSMASK; if(_m>=INF||_m==MINN) return 0; \
++    if(_st&0x20u) c->fpsr|=_m<MINN?24:16; } \
++  *_out=_t; return 1; }
++#define RECOMP_FPQ_SCALARS(b,F,ld,bits,mulad,A,I,M) \
++  RECOMP_FPQ_SCALAR(add,b,F,ld,bits,x+y,A,I,M) RECOMP_FPQ_SCALAR(sub,b,F,ld,bits,x-y,A,I,M) \
++  RECOMP_FPQ_SCALAR(div,b,F,ld,bits,x/y,A,I,M) RECOMP_FPQ_SCALAR(fma,b,F,ld,bits,mulad(x,y,z),A,I,M)
++RECOMP_FPQ_SCALARS(32,float,recomp_fpx_f,recomp_fpx_fb,__builtin_fmaf,UINT64_C(0x7fffffff),UINT64_C(0x7f800000),UINT64_C(0x00800000))
++RECOMP_FPQ_SCALARS(64,double,recomp_fpx_d,recomp_fpx_db,__builtin_fma,UINT64_C(0x7fffffffffffffff),UINT64_C(0x7ff0000000000000),UINT64_C(0x0010000000000000))
++#define RECOMP_FPQ_TRY(op,z) if(recomp_fpq_s##op(c,_a,_b,z,&_v)) return _v;
++#else
++#define RECOMP_FPQ_TRY(op,z)
++#endif
++)RT";
++}
++
 +/// The out-of-line exact bodies, for recomp_runtime.c: the same text the inline form uses.
 +inline std::string FpoC() {
 +    const bool saved = g_fpo_bodies;
 +    g_fpo_bodies = true;
 +    std::string t = "\n/* FPO: the exact floating-point bodies (kart-recomp). */\n";
++    t += FpqC();
 +    for (const bool dbl : {false, true}) {
 +        const std::string b = dbl ? "64" : "32", two = "(GuestContext* c,uint64_t _a,uint64_t _b){uint64_t _v=0;";
-+        t += "uint64_t recomp_fpe_add" + b + two + EmitFPAddSubValue(dbl, false) + "return _v;}\n";
-+        t += "uint64_t recomp_fpe_sub" + b + two + EmitFPAddSubValue(dbl, true) + "return _v;}\n";
-+        t += "uint64_t recomp_fpe_div" + b + two + EmitFPDivideValue(dbl) + "return _v;}\n";
-+        t += "uint64_t recomp_fpe_fma" + b + "(GuestContext* c,uint64_t _a,uint64_t _b,uint64_t _z){uint64_t _v=0;" +
++        t += "uint64_t recomp_fpe_add" + b + two + "RECOMP_FPQ_TRY(add" + b + ",0)" + EmitFPAddSubValue(dbl, false) + "return _v;}\n";
++        t += "uint64_t recomp_fpe_sub" + b + two + "RECOMP_FPQ_TRY(sub" + b + ",0)" + EmitFPAddSubValue(dbl, true) + "return _v;}\n";
++        t += "uint64_t recomp_fpe_div" + b + two + "RECOMP_FPQ_TRY(div" + b + ",0)" + EmitFPDivideValue(dbl) + "return _v;}\n";
++        t += "uint64_t recomp_fpe_fma" + b + "(GuestContext* c,uint64_t _a,uint64_t _b,uint64_t _z){uint64_t _v=0;RECOMP_FPQ_TRY(fma" + b + ",_z)" +
 +             EmitFPMulAddValue(dbl) + "return _v;}\n";
 +        const std::string step = "(GuestContext* c,uint64_t _aa,uint64_t _bb){";
 +        t += "uint64_t recomp_fpe_recps" + b + step + EmitFPStepValue(dbl, false) + "return _v;}\n";
@@ -112180,7 +112633,7 @@ index 699980238b..d24ba401fb 100644
  // One cached text per variant: the first caller must not fix the variant for
  // the whole process.
  inline int FpxVariant() {
-@@ -6993,7 +7662,7 @@ inline const char* RuntimeH() {
+@@ -6993,7 +7730,7 @@ inline const char* RuntimeH() {
      return texts[g_emit_fastmem ? 1 : 0][EmitGuardGen() ? 1 : 0][FpxVariant()].c_str();
  }
  
@@ -112189,7 +112642,7 @@ index 699980238b..d24ba401fb 100644
      return R"EST(/* Isolated Armv8 S/D reciprocal-estimate prototype. Integer-only lane core.
   * Exception flags accumulate in *fpsr. Exception traps are not delivered here.
   * Interfaces deliberately do not depend on GuestContext or shared emitter code.
-@@ -7049,6 +7718,39 @@ uint64_t recomp_fp_estimate(GuestContext* c,uint64_t bits,unsigned width,int rsq
+@@ -7049,6 +7786,39 @@ uint64_t recomp_fp_estimate(GuestContext* c,uint64_t bits,unsigned width,int rsq
  )EST";
  }
  
@@ -112229,7 +112682,7 @@ index 699980238b..d24ba401fb 100644
  // ABI 6 (FM1) memory helpers. `abi5` is the ABI 5 helper text. It is kept
  // verbatim as the slow path, with only the twelve public helpers renamed to
  // recomp_*_slow (their calls to one another included) and made static and
-@@ -7241,7 +7943,8 @@ inline std::string BuildRuntimeC(bool fastmem, bool guard_gen = false) {
+@@ -7241,7 +8011,8 @@ inline std::string BuildRuntimeC(bool fastmem, bool guard_gen = false) {
      // than being a single literal. Adjacent-literal concatenation would not
      // help: the limit applies to the result as well. The memory helpers are a
      // piece of their own because ABI 6 reuses their exact text as its slow path.
@@ -112239,7 +112692,7 @@ index 699980238b..d24ba401fb 100644
  #include <stdio.h>
  #include <stdlib.h>
  #include <string.h>
-@@ -7580,6 +8283,25 @@ void recomp_stp32(GuestContext* c,uint64_t a,uint64_t v0,uint64_t v1){
+@@ -7580,6 +8351,25 @@ void recomp_stp32(GuestContext* c,uint64_t a,uint64_t v0,uint64_t v1){
     (renamed) copy in recomp_export.c instead. */
  uint64_t g_module_base = 0;
  #endif
@@ -112265,7 +112718,7 @@ index 699980238b..d24ba401fb 100644
  
  uint64_t recomp_umulh(uint64_t a,uint64_t b){
    /* Portable 64x64->high64: split into 32-bit halves. Avoids depending on
-@@ -7895,6 +8617,10 @@ inline const char* RuntimeC() {
+@@ -7895,6 +8685,10 @@ inline const char* RuntimeC() {
          return (EmitGuardGen() ? guard_gen_shadow : g_emit_fastmem ? fastmem_shadow : abi5_shadow)
              .c_str();
      }
@@ -112348,10 +112801,10 @@ index b6c8d8c5df..a9d0cc0022 100644
  
 diff --git a/src/kart_runtime/README.md b/src/kart_runtime/README.md
 new file mode 100644
-index 0000000000..9e51c01115
+index 0000000000..5ead270ff2
 --- /dev/null
 +++ b/src/kart_runtime/README.md
-@@ -0,0 +1,12 @@
+@@ -0,0 +1,14 @@
 +# kart_runtime: the native engine's own runtime
 +
 +Engine-independent building blocks for the native engine (kart-recomp `docs/NATIVE_ENGINE.md`). Rules:
@@ -112364,6 +112817,8 @@ index 0000000000..9e51c01115
 +|---|---|
 +| `core_scheduler.h` | Host threads sharing virtual CPU cores the way the console's threads do: one running thread per core, strict priority, FIFO among equals, a preemption request for the running thread. Replaces fibers and emulated-core threads. |
 +| `direct_memory.h` | The game's address space as one host range read and written in place by the recompiled code, and the fault handler that gives bad pointers the old behaviour: unmapped memory reads as zeros, writes to it are dropped, pages without permission are opened. Linux x86-64. |
++| `read_history.h` | Remembers which parts of the big game files a session read and reads them ahead in the background the next time (positions only, no game data). For slow storage: eMMC, memory cards. |
++| `yaz0.h` | The Yaz0 packer and unpackers (whole files and streamed), byte for byte what the game's own routines make. |
 diff --git a/src/kart_runtime/address_space.h b/src/kart_runtime/address_space.h
 new file mode 100644
 index 0000000000..392fc97c66
@@ -115241,6 +115696,300 @@ index 0000000000..43f996ab22
 +inline void Context::PushCopyObject(std::shared_ptr<KernelObject> o) {
 +    reply.copy_handles.push_back(kernel.Add(std::move(o)));
 +}
++
++} // namespace KartRuntime
+diff --git a/src/kart_runtime/read_history.h b/src/kart_runtime/read_history.h
+new file mode 100644
+index 0000000000..46637f23cc
+--- /dev/null
++++ b/src/kart_runtime/read_history.h
+@@ -0,0 +1,288 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart_runtime: remembers which parts of the big game files a session read, and reads them ahead of the game the next time.
++//
++// On a handheld the game sits on eMMC or a memory card (100 to 250 MB/s). Boot and the first race read some 500 MB in small pieces,
++// each waited for by a thread that then unpacks it. The next session starts with a list: one background thread reads the same pieces
++// (into a buffer it throws away; the system keeps them in its file cache), so the game finds them in memory. Positions only: the
++// list file holds no game data.
++//
++// Order: what the last session read while booting, as it was read; then the pieces most sessions read (menus, characters, karts,
++// items), up to a limit. One piece at a time, so a read of the game's own waits for one piece at most.
++// No dependencies beyond the standard library; see README.md.
++#pragma once
++
++#include <algorithm>
++#include <atomic>
++#include <chrono>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <filesystem>
++#include <fstream>
++#include <functional>
++#include <memory>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <vector>
++
++#if defined(__linux__)
++#include <sys/resource.h>
++#include <sys/syscall.h>
++#include <unistd.h>
++#elif defined(_WIN32)
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
++#endif
++
++namespace KartRuntime {
++
++class ReadHistory {
++public:
++    static constexpr std::uint64_t kPiece = 512u << 10;
++    static constexpr std::uint64_t kSmallest = 64ull << 20; ///< files under this are not followed
++    static constexpr double kBootSeconds = 15;
++
++    static ReadHistory& Get() {
++        static ReadHistory history;
++        return history;
++    }
++
++    /// Reads the list of earlier sessions and starts reading ahead. Call once, before the game files are opened.
++    /// max_bytes: limit for the part after the boot pieces (0: only record).
++    void Start(const std::string& list_path, std::uint64_t max_bytes) {
++        std::scoped_lock lock{mutex_};
++        if (started_) return;
++        started_ = true;
++        list_ = list_path;
++        Load();
++        start_ = std::chrono::steady_clock::now();
++        active_.store(true, std::memory_order_release);
++        if (max_bytes && !old_.empty()) ahead_ = std::thread([this, max_bytes] { ReadAhead(max_bytes); });
++    }
++
++    /// Saves what this session read. The file is replaced in one step.
++    void Stop() {
++        active_.store(false, std::memory_order_release);
++        if (ahead_.joinable()) ahead_.join();
++        std::scoped_lock lock{mutex_};
++        if (started_) Save();
++        started_ = false;
++    }
++    ~ReadHistory() { Stop(); }
++
++    /// A file's record, or null when it is too small to follow. Kept by the file object; valid for the program's life.
++    struct File {
++        std::string path;
++        std::uint64_t size = 0;
++        std::unique_ptr<std::atomic<std::uint8_t>[]> seen;
++        std::vector<std::pair<std::uint32_t, float>> order; ///< pieces in the order first read, with the time in seconds
++    };
++    File* Open(const std::string& path, std::uint64_t size) {
++        if (size < kSmallest || !active_.load(std::memory_order_acquire)) return nullptr;
++        std::scoped_lock lock{mutex_};
++        for (const auto& f : files_)
++            if (f->path == path && f->size == size) return f.get();
++        auto f = std::make_unique<File>();
++        f->path = path;
++        f->size = size;
++        f->seen = std::make_unique<std::atomic<std::uint8_t>[]>(size / kPiece + 1);
++        files_.push_back(std::move(f));
++        return files_.back().get();
++    }
++
++    /// The game reads [offset, offset+length) of a followed file. A few instructions when the pieces are known already.
++    void Note(File& f, std::uint64_t offset, std::uint64_t length) {
++        if (Untracked::On() || !length || offset >= f.size) return;
++        const std::uint64_t last = std::min(offset + length, f.size) - 1;
++        for (std::uint64_t p = offset / kPiece; p <= last / kPiece; ++p) {
++            if (f.seen[p].load(std::memory_order_relaxed) || f.seen[p].exchange(1, std::memory_order_relaxed)) continue;
++            const float at = std::chrono::duration<float>(std::chrono::steady_clock::now() - start_).count();
++            bool save = false;
++            {
++                std::scoped_lock lock{mutex_};
++                f.order.emplace_back(static_cast<std::uint32_t>(p), at);
++                // A session can end without Stop (a crash, a closed console): save now and then while new pieces come.
++                if (started_ && at > last_save_ + 10) {
++                    last_save_ = at;
++                    save = true;
++                }
++                if (save) Save();
++            }
++        }
++    }
++
++    /// While one lives, this thread's reads are not the game's own and are not noted.
++    struct Untracked {
++        static bool& On() {
++            static thread_local bool on = false;
++            return on;
++        }
++        Untracked() : before(On()) { On() = true; }
++        ~Untracked() { On() = before; }
++        Untracked(const Untracked&) = delete;
++        Untracked& operator=(const Untracked&) = delete;
++        bool before;
++    };
++
++    std::uint64_t BytesAhead() const { return ahead_bytes_.load(std::memory_order_relaxed); }
++
++private:
++    struct Old {
++        std::string path;
++        std::uint64_t size;
++        std::uint32_t piece;
++        std::uint32_t sessions; ///< how many sessions read it (halved now and then, see Save)
++        float boot;             ///< when the last session that booted with it read it, or < 0
++    };
++
++    static bool Less(const Old& a, const Old& b) {
++        if (a.path != b.path) return a.path < b.path;
++        return a.piece < b.piece;
++    }
++
++    void Load() {
++        old_.clear();
++        std::ifstream in(std::filesystem::path(std::u8string(list_.begin(), list_.end())), std::ios::binary);
++        std::string line;
++        if (!in || !std::getline(in, line) || line != "# kartrecomp reads 1") return;
++        std::string path;
++        std::uint64_t size = 0;
++        while (std::getline(in, line)) {
++            if (line.size() > 2 && line[0] == 'F') {
++                char* rest = nullptr;
++                size = std::strtoull(line.c_str() + 2, &rest, 10);
++                path = rest && *rest ? std::string(rest + 1) : std::string();
++                std::error_code ec;
++                const auto now = std::filesystem::file_size(std::filesystem::path(std::u8string(path.begin(), path.end())), ec);
++                if (ec || now != size) path.clear(); // another file now: its pieces mean nothing
++                continue;
++            }
++            Old o{path, size, 0, 0, -1};
++            if (path.empty() || std::sscanf(line.c_str(), "%u %u %f", &o.piece, &o.sessions, &o.boot) != 3) continue;
++            if (std::uint64_t{o.piece} * kPiece >= size || old_.size() >= 200000) continue;
++            old_.push_back(std::move(o));
++        }
++        std::sort(old_.begin(), old_.end(), Less);
++    }
++
++    /// mutex_ held.
++    void Save() {
++        std::vector<Old> all = old_;
++        bool high = false;
++        const bool booted = std::any_of(files_.begin(), files_.end(), [](const auto& f) { return f->order.size() > 20; });
++        if (!booted) return; // nothing read to speak of: keep the list as it is
++        for (Old& o : all) o.boot = -1;
++        for (const auto& f : files_) {
++            for (const auto& [piece, at] : f->order) {
++                const Old key{f->path, f->size, piece, 1, at <= kBootSeconds ? at : -1.0f};
++                const auto it = std::lower_bound(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(old_.size()), key, Less);
++                if (it != all.begin() + static_cast<std::ptrdiff_t>(old_.size()) && it->path == key.path && it->piece == piece) {
++                    it->sessions += 1;
++                    it->boot = key.boot;
++                    high = high || it->sessions > 20;
++                } else {
++                    all.push_back(key);
++                }
++            }
++        }
++        // Old habits fade: past 20 sessions all counts are halved, and what drops to 0 goes.
++        if (high) {
++            for (Old& o : all) o.sessions /= 2;
++            std::erase_if(all, [](const Old& o) { return o.sessions == 0 && o.boot < 0; });
++        }
++        std::sort(all.begin(), all.end(), Less);
++        const std::filesystem::path path(std::u8string(list_.begin(), list_.end()));
++        std::filesystem::path temp = path;
++        temp += ".new";
++        {
++            std::ofstream out(temp, std::ios::binary | std::ios::trunc);
++            out << "# kartrecomp reads 1\n";
++            const std::string* file = nullptr;
++            char line[64];
++            for (const Old& o : all) {
++                if (!file || *file != o.path) out << "F " << o.size << ' ' << o.path << '\n';
++                file = &o.path;
++                std::snprintf(line, sizeof(line), "%u %u %.2f\n", o.piece, o.sessions, static_cast<double>(o.boot));
++                out << line;
++            }
++            if (!out.flush()) return;
++        }
++        std::error_code ec;
++        std::filesystem::rename(temp, path, ec);
++    }
++
++    static void LowPriority() {
++#if defined(__linux__)
++        const auto tid = static_cast<id_t>(::syscall(SYS_gettid));
++        ::setpriority(PRIO_PROCESS, tid, 10);
++#elif defined(_WIN32)
++        ::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
++#endif
++    }
++
++    void ReadAhead(std::uint64_t max_bytes) {
++        LowPriority();
++        std::vector<const Old*> plan;
++        for (const Old& o : old_)
++            if (o.boot >= 0) plan.push_back(&o);
++        std::stable_sort(plan.begin(), plan.end(), [](const Old* a, const Old* b) { return a->boot < b->boot; });
++        const std::size_t boot = plan.size();
++        for (const Old& o : old_)
++            if (o.boot < 0) plan.push_back(&o);
++        // Most read first; among equals by place in the file (fewer seeks).
++        std::stable_sort(plan.begin() + static_cast<std::ptrdiff_t>(boot), plan.end(),
++                         [](const Old* a, const Old* b) { return a->sessions > b->sessions; });
++        std::vector<char> buffer(kPiece);
++        std::string open_path;
++        std::FILE* file = nullptr;
++        std::vector<std::pair<std::string, std::FILE*>> open;
++        std::uint64_t later = 0;
++        for (std::size_t i = 0; i < plan.size() && active_.load(std::memory_order_acquire); ++i) {
++            const Old& o = *plan[i];
++            if (i >= boot && (later += kPiece) > max_bytes) break;
++            if (o.path != open_path) {
++                const auto it = std::find_if(open.begin(), open.end(), [&](const auto& f) { return f.first == o.path; });
++                if (it != open.end()) {
++                    file = it->second;
++                } else {
++#if defined(_WIN32)
++                    file = ::_wfopen(std::filesystem::path(std::u8string(o.path.begin(), o.path.end())).c_str(), L"rb");
++#else
++                    file = std::fopen(o.path.c_str(), "rb");
++#endif
++                    if (file) std::setvbuf(file, nullptr, _IONBF, 0);
++                    open.emplace_back(o.path, file);
++                }
++                open_path = o.path;
++            }
++            if (!file) continue;
++#if defined(_WIN32)
++            if (::_fseeki64(file, static_cast<long long>(o.piece * kPiece), SEEK_SET) != 0) continue;
++#else
++            if (::fseeko(file, static_cast<off_t>(o.piece * kPiece), SEEK_SET) != 0) continue;
++#endif
++            ahead_bytes_.fetch_add(std::fread(buffer.data(), 1, buffer.size(), file), std::memory_order_relaxed);
++        }
++        for (const auto& [path, f] : open)
++            if (f) std::fclose(f);
++    }
++
++    std::mutex mutex_;
++    bool started_ = false;
++    std::atomic<bool> active_{false};
++    std::string list_;
++    std::chrono::steady_clock::time_point start_{};
++    float last_save_ = 0;
++    std::vector<std::unique_ptr<File>> files_;
++    std::vector<Old> old_; ///< earlier sessions, sorted; not changed after Load
++    std::thread ahead_;
++    std::atomic<std::uint64_t> ahead_bytes_{0};
++};
 +
 +} // namespace KartRuntime
 diff --git a/src/kart_runtime/services/account.h b/src/kart_runtime/services/account.h
@@ -118789,6 +119538,73 @@ index 0000000000..d10bf1aba3
 +    std::printf("native_kernel: all tests passed\n");
 +    return 0;
 +}
+diff --git a/src/kart_runtime/tests/test_read_history.cpp b/src/kart_runtime/tests/test_read_history.cpp
+new file mode 100644
+index 0000000000..3379806fd9
+--- /dev/null
++++ b/src/kart_runtime/tests/test_read_history.cpp
+@@ -0,0 +1,61 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// read_history.h: a session's reads are kept, the next one reads the same pieces ahead, and a changed file is forgotten.
++#include <chrono>
++#include <cstdio>
++#include <filesystem>
++#include <fstream>
++#include <string>
++#include <thread>
++#include "../read_history.h"
++
++using KartRuntime::ReadHistory;
++
++#define CHECK(x) \
++    do { \
++        if (!(x)) { \
++            std::printf("FAILED %s:%d %s\n", __FILE__, __LINE__, #x); \
++            return 1; \
++        } \
++    } while (0)
++
++static std::uint64_t Ahead(const std::string& list, std::uint64_t limit, std::uint64_t want) {
++    ReadHistory h;
++    h.Start(list, limit);
++    for (int i = 0; i < 300 && h.BytesAhead() < want; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
++    std::this_thread::sleep_for(std::chrono::milliseconds(50)); // more than wanted would show
++    return h.BytesAhead();
++}
++
++int main() {
++    namespace fs = std::filesystem;
++    const fs::path dir = fs::temp_directory_path() / ("read_history_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
++    fs::create_directories(dir);
++    const std::string game = (dir / "a game.nsp").string(), list = (dir / "reads.txt").string();
++    const std::uint64_t size = 80ull << 20, piece = ReadHistory::kPiece;
++    std::ofstream(game).close();
++    fs::resize_file(game, size);
++    {
++        ReadHistory h;
++        h.Start(list, 1 << 30);
++        CHECK(h.Open("small", 1000) == nullptr);
++        auto* f = h.Open(game, size);
++        CHECK(f && h.Open(game, size) == f);
++        for (std::uint64_t i = 0; i < 30; ++i) h.Note(*f, i * 2 * piece + 5, 100);
++        h.Note(*f, 2 * piece + 7, 10);       // known already
++        h.Note(*f, 100 * piece - 1, 2);      // two pieces
++        h.Note(*f, size + 5, 10);            // past the end
++        const ReadHistory::Untracked untracked;
++        h.Note(*f, 120 * piece, 10);         // not the game's
++        CHECK(f->order.size() == 32);
++    }
++    CHECK(Ahead(list, 1 << 30, 32 * piece) == 32 * piece);
++    CHECK(Ahead(list, 0, 1) == 0); // only record
++    CHECK(fs::exists(list));       // sessions that read nothing keep the list
++    fs::resize_file(game, size + 1);
++    CHECK(Ahead(list, 1 << 30, 1) == 0);
++    std::ofstream(list) << "# kartrecomp reads 1\nF x\n9 9\nF 83886081 " << game << "\n4000000000 1 1\nnonsense\n";
++    CHECK(Ahead(list, 1 << 30, 1) == 0);
++    fs::remove_all(dir);
++    std::puts("read_history: ok");
++    return 0;
++}
 diff --git a/src/kart_runtime/tests/test_sync_arbiter.cpp b/src/kart_runtime/tests/test_sync_arbiter.cpp
 new file mode 100644
 index 0000000000..0ee9d49577
@@ -119028,6 +119844,439 @@ index 0000000000..0ee9d49577
 +    std::printf("sync_arbiter: all tests passed (%d blocks)\n", blocks.load());
 +    return 0;
 +}
+diff --git a/src/kart_runtime/tests/test_yaz0.cpp b/src/kart_runtime/tests/test_yaz0.cpp
+new file mode 100644
+index 0000000000..462093000e
+--- /dev/null
++++ b/src/kart_runtime/tests/test_yaz0.cpp
+@@ -0,0 +1,53 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// yaz0.h: what Encode packs, Decode and DecodeStream (in pieces of any size) give back; damaged input never writes past the room given.
++#include <algorithm>
++#include <cstdio>
++#include <cstring>
++#include <random>
++#include <vector>
++#include "../yaz0.h"
++
++using namespace KartRuntime::Yaz0;
++
++#define CHECK(x) \
++    do { \
++        if (!(x)) { \
++            std::printf("FAILED %s:%d %s\n", __FILE__, __LINE__, #x); \
++            return 1; \
++        } \
++    } while (0)
++
++int main() {
++    std::mt19937 rng(7);
++    std::vector<u8> work(kWorkSize + 8); // Encode may look at the byte before its work memory
++    for (int round = 0; round < 60; ++round) {
++        const u32 size = round < 4 ? 1u + static_cast<u32>(round) : static_cast<u32>(rng() % 200000) + 1;
++        std::vector<u8> in(size);
++        const u32 kinds = 1u + rng() % 250; // few byte values: long matches; many: hardly any
++        for (u32 i = 0; i < size; ++i) in[i] = i > 300 && rng() % 4 ? in[i - 1 - rng() % 300] : static_cast<u8>(rng() % kinds);
++        std::vector<u8> packed(size + size / 8 + 64);
++        const u32 n = Encode(packed.data(), in.data(), size, work.data() + 8);
++        CHECK(n > 16 && n <= packed.size());
++        CHECK(std::memcmp(packed.data(), "Yaz0", 4) == 0);
++        std::vector<u8> out(size + 32, 0xCD);
++        CHECK(Decode(out.data(), size, packed.data()) == static_cast<s32>(size));
++        CHECK(std::memcmp(out.data(), in.data(), size) == 0);
++        for (u32 i = size; i < out.size(); ++i) CHECK(out[i] == 0xCD);
++        // The same file handed over in pieces, as the game does while it reads.
++        std::vector<u8> streamed(size + 32, 0xCD);
++        StreamState st{};
++        st.header = 0x10;
++        s32 left = 1;
++        for (u32 at = 0; at < n;) {
++            const u32 piece = std::min<u32>(n - at, (at ? 1 : 17) + rng() % (round % 2 ? 40 : 9000)); // the header comes whole
++            left = DecodeStream(st, streamed.data() + st.dst, packed.data() + at, piece);
++            CHECK(left >= 0);
++            at += piece;
++        }
++        CHECK(left == 0);
++        CHECK(std::memcmp(streamed.data(), in.data(), size) == 0);
++        for (u32 i = size; i < streamed.size(); ++i) CHECK(streamed[i] == 0xCD);
++    }
++    std::puts("yaz0: ok");
++    return 0;
++}
+diff --git a/src/kart_runtime/yaz0.h b/src/kart_runtime/yaz0.h
+new file mode 100644
+index 0000000000..38079a18b4
+--- /dev/null
++++ b/src/kart_runtime/yaz0.h
+@@ -0,0 +1,368 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart_runtime: Yaz0 (SZS) coding on host memory, with the same results as the game's own routines.
++//
++// The game unpacks every file with these and, while racing, packs a piece of the replay every 64 frames. Its versions move one byte at a
++// time; on a 4-core handheld that was most of a course load's CPU time and a visible hitch about once a second. The decoders copy in
++// wide steps, the encoder compares in wide steps; both make exactly the bytes the game's code makes (the encoder keeps its search
++// order, its hash tables and its window moves).
++//
++// No dependencies beyond the standard library; see README.md.
++#pragma once
++
++#include <algorithm>
++#include <bit>
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++
++namespace KartRuntime::Yaz0 {
++
++using u8 = std::uint8_t;
++using u16 = std::uint16_t;
++using u32 = std::uint32_t;
++using u64 = std::uint64_t;
++using s32 = std::int32_t;
++
++namespace Detail {
++/// dst[0..n) = dst[-dist..], byte by byte semantics (a distance shorter than the length repeats). `room`: bytes from dst that may be
++/// overwritten (they are output still to come), so short copies can be done in one wide step.
++inline void CopyBack(u8* dst, std::size_t dist, std::size_t n, std::size_t room) {
++    const u8* src = dst - dist;
++    if (dist >= 16 && room >= n + 16) {
++        u8* const end = dst + n;
++        do {
++            std::memcpy(dst, src, 16);
++            dst += 16;
++            src += 16;
++        } while (dst < end);
++        return;
++    }
++    if (dist >= 8 && room >= n + 8) {
++        u8* const end = dst + n;
++        do {
++            std::memcpy(dst, src, 8);
++            dst += 8;
++            src += 8;
++        } while (dst < end);
++        return;
++    }
++    if (dist == 1) {
++        std::memset(dst, *src, n);
++        return;
++    }
++    for (std::size_t i = 0; i < n; ++i) dst[i] = src[i];
++}
++} // namespace Detail
++
++/// The streaming decoder's state, laid out as the game keeps it (0x1c bytes).
++struct StreamState {
++    u64 dst;      ///< where the next byte goes
++    s32 left;     ///< bytes still to write
++    s32 limit;    ///< write at most this many (0: all)
++    u8 mask;      ///< bit of `flags` for the next token (0: a new flag byte is due)
++    u8 flags;
++    u8 high;      ///< first byte of a copy token
++    u8 pad13;
++    s32 step;     ///< 0: token, 1: second byte of a copy, 2: its length byte
++    u16 distance; ///< of the copy waiting for its length byte
++    u8 header;    ///< header bytes still to come
++    u8 pad1b;
++};
++static_assert(sizeof(StreamState) == 0x20 && offsetof(StreamState, step) == 0x14 && offsetof(StreamState, header) == 0x1A);
++
++/// Takes `size` (at least 1) more bytes of the packed file. `dst` is the host address of st.dst. Returns what the game's routine
++/// returns: bytes left to write, -1 for bad data, -2 for a copy past the end. On -2 the state is not stored back, as in the game.
++inline s32 DecodeStream(StreamState& st, u8* dst, const u8* src, u32 size) {
++    if (st.header != 0) {
++        const u32 last = size - 1;
++        u32 at = 0;
++        u8 count = st.header;
++        while (true) {
++            const u8 next = static_cast<u8>(count - 1);
++            st.header = next;
++            if (count >= 13 && count <= 16) {
++                static constexpr u8 kMagic[4] = {'0', 'z', 'a', 'Y'};
++                if (src[at] != kMagic[count - 13]) return -1;
++            } else if (next >= 8) {
++                st.left = static_cast<s32>(static_cast<u32>(st.left) | (static_cast<u32>(src[at]) << ((next * 8u - 0x40u) & 31)));
++            }
++            if (at == last || next == 0) break;
++            ++at;
++            count = next;
++        }
++        if (st.header == 0 && st.limit >= 1 && st.limit < st.left) st.left = st.limit;
++        if (at == last) return st.header != 0 ? -1 : st.left;
++        src += at + 1;
++        size -= at + 1;
++    }
++    s32 left = st.left;
++    s32 step = st.step;
++    u32 mask = st.mask, flags = st.flags, high = st.high, distance = st.distance;
++    u8* out = dst;
++    const u8* const end = src + size;
++    constexpr s32 kLongest = 0xFF + 0x12;
++    while (left >= 1 && src < end) {
++        if (step == 0) {
++            // Whole tokens, while the input and the output hold a full flag byte's worth of them.
++            while (end - src > 32 && left > 8 * kLongest + 32 && mask == 0) {
++                flags = *src++;
++                if (flags == 0xFF) {
++                    std::memcpy(out, src, 8);
++                    src += 8;
++                    out += 8;
++                    left -= 8;
++                    continue;
++                }
++                for (u32 m = 0x80; m; m >>= 1) {
++                    if (flags & m) {
++                        *out++ = *src++;
++                        --left;
++                        continue;
++                    }
++                    high = src[0];
++                    distance = (((high & 0xF) << 8) | src[1]) + 1;
++                    src += 2;
++                    const u32 n = (high >> 4) ? (high >> 4) + 2 : *src++ + 0x12u;
++                    Detail::CopyBack(out, distance, n, static_cast<std::size_t>(left));
++                    out += n;
++                    left -= static_cast<s32>(n);
++                }
++            }
++            if (mask == 0) {
++                flags = *src++;
++                mask = 0x80;
++                if (src == end) break;
++            }
++            const u8 b = *src++;
++            if (flags & mask) {
++                *out++ = b;
++                --left;
++            } else {
++                step = 1;
++                high = b;
++            }
++            mask >>= 1;
++            continue;
++        }
++        const u8 b = *src;
++        u32 n;
++        if (step == 1) {
++            distance = (((high & 0xF) << 8) | b) + 1;
++            if ((high >> 4) == 0) {
++                step = 2;
++                ++src;
++                continue;
++            }
++            n = (high >> 4) + 2;
++        } else {
++            n = b + 0x12u;
++        }
++        if (n > static_cast<u32>(left)) {
++            if (st.limit == 0) return -2;
++            n = static_cast<u32>(left) & 0xFFFF;
++        }
++        ++src;
++        Detail::CopyBack(out, distance, n, static_cast<std::size_t>(left));
++        out += n;
++        left -= static_cast<s32>(n);
++        step = 0;
++    }
++    st.left = left;
++    st.step = step;
++    st.dst += static_cast<u64>(out - dst);
++    st.distance = static_cast<u16>(distance);
++    st.mask = static_cast<u8>(mask);
++    st.flags = static_cast<u8>(flags);
++    st.high = static_cast<u8>(high);
++    // Bytes left over after the last one written: bad data, unless the caller asked for a part.
++    if (left == 0 && st.limit == 0 && end - src >= 0x21) return -1;
++    return left;
++}
++
++/// A whole packed file at once. Returns its unpacked size, -1 when it is not Yaz0, -2 when it does not fit `capacity`.
++inline s32 Decode(u8* dst, u32 capacity, const u8* src) {
++    if (std::memcmp(src, "Yaz0", 4) != 0) return -1;
++    const u32 total = u32{src[4]} << 24 | u32{src[5]} << 16 | u32{src[6]} << 8 | src[7];
++    if (total > capacity) return -2;
++    const s32 size = static_cast<s32>(total);
++    src += 16;
++    u32 mask = 0, flags = 0;
++    for (s32 at = 0; at < size;) {
++        if (mask == 0) {
++            flags = *src++;
++            mask = 0x80;
++            if (flags == 0xFF && size - at >= 8) {
++                std::memcpy(dst + at, src, 8);
++                src += 8;
++                at += 8;
++                mask = 0;
++                continue;
++            }
++        }
++        if (flags & mask) {
++            dst[at++] = *src++;
++        } else {
++            const u32 high = *src++;
++            const u32 distance = (((high & 0xF) << 8) | *src++) + 1;
++            const u32 n = (high >> 4) ? (high >> 4) + 2 : *src++ + 0x12u;
++            Detail::CopyBack(dst + at, distance, n, static_cast<std::size_t>(size - at)); // the last one may run past the end, as in the game
++            at += static_cast<s32>(n);
++        }
++        mask >>= 1;
++    }
++    return size;
++}
++
++/// The encoder's work memory: the window, the latest position of each hash, the earlier position with the same hash.
++constexpr std::size_t kWindow = 0x2000, kHashes = 0x8000, kChain = 0x1000;
++constexpr std::size_t kWorkSize = kWindow + kHashes * 4 + kChain * 4;
++
++/// Packs src[0..size) into dst and returns the packed size. `work` is kWorkSize bytes with one readable byte before it: the game's
++/// routine can look at that byte (position -1), and its bytes past the end of the data decide nothing but are compared too.
++inline u32 Encode(u8* dst, const u8* src, u32 size, u8* work) {
++    u8* const win = work;
++    s32* const head = reinterpret_cast<s32*>(work + kWindow);
++    s32* const prev = reinterpret_cast<s32*>(work + kWindow + kHashes * 4);
++    std::memset(head, 0xFF, kHashes * 4 + kChain * 4);
++    std::memcpy(dst, "Yaz0", 4);
++    dst[4] = static_cast<u8>(size >> 24);
++    dst[5] = static_cast<u8>(size >> 16);
++    dst[6] = static_cast<u8>(size >> 8);
++    dst[7] = static_cast<u8>(size);
++    std::memset(dst + 8, 0, 16);
++    u32 loaded = std::min<u32>(size, kWindow);
++    std::memcpy(win, src, loaded);
++
++    u8 group[32];
++    u32 op = 0x10, bits = 8, flags = 0, fill = 0;
++    if (static_cast<s32>(loaded) >= 1) {
++        s32 rem = static_cast<s32>(loaded);
++        u32 hash = win[1] ^ (u32{win[0]} << 5);
++        s32 pos = 0, cand = -1, distance = -1;
++        bool looked_ahead = false; // the position was entered in the tables by the look-ahead of the one before
++        const auto roll = [&](s32 at) { hash = win[at + 2] ^ ((hash << 5) & 0x7FE0); };
++        const auto enter = [&](s32 at) {
++            prev[at & 0xFFF] = head[hash];
++            head[hash] = at;
++        };
++        // Length of the common run of win+a and win+b, 273 at most; bytes 0 and 1 are known to match.
++        const auto run = [&](s32 a, s32 b) -> s32 {
++            const u8* pa = win + a;
++            const u8* pb = win + b;
++            s32 n = 2;
++            while (n + 8 <= 273) {
++                u64 x, y;
++                std::memcpy(&x, pa + n, 8);
++                std::memcpy(&y, pb + n, 8);
++                if (x != y) return n + (std::countr_zero(x ^ y) >> 3); // little endian hosts only, as the game's data
++                n += 8;
++            }
++            while (n < 273 && pa[n] == pb[n]) ++n;
++            return n;
++        };
++        /// Best match for `at` starting with candidate c; `room` bytes may be matched. Sets *dist when given.
++        const auto search = [&](s32 at, s32 c, s32 limit, s32 room, s32* dist) -> s32 {
++            s32 best = 2;
++            u16 want;
++            std::memcpy(&want, win + at, 2);
++            for (u32 depth = 0x1000; depth; --depth) {
++                u16 got;
++                std::memcpy(&got, win + c, 2);
++                if (got == want && win[c + best] == win[at + best]) {
++                    const s32 n = run(c, at);
++                    if (n > best) {
++                        if (dist) *dist = at - c;
++                        best = std::min(n, room);
++                        if (n > 0x110) break;
++                    }
++                }
++                c = prev[c & 0xFFF];
++                if (c <= limit) break;
++            }
++            return best;
++        };
++        while (true) {
++            s32 length = 2, ahead = 0;
++            bool literal = true;
++            if (!looked_ahead) {
++                roll(pos);
++                enter(pos);
++                cand = prev[pos & 0xFFF];
++            }
++            if (cand != -1 && static_cast<u32>(pos - cand) <= 0x1000) {
++                length = search(pos, cand, static_cast<u32>(pos) > 0x1000 ? pos - 0x1000 : -1, rem, &distance);
++                if (length >= 3) literal = false;
++                if (length >= 3 && length <= 0x110) {
++                    // One position ahead: a longer match there makes this byte a literal.
++                    const s32 next = pos + 1;
++                    roll(next);
++                    enter(next);
++                    cand = prev[next & 0xFFF];
++                    s32 length2 = 2;
++                    if (static_cast<u32>(next - cand) <= 0x1000)
++                        length2 = search(next, cand, static_cast<u32>(next) > 0x1000 ? next - 0x1000 : -1, rem - 1, nullptr);
++                    ahead = 1;
++                    --rem;
++                    pos = next;
++                    if (length < length2) literal = true;
++                }
++            }
++            flags = (flags & 0xFF) << 1;
++            --bits;
++            if (literal) {
++                flags |= 1;
++                group[fill++] = win[pos - ahead];
++                looked_ahead = ahead != 0;
++                if (!ahead) {
++                    --rem;
++                    ++pos;
++                }
++            } else {
++                const u32 d = static_cast<u32>(distance - 1);
++                if (length <= 0x11) {
++                    group[fill++] = static_cast<u8>((((static_cast<u32>(length) << 12) + 0xE000) | d) >> 8);
++                    group[fill++] = static_cast<u8>(d);
++                } else {
++                    group[fill++] = static_cast<u8>(d >> 8);
++                    group[fill++] = static_cast<u8>(d);
++                    group[fill++] = static_cast<u8>(length + 0xEE);
++                }
++                const s32 more = length - 1 - ahead;
++                for (s32 k = 1; k <= more; ++k) {
++                    roll(pos + k);
++                    enter(pos + k);
++                }
++                cand = prev[(pos + more) & 0xFFF];
++                rem = rem - length + ahead;
++                pos = pos + more + 1;
++                looked_ahead = false;
++            }
++            if (bits == 0) {
++                dst[op++] = static_cast<u8>(flags);
++                std::memcpy(dst + op, group, fill);
++                op += fill;
++                flags = fill = 0;
++                bits = 8;
++            }
++            if (rem <= 0x112 && (static_cast<u32>(pos) >> 1) > 0xF76) {
++                // Near the window's end: keep the last 4 KB and load more.
++                const s32 shift = pos - 0x1000;
++                const s32 keep = 0x3000 - pos;
++                std::memmove(win, win + shift, static_cast<std::size_t>(keep));
++                const u32 take = static_cast<u32>(shift) + loaded > size ? size - loaded : static_cast<u32>(shift);
++                std::memcpy(win + keep, src + loaded, take);
++                loaded += take;
++                for (std::size_t i = 0; i < kHashes; ++i) head[i] = head[i] >= shift ? head[i] - shift : -1;
++                for (std::size_t i = 0; i < kChain; ++i) prev[i] = prev[i] >= shift ? prev[i] - shift : -1;
++                rem += static_cast<s32>(take);
++                pos = 0x1000;
++            }
++            if (rem <= 0) break;
++        }
++    }
++    dst[op++] = static_cast<u8>((flags & 0xFF) << bits);
++    std::memcpy(dst + op, group, fill);
++    return op + fill;
++}
++
++} // namespace KartRuntime::Yaz0
 diff --git a/src/network/CMakeLists.txt b/src/network/CMakeLists.txt
 index 24b752ccc5..39bf543d81 100644
 --- a/src/network/CMakeLists.txt
