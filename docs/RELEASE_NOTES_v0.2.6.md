@@ -34,8 +34,9 @@ Download: **Linux** `Racing_8_DX_Recomp-x86_64.AppImage` and **Windows** `KartRe
 
 ## Mods
 
-- The **High-resolution character and kart models** pack now acts like the game's own models: it always loads after every other mod,
-  so a character or kart mod wins over it whatever the folder names are (before, a mod whose name sorted after "High..." lost to it).
+- **Every mod now takes priority over the High-resolution character and kart models pack.** The pack acts like the game's own models:
+  a character or kart mod always replaces it, and whatever no mod changes uses the high-resolution version. Before, it depended on the
+  folder names, and the pack could hide other mods.
 
 ## Known issues
 
