@@ -76,10 +76,10 @@ index 0000000000..9cb62faa28
 +#endif
 diff --git a/src/frontend_common/kart_static_recomp.cpp b/src/frontend_common/kart_static_recomp.cpp
 new file mode 100644
-index 0000000000..cd52366f7b
+index 0000000000..15fc843ed7
 --- /dev/null
 +++ b/src/frontend_common/kart_static_recomp.cpp
-@@ -0,0 +1,577 @@
+@@ -0,0 +1,580 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +// kart-recomp: registration of the statically linked recompiled modules with ArmRecomp, shared by the desktop static build
 +// (suyu_cmd/suyu.cpp) and the Android app (android/app/src/main/jni/native.cpp). Compiled into each of those targets (with
@@ -540,6 +540,9 @@ index 0000000000..cd52366f7b
 +                                }
 +                            }
 +                        };
++                        static const bool fallback_set = [] { Core::RecompHooks::SetDirectFallback(hooked); return true; }();
++                        (void)fallback_set;
++                        if (const auto direct = Core::RecompHooks::FindDirect(pc)) return direct;
 +                        // Only for a target this would enter anyway (a block in a module taking XM1 targets).
 +                        for (const auto& mod : s_recomp_modules) {
 +                            if (mod.idx && pc >= mod.idx_lo && pc <= mod.idx_hi && ((pc - mod.idx_lo) & 3) == 0) {
@@ -18746,10 +18749,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..24d1d5cb00
+index 0000000000..e8d5854de9
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,11266 @@
+@@ -0,0 +1,11646 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -18911,7 +18914,7 @@ index 0000000000..24d1d5cb00
 +    X(vkResetCommandBuffer) X(vkCreateFence) X(vkDestroyFence) X(vkWaitForFences)                  \
 +    X(vkResetFences) X(vkCreateSemaphore) X(vkDestroySemaphore) X(vkCreateImage)                   \
 +    X(vkDestroyImage) X(vkGetImageMemoryRequirements) X(vkAllocateMemory) X(vkFreeMemory)          \
-+    X(vkBindImageMemory) X(vkCmdPipelineBarrier) X(vkCmdClearColorImage)                           \
++    X(vkBindImageMemory) X(vkCmdPipelineBarrier) X(vkCmdClearColorImage) X(vkCmdClearAttachments)                           \
 +    X(vkCmdClearDepthStencilImage) X(vkCmdBlitImage) X(vkCreateBuffer) X(vkDestroyBuffer)          \
 +    X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkMapMemory)                          \
 +    X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateSampler) X(vkDestroySampler)              \
@@ -19495,6 +19498,14 @@ index 0000000000..24d1d5cb00
 +struct Frame {
 +    std::vector<FrameCommand> commands;
 +    std::vector<Core::NvnHost::CommandList> lists; ///< keep `commands` alive
++    /// What the submits left for ExpandCommands: the runs of commands (Piece::use indexes `uses`), where each use's snapshots start in
++    /// `snaps`, and those (in the order of RecordedList::ranges).
++    struct Snap {
++        u64 at = 0, bytes = 0; ///< as FrameCommand::snap, snap_size
++    };
++    std::vector<Core::NvnHost::SubmitData::Piece> pieces;
++    std::vector<size_t> uses;
++    std::vector<Snap> snaps;
 +    /// Uniform/storage buffer contents captured at submit time: the game rewrites
 +    /// its per-frame buffers long before this render thread gets to the frame.
 +    /// Commands that own a snapshot carry `handle = offset + 1` into this blob.
@@ -19522,6 +19533,7 @@ index 0000000000..24d1d5cb00
 +    u32 layers = 1; ///< array layers (layered targets, cube faces)
 +    bool cube = false;
 +    u32 depth = 1; ///< 3D images: slices (rendered one per attachment view)
++    bool any_format = false; ///< the game reads or writes this memory in a format OpenFormats had to allow: made without a format list
 +    /// Attachment views by (format, mip level, layer); sampling views (all levels,
 +    /// all layers) by format and view type.
 +    std::map<std::tuple<VkFormat, u32, u32>, VkImageView> views;
@@ -19728,7 +19740,6 @@ index 0000000000..24d1d5cb00
 +};
 +
 +/// Vertex buffers up to this size are captured at submit (dynamic per-frame data).
-+constexpr u64 kVertexSnapshotMax = 256u << 10;
 +
 +/// Graphics stages' driver cbuf 0: storage buffer descriptors start here.
 +constexpr u64 kStorageDescriptorBase = 0x110;
@@ -19753,6 +19764,13 @@ index 0000000000..24d1d5cb00
 +    enum Slot { Wait, Record, TexCheck, Upload, Descriptors, Pipelines, Submit, DrawTotal, IndexScan,
 +                PreDescriptors, Prebuild, PrebuildTextures, PrebuildPipelines, Count };
 +    std::array<u64, Count> ns{};
++    /// The timers inside a draw run in one frame of kFineEvery (reading the clock ~20 times per draw was 4% of the render thread); the
++    /// report scales them up.
++    static constexpr u32 kFineEvery = 8;
++    bool fine = true;
++    static bool IsFine(Slot s) {
++        return s == TexCheck || s == Upload || s == Descriptors || s == Pipelines || s == DrawTotal || s == IndexScan || s == PreDescriptors;
++    }
 +#if defined(__x86_64__) || (defined(_MSC_VER) && defined(_M_X64))
 +    /// Nanoseconds per TSC tick, measured once.
 +    static double NsPerTick() {
@@ -19773,8 +19791,10 @@ index 0000000000..24d1d5cb00
 +#if defined(__x86_64__) || (defined(_MSC_VER) && defined(_M_X64))
 +        // Scopes run about ten times per draw: read the TSC rather than QueryPerformanceCounter / clock_gettime (on Linux the clock
 +        // reads were 8% of the render thread).
-+        u64 start = __rdtsc();
++        bool on = p.fine || !IsFine(slot);
++        u64 start = on ? __rdtsc() : 0;
 +        ~Scope() {
++            if (!on) return;
 +            p.ns[slot] += static_cast<u64>(static_cast<double>(__rdtsc() - start) * NsPerTick());
 +#else
 +        std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
@@ -20356,82 +20376,53 @@ index 0000000000..24d1d5cb00
 +    }
 +
 +    void Submit(const Core::NvnHost::SubmitData& submit) override {
-+        const auto& commands = submit.commands;
 +        building.lists.insert(building.lists.end(), submit.lists.begin(), submit.lists.end());
-+        if (KartRe::Enabled() && submit_count > 2350 && submit_logs < 40) {
-+            std::string seq;
-+            for (size_t i = 0; i < commands.size(); ++i) {
-+                const Command* c = commands[i];
-+                if (c->op == Op::BlendColor && c->rgba[0] > 0.1f && c->rgba[0] < 0.31f) {
-+                    seq += fmt::format(" [{}:color {:.3}]", i, c->rgba[0]);
-+                }
-+                if (c->op == Op::BindBlend && c->raw == 0x61026102110c0000ULL) {
-+                    seq += fmt::format(" [{}:constblend]", i);
-+                }
-+            }
-+            if (!seq.empty()) {
-+                ++submit_logs;
-+                KartRe::Log("submit #{} into frame-building (cmds so far {}) n={}:{}", submit_count, building.commands.size(),
-+                            commands.size(), seq);
-+            }
-+        }
 +        ++submit_count;
 +        const auto t_submit = std::chrono::steady_clock::now();
 +        u64 snap_bytes = 0, snap_ns = 0;
-+        building.commands.reserve(building.commands.size() + commands.size());
 +        ++building.submits;
 +        // The same buffer bound by many draws is read once per submit: guest memory cannot change while this call runs,
-+        // so every bind of that range shares one copy (and, downstream, one upload and one descriptor set).
-+        snap_dedupe.clear();
++        // so every bind of that range shares one copy (and, downstream, one upload and one descriptor set). The lists come with
++        // their ranges (RecordedList); the commands themselves are gone through on the render thread (ExpandCommands).
++        snap_seen.Clear();
 +        snap_jobs.clear();
-+        for (const Command* c : commands) {
-+            building.commands.push_back({c});
-+            building.guest_draws += c->op == Op::Draw;
-+            FrameCommand& copy = building.commands.back();
-+            if (c->op == Op::UpdateUniformBuffer && c->address) {
-+                // Seed for the in-stream update shadow: the buffer as of submit time.
-+                const u64 bytes = std::min<u64>(c->size ? c->size : 0x10000, 0x10000);
++        const size_t first_use = building.uses.size();
++        for (const auto* list : submit.uses) {
++            building.uses.push_back(building.snaps.size());
++            building.guest_draws += list->draws;
++            for (const auto& range : list->ranges) {
++                using Kind = Core::NvnHost::SnapRange::Kind;
++                auto& snap = building.snaps.emplace_back();
++                const bool shared = range.kind == Kind::Vertex || range.kind == Kind::Buffer;
++                u64 bytes = range.bytes;
++                if (range.kind == Kind::Copy) {
++                    // The source is rewritten every frame (movie planes): copy it now.
++                    bytes = CopySourceBytes(list->commands[range.command]);
++                    if (!bytes || bytes > (64u << 20)) continue;
++                } else if (range.kind == Kind::Vertex) {
++                    // Small vertex buffers are per-frame CPU data (particle and effect instances): the game rewrites them before the
++                    // render thread runs. Static ones need no snapshot: the render thread reads them from guest memory, like large ones.
++                    if (VertexBufferIsStatic(range.address, bytes)) continue;
++                } else if (range.kind == Kind::Buffer) {
++                    // KARTRECOMP_NO_UBO_SNAPSHOT=1 (diagnostic): no submit-time copy; the render thread reads the buffer live.
++                    static const bool no_ubo_snap = [] { const char* v = std::getenv("KARTRECOMP_NO_UBO_SNAPSHOT"); return v && *v == '1'; }();
++                    if (no_ubo_snap) continue;
++                }
++                SnapTable::Entry* const seen = shared ? &snap_seen.Find(range.address, bytes) : nullptr;
++                if (seen && seen->bytes) {
++                    snap = {seen->at + 1, bytes};
++                    continue;
++                }
 +                const size_t at = building.snapshot.grow((bytes + 15) & ~u64{15});
-+                snap_jobs.push_back({c->address, at, bytes});
-+                snap_bytes += bytes;
-+                copy.snap = at + 1;
-+                copy.snap_size = bytes;
-+            } else if (c->op == Op::CopyBufferToTexture && c->address && c->words.size() >= 10) {
-+                // The source is rewritten every frame (movie planes): copy it now.
-+                const u64 bytes = CopySourceBytes(*c);
-+                if (bytes && bytes <= (64u << 20)) {
-+                    const size_t at = building.snapshot.grow((bytes + 15) & ~u64{15});
-+                    snap_jobs.push_back({c->address, at, bytes});
-+                    copy.snap = at + 1;
-+                    copy.snap_size = bytes;
-+                }
-+            } else if (c->op == Op::BindVertexBuffer && c->address && c->size && c->size <= kVertexSnapshotMax) {
-+                // Small vertex buffers are per-frame CPU data (particle and effect
-+                // instances): the game rewrites them before the render thread runs.
-+                const u64 bytes = c->size;
-+                if (VertexBufferIsStatic(c->address, bytes)) {
-+                    continue; // no snapshot: the render thread reads it from guest memory, like a large buffer
-+                }
-+                const auto [at, fresh] = SnapshotOnce(snap_dedupe, c->address, bytes);
-+                if (fresh) {
-+                    snap_jobs.push_back({c->address, at, bytes});
-+                    submit_vb_bytes += bytes;
-+                }
-+                copy.snap = at + 1;
-+                copy.snap_size = bytes;
-+            } else if ((c->op == Op::BindUniformBuffer || c->op == Op::BindStorageBuffer) && c->address) {
-+                // KARTRECOMP_NO_UBO_SNAPSHOT=1 (diagnostic): no submit-time copy; the render thread reads the buffer live.
-+                static const bool no_ubo_snap = [] { const char* v = std::getenv("KARTRECOMP_NO_UBO_SNAPSHOT"); return v && *v == '1'; }();
-+                if (no_ubo_snap) continue;
-+                const u64 bytes = std::min<u64>(c->size ? c->size : 0x10000, 0x10000);
-+                const auto [at, fresh] = SnapshotOnce(snap_dedupe, c->address, bytes);
-+                if (fresh) {
-+                    snap_jobs.push_back({c->address, at, bytes});
-+                    snap_bytes += bytes;
-+                }
-+                copy.snap = at + 1;
-+                copy.snap_size = bytes;
++                snap_jobs.push_back({range.address, at, bytes});
++                if (seen) *seen = {range.address, bytes, at, seen->stamp};
++                (range.kind == Kind::Vertex ? submit_vb_bytes : snap_bytes) += bytes;
++                snap = {at + 1, bytes};
 +            }
++        }
++        for (Core::NvnHost::SubmitData::Piece piece : submit.pieces) {
++            piece.use += static_cast<u32>(first_use);
++            building.pieces.push_back(piece);
 +        }
 +        // The copies, all at once (the buffer may have moved while it grew, so offsets until here), over the copy threads.
 +        {
@@ -20484,19 +20475,64 @@ index 0000000000..24d1d5cb00
 +        return t.is_static;
 +    }
 +
-+    /// Offset of the snapshot copy of [address, address + bytes) within this submit; fresh when the caller must fill it.
-+    struct SnapSeen {
-+        u64 address = 0, bytes = 0;
-+        size_t at = 0;
-+    };
-+    std::pair<size_t, bool> SnapshotOnce(std::unordered_map<u64, SnapSeen>& seen, u64 address, u64 bytes) {
-+        const u64 key = address * 0x9E3779B97F4A7C15ULL ^ bytes;
-+        if (const auto it = seen.find(key); it != seen.end() && it->second.address == address && it->second.bytes == bytes) {
-+            return {it->second.at, false};
++    /// The ranges copied by this submit, by address and size.
++    class SnapTable {
++    public:
++        struct Entry {
++            u64 address = 0, bytes = 0; ///< bytes 0: not copied yet
++            size_t at = 0;              ///< offset of the copy
++            u32 stamp = 0;
++        };
++        void Clear() {
++            ++stamp;
++            used = 0;
 +        }
-+        const size_t at = building.snapshot.grow((bytes + 15) & ~u64{15});
-+        seen[key] = {address, bytes, at};
-+        return {at, true};
++        /// The range's entry; a new one has bytes 0 and is filled in by the caller before the next Find.
++        Entry& Find(u64 address, u64 bytes) {
++            if (used * 2 >= slots.size()) Grow();
++            for (size_t i = Index(address, bytes);; i = (i + 1) & (slots.size() - 1)) {
++                Entry& e = slots[i];
++                if (e.stamp != stamp) {
++                    e = {address, 0, 0, stamp};
++                    ++used;
++                    return e;
++                }
++                if (e.address == address && e.bytes == bytes) return e;
++            }
++        }
++
++    private:
++        size_t Index(u64 address, u64 bytes) const {
++            return static_cast<size_t>(((address ^ (bytes << 40)) * 0x9E3779B97F4A7C15ULL) >> 32) & (slots.size() - 1);
++        }
++        void Grow() {
++            std::vector<Entry> old(slots.size() * 2);
++            old.swap(slots);
++            for (const Entry& e : old) {
++                if (e.stamp != stamp || !e.bytes) continue;
++                size_t i = Index(e.address, e.bytes);
++                while (slots[i].stamp == stamp) i = (i + 1) & (slots.size() - 1);
++                slots[i] = e;
++            }
++        }
++        std::vector<Entry> slots = std::vector<Entry>(8192);
++        size_t used = 0;
++        u32 stamp = 0;
++    };
++
++    /// The frame's commands in order, each with its copy of guest memory (what Submit noted).
++    static void ExpandCommands(Frame& frame) {
++        size_t total = 0;
++        for (const auto& p : frame.pieces) total += p.end - p.begin;
++        frame.commands.reserve(total);
++        for (const auto& p : frame.pieces) {
++            const Frame::Snap* const snaps = frame.snaps.data() + frame.uses[p.use];
++            for (u32 i = p.begin; i < p.end; ++i) {
++                const Command& c = p.list->commands[i];
++                const Frame::Snap snap = c.snap_slot ? snaps[c.snap_slot - 1] : Frame::Snap{};
++                frame.commands.push_back({&c, snap.at, snap.bytes});
++            }
++        }
 +    }
 +
 +    void Present(const TextureDesc& texture, u32) override {
@@ -20537,9 +20573,9 @@ index 0000000000..24d1d5cb00
 +            return 0;
 +        }
 +        const u64 texel = TexelClass(info->format) & 0xFF;
-+        const u64 w = c.words[3], h = c.words[4], d = c.words[5];
-+        const u64 row = c.words[8] ? c.words[8] : w * texel;
-+        const u64 image = c.words[9] ? c.words[9] : row * h;
++        const u64 w = c.Ex().words[3], h = c.Ex().words[4], d = c.Ex().words[5];
++        const u64 row = c.Ex().words[8] ? c.Ex().words[8] : w * texel;
++        const u64 image = c.Ex().words[9] ? c.Ex().words[9] : row * h;
 +        return image * (d - 1) + row * (h - 1) + w * texel;
 +    }
 +
@@ -20581,6 +20617,7 @@ index 0000000000..24d1d5cb00
 +            }
 +            idle_cv.notify_all();
 +            const auto t_start = std::chrono::steady_clock::now();
++            ExpandCommands(frame);
 +            Render(frame);
 +            // KARTRECOMP_RENDER_PAD_MS=<ms>: experiment, makes every frame take that much longer on the render thread.
 +            static const double pad_ms = [] {
@@ -21528,12 +21565,64 @@ index 0000000000..24d1d5cb00
 +                           t.format, t.levels, render_target ? 1 : 0, t.pool, t.offset, u64{0});
 +        }
 +        auto [it, _] = images.emplace(key, img);
++        ForgetTextures();
 +        pending_init.push_back(&it->second);
 +        if (t.width <= 4 && t.height <= 4) {
 +            KartRe::Log("tiny render target created: {}x{} fmt {} pool={:#x} off={:#x} (frame {})",
 +                        t.width, t.height, t.format, t.pool, t.offset, frames);
 +        }
 +        return &it->second;
++    }
++
++    static VkFormat SrgbTwin(VkFormat f) {
++        switch (f) {
++        case VK_FORMAT_R8G8B8A8_UNORM: return VK_FORMAT_R8G8B8A8_SRGB;
++        case VK_FORMAT_R8G8B8A8_SRGB: return VK_FORMAT_R8G8B8A8_UNORM;
++        case VK_FORMAT_B8G8R8A8_UNORM: return VK_FORMAT_B8G8R8A8_SRGB;
++        case VK_FORMAT_B8G8R8A8_SRGB: return VK_FORMAT_B8G8R8A8_UNORM;
++        default: return VK_FORMAT_UNDEFINED;
++        }
++    }
++
++    /// Before a view of `img` in `format`: an image made with a format list is made again without one when the format is not in it,
++    /// contents kept.
++    void OpenFormats(Image* img, VkFormat format) {
++        if (!format_lists || img->any_format || img->info.depth || img->info.compressed || format == img->info.format ||
++            format == SrgbTwin(img->info.format))
++            return;
++        if (rendering) EndRendering();
++        if (opened_formats.size() < 60 && opened_formats.insert({img->info.format, format, img->guest_width, img->guest_height}).second)
++            LOG_INFO(Frontend, "render target {}x{} of format {} is also used as format {}: no format list", img->guest_width, img->guest_height,
++                     static_cast<int>(img->info.format), static_cast<int>(format));
++        Prepare(img); // a layout to copy from
++        Image old = *img;
++        TextureCopyRetire(old);
++        img->any_format = true;
++        img->views.clear();
++        img->sample_views.clear();
++        img->image = VK_NULL_HANDLE;
++        img->memory = VK_NULL_HANDLE;
++        img->attach_view = img->sample_view = VK_NULL_HANDLE;
++        if (!AllocImageStorage(*img, &img->info, img->depth > 1)) {
++            LOG_ERROR(Frontend, "nvn-host vulkan: could not open an image to other formats");
++            *img = old; // keep the old one (its handles were only queued, never destroyed yet)
++            img->any_format = true;
++            retired.pop_back();
++            return;
++        }
++        Barrier(img->image, Range(*img), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
++        std::vector<VkImageCopy> copies;
++        for (u32 level = 0; level < img->levels; ++level) {
++            VkImageCopy copy{};
++            copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, 0, img->layers};
++            copy.dstSubresource = copy.srcSubresource;
++            copy.extent = {std::max(1u, img->width >> level), std::max(1u, img->height >> level), std::max(1u, img->depth >> level)};
++            copies.push_back(copy);
++        }
++        MemoryBarrier();
++        vk.vkCmdCopyImage(cmd, old.image, VK_IMAGE_LAYOUT_GENERAL, img->image, VK_IMAGE_LAYOUT_GENERAL, static_cast<u32>(copies.size()),
++                          copies.data());
++        MemoryBarrier();
 +    }
 +
 +    /// Creates the VkImage, its memory and its views for `img` (size, levels, layers already set).
@@ -21555,6 +21644,14 @@ index 0000000000..24d1d5cb00
 +                     : info->depth    ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
 +                                      : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
 +        if (info->compressed) ici.flags &= ~VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
++        // The formats the image will be seen in. Without the list, drivers for GPUs up to RDNA 2 (the Steam Deck) must leave the image
++        // uncompressed, which costs memory bandwidth on every pass. OpenFormats() drops it for the few images that need another format.
++        const VkFormat twin = SrgbTwin(info->format);
++        const VkFormat seen[2] = {info->format, twin};
++        VkImageFormatListCreateInfo list{VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO};
++        list.viewFormatCount = twin == VK_FORMAT_UNDEFINED ? 1 : 2;
++        list.pViewFormats = seen;
++        if (format_lists && !img.any_format && (ici.flags & VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT)) ici.pNext = &list;
 +        if (vk.vkCreateImage(device, &ici, nullptr, &img.image) != VK_SUCCESS) {
 +            return false;
 +        }
@@ -21697,6 +21794,7 @@ index 0000000000..24d1d5cb00
 +
 +    /// Queues an image's old storage for destruction after the frame that may still use it.
 +    void TextureCopyRetire(const Image& old) {
++        ForgetTextures();
 +        SampledTexture t;
 +        t.image = old.image;
 +        t.memory = old.memory;
@@ -21750,6 +21848,7 @@ index 0000000000..24d1d5cb00
 +            format = img->info.format;
 +        }
 +        if (!ViewFormatOk(img, format, "render")) format = img->info.format; // (ApplyRenderTargets already made the pipeline match)
++        OpenFormats(img, format);
 +        level = std::min(level, img->levels - 1);
 +        layer = std::min(layer, std::max(img->layers, img->depth >> level) - 1);
 +        if (format == img->info.format && level == 0 && layer == 0) {
@@ -21793,6 +21892,7 @@ index 0000000000..24d1d5cb00
 +            format = img->info.format;
 +        }
 +        if (!ViewFormatOk(img, format, "sampled")) return VK_NULL_HANDLE; // the caller reads the game's memory instead
++        OpenFormats(img, format);
 +        const bool is_3d = img->depth > 1;
 +        if ((type == VK_IMAGE_VIEW_TYPE_3D) != is_3d) {
 +            return VK_NULL_HANDLE; // a 3D image is only sampled as 3D, and only it is
@@ -21871,6 +21971,19 @@ index 0000000000..24d1d5cb00
 +        vk.vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
 +                                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &b, 0, nullptr, 0,
 +                                nullptr);
++    }
++
++    /// After a render pass of the game's draws. They only write their targets (storage buffers are per-draw copies), so only those are
++    /// flushed. A barrier after "any write" also empties the GPU's whole L2 cache (Mesa RADV), after every one of ~150 passes in
++    /// 4-player races. KARTRECOMP_PASS_BARRIER=full: as before.
++    void PassBarrier() {
++        if (full_pass_barrier) return MemoryBarrier();
++        VkMemoryBarrier b{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
++        b.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
++        b.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
++        vk.vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
++                                         VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
++                                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &b, 0, nullptr, 0, nullptr);
 +    }
 +
 +    void Prepare(Image* img) {
@@ -22366,6 +22479,7 @@ index 0000000000..24d1d5cb00
 +                }
 +                retired_programs.push_back(std::move(it->second));
 +                last_program = nullptr;
++        layout_prog = nullptr;
 +                programs.erase(it);
 +                ++programs_replaced;
 +            }
@@ -22380,7 +22494,7 @@ index 0000000000..24d1d5cb00
 +    /// with the texture handles bound at its first draw, as GetProgram would.
 +    void PrebuildPrograms(const Frame& frame) {
 +        TextureTable textures{};
-+        std::vector<u64> bound;
++        std::vector<u64> bound, checked;
 +        std::vector<std::pair<std::vector<u64>, TextureTable>> jobs;
 +        std::set<std::vector<u64>> queued;
 +        std::set<u32> seen_ids;
@@ -22393,19 +22507,24 @@ index 0000000000..24d1d5cb00
 +                if (!(c.stage == 0x20 && c.Shaders().size() == 1)) bound.assign(c.Shaders().begin(), c.Shaders().end());
 +                break;
 +            case Op::BindTexture:
-+                if (c.stage < 6 && c.index < 32) textures[c.stage][c.index] = c.handle;
++                if (c.stage < 6 && c.index < 32) {
++                    if (textures[c.stage][c.index] == c.handle) break;
++                    textures[c.stage][c.index] = c.handle;
++                }
 +                if (c.handle && seen_ids.insert(static_cast<u32>(c.handle & 0xFFFFF)).second) {
 +                    QueueTexturePrefetch(static_cast<u32>(c.handle & 0xFFFFF), tex_jobs, tex_keys);
 +                }
 +                break;
 +            case Op::Draw:
-+                if (bound.empty()) break;
++                if (bound.empty() || bound == checked) break; // the program of the draw before: looked at
++                checked = bound;
 +                if (const auto it = programs.find(bound); it != programs.end() && it->second.speculative) {
 +                    if (SpeculationHolds(it->second, bound, textures)) {
 +                        it->second.speculative = false;
 +                    } else {
 +                        DestroyProgram(it->second);
 +                        last_program = nullptr;
++        layout_prog = nullptr;
 +                        programs.erase(it);
 +                        ++speculation_misses;
 +                    }
@@ -22472,8 +22591,8 @@ index 0000000000..24d1d5cb00
 +            case Op::BindProgram:
 +                if (!(c.stage == 0x20 && c.Shaders().size() == 1)) st.program.assign(c.Shaders().begin(), c.Shaders().end());
 +                break;
-+            case Op::BindVertexAttribs: st.attribs = c.words; break;
-+            case Op::BindVertexStreams: st.streams = c.words; break;
++            case Op::BindVertexAttribs: st.attribs.assign(c.Words().begin(), c.Words().end()); break;
++            case Op::BindVertexStreams: st.streams.assign(c.Words().begin(), c.Words().end()); break;
 +            case Op::BindDepthStencil: st.depth_stencil = c.raw; break;
 +            case Op::BindColor: st.color = c.raw; break;
 +            case Op::BindChannelMask: st.channel_mask = static_cast<u32>(c.raw); break;
@@ -22815,7 +22934,7 @@ index 0000000000..24d1d5cb00
 +        if (rendering) {
 +            vk.vkCmdEndRendering(cmd);
 +            rendering = false;
-+            MemoryBarrier();
++            PassBarrier();
 +            for (const auto& bcc : pass_bc_copies) {
 +                Prepare(bcc.bc);
 +                VkImageCopy r{};
@@ -23003,6 +23122,31 @@ index 0000000000..24d1d5cb00
 +                         {*off, {w, h}}});
 +    }
 +
++    /// Clears a whole target inside its render pass, which the next draws go on with: no copy-style clear with a full barrier on both
++    /// sides. False when the clear does not cover exactly one level and layer of it (the caller clears the image). KARTRECOMP_PASS_CLEARS=0: off.
++    bool ClearInPass(DrawState& st, u32 color, const Command& c) {
++        if (!pass_clears || !st.bc_copies.empty() || dump_frame) return false;
++        const bool depth = color == UINT32_MAX;
++        Image* img = depth ? st.depth : st.colors[color];
++        if (!img || img->depth > 1) return false;
++        if (!depth && (color >= st.color_formats.size() || st.color_formats[color] != img->info.format)) return false;
++        if (!BeginRendering(st)) return false;
++        const u32 level = depth || color >= st.color_levels.size() ? 0 : std::min(st.color_levels[color], img->levels - 1);
++        if (render_width != std::max(1u, img->width >> level) || render_height != std::max(1u, img->height >> level)) return false;
++        VkClearAttachment a{};
++        if (depth) {
++            a.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT | (img->info.format == VK_FORMAT_D32_SFLOAT_S8_UINT ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
++            a.clearValue.depthStencil = {c.depth_value, c.stencil_value};
++        } else {
++            a.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++            a.colorAttachment = color;
++            std::copy(std::begin(c.rgba), std::end(c.rgba), a.clearValue.color.float32);
++        }
++        const VkClearRect rect{{{0, 0}, {render_width, render_height}}, 0, 1};
++        vk.vkCmdClearAttachments(cmd, 1, &a, 1, &rect);
++        return true;
++    }
++
 +    bool BeginRendering(DrawState& st) {
 +        if (rendering) {
 +            return true;
@@ -23053,6 +23197,7 @@ index 0000000000..24d1d5cb00
 +        ri.pStencilAttachment = has_stencil ? &depth_info : nullptr;
 +        vk.vkCmdBeginRendering(cmd, &ri);
 +        rendering = true;
++        ForgetBoundState();
 +        pass_colors = st.colors;
 +        pass_bc_copies = st.bc_copies;
 +        pass_depth = st.depth;
@@ -23576,7 +23721,17 @@ index 0000000000..24d1d5cb00
 +        u32 max_vertex = first + count;
 +        u64 index_offset = 0;
 +        VkIndexType vk_index = VK_INDEX_TYPE_UINT16;
-+        if (indexed) {
++        // The same index list again in this frame (the other views of split-screen, shadow maps, the depth pass): its copy and its
++        // highest vertex are known. KARTRECOMP_INDEX_CACHE=0: off.
++        const u64 index_key = (index_address * 0x9E3779B97F4A7C15ULL) ^ (static_cast<u64>(count) << 2 | index_type);
++        const auto index_hit = indexed && index_caching ? index_cache.find(index_key) : index_cache.end();
++        if (index_hit != index_cache.end() && index_hit->second.address == index_address && index_hit->second.count == count &&
++            index_hit->second.type == index_type) {
++            index_offset = index_hit->second.offset;
++            vk_index = index_hit->second.vk_type;
++            max_vertex = static_cast<u32>(std::max<s64>(0, static_cast<s64>(index_hit->second.highest) + base_vertex)) + 1;
++            ++index_cache_hits;
++        } else if (indexed) {
 +            const u32 isize = index_type == 2 ? 4 : index_type == 1 ? 2 : 1;
 +            // Read and scan in ordinary memory: the upload ring is host-coherent
 +            // (write-combined) and reading it back is very slow.
@@ -23626,10 +23781,16 @@ index 0000000000..24d1d5cb00
 +                index_offset = *raw;
 +            }
 +            max_vertex = static_cast<u32>(std::max<s64>(0, static_cast<s64>(highest) + base_vertex)) + 1;
++            if (index_caching) index_cache[index_key] = {index_address, index_offset, count, index_type, highest, vk_index};
 +        }
 +
 +        // Vertex input: the attributes the vertex shader reads, one upload per stream.
-+        ComputeVertexLayoutInto(prog->stages.front(), st, draw_layout);
++        if (layout_prog != prog || layout_attribs != st.attribs || layout_streams != st.streams || !state_memo) {
++            ComputeVertexLayoutInto(prog->stages.front(), st, draw_layout);
++            layout_prog = prog;
++            layout_attribs = st.attribs;
++            layout_streams = st.streams;
++        }
 +        const VertexLayout& layout = draw_layout;
 +        const auto& attrs = layout.attrs;
 +        const auto& binds = layout.binds;
@@ -23990,7 +24151,11 @@ index 0000000000..24d1d5cb00
 +            return false;
 +        }
 +
-+        vk.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
++        if (!state_memo) ForgetBoundState();
++        if (bound.pipeline != pipeline) {
++            vk.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
++            bound.pipeline = pipeline;
++        }
 +        if (prog->push) {
 +            if (!writes.empty()) // a program without resources: a count of 0 is invalid
 +                vk.vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog->layout, 0, static_cast<u32>(writes.size()),
@@ -24010,8 +24175,12 @@ index 0000000000..24d1d5cb00
 +        const float area[4] = {static_cast<float>(render_width), static_cast<float>(render_height),
 +                               0.0f, 0.0f};
 +        std::memcpy(push.data() + sizeof(Shader::Backend::SPIRV::RescalingLayout), area, sizeof(area));
-+        vk.vkCmdPushConstants(cmd, prog->layout, VK_SHADER_STAGE_ALL_GRAPHICS, 0, kPushSize,
-+                              push.data());
++        if (bound.layout != prog->layout || bound.push != push) {
++            vk.vkCmdPushConstants(cmd, prog->layout, VK_SHADER_STAGE_ALL_GRAPHICS, 0, kPushSize,
++                                  push.data());
++            bound.layout = prog->layout;
++            bound.push = push;
++        }
 +        // The game sets NVN window origin mode 1 (upper-left) and the Switch presents its
 +        // window buffer with no transform (checked on the emulated path: transform 0).
 +        // Vulkan maps NDC y=-1 to row 0, so flip with a negative-height viewport.
@@ -24082,13 +24251,15 @@ index 0000000000..24d1d5cb00
 +                         static_cast<int>(st.colors[0]->info.format), st.depth ? static_cast<int>(st.depth->info.format) : 0, pass_draws);
 +            }
 +        }
-+        vk.vkCmdSetViewport(cmd, 0, 1, &vp);
++        if (!bound.dynamic || !SameBytes(bound.viewport, vp)) vk.vkCmdSetViewport(cmd, 0, 1, &vp);
++        bound.viewport = vp;
 +        const auto sc_scale = [&](s32 v) { return static_cast<s32>(ScaleDim(static_cast<u32>(std::max(0, v)), pass_scale)); };
 +        const auto sc_x = [&](s32 v, float add) { return static_cast<s32>(std::lround(static_cast<double>(std::max(0, v)) * vx + add)); };
 +        VkRect2D sc{{std::max(0, sc_x(st.scissor[0], pillar_x)), std::max(0, sc_scale(st.scissor[1]))},
 +                    {static_cast<u32>(std::max(1, sc_x(st.scissor[2], 0.0f))),
 +                     static_cast<u32>(std::max(1, sc_scale(st.scissor[3])))}};
-+        vk.vkCmdSetScissor(cmd, 0, 1, &sc);
++        if (!bound.dynamic || !SameBytes(bound.scissor, sc)) vk.vkCmdSetScissor(cmd, 0, 1, &sc);
++        bound.scissor = sc;
 +        // Same conversion as suyu (NVN units are already the hardware's halved value).
 +        float draw_bias[3];
 +        {
@@ -24103,9 +24274,12 @@ index 0000000000..24d1d5cb00
 +            draw_bias[0] = st.bias_units * m;
 +            draw_bias[1] = st.bias_clamp;
 +            draw_bias[2] = st.bias_factor * m;
-+            vk.vkCmdSetDepthBias(cmd, draw_bias[0], draw_bias[1], draw_bias[2]);
++            if (!bound.dynamic || !SameBytes(bound.bias, draw_bias)) vk.vkCmdSetDepthBias(cmd, draw_bias[0], draw_bias[1], draw_bias[2]);
++            std::memcpy(bound.bias, draw_bias, sizeof(draw_bias));
 +        }
-+        vk.vkCmdSetBlendConstants(cmd, st.blend_color);
++        if (!bound.dynamic || std::memcmp(bound.blend, st.blend_color, sizeof(bound.blend)) != 0) vk.vkCmdSetBlendConstants(cmd, st.blend_color);
++        std::memcpy(bound.blend, st.blend_color, sizeof(bound.blend));
++        bound.dynamic = true;
 +        static const bool draw_check = std::getenv("KARTRECOMP_DRAW_CHECK") != nullptr;
 +        if (draw_check) CheckDraw(st, *prog, layout, writes, vp, sc, static_cast<u32>(vb_buffers.size()));
 +        if (KartRe::Enabled() && !st.colors.empty() && st.colors[0] && chain_logs < 60) {
@@ -24124,12 +24298,15 @@ index 0000000000..24d1d5cb00
 +                        pass_index, st.color, (st.color >> 8) & 0xFF, st.blend_color[0], st.blend_color[1],
 +                        st.blend_color[2], st.blend_color[3]);
 +        }
-+        if (!vb_buffers.empty()) {
++        if (!vb_buffers.empty() && bound.vb_offsets != vb_offsets) { // always the upload ring
 +            vk.vkCmdBindVertexBuffers(cmd, 0, static_cast<u32>(vb_buffers.size()), vb_buffers.data(),
 +                                      vb_offsets.data());
++            bound.vb_offsets = vb_offsets;
 +        }
 +        if (indexed) {
-+            vk.vkCmdBindIndexBuffer(cmd, ring, index_offset, vk_index);
++            if (bound.index_offset != index_offset || bound.index_type != vk_index) vk.vkCmdBindIndexBuffer(cmd, ring, index_offset, vk_index);
++            bound.index_offset = index_offset;
++            bound.index_type = vk_index;
 +            vk.vkCmdDrawIndexed(cmd, count, instance_count, 0, base_vertex, base_instance);
 +        } else {
 +            vk.vkCmdDraw(cmd, count, instance_count, first, base_instance);
@@ -24239,8 +24416,61 @@ index 0000000000..24d1d5cb00
 +
 +    /// Texture for one sampler descriptor element: a native render target when
 +    /// the game samples one, otherwise a white stand-in of the right type.
-+    VkDescriptorImageInfo ResolveTexture(const DrawState& st, int nvn_stage,
-+                                         const Shader::TextureDescriptor& td, u32 element) {
++    /// The views and samplers found for texture handles stay right until an image is made, replaced or resized, texture memory is
++    /// copied to, or the scene's scale changes (ForgetTextures): most draws use textures another draw of the frame already resolved,
++    /// four times over in 4-player races. KARTRECOMP_RESOLVE_CACHE=0: off; =verify: every remembered answer is checked.
++    struct ResolvedTexture {
++        u64 handle = 0;
++        u64 gen = 0;
++        u32 kind = 0; ///< shader texture type and depth compare
++        VkDescriptorImageInfo info{};
++        bool scaled = false, wide = false;
++        float scale = 1.0f;
++    };
++    void ForgetTextures() { ++resolve_gen; }
++
++    VkDescriptorImageInfo ResolveTexture(const DrawState& st, int nvn_stage, const Shader::TextureDescriptor& td, u32 element) {
++        const u32 slot = td.cbuf_index == 2 ? TextureSlot(td.cbuf_offset) + element : 32;
++        const u64 handle = slot < 32 ? st.textures[nvn_stage][slot] : 0;
++        if (!resolve_cache_mode || !handle || dump_frame) return ResolveTextureSlow(st, nvn_stage, td, element);
++        const u32 kind = static_cast<u32>(td.type) << 1 | (td.is_depth ? 1u : 0u);
++        ResolvedTexture& e = resolved[((handle * 0x9E3779B97F4A7C15ULL) >> 40 ^ kind * 977u) & (resolved.size() - 1)];
++        if (e.handle == handle && e.kind == kind && e.gen == resolve_gen) {
++            ++resolve_hits;
++            if (resolve_cache_mode == 2) {
++                const bool wide_before = draw_samples_wide;
++                draw_samples_wide = false;
++                const VkDescriptorImageInfo fresh = ResolveTextureSlow(st, nvn_stage, td, element);
++                const bool same = fresh.imageView == e.info.imageView && fresh.sampler == e.info.sampler && last_resolve_scaled == e.scaled &&
++                                  (!e.scaled || last_resolve_scale == e.scale) && draw_samples_wide == e.wide;
++                ++(same ? resolve_verified : resolve_wrong);
++                if (!same && resolve_wrong < 40)
++                    LOG_ERROR(Frontend, "texture memo wrong: frame {} pass {} handle {:#x} kind {}: view {} sampler {} scaled {}/{} wide {}/{}", frames, pass_index,
++                              handle, kind, fresh.imageView == e.info.imageView, fresh.sampler == e.info.sampler, last_resolve_scaled, e.scaled,
++                              draw_samples_wide, e.wide);
++                draw_samples_wide |= wide_before;
++                return fresh;
++            }
++            ++draw_textures;
++            last_resolve_scaled = e.scaled;
++            last_resolve_scale = e.scale;
++            draw_samples_wide |= e.wide;
++            return e.info;
++        }
++        const u64 dummies = textures_dummy;
++        const bool deferred_before = hit_deferred, wide_before = draw_samples_wide;
++        hit_deferred = draw_samples_wide = false;
++        const VkDescriptorImageInfo info = ResolveTextureSlow(st, nvn_stage, td, element);
++        // Stand-ins and textures still to come are asked for again. (The generation is read after: resolving may make an image.)
++        if (textures_dummy == dummies && !hit_deferred)
++            e = {handle, resolve_gen, kind, info, last_resolve_scaled, draw_samples_wide, last_resolve_scale};
++        hit_deferred |= deferred_before;
++        draw_samples_wide |= wide_before;
++        return info;
++    }
++
++    VkDescriptorImageInfo ResolveTextureSlow(const DrawState& st, int nvn_stage,
++                                             const Shader::TextureDescriptor& td, u32 element) {
 +        ++draw_textures;
 +        last_resolve_scaled = false;
 +        static const bool white_bloom = [] {
@@ -24608,6 +24838,7 @@ index 0000000000..24d1d5cb00
 +
 +    /// Destroys a replaced texture once the GPU is done with the frame using it.
 +    void RetireTexture(SampledTexture& t) {
++        ForgetTextures();
 +        retired.push_back(t);
 +    }
 +
@@ -25191,7 +25422,7 @@ index 0000000000..24d1d5cb00
 +    /// on first use), which sampling then finds ahead of any guest-memory upload.
 +    void CopyBufferToTexture(const FrameCommand& fc) {
 +        const Command& c = *fc.cmd;
-+        if (!fc.snap || !current_frame || c.Ex().colors.empty() || c.words.size() < 10) {
++        if (!fc.snap || !current_frame || c.Ex().colors.empty() || c.Ex().words.size() < 10) {
 +            return;
 +        }
 +        Image* img = GetImage(c.Ex().colors[0]);
@@ -25203,7 +25434,7 @@ index 0000000000..24d1d5cb00
 +            static int copy_lines = 0;
 +            if (face_trace && img->guest_height == 256 && (img->guest_width == 128 || img->guest_width == 256) && copy_lines++ < 200)
 +                fmt::print(stderr, "face-trace frame {} buffer copy into {}x{} fmt {} levels {}: level {} extent {}x{} bytes {}\n", frames, img->width, img->height,
-+                         static_cast<int>(img->info.format), img->levels, c.words[6], c.words[3], c.words[4], fc.snap_size);
++                         static_cast<int>(img->info.format), img->levels, c.Ex().words[6], c.Ex().words[3], c.Ex().words[4], fc.snap_size);
 +        }
 +        EndRendering();
 +        Prepare(img);
@@ -25222,14 +25453,14 @@ index 0000000000..24d1d5cb00
 +        const u32 texel = TexelClass(img->info.format) & 0xFF;
 +        VkBufferImageCopy r{};
 +        r.bufferOffset = src_offset;
-+        r.bufferRowLength = c.words[8] ? c.words[8] / texel : 0;
-+        r.bufferImageHeight = c.words[9] && c.words[8] ? c.words[9] / c.words[8] : 0;
-+        const u32 level = std::min(c.words[6], img->levels - 1);
++        r.bufferRowLength = c.Ex().words[8] ? c.Ex().words[8] / texel : 0;
++        r.bufferImageHeight = c.Ex().words[9] && c.Ex().words[8] ? c.Ex().words[9] / c.Ex().words[8] : 0;
++        const u32 level = std::min(c.Ex().words[6], img->levels - 1);
 +        r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level,
-+                              img->depth > 1 ? 0u : std::min(c.words[7], img->layers - 1), 1};
-+        r.imageOffset = {static_cast<s32>(c.words[0]), static_cast<s32>(c.words[1]),
-+                         img->depth > 1 ? static_cast<s32>(c.words[2]) : 0};
-+        r.imageExtent = {c.words[3], c.words[4], img->depth > 1 ? c.words[5] : 1u};
++                              img->depth > 1 ? 0u : std::min(c.Ex().words[7], img->layers - 1), 1};
++        r.imageOffset = {static_cast<s32>(c.Ex().words[0]), static_cast<s32>(c.Ex().words[1]),
++                         img->depth > 1 ? static_cast<s32>(c.Ex().words[2]) : 0};
++        r.imageExtent = {c.Ex().words[3], c.Ex().words[4], img->depth > 1 ? c.Ex().words[5] : 1u};
 +        vk.vkCmdCopyBufferToImage(cmd, src, img->image, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
 +        MemoryBarrier();
 +        ++buffer_copies;
@@ -25238,7 +25469,7 @@ index 0000000000..24d1d5cb00
 +    /// nvnCommandBufferCopyTextureToTexture: the game builds the Mii face textures (and their mip levels) this way. Same-format
 +    /// copies are plain image copies (compressed formats too); other pairs are blits. Screen-size targets are scaled like the draws.
 +    void CopyTextureToTexture(const Command& c) {
-+        if (c.Ex().colors.size() < 2 || c.words.size() < 16) return;
++        if (c.Ex().colors.size() < 2 || c.Ex().words.size() < 16) return;
 +        {
 +            static const bool trace = [] { const char* v = std::getenv("KARTRECOMP_FACE_TRACE"); return v && *v == '1'; }();
 +            static int lines = 0;
@@ -25247,27 +25478,27 @@ index 0000000000..24d1d5cb00
 +                const TextureDesc& sd = c.Ex().colors[1];
 +                fmt::print(stderr, "face-trace frame {} copy-t2t src {}x{} fmt {} lv {} pool={:#x} off={:#x} existing {} -> dst {}x{} fmt {} lv {} pool={:#x} off={:#x} existing {} regions {} {} {}x{} -> {} {} {}x{} levels {}/{}\n",
 +                           frames, sd.width, sd.height, sd.format, sd.levels, sd.pool, sd.offset, GetImage(sd, false) ? 1 : 0, d.width, d.height, d.format, d.levels,
-+                           d.pool, d.offset, GetImage(d, false) ? 1 : 0, static_cast<s32>(c.words[0]), static_cast<s32>(c.words[1]), static_cast<s32>(c.words[3]),
-+                           static_cast<s32>(c.words[4]), static_cast<s32>(c.words[6]), static_cast<s32>(c.words[7]), static_cast<s32>(c.words[9]),
-+                           static_cast<s32>(c.words[10]), c.words[12], c.words[14]);
++                           d.pool, d.offset, GetImage(d, false) ? 1 : 0, static_cast<s32>(c.Ex().words[0]), static_cast<s32>(c.Ex().words[1]), static_cast<s32>(c.Ex().words[3]),
++                           static_cast<s32>(c.Ex().words[4]), static_cast<s32>(c.Ex().words[6]), static_cast<s32>(c.Ex().words[7]), static_cast<s32>(c.Ex().words[9]),
++                           static_cast<s32>(c.Ex().words[10]), c.Ex().words[12], c.Ex().words[14]);
 +            }
 +        }
 +        Image* dst = GetImage(c.Ex().colors[0]);
 +        Image* src = GetImage(c.Ex().colors[1]);
 +        if (!dst || !src || dst->info.depth || src->info.depth) return;
 +        EndRendering();
-+        const u32 sl = std::min(c.words[12], src->levels - 1);
-+        const u32 dl = c.words[14];
++        const u32 sl = std::min(c.Ex().words[12], src->levels - 1);
++        const u32 dl = c.Ex().words[14];
 +        if (dl >= dst->levels) GrowImageLevels(dst, std::min(dl + 1, 16u));
 +        const u32 dlc = std::min(dl, dst->levels - 1);
-+        const u32 sy = std::min(c.words[13], src->layers - 1), dy = std::min(c.words[15], dst->layers - 1);
++        const u32 sy = std::min(c.Ex().words[13], src->layers - 1), dy = std::min(c.Ex().words[15], dst->layers - 1);
 +        Prepare(src);
 +        Prepare(dst);
 +        const auto level_dim = [](u32 v, u32 l) { return std::max(1u, v >> l); };
 +        const float sxs = src->scaled ? src->scale * src->wide : 1.0f, sys = src->scaled ? src->scale : 1.0f;
 +        const float dxs = dst->scaled ? dst->scale * dst->wide : 1.0f, dys = dst->scaled ? dst->scale : 1.0f;
-+        const s32* sr = reinterpret_cast<const s32*>(&c.words[0]);
-+        const s32* dr = reinterpret_cast<const s32*>(&c.words[6]);
++        const s32* sr = reinterpret_cast<const s32*>(&c.Ex().words[0]);
++        const s32* dr = reinterpret_cast<const s32*>(&c.Ex().words[6]);
 +        // A region of 0 x 0 means the whole level.
 +        const u32 sw = sr[3] > 0 ? static_cast<u32>(sr[3]) : level_dim(src->guest_width, sl), sh = sr[4] > 0 ? static_cast<u32>(sr[4]) : level_dim(src->guest_height, sl);
 +        const u32 dw = dr[3] > 0 ? static_cast<u32>(dr[3]) : sw, dh = dr[4] > 0 ? static_cast<u32>(dr[4]) : sh;
@@ -25308,12 +25539,12 @@ index 0000000000..24d1d5cb00
 +    /// nvnCommandBufferClearTexture: a whole mip level and layer to a color. (A smaller region is cleared as a whole as well when it
 +    /// covers the level; other regions are left alone and logged.)
 +    void ClearTexture(const Command& c) {
-+        if (c.Ex().colors.empty() || c.words.size() < 8) return;
++        if (c.Ex().colors.empty() || c.Ex().words.size() < 8) return;
 +        Image* img = GetImage(c.Ex().colors[0]);
 +        if (!img || img->info.depth || img->info.compressed) return;
 +        EndRendering();
-+        const u32 level = std::min(c.words[6], img->levels - 1), layer = std::min(c.words[7], img->layers - 1);
-+        const s32* r = reinterpret_cast<const s32*>(&c.words[0]);
++        const u32 level = std::min(c.Ex().words[6], img->levels - 1), layer = std::min(c.Ex().words[7], img->layers - 1);
++        const s32* r = reinterpret_cast<const s32*>(&c.Ex().words[0]);
 +        const u32 lw = std::max(1u, img->width >> level), lh = std::max(1u, img->height >> level);
 +        const float sx = img->scaled ? img->scale * img->wide : 1.0f, sy = img->scaled ? img->scale : 1.0f;
 +        const bool whole = r[3] <= 0 || r[4] <= 0 || (r[0] <= 0 && r[1] <= 0 && static_cast<u32>(std::lround(r[3] * sx)) >= lw && static_cast<u32>(std::lround(r[4] * sy)) >= lh);
@@ -26147,6 +26378,11 @@ index 0000000000..24d1d5cb00
 +            if (const auto info = MapFormat(c.Ex().colors[0].format)) {
 +                ui_pass = ImageKey{c.Ex().colors[0].pool, c.Ex().colors[0].offset, TexelClass(info->format), c.Ex().colors[0].width, c.Ex().colors[0].height} == *ui_key;
 +            }
++            // Split-screen: the finished picture, HUD included, is then copied into the window image. At the scene scale that copy
++            // shrank everything below 100%: the HUD and the menus over the race came out as coarse as the 3D.
++            if (multi_view && current_frame && c.Ex().colors[0].pool == current_frame->present.pool &&
++                c.Ex().colors[0].offset == current_frame->present.offset)
++                ui_pass = true;
 +        }
 +        // Supersampling: from the averaging point on, the effect chain (bloom, tonemap) runs at the output scale as at 100%; at the scene
 +        // scale its fixed kernels were half as wide on screen at 200% (the bloom glow shrank).
@@ -26171,6 +26407,7 @@ index 0000000000..24d1d5cb00
 +            up_alias = EnsureUpImage(low);
 +        }
 +        post_phase = true;
++        ForgetTextures(); // the sampler's detail level changes with the scale
 +        cur_scale = out_scale;
 +    }
 +
@@ -26220,6 +26457,7 @@ index 0000000000..24d1d5cb00
 +    void RunUpscalePoint(const Command& c) {
 +        Image* low = GetImage(tm_desc.valid ? tm_desc : c.Ex().colors[0], false);
 +        post_phase = true;
++        ForgetTextures(); // the sampler's detail level changes with the scale
 +        cur_scale = out_scale;
 +        static const u64 up_log_from = [] { const char* v = std::getenv("KARTRECOMP_PASS_LOG_FROM"); return v ? std::strtoull(v, nullptr, 10) : 0ull; }();
 +        const bool up_log = up_log_from && frames >= up_log_from && frames < up_log_from + 20;
@@ -26888,11 +27126,75 @@ index 0000000000..24d1d5cb00
 +    }
 +
 +    /// Reads last frame's motion-vector pass time (its fence has signalled) and logs the average now and then.
++    /// KARTRECOMP_GPU_PASSES=1: GPU time of every render pass, summed by kind (target size and format) over 600 frames. Slows nothing
++    /// when off. The marks wait for all earlier work, so a pass's time includes what overlapped into it.
++    void MarkPass(const Command* c) {
++        auto& marks = pass_marks[flight];
++        if (!pass_queries) {
++            VkQueryPoolCreateInfo q{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
++            q.queryType = VK_QUERY_TYPE_TIMESTAMP;
++            q.queryCount = kFlights * kPassMarks;
++            vk.vkCreateQueryPool(device, &q, nullptr, &pass_queries);
++            vk.vkCmdResetQueryPool(cmd, pass_queries, 0, kFlights * kPassMarks);
++        }
++        if (marks.size() >= kPassMarks) return;
++        std::string label = "end";
++        if (c) {
++            const auto& e = c->Ex();
++            const bool col = !e.colors.empty() && e.colors[0].valid;
++            const auto info = col ? MapFormat(e.colors[0].format) : MapFormat(e.depth.format);
++            label = fmt::format("{}x{} vk{} colours {}{} at {:.2f}", col ? e.colors[0].width : e.depth.width, col ? e.colors[0].height : e.depth.height,
++                                info ? static_cast<int>(info->format) : 0, e.colors.size(), e.depth.valid ? " depth" : "", cur_scale);
++        }
++        vk.vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, pass_queries, flight * kPassMarks + static_cast<u32>(marks.size()));
++        marks.push_back({std::move(label), draws_executed});
++    }
++    void CollectPasses() {
++        auto& marks = pass_marks[flight];
++        if (marks.size() > 1) {
++            std::vector<u64> t(marks.size());
++            if (vk.vkGetQueryPoolResults(device, pass_queries, flight * kPassMarks, static_cast<u32>(t.size()), t.size() * 8, t.data(), 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
++                for (size_t i = 0; i + 1 < t.size(); ++i) {
++                    auto& sum = pass_sums[marks[i].first];
++                    sum.ms += static_cast<double>(t[i + 1] - t[i]) * timestamp_period * 1e-6;
++                    sum.draws += marks[i + 1].second - marks[i].second;
++                    ++sum.passes;
++                }
++                if (++pass_frames == 600) {
++                    std::vector<std::pair<std::string, PassSum>> rows(pass_sums.begin(), pass_sums.end());
++                    std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.second.ms > b.second.ms; });
++                    double total = 0;
++                    for (const auto& r : rows) total += r.second.ms;
++                    LOG_INFO(Frontend, "GPU passes: {:.3f} ms per frame", total / 600);
++                    for (size_t i = 0; i < rows.size() && i < 24; ++i)
++                        LOG_INFO(Frontend, "GPU pass {:.3f} ms, {:.1f} passes, {:.0f} draws: {}", rows[i].second.ms / 600, rows[i].second.passes / 600.0,
++                                 rows[i].second.draws / 600.0, rows[i].first);
++                    pass_sums.clear();
++                    pass_frames = 0;
++                }
++            }
++        }
++        marks.clear();
++    }
++
 +    /// GPU time of last frame (race frames, which have an upscale point): logged as an average every 600 frames.
 +    void CollectGpuTiming() {
 +        if (!flights[flight].ts_pending || !gpu_queries) return;
 +        flights[flight].ts_pending = false;
-+        if (!flights[flight].ts_up_done) return;
++        if (!flights[flight].ts_up_done) {
++            // Frames without an upscale point (split-screen, no upscaler, menus): the whole frame.
++            u64 a = 0, b = 0;
++            if (vk.vkGetQueryPoolResults(device, gpu_queries, flight * 4, 1, 8, &a, 8, VK_QUERY_RESULT_64_BIT) != VK_SUCCESS ||
++                vk.vkGetQueryPoolResults(device, gpu_queries, flight * 4 + 3, 1, 8, &b, 8, VK_QUERY_RESULT_64_BIT) != VK_SUCCESS)
++                return;
++            split_ms_sum += static_cast<double>(b - a) * timestamp_period * 1e-6;
++            if (++split_ms_count == 600) {
++                LOG_INFO(Frontend, "GPU frame time (frames without an upscale point, average of 600): {:.3f} ms", split_ms_sum / split_ms_count);
++                split_ms_sum = 0;
++                split_ms_count = 0;
++            }
++            return;
++        }
 +        u64 t[4]{};
 +        if (vk.vkGetQueryPoolResults(device, gpu_queries, flight * 4, 4, sizeof(t), t, sizeof(u64), VK_QUERY_RESULT_64_BIT) != VK_SUCCESS) return;
 +        const double ms = timestamp_period * 1e-6;
@@ -28507,6 +28809,7 @@ index 0000000000..24d1d5cb00
 +
 +    void Render(const Frame& frame) {
 +        last_program = nullptr;
++        layout_prog = nullptr;
 +        {
 +            // Wayland never reports the swapchain out of date on resize (the
 +            // compositor just stretches it): follow the window size ourselves.
@@ -28578,6 +28881,7 @@ index 0000000000..24d1d5cb00
 +        const auto record_start = std::chrono::steady_clock::now();
 +        const size_t programs_at_start = programs.size(), pipelines_at_start = pipelines.size();
 +        const Profile prof_at_start = prof;
++        prof.fine = frames % Profile::kFineEvery == 0;
 +        if (SwapchainStale(acq)) {
 +            resize_pending = true;
 +            if (acq == VK_ERROR_OUT_OF_DATE_KHR) {
@@ -28601,6 +28905,8 @@ index 0000000000..24d1d5cb00
 +        hook_color = hook_depth = nullptr;
 +        hook_done = false;
 +        upload_cache.clear();
++        index_cache.clear();
++        ForgetTextures(); // descriptors are read again, textures checked again
 +        g_desc_generation.fetch_add(1, std::memory_order_relaxed); // descriptors are read again this frame
 +        descriptor_cache.clear(); // the pool is reset with the frame
 +        cmd = flights[flight].cmds[0];
@@ -28614,6 +28920,11 @@ index 0000000000..24d1d5cb00
 +        CollectGpuTiming(); // this slot's last frame (done): before its queries are reset
 +        CollectMvTiming();
 +        vk.vkCmdResetQueryPool(cmd, gpu_queries, flight * 4, 4);
++        if (pass_timing) {
++            CollectPasses();
++            if (pass_queries) vk.vkCmdResetQueryPool(cmd, pass_queries, flight * kPassMarks, kPassMarks);
++            else MarkPass(nullptr), pass_marks[flight].clear(); // makes the pool; this frame's marks are not read
++        }
 +        vk.vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, gpu_queries, flight * 4);
 +        gpu_ts_upscale = false;
 +        if (!dummies_cleared) {
@@ -28749,6 +29060,7 @@ index 0000000000..24d1d5cb00
 +            case Op::SetRenderTargets:
 +                EndRendering();
 +                if (frame_parts > 1 && frame_part + 1 < frame_parts && draws_executed - part_draws_from >= kPartDraws && !dump_frame) SubmitPart();
++                if (pass_timing) MarkPass(&c);
 +                NoteSceneTargets(st);
 +                if (dump_frame) {
 +                    std::string t;
@@ -28787,6 +29099,10 @@ index 0000000000..24d1d5cb00
 +                break;
 +            case Op::ClearColor:
 +                if (c.index < st.colors.size() && st.colors[c.index] && !st.colors[c.index]->info.depth) {
++                    if (ClearInPass(st, c.index, c)) {
++                        ++clears;
++                        break;
++                    }
 +                    EndRendering();
 +                    Image* img = st.colors[c.index];
 +                    {
@@ -28813,6 +29129,10 @@ index 0000000000..24d1d5cb00
 +                break;
 +            case Op::ClearDepthStencil:
 +                if (st.depth) {
++                    if (ClearInPass(st, UINT32_MAX, c)) {
++                        ++clears;
++                        break;
++                    }
 +                    EndRendering();
 +                    Prepare(st.depth);
 +                    VkClearDepthStencilValue v{c.depth_value, c.stencil_value};
@@ -28856,19 +29176,23 @@ index 0000000000..24d1d5cb00
 +                break;
 +            case Op::CopyBufferToTexture:
 +                CopyBufferToTexture(fc);
++                ForgetTextures();
 +                break;
 +            case Op::CopyTextureToTexture:
 +                CopyTextureToTexture(c);
++                ForgetTextures();
 +                break;
 +            case Op::ClearTexture:
 +                ClearTexture(c);
++                ForgetTextures();
 +                break;
 +            case Op::Dispatch:
 +                ++dispatches_seen;
 +                Dispatch(st, c);
++                ForgetTextures();
 +                break;
-+            case Op::BindVertexAttribs: st.attribs = c.words; break;
-+            case Op::BindVertexStreams: st.streams = c.words; break;
++            case Op::BindVertexAttribs: st.attribs.assign(c.Words().begin(), c.Words().end()); break;
++            case Op::BindVertexStreams: st.streams.assign(c.Words().begin(), c.Words().end()); break;
 +            case Op::BindVertexBuffer:
 +                if (c.index < 16) st.vertex_buffers[c.index] = {c.address, c.size, fc.snap};
 +                break;
@@ -29070,6 +29394,7 @@ index 0000000000..24d1d5cb00
 +            MemoryBarrier();
 +        }
 +        vk.vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, gpu_queries, flight * 4 + 3);
++        if (pass_timing && pass_queries) MarkPass(nullptr);
 +        flights[flight].ts_pending = true;
 +        flights[flight].ts_up_done = gpu_ts_upscale;
 +        vk.vkEndCommandBuffer(cmd);
@@ -29250,7 +29575,9 @@ index 0000000000..24d1d5cb00
 +            SavePipelineCacheInBackground();
 +        }
 +        if (++frames % 300 == 0) {
-+            const auto ms = [this](Profile::Slot sl) { return prof.ns[sl] / 300.0 / 1e6; };
++            const auto ms = [this](Profile::Slot sl) {
++                return prof.ns[sl] / 300.0 / 1e6 * (Profile::IsFine(sl) ? Profile::kFineEvery : 1);
++            };
 +            LOG_INFO(Frontend,
 +                     "nvn-host vulkan profile (ms/frame): wait {:.2f} record {:.2f} [tex-check {:.2f} "
 +                     "upload {:.2f} ({:.1f} MB/frame) descriptors+textures {:.2f} pipelines {:.2f} draws {:.2f} "
@@ -29284,10 +29611,14 @@ index 0000000000..24d1d5cb00
 +                fg_stat_count = 0;
 +                fg_stat_present_sum = fg_stat_present_max = fg_stat_lock_max = fg_stat_late_max = 0.0;
 +            }
++            if (resolve_cache_mode == 2)
++                LOG_INFO(Frontend, "texture memo check: {} right, {} wrong", resolve_verified, resolve_wrong);
++            LOG_INFO(Frontend, "nvn-host vulkan: per frame: index lists reused {:.0f}, textures reused {:.0f}", index_cache_hits / 300.0, resolve_hits / 300.0);
++            index_cache_hits = resolve_hits = 0;
 +            commands_seen = 0;
 +            upload_cache_hits = 0;
 +            descriptor_cache_hits = 0;
-+            prof = {};
++            prof.ns = {};
 +            upload_bytes = 0;
 +            LOG_INFO(Frontend, "nvn-host vulkan: programs built at load {} (speculation misses {}, replaced {})",
 +                     speculative_built, speculation_misses, programs_replaced);
@@ -29873,6 +30204,22 @@ index 0000000000..24d1d5cb00
 +    u32 cam_logs = 0;
 +    float timestamp_period = 1.0f;
 +    VkQueryPool mv_queries = VK_NULL_HANDLE;
++    const bool full_pass_barrier = [] { const char* v = std::getenv("KARTRECOMP_PASS_BARRIER"); return v && *v == 'f'; }();
++    const bool pass_clears = [] { const char* v = std::getenv("KARTRECOMP_PASS_CLEARS"); return !(v && *v == '0'); }();
++    const bool format_lists = [] { const char* v = std::getenv("KARTRECOMP_FORMAT_LISTS"); return !(v && *v == '0'); }();
++    std::set<std::tuple<VkFormat, VkFormat, u32, u32>> opened_formats;
++    double split_ms_sum = 0;
++    u32 split_ms_count = 0;
++    static constexpr u32 kPassMarks = 256;
++    struct PassSum {
++        double ms = 0;
++        u64 draws = 0, passes = 0;
++    };
++    const bool pass_timing = std::getenv("KARTRECOMP_GPU_PASSES") != nullptr;
++    VkQueryPool pass_queries = VK_NULL_HANDLE;
++    std::array<std::vector<std::pair<std::string, u64>>, kFlights> pass_marks;
++    std::map<std::string, PassSum> pass_sums;
++    u32 pass_frames = 0;
 +    VkQueryPool gpu_queries = VK_NULL_HANDLE; ///< GPU time of the frame: start, upscale point start and end, end
 +    bool gpu_ts_upscale = false;
 +    double gpu_ms_sum[3] = {0, 0, 0};   ///< scene, upscale point (upscaler, motion vectors, sharpening), HUD and present
@@ -29939,7 +30286,41 @@ index 0000000000..24d1d5cb00
 +        u64 gpu, size, offset;
 +    };
 +    std::unordered_map<u64, UploadEntry> upload_cache; ///< this frame's uploads by guest range
-+    std::unordered_map<u64, SnapSeen> snap_dedupe;     ///< Submit(): ranges already copied by this submit
++    struct IndexEntry {
++        u64 address, offset;
++        u32 count, type, highest;
++        VkIndexType vk_type;
++    };
++    std::unordered_map<u64, IndexEntry> index_cache; ///< this frame's index lists: where they were copied, and their highest vertex
++    u64 index_cache_hits = 0;
++    std::vector<ResolvedTexture> resolved = std::vector<ResolvedTexture>(4096);
++    u64 resolve_gen = 1, resolve_hits = 0, resolve_verified = 0, resolve_wrong = 0;
++    const int resolve_cache_mode = [] { const char* v = std::getenv("KARTRECOMP_RESOLVE_CACHE"); return !v ? 1 : *v == '0' ? 0 : *v == 'v' ? 2 : 1; }();
++    /// State the open render pass already has (BeginRendering forgets it; nothing else binds inside a game pass). KARTRECOMP_STATE_MEMO=0: off.
++    struct BoundState {
++        VkPipeline pipeline = VK_NULL_HANDLE;
++        VkPipelineLayout layout = VK_NULL_HANDLE;
++        std::array<u8, kPushSize> push{};
++        VkViewport viewport{};
++        VkRect2D scissor{};
++        float bias[3]{}, blend[4]{};
++        bool dynamic = false; ///< viewport .. blend are set
++        u64 index_offset = ~0ULL;
++        VkIndexType index_type = VK_INDEX_TYPE_UINT16;
++        std::vector<VkDeviceSize> vb_offsets;
++    } bound;
++    const bool state_memo = [] { const char* v = std::getenv("KARTRECOMP_STATE_MEMO"); return !(v && *v == '0'); }();
++    void ForgetBoundState() {
++        bound.pipeline = VK_NULL_HANDLE;
++        bound.layout = VK_NULL_HANDLE;
++        bound.dynamic = false;
++        bound.index_offset = ~0ULL;
++        bound.vb_offsets.clear();
++    }
++    template <typename T>
++    static bool SameBytes(const T& a, const T& b) { return std::memcmp(&a, &b, sizeof(T)) == 0; }
++    const bool index_caching = [] { const char* v = std::getenv("KARTRECOMP_INDEX_CACHE"); return !(v && *v == '0'); }();
++    SnapTable snap_seen; ///< guest thread, under the submit lock
 +    std::vector<SnapshotCopyPool::Job> snap_jobs;     ///< Submit(): copies queued for the end of the submit
 +    SnapshotCopyPool snap_pool;
 +    StreamCopyPool upload_stream; ///< render thread: deferred vertex uploads (UploadGpu defer), finished by FlushUploads
@@ -29973,6 +30354,8 @@ index 0000000000..24d1d5cb00
 +    bool dummies_cleared = false;
 +    std::map<std::vector<u64>, ProgramEntry> programs;
 +    std::unordered_map<u64, SampledTexture> sampled;
++    const ProgramEntry* layout_prog = nullptr; ///< what draw_layout was made for
++    std::vector<u32> layout_attribs, layout_streams;
 +    ProgramEntry* last_program = nullptr; ///< GetProgram's last answer (see there)
 +    u32 last_program_mask = 0;
 +    std::vector<u64> last_program_stages, program_key_scratch;
