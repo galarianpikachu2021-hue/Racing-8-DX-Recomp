@@ -63,10 +63,15 @@ if(TARGET Qt6::lrelease)
     endforeach()
     qt_add_resources(kartrecomp "kartrecomp_i18n" PREFIX "/i18n" BASE "${CMAKE_CURRENT_BINARY_DIR}" FILES ${KARTRECOMP_QM} ${KARTRECOMP_QT_QM})
 endif()
+# The project's logo (by tfundeca) as the launcher's window icon.
+qt_add_resources(kartrecomp "kartrecomp_icon" PREFIX "/" BASE "${CMAKE_CURRENT_SOURCE_DIR}/../packaging" FILES "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/kartrecomp.png")
 # The launcher's own release tag, for the updater's order (a beta build says "BETA-0.2.5-7"; a release "v0.2.5").
 set(KARTRECOMP_RELEASE_TAG "v0.2.5b" CACHE STRING "Release tag this build belongs to (v0.2.5b, BETA-0.2.5-7; the updater compares it with the release tags)")
 target_compile_definitions(kartrecomp PRIVATE PROJECT_VERSION_STRING="${PROJECT_VERSION}" PROJECT_RELEASE_TAG="${KARTRECOMP_RELEASE_TAG}")
 set_target_properties(kartrecomp PROPERTIES WIN32_EXECUTABLE ON)
+if (WIN32)
+    target_sources(kartrecomp PRIVATE kartrecomp.rc) # the .exe icon
+endif()
 if (MSVC)
     target_compile_options(kartrecomp PRIVATE /W4 /utf-8)
 else()

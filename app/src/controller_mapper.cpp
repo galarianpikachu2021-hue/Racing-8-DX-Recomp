@@ -12,6 +12,7 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QShowEvent>
 #include <QLabel>
 #include <QPushButton>
@@ -66,7 +67,8 @@ bool SameDevice(const QString& a, const QString& b) {
     const auto pa = Params(a), pb = Params(b);
     const QString ea = pa.value(QStringLiteral("engine")), eb = pb.value(QStringLiteral("engine"));
     if (ea.isEmpty() || eb.isEmpty()) return false;
-    if (ea == QLatin1String("keyboard")) return eb == QLatin1String("keyboard");
+    const auto kbd = [](const QString& e) { return e == QLatin1String("keyboard") || e == QLatin1String("mouse"); };
+    if (kbd(ea) || kbd(eb)) return kbd(ea) && kbd(eb); // mouse buttons belong to the keyboard player (#62)
     return ea == eb && pa.value(QStringLiteral("guid")) == pb.value(QStringLiteral("guid")) &&
            pa.value(QStringLiteral("port"), QStringLiteral("0")) == pb.value(QStringLiteral("port"), QStringLiteral("0"));
 }
@@ -374,7 +376,7 @@ QString ControllerMapper::deviceOf(int p) const {
     const QString engine = a.value(QStringLiteral("engine"));
     if (engine == QLatin1String("sdl"))
         return QStringLiteral("engine:sdl,guid:%1,port:%2").arg(a.value(QStringLiteral("guid")), a.value(QStringLiteral("port"), QStringLiteral("0")));
-    if (engine.isEmpty() || engine == QLatin1String("keyboard")) return QStringLiteral("engine:keyboard");
+    if (engine.isEmpty() || engine == QLatin1String("keyboard") || engine == QLatin1String("mouse")) return QStringLiteral("engine:keyboard");
     return QStringLiteral("engine:") + engine;
 }
 
@@ -415,11 +417,25 @@ void ControllerMapper::applyLayout(const Bindings& layout, bool remember) {
     if (writePlayer(p, layout, QStringLiteral("true")) && remember) rememberProfile(p);
 }
 
+namespace {
+QString MouseButtonName(int b) {
+    switch (b) {
+    case 0: return ControllerMapper::tr("Left mouse button");
+    case 1: return ControllerMapper::tr("Right mouse button");
+    case 2: return ControllerMapper::tr("Middle mouse button");
+    case 3: return ControllerMapper::tr("Mouse back button");
+    case 4: return ControllerMapper::tr("Mouse forward button");
+    default: return ControllerMapper::tr("Mouse button %1").arg(b + 1);
+    }
+}
+} // namespace
+
 QString ControllerMapper::describe(const QString& binding, const QString& dev) const {
     if (binding.isEmpty()) return tr("(nothing)");
     const auto p = Params(binding);
     const QString engine = p.value(QStringLiteral("engine"));
     if (engine == QLatin1String("keyboard")) return SdlKeyName(p.value(QStringLiteral("code")).toInt());
+    if (engine == QLatin1String("mouse")) return MouseButtonName(p.value(QStringLiteral("button")).toInt());
     if (engine == QLatin1String("analog_from_button")) return tr("Keys");
     const QString key = profileKey(dev);
     if (p.contains(QStringLiteral("axis_x"))) {
@@ -723,6 +739,7 @@ public:
         connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
     }
     int key = 0;
+    int mouse_button = -1; ///< a mouse button was clicked instead of a key
 
 protected:
     // Takes the keyboard as soon as it opens, wherever the mouse is (focus-follows-mouse desktops otherwise leave it unfocused).
@@ -747,6 +764,20 @@ protected:
             accept();
         }
     }
+    // A mouse button (keyboard players): clicked anywhere in this window except on Cancel. The engine numbers them like SDL:
+    // 0 left, 1 right, 2 middle (wheel), 3 back, 4 forward (#62).
+    void mousePressEvent(QMouseEvent* e) override {
+        if (!want_keys) return QDialog::mousePressEvent(e);
+        switch (e->button()) {
+        case Qt::LeftButton: mouse_button = 0; break;
+        case Qt::RightButton: mouse_button = 1; break;
+        case Qt::MiddleButton: mouse_button = 2; break;
+        case Qt::BackButton: mouse_button = 3; break;
+        case Qt::ForwardButton: mouse_button = 4; break;
+        default: return;
+        }
+        accept();
+    }
 
 private:
     bool want_keys;
@@ -766,8 +797,16 @@ void ControllerMapper::capture(const QString& setting) {
             status->setText(tr("A stick on the keyboard is four keys; Standard layout gives W/A/S/D and the arrow keys."));
             return;
         }
-        PressDialog dialog(this, tr("Press the key for in-game %1").arg(label), true);
-        if (dialog.exec() != QDialog::Accepted || !dialog.key) return;
+        PressDialog dialog(this, tr("Press the key for in-game %1\n(or click a mouse button here)").arg(label), true);
+        if (dialog.exec() != QDialog::Accepted) return;
+        if (dialog.mouse_button >= 0) {
+            if (writePlayer(p, {{setting, QStringLiteral("engine:mouse,button:%1,port:0,pad:0").arg(dialog.mouse_button)}})) {
+                rememberProfile(p);
+                status->setText(tr("%1 now does in-game %2.").arg(MouseButtonName(dialog.mouse_button), label));
+            }
+            return;
+        }
+        if (!dialog.key) return;
         const int code = SdlScancode(dialog.key);
         if (!code) {
             status->setText(tr("That key can't be used (F10 and F11 are the game's menu and fullscreen keys)."));

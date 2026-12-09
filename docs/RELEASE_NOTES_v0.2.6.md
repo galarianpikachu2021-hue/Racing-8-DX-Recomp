@@ -1,0 +1,48 @@
+# Racing 8 DX Recomp v0.2.6
+
+You bring your own game files; nothing from the game is in this release. No JIT anywhere.
+
+Download: **Linux** `Racing_8_DX_Recomp-x86_64.AppImage` and **Windows** `KartRecomp-windows-x64.zip` (each with a `.sha256`).
+
+## New look
+
+- **New logo**, drawn by **tfundeca**: the launcher and game windows, the AppImage and the Windows `.exe` use it. Thank you!
+
+## HDR, redone (#61)
+
+- Highlights now come from the game's own scene. The game grades its picture with a colour table whose range ends at SDR white, so
+  the sun, lights, sparks and glints were all cut to the same white ("crushed highlights"). The engine now reads how far past that
+  end each part of the scene really is and lets exactly those parts rise up to your display's peak. Everything else keeps the game's
+  own colours, shown at your paper white.
+- No more white blobs during the transition wipes: the HUD, wipes, fades and menus are never brightened.
+- **Peak brightness** goes up to 4000 nits (400 to 4000: set it to your display's real peak). New **HDR highlights** setting (Off /
+  Subtle / Natural / Strong) and **HDR colours** (Game = as graded, Vivid = the deeper, more saturated look of earlier versions). All
+  are in the launcher's Graphics tab and in the in-game menu (F10).
+
+## Ultrawide (all shapes: 21:9, 32:9, match screen)
+
+- The race results board, Grand Prix standings, the after-race menu and the highlight reel are no longer stretched: their layouts are
+  adapted like the race HUD (the launcher remakes the ultrawide UI by itself on the next start).
+- Scenes the game films with its 16:9 replay cameras (the title screen's demo race, the award ceremony replay, Mario Kart TV) are
+  shown in 16:9 in the middle with the chequered side bars instead of being stretched across the screen (#59). The picture is only
+  wide when the game's camera really is wide.
+
+## Controls
+
+- **Mouse buttons** can be mapped (#62): in the Controllers tab, for a keyboard player, click a mouse button (left, right, middle,
+  back, forward) in the "Press the key" window instead of pressing a key.
+
+## Known issues
+
+As in v0.2.5b: the ceremony trophy of a CTGP cup is the game's own; a rare freeze at the start-up movies; NVIDIA-only reports (#42,
+#43) are untested here.
+
+## Credits
+
+Logo by **tfundeca**. Built on the suyu/Eden emulator code (GPL-3.0), AMD FidelityFX (MIT) for FSR 3.1 and frame generation, NVIDIA's
+public NGX SDK for the DLSS plugin (its libraries are never redistributed). Not endorsed by any of them.
+
+## Downloads
+
+- `Racing_8_DX_Recomp-x86_64.AppImage` (Linux, x86-64 CPU, Vulkan 1.3 GPU) and its `.sha256`; the Windows zip and its `.sha256` are
+  added by the Windows build.

@@ -1,3 +1,5 @@
+<p align="center"><img src="packaging/logo.png" alt="Racing 8 DX Recomp logo" width="220"></p>
+
 # Racing 8 DX Recomp
 
 <a href="https://recomplauncher.com/game/racing-8-dx-recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
@@ -16,7 +18,7 @@ and no recompiled game code either (see [LEGAL.md](LEGAL.md)). (*KartRecomp* is 
 | **AMD FSR 3.1 upscaling** | Temporal FSR 3.1 (AMD FidelityFX SDK, Vulkan) fed by motion vectors from the game's depth buffer and camera, plus exact per-object vectors for karts, characters and items from the game's own vertex shaders; camera jitter switches on automatically. Built-in **FSR 1** and adjustable sharpening too. |
 | **FSR 3 frame generation, 2x** | AMD's optical-flow frame interpolation on the HUD-free 3D image, with the HUD laid over each generated frame so it never smears. Measured in a scripted race: the game keeps its 58 to 60 fps, the display shows double. (Half a frame of added latency, like any interpolation.) A built-in interpolator is the fallback. |
 | **DLSS, experimental** | **DLSS upscaling and DLSS frame generation** for NVIDIA RTX GPUs, through NVIDIA's public NGX SDK, as plugins you build yourself (`plugins/dlss/`). It is written and compiles, but our development machine has an AMD GPU: **untested on real NVIDIA hardware so far**, so expect rough edges and please report what you see. |
-| **HDR10 output** | True HDR with adjustable paper white and peak brightness, tonemapped by us from the game's HDR scene, HUD kept at a sensible level. |
+| **HDR10 output** | Real highlights from the game's own scene: the game's colours are kept as graded, and what its SDR picture clips (the sun, lights, sparks, glints) rises up to your display's peak (up to 4000 nits). Paper white, peak, highlight strength and a vivid look are adjustable; HUD, menus and transitions stay at paper white. |
 | **Native renderer** | The game's own graphics calls are translated straight to Vulkan (no emulated GPU): 60 fps races, 4-player split-screen, a sub-pixel jitter and depth-based motion vector pipeline that temporal upscalers need. |
 | **No JIT, ever** | Every instruction of the game runs as ahead-of-time compiled code. A missing block is a bug to fix, never a fallback to a JIT. |
 
@@ -98,3 +100,7 @@ docs/           pipeline, upscaler, native renderer, roadmap, notes
 data/           the hot-block list (addresses only) for the fast build
 local/          gitignored: your game build, keys, saves. Never committed.
 ```
+
+## Logo
+
+The Racing 8 DX Recomp logo (the R driving a kart) was drawn by **tfundeca**. Thank you!

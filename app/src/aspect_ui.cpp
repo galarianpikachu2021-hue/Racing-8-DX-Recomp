@@ -138,11 +138,13 @@ QByteArray PatchSzs(const QByteArray& szs, double s, int& changed) {
             key = QStringLiteral("%1").arg(hash, 8, 16, QLatin1Char('0'));
         }
         QByteArray member = raw.mid(static_cast<int>(start), static_cast<int>(end - start));
-        // Result screens come after the race, without a game camera: they are drawn 16:9 like the menus.
-        static const QSet<QString> results{QStringLiteral("64f64f62"), QStringLiteral("0468a66a"), QStringLiteral("4141b313"),
-                                           QStringLiteral("7d84b9fd"), QStringLiteral("92ce6cc2"), QStringLiteral("3b59d615"),
-                                           QStringLiteral("39dcd6cb"), QStringLiteral("2aae2038")};
-        if (s < 1.0 && results.contains(key)) continue;
+        // Scenes the engine draws 16:9 keep the game's own layouts: the title screen's demo race and the award replay, filmed by
+        // replay cameras that keep the 16:9 projection (the engine shows those frames 16:9 in the middle). Everything else in the
+        // race archive (HUD, results, pause, highlight reel) is seen over the wide race camera and is squeezed.
+        // Same list as KEEP_16_9 in tools/aspect/aspect_ui.py.
+        static const QSet<QString> keep{QStringLiteral("8c72b105"), QStringLiteral("10ae858e"), QStringLiteral("c16f811f"),
+                                        QStringLiteral("978ee6e3")};
+        if (s < 1.0 && keep.contains(key)) continue;
         if (!member.startsWith("FLYT") || !PatchLayout(key, member, s)) continue;
         std::memcpy(raw.data() + start, member.constData(), static_cast<size_t>(member.size()));
         any = true;

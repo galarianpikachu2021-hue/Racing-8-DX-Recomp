@@ -22,7 +22,7 @@ The game binary carries no third-party SDK code: backends are shared libraries l
 | XeSS | slot only |
 | DLAA | the 100% render scale: the hook backends run at 1:1 before the HUD; meaningful once a temporal backend and motion vectors exist |
 | Frame generation | not started; the HUD is already separate (drawn after the upscale point), which is what it needs |
-| HDR output | not started (the game's scene is B10G11R11 HDR before its own tonemap) |
+| HDR output | done: highlights from the scene (see "HDR from the game's scene") |
 
 ## Use
 
@@ -352,3 +352,25 @@ Debug switch `KARTRECOMP_DUMP_MULTI_TONEMAP=1` (dumps two frames of a screen tha
 
 ## Bloom at 150% / 200% supersampling (2026-12-02)
 The effect chain after the averaging point ran at the scene scale (`ApplyUiScale` put `cur_scale` back to the scene scale for every pass but the UI one), so the bloom chain was twice as large as at 100% and its fixed kernels half as wide on screen: the glow shrank. From the averaging point (`ss_alias` set) the passes now run at the output scale. Checked by the bloom chain sizes (640x363 at 100%, 1280x725 before the fix at 200%) and by screenshots of the lit signs in Mario Kart Stadium.
+
+## HDR from the game's scene (2026-12-09, issue #61)
+
+The game's tonemap (race frames) is one full-screen draw: `out = LUT3D((scene * exposure + bloom * (1 - luma)) * scale + offset)`
+(fragment shader at 4.0.1 `4001d1a00`; exposure comes from the auto-exposure texture in the vertex shader; the table is 32 texels and
+clamps at its edge). Everything brighter than the table's range came out as the same white, which is why phase 1 (stretching the SDR
+picture) crushed highlights and lit up white transition wipes.
+
+Now, with HDR on, every tonemap-pass draw whose fragment shader has exactly that shape gets a **twin** (`MakeLutCoordTwin`: the
+translated SPIR-V with the stores to output 0 replaced by the table coordinate in rgb and the table's green in alpha; made on first use,
+`ProgramEntry::Stage::module_lut`). `DrawLutTwin` draws it right after the game's draw into `hdr_lut` (RGBA16F, tonemap target size;
+the game's pass is ended and begins again at its next draw, bound descriptors/buffers carry over). The present pass (`hdr.frag`) keeps
+the game's SDR colour and multiplies it by `1 + (peak/paper - 1) * (1 - exp(-strength * f(h - 0.85)))`, `h` = brightest channel's
+coordinate relative to the table's end, `f(e) = e^2 / (e + 0.25)`. Not where the pixel differs from what the tonemap drew (HUD, wipes,
+fades: the table green sRGB-encoded must match the picture within 0.05-0.15), nor without a twin this frame (menus, title: plain SDR at
+paper white). Options (overlay + launcher): paper white, peak 400-4000 nits, highlights off/subtle/natural/strong (0/0.3/0.6/1.2),
+colours game/vivid (vivid = the old pow 1.25 + saturation 1.12). Measured on a Mario Kart Stadium race: median `h` 0.07-0.26, 99.9th
+percentile 3.7-7.4, max ~70 (stadium lights, camera flashes, glare); about 2% of pixels get a gain above 1.1.
+
+Debug: `KARTRECOMP_HDR_LUT_DUMP=<frame>[,...]` draws the twin without an HDR display and writes `native_dump/lut_<frame>.f16`
+(480x270 RGBA16F raw); `KARTRECOMP_HDR_LUT_OFFSET` (default 1/64); `KARTRECOMP_TM_LOG=<frame>` logs that frame's tonemap draws
+(program, shader addresses for `KARTRECOMP_SPV_DUMP`, textures, uniform blocks).

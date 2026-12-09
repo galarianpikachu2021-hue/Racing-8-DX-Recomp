@@ -973,9 +973,17 @@ QWidget* MainWindow::buildGraphicsTab() {
     hdr_check = new QCheckBox(tr("HDR10 output (needs the display in HDR mode)"));
     form->addRow(hdr_check);
     hdr_paper_combo = makeCombo({tr("100 nits"), tr("150 nits"), tr("203 nits (standard)"), tr("250 nits"), tr("300 nits")});
-    hdr_peak_combo = makeCombo({tr("400 nits"), tr("600 nits"), tr("800 nits"), tr("1000 nits"), tr("1500 nits")});
+    hdr_peak_combo = makeCombo({tr("400 nits"), tr("600 nits"), tr("800 nits"), tr("1000 nits"), tr("1500 nits"), tr("2000 nits"),
+                                tr("3000 nits"), tr("4000 nits")});
+    hdr_peak_combo->setToolTip(tr("Set this to your display's real peak brightness (its HDR spec or the Windows HDR calibration value)."));
+    // Highlights: how fast the parts of the scene brighter than the game's SDR range rise towards the peak (the sun, lights,
+    // sparks, glints). The rest of the picture keeps the game's own colours at paper white.
+    hdr_highlights_combo = makeCombo({tr("Off (SDR picture)"), tr("Subtle"), tr("Natural"), tr("Strong")});
+    hdr_colour_combo = makeCombo({tr("Game (as graded)"), tr("Vivid (deeper, more saturated)")});
     form->addRow(tr("HDR paper white:"), hdr_paper_combo);
     form->addRow(tr("HDR peak brightness:"), hdr_peak_combo);
+    form->addRow(tr("HDR highlights:"), hdr_highlights_combo);
+    form->addRow(tr("HDR colours:"), hdr_colour_combo);
 
     ultra_check = new QCheckBox(tr("Ultra quality"));
     ultra_check->setToolTip(tr("16x texture filtering on surfaces and shadow maps twice as large per side. Costs some speed, most on weak "
@@ -1026,7 +1034,8 @@ QWidget* MainWindow::buildGraphicsTab() {
     form->addRow(note);
 
     const auto save = [this] { saveOverlay(); };
-    for (auto* combo : {upscaler_combo, scale_combo, sharpness_combo, framegen_combo, hdr_paper_combo, hdr_peak_combo, present_combo}) {
+    for (auto* combo : {upscaler_combo, scale_combo, sharpness_combo, framegen_combo, hdr_paper_combo, hdr_peak_combo, hdr_highlights_combo,
+                        hdr_colour_combo, present_combo}) {
         connect(combo, &QComboBox::currentIndexChanged, this, save);
     }
     for (auto* check : {jitter_check, hdr_check, fps_check, ultra_check}) {
@@ -1035,6 +1044,8 @@ QWidget* MainWindow::buildGraphicsTab() {
     connect(hdr_check, &QCheckBox::toggled, this, [this](bool on) {
         hdr_paper_combo->setEnabled(on);
         hdr_peak_combo->setEnabled(on);
+        hdr_highlights_combo->setEnabled(on);
+        hdr_colour_combo->setEnabled(on);
     });
     return page;
 }
@@ -1131,7 +1142,7 @@ void MainWindow::setupDlss() {
 void MainWindow::loadOverlay() {
     loading_settings = true;
     const QSignalBlocker b1(upscaler_combo), b2(scale_combo), b3(sharpness_combo), b4(framegen_combo), b5(hdr_paper_combo), b6(hdr_peak_combo),
-        b7(present_combo), b8(jitter_check), b9(hdr_check), b10(fps_check), b11(ultra_check);
+        b7(present_combo), b8(jitter_check), b9(hdr_check), b10(fps_check), b11(ultra_check), b12(hdr_highlights_combo), b13(hdr_colour_combo);
     overlay.load(package.overlayFile());
 
     upscaler_ids = QStringList{QStringLiteral("off"), QStringLiteral("fsr1")} + FindPluginIds(package.pluginsParent(), QStringLiteral("upscaler"), {DataLayout::Default().pluginsDir()});
@@ -1166,9 +1177,13 @@ void MainWindow::loadOverlay() {
     jitter_check->setChecked(overlay.intValue(QStringLiteral("jitter"), 0) != 0);
     hdr_check->setChecked(overlay.intValue(QStringLiteral("hdr"), 0) != 0);
     hdr_paper_combo->setCurrentIndex(qBound(0, overlay.intValue(QStringLiteral("hdr_paper"), 1), 4));
-    hdr_peak_combo->setCurrentIndex(qBound(0, overlay.intValue(QStringLiteral("hdr_peak"), 0), 4));
+    hdr_peak_combo->setCurrentIndex(qBound(0, overlay.intValue(QStringLiteral("hdr_peak"), 0), 7));
+    hdr_highlights_combo->setCurrentIndex(qBound(0, overlay.intValue(QStringLiteral("hdr_highlights"), 2), 3));
+    hdr_colour_combo->setCurrentIndex(qBound(0, overlay.intValue(QStringLiteral("hdr_colour"), 0), 1));
     hdr_paper_combo->setEnabled(hdr_check->isChecked());
     hdr_peak_combo->setEnabled(hdr_check->isChecked());
+    hdr_highlights_combo->setEnabled(hdr_check->isChecked());
+    hdr_colour_combo->setEnabled(hdr_check->isChecked());
     present_combo->setCurrentIndex(qBound(0, overlay.intValue(QStringLiteral("present"), 0), 2));
     fps_check->setChecked(overlay.intValue(QStringLiteral("fps"), 0) != 0);
     ultra_check->setChecked(overlay.intValue(QStringLiteral("ultra"), 0) != 0);
@@ -1226,6 +1241,8 @@ void MainWindow::saveOverlay() {
     overlay.setInt(QStringLiteral("hdr"), hdr_check->isChecked() ? 1 : 0);
     overlay.setInt(QStringLiteral("hdr_paper"), hdr_paper_combo->currentIndex());
     overlay.setInt(QStringLiteral("hdr_peak"), hdr_peak_combo->currentIndex());
+    overlay.setInt(QStringLiteral("hdr_highlights"), hdr_highlights_combo->currentIndex());
+    overlay.setInt(QStringLiteral("hdr_colour"), hdr_colour_combo->currentIndex());
     overlay.setInt(QStringLiteral("present"), present_combo->currentIndex());
     overlay.setInt(QStringLiteral("fps"), fps_check->isChecked() ? 1 : 0);
     overlay.setInt(QStringLiteral("ultra"), ultra_check->isChecked() ? 1 : 0);

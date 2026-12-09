@@ -1,0 +1,2 @@
+// The launcher .exe icon (Windows): the project logo by tfundeca.
+IDI_ICON1 ICON "../packaging/windows/kartrecomp.ico"

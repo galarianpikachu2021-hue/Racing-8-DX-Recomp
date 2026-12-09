@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <QApplication>
+#include <QIcon>
 
 #include <QDir>
 #include <QFile>
@@ -19,6 +20,7 @@ int main(int argc, char** argv) {
     QApplication::setOrganizationName(QStringLiteral("KartRecomp"));
     QApplication::setApplicationName(QStringLiteral("KartRecomp"));
     QApplication::setApplicationVersion(QStringLiteral(PROJECT_VERSION_STRING));
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/kartrecomp.png")));
     DataLayout::ApplyRecompLauncherData(); // under RecompLauncher: data, settings and caches go in its folder
 #ifdef Q_OS_WIN
     // Portable: the launcher's settings go in the userdata folder beside it, not into the registry (values from an older install are copied once).

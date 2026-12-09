@@ -19,8 +19,13 @@ from sarc import Sarc  # noqa: E402
 NO_ROOT_SQUEEZE = {'b061c76e', '904e307e', '5078a7b0', 'c1e2251e', '79edb528', '1ef48ed7'}
 # Root pane also widened vertically by 1/s (menu background, loading screen).
 ROOT_STRETCH_Y = {'cc5d377a', 'b291a57f'}
-# Result screens keep the game's own 16:9 layouts.
-RESULT_LAYOUTS = {'64f64f62', '0468a66a', '4141b313', '7d84b9fd', '92ce6cc2', '3b59d615', '39dcd6cb', '2aae2038'}
+# Scenes the engine draws 16:9 keep the game's own layouts: the title screen's demo race (rc_TitleSceneWait, rc_Page_TitleRace)
+# and the award replay (rc_Page_RaceReplay_Award, rc_HighlightAward), filmed by replay cameras that keep the 16:9 projection.
+# Everything else in race.sarc (HUD, results, pause, highlight reel) is seen over the wide race camera and is squeezed.
+KEEP_16_9 = {'8c72b105', '10ae858e', 'c16f811f', '978ee6e3'}
+# Archives whose layouts are adapted for ultrawide: only the race's. Mario Kart TV (tv.sarc) plays its replays with 16:9 replay
+# cameras, so the engine draws those frames 16:9 in the middle and its HUD keeps the game's layouts.
+WIDE_ARCHIVES = {'race.sarc'}
 # (layout, pane, field, 's' or 'inv'): set the field to s or 1/s.
 SET = [
     ('b061c76e', 'N_Pause_00', 'sx', 's'), ('b061c76e', 'N_All_00', 'sx', 's'),
@@ -92,8 +97,8 @@ def patch_layout(key, blyt, s):
             struct.pack_into('<f', b, p[pane] + FIELD[field], value)
     def get(pane, field):
         return struct.unpack_from('<f', b, p[pane] + FIELD[field])[0]
-    # Result screens come after the race, without a game camera: they are drawn 16:9 like the menus (race.sarc only, see main).
-    if key in RESULT_LAYOUTS:
+    # Drawn 16:9 by the engine (results, replay cameras): unchanged (race.sarc only, see main).
+    if key in KEEP_16_9:
         return bytes(b)
     if key not in NO_ROOT_SQUEEZE:
         put('RootPane', 'sx', s)
@@ -191,8 +196,8 @@ def main():
             src = os.path.join(root, f)
             rel = os.path.relpath(src, cmn)
             data = open(src, 'rb').read()
-            if s < 1 and rel != 'race.sarc':
-                continue  # only the race archive; menus, title and loading keep the game's 16:9 layouts
+            if s < 1 and rel not in WIDE_ARCHIVES:
+                continue  # only race and replay HUDs; menus, title and loading keep the game's 16:9 layouts
             if f.endswith('.sarc'):
                 arc = Sarc(data)
                 changed = False

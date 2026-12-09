@@ -10,7 +10,7 @@
 //
 //   upscaler   off | fsr1 | passthrough | <plugin id>       quality   0 off, 1 100% (DLAA) ... 7 200% (index into the overlay's rows)
 //   sharpness  0..3                                          jitter    0/1
-//   framegen   off | builtin | <plugin id>                   hdr       0/1, hdr_paper 0..4, hdr_peak 0..4
+//   framegen   off | builtin | <plugin id>                   hdr       0/1, hdr_paper 0..4, hdr_peak 0..7, hdr_highlights 0..3, hdr_colour 0..1
 //   present    0 mailbox, 1 fifo, 2 immediate                fps       0/1
 class OverlaySettings {
 public:

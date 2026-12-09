@@ -131,6 +131,8 @@ private:
     QCheckBox* hdr_check = nullptr;
     QComboBox* hdr_paper_combo = nullptr;
     QComboBox* hdr_peak_combo = nullptr;
+    QComboBox* hdr_highlights_combo = nullptr;
+    QComboBox* hdr_colour_combo = nullptr;
     QComboBox* present_combo = nullptr;
     QCheckBox* fps_check = nullptr;
     QCheckBox* ultra_check = nullptr;       ///< Graphics tab: Ultra quality (overlay key `ultra`)

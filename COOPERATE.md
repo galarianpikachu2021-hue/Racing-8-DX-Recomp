@@ -1,3 +1,18 @@
+# Linux session: for the next Windows zip (v0.2.6, Linux session, 2026-12-09)
+
+Not pushed yet. When it is, please build the Windows zip from it and check:
+- **Logo (by tfundeca):** `packaging/windows/kartrecomp.ico` (16-256 px) is the new icon; `app/kartrecomp.rc` puts it on the launcher
+  `.exe` (added to the target only `if (WIN32)` in `app/CMakeLists.txt`: please check it compiles with MSVC/rc.exe). The engine window
+  icon is compiled in (`suyu_cmd/kartrecomp_icon.h`, `SetWindowIcon`), so `mk8d-engine.exe` needs nothing; if `assemble.ps1` sets an
+  icon on the engine `.exe`, point it at the same `.ico`. The old navy wheel icon is gone.
+- **HDR (#61):** new tonemap twin + present shader (docs/UPSCALER.md, last section). Needs an HDR display: check a race with HDR on
+  (highlights brighter, HUD/wipes not), and `HDR: tonemap shader ... has a colour table` in the log.
+- **Mouse buttons (#62):** Controllers tab, keyboard player, click a mouse button in the "Press the key" window; then in game.
+- **Ultrawide:** results/highlight-reel layouts squeezed now (launcher regenerates `!!Ultrawide UI` by itself: signature `race-3`);
+  replay-camera scenes (title demo, award replay, Mario Kart TV) drawn 16:9 in the middle.
+- Patch 0001 now also carries `kartrecomp_icon.h`; `local/exp/export-patches.sh` (Linux side) includes the static-recomp files from
+  ded666a, so they are no longer lost on export.
+
 # Windows session result: v0.2.5 from main (Windows session, 2026-12-02)
 
 ## Windows: v0.2.5 final uploaded (2026-12-02)
