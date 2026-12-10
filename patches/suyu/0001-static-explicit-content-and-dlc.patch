@@ -19142,10 +19142,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..e38c0ea6e4
+index 0000000000..508501e234
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,11937 @@
+@@ -0,0 +1,11943 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -24483,7 +24483,8 @@ index 0000000000..e38c0ea6e4
 +            if (d.type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER) {
 +                const auto& cb = stage.info.constant_buffer_descriptors[d.desc_index];
 +                const u32 used = std::max<u32>(stage.info.constant_buffer_used_sizes[cb.index], 16);
-+                const u64 size = std::min<u64>((used + 15) & ~15u, 0x10000);
++                const u64 declared = std::min<u64>((used + 15) & ~15u, 0x10000);
++                u64 size = declared;
 +                std::optional<u64> off;
 +                if (cb.index >= 3 && cb.index - 3 < 16 &&
 +                    st.uniforms[nvn_stage][cb.index - 3].address) {
@@ -24518,6 +24519,11 @@ index 0000000000..e38c0ea6e4
 +                            }
 +                            if (late_checked % 200000 == 0) LOG_INFO(Frontend, "ubo late check: {} of {} uniform binds changed after submit", late_changed, late_checked);
 +                        }
++                        // Shaders with arrays declare 64 KB, the game binds a few hundred bytes: only what it bound is copied and bound,
++                        // plus some zeros. Filling up the declared size wrote 30 times more zeros than data (7 MB a frame in
++                        // 4-player). KARTRECOMP_UBO_FILL=1: as before.
++                        static const bool fill = [] { const char* v = std::getenv("KARTRECOMP_UBO_FILL"); return v && *v == '1'; }();
++                        if (!fill) size = std::min<u64>(declared, ((u.size + 15) & ~u64{15}) + 256);
 +                        // Same snapshot bytes, same size: reuse this frame's copy.
 +                        const u64 snap_key = (u.snapshot << 1) * 0xC2B2AE3D27D4EB4FULL ^ size ^ 0x5A5A;
 +                        if (const UploadEntry* const it = upload_cache.Find(snap_key); it && it->gpu == ~u.snapshot && it->size == size) {
@@ -24570,7 +24576,7 @@ index 0000000000..e38c0ea6e4
 +                    return false;
 +                }
 +                if (cam_scan && nvn_stage == 0 && cb.index >= 3 && !cam_cur_ok && st.depth &&
-+                    st.depth->guest_width == current_frame->present.width && size <= 1024 &&
++                    st.depth->guest_width == current_frame->present.width && declared <= 1024 &&
 +                    cam_scanned.insert(st.uniforms[0][cb.index - 3].address).second) {
 +                    FindCamera(reinterpret_cast<const float*>(ring_ptr + *off), size / 4);
 +                }

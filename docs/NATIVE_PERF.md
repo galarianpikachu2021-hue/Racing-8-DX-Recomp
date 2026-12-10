@@ -415,3 +415,13 @@ A press waits half a frame on average and takes one frame, so about 25 ms is the
 monitor and compositor are not included. SDL's default device buffer is 1024 samples; `SDLSink` now asks for 256
 (`SDL_AUDIO_DEVICE_SAMPLE_FRAMES` overrides). The log says at exit how many samples came too late: none, also with the game on two cores
 beside eight busy processes. Not tested: a Deck, Windows, Bluetooth, the cubeb output.
+
+## Rendering, 2026-12-10 (4 players, 1080p High, RX 9070)
+- The frame goes to the GPU in up to four parts while it is still being recorded, so pass times include waiting. With
+  `KARTRECOMP_FRAME_PARTS=1` (measuring only) the GPU needs 1.6 ms, not the 3.7 ms the parts show. 4x the pixels cost 45% more; no single
+  pass stands out (light and material passes 0.59 ms, normals 0.30 ms, bloom chain 0.18 ms).
+- **Constant buffers:** shaders with arrays declare 64 KB, the game binds about 300 bytes. The rest was filled with zeros: 22.9 GB of zeros
+  for 0.78 GB of data in one race, about 7 MB a frame. Now only what the game bound is copied and bound, plus up to 271 zero bytes
+  (`KARTRECOMP_UBO_FILL=1` = old). Recording: 3.24 -> 3.00 ms a frame (average of three alternating runs), GPU time the same. Filling
+  that area with garbage instead changed nothing in the picture (1P and 4P, one track), so no shader seen there reads it.
+- Tried, left out: barriers that name only what draws read (1%, within the noise).
