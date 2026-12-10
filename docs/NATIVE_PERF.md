@@ -390,3 +390,28 @@ most of it is work per draw, not per pixel. How that carries over to a Deck's GP
 test, fetching the draw list's objects ahead, ending a block chain early on a yield request.
 
 Tools: `KARTRECOMP_FRAME_TRACE=<first frame>,<frames>` prints one line per frame (stderr).
+
+## Do our changes alter the game? Input and sound delay (2026-12-10)
+
+Asked after a play session that "felt slower" with weaker bots. `KARTRECOMP_KART_TRACE=<file>` writes the speed of all 12 karts for every
+frame (needs no mod); `local/exp/kartcmp.py` compares traces. All runs without mods and on the current engine, so this compares game modules
+and native functions, not older engines.
+
+- 150cc Grand Prix, Mario Kart Stadium, three races each, mean speed of the 11 computer karts: module from before the Deck pass 5.85 / 5.93 /
+  5.64, current module with native functions 5.87 / 5.95 / 5.67, without them 5.75 / 5.65 / 5.31. Races differ from run to run.
+- Time trial with scripted input, native functions off: old and current module give the same speed, bit for bit, for 1,885 frames and then
+  drift by about 1e-6; two runs of the same module drift too. The kart spends much of that run against a wall.
+- **Trap:** builds that boot slower take the scripted menu presses on another screen (VS Race, 100cc, Normal COM instead of Grand Prix 150cc).
+  Check the menu pictures before comparing (`local/exp/shifttas.py`, SHIFT=60).
+
+Delay (`local/exp/latrig.py`: virtual pad, about 24 brake presses and 50 menu moves per run, 60 Hz, this desktop at full speed):
+
+| | press to the frame that shows it being handed over | press to sound at the output |
+|---|---|---|
+| before | 25 to 27 ms | 61 to 63 ms |
+| 256-sample device buffer | 23 to 28 ms | 45 to 50 ms |
+
+A press waits half a frame on average and takes one frame, so about 25 ms is the floor at 60 fps. Rendering adds about 2 ms here; the
+monitor and compositor are not included. SDL's default device buffer is 1024 samples; `SDLSink` now asks for 256
+(`SDL_AUDIO_DEVICE_SAMPLE_FRAMES` overrides). The log says at exit how many samples came too late: none, also with the game on two cores
+beside eight busy processes. Not tested: a Deck, Windows, Bluetooth, the cubeb output.

@@ -19,6 +19,7 @@ Download: **Linux** `Racing_8_DX_Recomp-x86_64.AppImage` and **Windows** `KartRe
   the prepared shaders away and races stuttered until every effect had been seen once. Only for game version 4.0.1.
 - **4-player split-screen is smoother.** About once a second the whole game could stop for a moment on slower PCs, while a background task
   of the game prepared the replay. That is fixed, and drawing needs less CPU and GPU time.
+- **Sound follows your button presses more closely**, about 14 ms sooner.
 - Less CPU work overall: the game's sound effects no longer run through slow software arithmetic while they process silence.
 
 ## HDR, redone (#61)

@@ -69,7 +69,7 @@ index 3533a74efd..1b62392167 100644
                        s32 session_id);
  
 diff --git a/src/audio_core/sink/sdl3_sink.cpp b/src/audio_core/sink/sdl3_sink.cpp
-index e542577f59..26d8b3833f 100644
+index e542577f59..f2ace2534b 100644
 --- a/src/audio_core/sink/sdl3_sink.cpp
 +++ b/src/audio_core/sink/sdl3_sink.cpp
 @@ -4,6 +4,7 @@
@@ -80,7 +80,27 @@ index e542577f59..26d8b3833f 100644
  #include <span>
  #include <vector>
  
-@@ -227,7 +228,10 @@ SDLSink::SDLSink(std::string_view target_device_name) {
+@@ -126,6 +127,9 @@ public:
+         }
+ 
+         Stop();
++        if (type != StreamType::In)
++            LOG_INFO(Service_Audio, "SDL stream {}: {} of {} samples came too late", static_cast<const void*>(stream),
++                     UnderrunFrames(), PlayedFrames());
+         SDL_ClearAudioStream(stream);
+         SDL_DestroyAudioStream(stream);
+         stream = nullptr;
+@@ -214,6 +218,9 @@ private:
+ };
+ 
+ SDLSink::SDLSink(std::string_view target_device_name) {
++    // kart-recomp: SDL's own choice is 1024 samples (21 ms) on top of the 20 ms queued here; 256 brings the sound 14 ms closer to the
++    // button press. Default priority: the environment variable SDL_AUDIO_DEVICE_SAMPLE_FRAMES=<n> still decides.
++    SDL_SetHintWithPriority(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "256", SDL_HINT_DEFAULT);
+     if (!SDL_WasInit(SDL_INIT_AUDIO)) {
+         if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+             LOG_CRITICAL(Audio_Sink, "SDL_InitSubSystem audio failed: {}", SDL_GetError());
+@@ -227,7 +234,10 @@ SDLSink::SDLSink(std::string_view target_device_name) {
          output_device.clear();
      }
  
@@ -92,7 +112,7 @@ index e542577f59..26d8b3833f 100644
  }
  
  SDLSink::~SDLSink() = default;
-@@ -236,7 +240,7 @@ SinkStream* SDLSink::AcquireSinkStream(Core::System& system, u32 system_channels
+@@ -236,7 +246,7 @@ SinkStream* SDLSink::AcquireSinkStream(Core::System& system, u32 system_channels
                                         const std::string&, StreamType type) {
      system_channels = system_channels_;
      SinkStreamPtr& stream = sink_streams.emplace_back(std::make_unique<SDLSinkStream>(
@@ -102,7 +122,7 @@ index e542577f59..26d8b3833f 100644
  }
  
 diff --git a/src/audio_core/sink/sink_stream.cpp b/src/audio_core/sink/sink_stream.cpp
-index 7f67eb38df..bcfe3c7043 100644
+index 7f67eb38df..0f50bfc39b 100644
 --- a/src/audio_core/sink/sink_stream.cpp
 +++ b/src/audio_core/sink/sink_stream.cpp
 @@ -1,3 +1,5 @@
@@ -132,6 +152,38 @@ index 7f67eb38df..bcfe3c7043 100644
      constexpr s32 min = (std::numeric_limits<s16>::min)();
      constexpr s32 max = (std::numeric_limits<s16>::max)();
  
+@@ -188,6 +204,7 @@ void SinkStream::ProcessAudioOutAndRender(std::span<s16> output_buffer, std::siz
+ 
+             if (!queue.TryPop(playing_buffer)) {
+                 lk.unlock();
++                if (max_played_sample_count > 0) underrun_frames += num_frames - frames_written;
+                 for (size_t i = frames_written; i < num_frames; i++)
+                     std::memcpy(&output_buffer[i * frame_size], last_frame.data(), frame_size_bytes);
+                 frames_written = num_frames;
+diff --git a/src/audio_core/sink/sink_stream.h b/src/audio_core/sink/sink_stream.h
+index da32f4ece1..f279057784 100644
+--- a/src/audio_core/sink/sink_stream.h
++++ b/src/audio_core/sink/sink_stream.h
+@@ -160,6 +160,10 @@ public:
+         return queued_buffers.load();
+     }
+ 
++    /// kart-recomp: samples the device asked for and did not get (heard as a crackle), since the first real one, and samples played.
++    u64 UnderrunFrames() const { return underrun_frames.load(); }
++    u64 PlayedFrames() const { return max_played_sample_count; }
++
+     /**
+      * Set the maximum buffer queue size.
+      */
+@@ -247,6 +251,8 @@ private:
+     std::array<s16, MaxChannels> last_frame{};
+     /// Number of buffers waiting to be played
+     std::atomic<u32> queued_buffers{};
++    std::atomic<u64> underrun_frames{};
++
+     /// The ring size for audio out buffers (usually 4, rarely 2 or 8)
+     u32 max_queue_size{};
+     /// Locks access to sample count tracking info
 diff --git a/src/common/cpu_features.cpp b/src/common/cpu_features.cpp
 index 920dee36eb..f75fba5367 100644
 --- a/src/common/cpu_features.cpp
@@ -3447,10 +3499,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..43a4a88040
+index 0000000000..65249fe26e
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,1907 @@
+@@ -0,0 +1,1927 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/ctgp_dx.h"
 +
@@ -4605,6 +4657,26 @@ index 0000000000..43a4a88040
 +
 +bool MusicTick(RecompHooks::HookContext& ctx);
 +
++} // namespace
++
++void TraceKartSpeeds(Core::System& system) {
++    static std::FILE* const out = [] {
++        const char* path = std::getenv("KARTRECOMP_KART_TRACE");
++        return path && *path ? std::fopen(path, "w") : nullptr;
++    }();
++    if (!out) return;
++    static u64 frame = 0;
++    ++frame;
++    if (!KartHookTrace::MainBase() || std::isnan(LocalKartSpeed(system, 0))) return;
++    std::fprintf(out, "%llu", static_cast<unsigned long long>(frame));
++    for (int i = 0; i < 12; ++i) std::fprintf(out, " %.9g", static_cast<double>(LocalKartSpeed(system, i)));
++    std::fprintf(out, " %lld\n", static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(
++                                     std::chrono::steady_clock::now().time_since_epoch()).count()));
++    if (frame % 60 == 0) std::fflush(out);
++}
++
++namespace {
++
 +bool H_SpeedoUpdate(RecompHooks::HookContext& ctx, const Site&) {
 +    // Entry of the lap-counter part update (plugin FUN_15c94 at 0x55d32c): T_SOM_00 = int(|speed| * 10). It runs every race frame,
 +    // so CTGP's music switch and banner are driven from here too (one of the two per frame).
@@ -5360,10 +5432,10 @@ index 0000000000..43a4a88040
 +} // namespace Core::CtgpDx
 diff --git a/src/core/arm/recomp/ctgp_dx.h b/src/core/arm/recomp/ctgp_dx.h
 new file mode 100644
-index 0000000000..3e6f202779
+index 0000000000..ed151e0b3e
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.h
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,80 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: CTGP Deluxe recreated for the 64-bit game builds (3.0.4, 4.0.1).
 +//
@@ -5435,6 +5507,10 @@ index 0000000000..3e6f202779
 +
 +/// Installs the CTGP hooks for this main build (build id from the NSO header). Called from KartHookTrace::InstallModHooks.
 +void Install(Core::System& system, u64 main_base, u64 build_id);
++
++/// KARTRECOMP_KART_TRACE=<file>: the speed of all 12 karts, one line per presented race frame with the time in microseconds (does a build change the game's physics or its
++/// computer drivers?). Needs no mod.
++void TraceKartSpeeds(Core::System& system);
 +
 +/// A game file path (relative to the RomFS) the CTGP port serves from another file ("" = no change).
 +std::string RedirectRomfsPath(const std::string& path);
@@ -109712,10 +109788,10 @@ index a7dc92a2e3..6a761feb42 100644
                      "Attempted to read input state, but applet resource is not initialized!");
 diff --git a/src/core/nvn_host/nvn_host.cpp b/src/core/nvn_host/nvn_host.cpp
 new file mode 100644
-index 0000000000..3db397ef9b
+index 0000000000..e98d9a7501
 --- /dev/null
 +++ b/src/core/nvn_host/nvn_host.cpp
-@@ -0,0 +1,2240 @@
+@@ -0,0 +1,2242 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/nvn_host/nvn_host.h"
 +#include "common/settings.h"
@@ -109749,6 +109825,7 @@ index 0000000000..3db397ef9b
 +#include "common/kart_re_log.h"
 +#include <fmt/format.h>
 +#include "common/logging/log.h"
++#include "core/arm/recomp/ctgp_dx.h"
 +#include "core/arm/recomp/host_hooks.h"
 +#include "core/core.h"
 +#include "core/memory.h"
@@ -110825,6 +110902,7 @@ index 0000000000..3db397ef9b
 +    };
 +    h["nvnQueuePresentTexture"] = [](HookContext& ctx, State& s) {
 +        ++s.probe_frame;
++        CtgpDx::TraceKartSpeeds(ctx.system);
 +        if (NativeQueue()) {
 +            // The display clock: this frame is shown one refresh after the previous one, or now if the game is late.
 +            static const int clock_hz = [] {
