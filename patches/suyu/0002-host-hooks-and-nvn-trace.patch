@@ -865,10 +865,10 @@ index 0000000000..378f8717d5
 +} // namespace KartLayout
 diff --git a/src/common/kart_native_fns.h b/src/common/kart_native_fns.h
 new file mode 100644
-index 0000000000..915c3a6b31
+index 0000000000..744b6ed3bf
 --- /dev/null
 +++ b/src/common/kart_native_fns.h
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,110 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: where the game functions that have host rewrites (core/arm/recomp/native_game_fns.cpp) start, found by their
 +// instruction pattern. Shared by the exporter (which keeps a hook check at their start, also inside hot regions) and the engine
@@ -908,7 +908,7 @@ index 0000000000..915c3a6b31
 +}
 +
 +/// Functions known by their whole code: the rewrite copies the algorithm, so it may only stand in for exactly that code.
-+enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture };
++enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial, AreaAt };
 +struct Function {
 +    Id id;
 +    const char* name;
@@ -929,6 +929,8 @@ index 0000000000..915c3a6b31
 +    {Id::BufferView, "buffer-view", {0xf81e0ff3, 0xa9017bfd}, 13, 0xb8fcacc0ba4c8787},    // 0xa69460
 +    {Id::DrawPart, "draw-part", {0xd10143ff, 0xf9000bf7}, 41, 0x75cb6a02060c812b},        // 0x5a1188
 +    {Id::BindTexture, "bind-texture", {0xa9bc5ff8, 0xa90157f6}, 63, 0xbf124b53e24e3865},  // 0x6296ac
++    {Id::BindMaterial, "bind-material", {0xf81c0ff7, 0xa90157f6}, 38, 0xf35885b22679d580}, // 0xad0858
++    {Id::AreaAt, "area-at", {0xf9412808, 0xb4000068}, 589, 0x2cef003adcea6017},         // 0x6b1d8c
 +};
 +
 +/// FNV-1a over the instructions with everything that depends on where code and data lie taken out: branch targets outside the
@@ -6677,10 +6679,10 @@ index 0000000000..276599a0bb
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..bc089f9efe
+index 0000000000..44996cc66e
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,1211 @@
+@@ -0,0 +1,1415 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -7203,7 +7205,7 @@ index 0000000000..bc089f9efe
 +    const u64 n = st.compared.fetch_add(1) + 1;
 +    const char* name = KartNativeFns::kFunctions[index].name;
 +    if (!same && st.mismatches.fetch_add(1) < 10) LOG_WARNING(Core_ARM, "native {} mismatch: game {:#x} native {:#x}", name, a, b);
-+    if ((n & (n - 1)) == 0) LOG_INFO(Core_ARM, "native {}: {} compared, {} mismatches", name, n, st.mismatches.load());
++    if ((n & (n - 1)) == 0) LOG_INFO(Core_ARM, "native {}: {} compared, {} mismatches, {} left to the game", name, n, st.mismatches.load(), st.left.load());
 +}
 +
 +bool Answer(RecompHooks::HookContext& ctx, u64 value) {
@@ -7510,6 +7512,8 @@ index 0000000000..bc089f9efe
 +struct DrawHelpers {
 +    u64 bind_slot = 0, stages = 0;             ///< bind-block: pointer to the pointer to nvnCommandBufferBindUniformBuffer; stage table
 +    u64 texture_slot = 0;                      ///< bind-texture: pointer to the pointer to nvnCommandBufferBindTexture
++    u64 tls_slot = 0, tls_getter = 0;          ///< area-at: pointer to its nn::os thread slot number; pointer to GetTlsValue
++    u64 material_slot = 0, handle_slot = 0;    ///< bind-material: the same for nvnCommandBufferBindTexture and nvnDeviceGetTextureHandle
 +    u64 draw_slot = 0, modes = 0, types = 0;   ///< draw-elements: the same for its draw call; primitive and index type tables
 +} g_draw;
 +
@@ -7674,6 +7678,171 @@ index 0000000000..bc089f9efe
 +    return true;
 +}
 +
++/// void bind(material, context, textures): all textures of a material. The material has up to 16 entries of 32 bytes: shader slots
++/// s8[3], and 0x18 further the index of its texture and sampler. A texture the list lacks is left out.
++struct MaterialBinds {
++    static constexpr u32 kMost = 16;
++    u64 cmdbuf = 0;
++    u32 count = 0;
++    struct One {
++        u32 stage, slot;
++        u64 handle;
++    } binds[kMost * 3];
++};
++/// Whether nvnDeviceGetTextureHandle is the SDK function that only puts the numbers together.
++bool PlainTextureHandle(const u8* base) {
++    static constinit thread_local struct { u64 function = 0; bool plain = false; } known{};
++    const u64 at = Load<u64>(base, g_draw.handle_slot);
++    if (!InArena(at, 8)) return false;
++    const u64 function = Load<u64>(base, at);
++    if (function != known.function) [[unlikely]] {
++        static constexpr u32 kCode[] = {0x2A025028, 0x93407D08, 0xB2600100, 0xD65F03C0}; // orr w8,w1,w2,lsl#20; sxtw; orr #1<<32; ret
++        known = {function, InArena(function, sizeof(kCode)) && std::memcmp(base + function, kCode, sizeof(kCode)) == 0};
++    }
++    return known.plain;
++}
++bool PlanMaterial(const u64* x, MaterialBinds& plan) {
++    const u8* const base = Arena();
++    const u64 material = x[0], context = x[1];
++    if (!base || !g_draw.material_slot || !InArena(material, 0x20C) || !InArena(context, 0x1B8) || !InArena(x[2], 0x58)) return false;
++    const s32 count = Load<s32>(base, material + 0x208);
++    if (count < 1) return true;
++    if (count > static_cast<s32>(MaterialBinds::kMost) || !PlainTextureHandle(base)) return false;
++    const u64 owner = Load<u64>(base, material), textures = Load<u64>(base, x[2] + 0x50), written = Load<u64>(base, context + 0x1B0);
++    if (!InArena(owner, 0x98) || !InArena(textures, 256 * 8)) return false;
++    const u64 samplers = Load<u64>(base, owner + 0x90);
++    if (!InArena(samplers, 256 * 8)) return false;
++    plan.cmdbuf = Load<u64>(base, context + 0xC0);
++    for (s32 i = 0; i < count; ++i) {
++        const u64 entry = material + 0x20 + static_cast<u64>(i) * 0x20;
++        const u64 index = base[entry];
++        const u64 slot = Load<u64>(base, textures + index * 8);
++        if (slot == 0) continue;
++        if (!InArena(slot, 0x48)) return false;
++        const u64 texture = Load<u64>(base, slot + 0x40);
++        if (texture == 0) continue;
++        if (!InArena(texture, 0x98)) return false;
++        const u32 unit = Load<u32>(base, texture + 0x90);
++        if (written && (written >> (static_cast<u64>(static_cast<s64>(static_cast<s32>(unit))) % 60) & 1)) return false; // a barrier follows
++        const u32 low = unit | Load<u32>(base, samplers + index * 8) << 20;
++        const u64 handle = static_cast<u64>(static_cast<s64>(static_cast<s32>(low))) | u64{1} << 32;
++        for (u32 stage = 0; stage < 3; ++stage) {
++            const s8 at = static_cast<s8>(base[entry - 0x18 + stage]);
++            if (at != -1) plan.binds[plan.count++] = {stage, static_cast<u32>(static_cast<s32>(at)), handle};
++        }
++    }
++    return true;
++}
++bool BindMaterial(void* raw) {
++    u64* const x = static_cast<u64*>(raw);
++    static constinit thread_local GraphicsCall bind{};
++    MaterialBinds plan;
++    if (!PlanMaterial(x, plan) || (plan.count && !Follow(Arena(), g_draw.material_slot, bind))) return false;
++    for (u32 i = 0; i < plan.count; ++i) {
++        x[0] = plan.cmdbuf;
++        x[1] = plan.binds[i].stage;
++        x[2] = plan.binds[i].slot;
++        x[3] = plan.binds[i].handle;
++        x[32] = bind.target;
++        bind.fn(raw);
++    }
++    x[32] = x[30];
++    return true;
++}
++
++/// bool area_at(areas, out, const float point[3]): which lighting area the point is in (boxes in a list). Mostly it is in none; that
++/// answer is given here, four numbers at a time, and the game's code runs when the point is in a box (or anything is unusual: every
++/// comparison is made with the same roundings, and one with a NaN counts as "not outside" like the game's).
++struct AreaMiss {
++    bool known = false;
++    u64 hits = 0;       ///< the calling thread's hit list, to be emptied (0: none)
++};
++bool AbsAbove(__m128 value, __m128 limit) { ///< any of the first three lanes: |value| > limit
++    const __m128 abs = _mm_andnot_ps(_mm_set1_ps(-0.0f), value);
++    return (_mm_movemask_ps(_mm_cmpgt_ps(abs, limit)) & 7) != 0;
++}
++AreaMiss PlanArea(const u64* x) {
++    const u8* const base = Arena();
++    const u64 areas = x[0], point = x[2];
++    if (!base || !g_draw.tls_slot || !InArena(areas, 0x318) || !InArena(point, 16)) return {};
++    const u64 list = Load<u64>(base, areas + 0x250);
++    const u32 flags = Load<u32>(base, areas + 0x264);
++    if (list == 0 || !(flags & 0x10000)) return {.known = true};
++    if (!InArena(list, 0x6C)) return {};
++    const u32 count = Load<u16>(base, list + 0x6A);
++    const __m128 p = _mm_loadu_ps(reinterpret_cast<const float*>(base + point)); // x y z _
++    if (!(flags & 0x20000)) {
++        // Upright boxes: centre and half size, by way of each area's entry.
++        const u64 entries = Load<u64>(base, list + 0x30);
++        if (count && !InArena(entries, u64{count} * 0x70)) return {};
++        for (u32 i = 0; i < count; ++i) {
++            const u64 entry = entries + u64{i} * 0x70, owner = Load<u64>(base, entry + 0x20);
++            if (!InArena(owner, 0x36)) return {};
++            const u64 box = Load<u64>(base, entry + 0x40) + u64{Load<u16>(base, owner + 0x34)} * 0x18;
++            if (!InArena(box, 0x1C)) return {};
++            const __m128 centre = _mm_loadu_ps(reinterpret_cast<const float*>(base + box));
++            const __m128 half = _mm_loadu_ps(reinterpret_cast<const float*>(base + box + 12));
++            if (!AbsAbove(_mm_sub_ps(p, centre), half)) return {};
++        }
++        return {.known = true};
++    }
++    // Turned boxes: three planes and their limits. The threads' hit lists: this thread's number is in one of its nn::os slots.
++    const u64 slot_at = Load<u64>(base, g_draw.tls_slot), getter_at = Load<u64>(base, g_draw.tls_getter), thread = x[105]; // tpidrro_el0
++    static constexpr u32 kGetter[] = {0xD53BD068, 0xF940FD08, 0x8B204D08, 0xF9404500, 0xD65F03C0}; // [[tpidrro + 0x1f8] + slot * 8 + 0x88]
++    static std::atomic<u64> known_getter{0};
++    if (getter_at != known_getter.load(std::memory_order_relaxed)) [[unlikely]] {
++        if (!InArena(getter_at, sizeof(kGetter)) || std::memcmp(base + getter_at, kGetter, sizeof(kGetter)) != 0) return {};
++        known_getter.store(getter_at, std::memory_order_relaxed);
++    }
++    if (!InArena(slot_at, 4) || !InArena(thread, 0x200)) return {};
++    const u64 os_thread = Load<u64>(base, thread + 0x1F8), value_at = os_thread + u64{Load<u32>(base, slot_at)} * 8 + 0x88;
++    if (!InArena(value_at, 8)) return {};
++    const u64 value = Load<u64>(base, value_at);
++    const s32 number = static_cast<s32>(static_cast<u32>(value) - 1);
++    if (value == 0 || number < 0 || static_cast<u32>(number) >= Load<u32>(base, areas + 0x308)) return {};
++    AreaMiss miss{.known = true, .hits = Load<u64>(base, areas + 0x310) + static_cast<u64>(number) * 0x220};
++    if (!InArena(miss.hits, 0x18)) return {};
++    const u32 boxes = Load<u32>(base, areas + 0x2F8);
++    const u64 first = Load<u64>(base, areas + 0x300);
++    if (count && !InArena(first, u64{std::max(boxes, 1u)} * 0x3C + 4)) return {};
++    const __m128 px = _mm_shuffle_ps(p, p, 0x00), py = _mm_shuffle_ps(p, p, 0x55), pz = _mm_shuffle_ps(p, p, 0xAA);
++    for (u32 i = 0; i < count; ++i) {
++        const float* const box = reinterpret_cast<const float*>(base + first + (i < boxes ? u64{i} * 0x3C : 0));
++        __m128 a = _mm_loadu_ps(box), b = _mm_loadu_ps(box + 4), c = _mm_loadu_ps(box + 8), d = _mm_setzero_ps();
++        const __m128 raw = _mm_loadu_ps(box + 12);
++        _MM_TRANSPOSE4_PS(a, b, c, d);
++        const __m128 distance = _mm_add_ps(d, _mm_add_ps(_mm_add_ps(_mm_mul_ps(a, px), _mm_mul_ps(b, py)), _mm_mul_ps(c, pz)));
++        if (!AbsAbove(distance, raw)) return {};
++    }
++    return miss;
++}
++bool AreaAt(void* raw) {
++    u64* const x = static_cast<u64*>(raw);
++    const AreaMiss miss = PlanArea(x);
++    if (!miss.known) return false;
++    if (miss.hits) {
++        // The hits of the call before go back to the free chain.
++        u8* const base = Arena();
++        const s32 count = Load<s32>(base, miss.hits);
++        const u64 nodes = Load<u64>(base, miss.hits + 8);
++        if (count > 0) {
++            if (!InArena(nodes, static_cast<u64>(count) * 8)) return false;
++            u64 chain = Load<u64>(base, miss.hits + 0x10);
++            for (s32 i = 0; i < count; ++i) {
++                const u64 node = Load<u64>(base, nodes + static_cast<u64>(i) * 8);
++                if (!InArena(node, 8)) return false;
++                std::memcpy(base + node, &chain, 8);
++                chain = node;
++            }
++            std::memcpy(base + miss.hits + 0x10, &chain, 8);
++        }
++        std::memset(base + miss.hits, 0, 4);
++    }
++    x[0] = 0;
++    x[32] = x[30];
++    return true;
++}
++
 +/// void view(object, u64 out[2]): the address of the object's buffer, then 0.
 +bool PlanView(const u64* x, u64& address) {
 +    const u8* const base = Arena();
@@ -7716,6 +7885,23 @@ index 0000000000..bc089f9efe
 +                                        : NvnHost::RecordedBindIs(plan.cmdbuf, before + i, plan.stage[i], plan.slot[i], plan.address, plan.size));
 +            WholeReport(index, same, after - before, plan.count);
 +        });
++    } else if constexpr (block == &AreaAt) {
++        const AreaMiss miss = PlanArea(ctx.x);
++        if (!miss.known) return left();
++        RecompHooks::TrapReturn(ctx, [index, miss](RecompHooks::HookContext& ret) {
++            WholeReport(index, static_cast<u32>(ret.x[0]) == 0 && (!miss.hits || Load<u32>(Arena(), miss.hits) == 0), ret.x[0], 0);
++        });
++    } else if constexpr (block == &BindMaterial) {
++        MaterialBinds plan;
++        if (!PlanMaterial(ctx.x, plan)) return left();
++        const size_t before = plan.cmdbuf ? NvnHost::RecordedCount(plan.cmdbuf) : 0;
++        RecompHooks::TrapReturn(ctx, [index, plan, before](RecompHooks::HookContext&) {
++            const size_t after = plan.cmdbuf ? NvnHost::RecordedCount(plan.cmdbuf) : 0;
++            bool same = after == before + plan.count;
++            for (u32 i = 0; i < plan.count; ++i)
++                same = same && NvnHost::RecordedTextureIs(plan.cmdbuf, before + i, plan.binds[i].stage, plan.binds[i].slot, plan.binds[i].handle);
++            WholeReport(index, same, after - before, plan.count);
++        });
 +    } else {
 +        struct { u64 args[7]; } plan;
 +        u64 cmdbuf;
@@ -7742,6 +7928,22 @@ index 0000000000..bc089f9efe
 +    if (id == KartNativeFns::Id::BindTexture) {
 +        return set(g_draw.texture_slot, DecodeSlot(image, at + 0x34, at + 0x38)) &&
 +               DecodeSlot(image, at + 0x68, at + 0x6C) + load_base == g_draw.texture_slot && DecodeSlot(image, at + 0x94, at + 0x98) + load_base == g_draw.texture_slot;
++    }
++    if (id == KartNativeFns::Id::AreaAt) {
++        // Its slot number is behind the pointer at (page, offset); GetTlsValue behind its import stub (adrp x16; ldr x17).
++        const size_t stub = DecodeCall(image, at + 0x50);
++        return set(g_draw.tls_slot, DecodeSlot(image, at + 0x38, at + 0x3C)) && set(g_draw.tls_getter, DecodeSlot(image, stub, stub + 4));
++    }
++    if (id == KartNativeFns::Id::BindMaterial) {
++        // Its three callees must be the known ones: texture by index, "handle, then bind", and bind-texture.
++        const auto is = [&](size_t fn, size_t count, u64 hash) {
++            return fn + 4 * count <= image.size() && KartNativeFns::CodeHash(image.data() + fn, count) == hash;
++        };
++        const size_t lookup = DecodeCall(image, at + 0x3C), one = DecodeCall(image, at + 0x6C);
++        if (!is(lookup, 7, 0x86d826218f4e4def) || !is(one, 26, 0x8a5a8700d8f741b1)) return false;
++        const size_t bind = DecodeCall(image, one + 0x64);
++        return is(bind, 63, 0xbf124b53e24e3865) && set(g_draw.handle_slot, DecodeSlot(image, one + 0x28, one + 0x38)) &&
++               set(g_draw.material_slot, DecodeSlot(image, bind + 0x34, bind + 0x38));
 +    }
 +    if (id == KartNativeFns::Id::DrawElements) {
 +        const size_t same = DecodeCall(image, at + 0x50); // "u64 f(u64 v) { return v; }"
@@ -7775,6 +7977,8 @@ index 0000000000..bc089f9efe
 +        case KartNativeFns::Id::BufferView: handler = DrawHelperHook<BufferView>; break;
 +        case KartNativeFns::Id::DrawPart: handler = DrawHelperHook<DrawPart>; break;
 +        case KartNativeFns::Id::BindTexture: handler = DrawHelperHook<BindTexture>; break;
++        case KartNativeFns::Id::BindMaterial: handler = DrawHelperHook<BindMaterial>; break;
++        case KartNativeFns::Id::AreaAt: handler = DrawHelperHook<AreaAt>; break;
 +        }
 +        if (!LocateDraw(image, load_base, hit.fn->id, hit.offset)) {
 +            LOG_INFO(Core_ARM, "native {}: the code around it is not as expected; the game's code runs", hit.fn->name);
@@ -7790,6 +7994,8 @@ index 0000000000..bc089f9efe
 +                                           : hit.fn->id == KartNativeFns::Id::BufferView   ? BufferView
 +                                           : hit.fn->id == KartNativeFns::Id::DrawPart     ? DrawPart
 +                                           : hit.fn->id == KartNativeFns::Id::BindTexture  ? BindTexture
++                                           : hit.fn->id == KartNativeFns::Id::BindMaterial ? BindMaterial
++                                           : hit.fn->id == KartNativeFns::Id::AreaAt       ? AreaAt
 +                                                                                           : nullptr;
 +        if (!verify && block) RecompHooks::InstallBlock(load_base + hit.offset, block);
 +        names += fmt::format(" {}@{:#x}", hit.fn->name, hit.offset);
@@ -109603,10 +109809,10 @@ index a7dc92a2e3..6a761feb42 100644
                      "Attempted to read input state, but applet resource is not initialized!");
 diff --git a/src/core/nvn_host/nvn_host.cpp b/src/core/nvn_host/nvn_host.cpp
 new file mode 100644
-index 0000000000..30411ccbf5
+index 0000000000..f446ba0244
 --- /dev/null
 +++ b/src/core/nvn_host/nvn_host.cpp
-@@ -0,0 +1,2032 @@
+@@ -0,0 +1,2235 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/nvn_host/nvn_host.h"
 +#include "common/settings.h"
@@ -109615,6 +109821,8 @@ index 0000000000..30411ccbf5
 +#include "core/perf_stats.h"
 +
 +#include <algorithm>
++#include <bit>
++#include <cstddef>
 +#include <cstdlib>
 +#include <cstring>
 +#include <fstream>
@@ -109643,12 +109851,57 @@ index 0000000000..30411ccbf5
 +#include "core/nvn_host/shader_translate.h"
 +#include "kart_runtime/direct_memory.h"
 +
++#if defined(_MSC_VER) && !defined(__clang__)
++#define FORCE_INLINE __forceinline
++#else
++#define FORCE_INLINE [[gnu::always_inline]] inline
++#endif
++
 +namespace Core::NvnHost {
 +namespace {
 +
 +using RecompHooks::HookContext;
 +
 +// ---- Reconstructed state ----------------------------------------------------
++
++/// Keeps one copy of each distinct array for good (the shaders of a program, a vertex layout: a few hundred in all), so that commands
++/// only point to it. Asked from several game threads; each remembers what it found last per hash.
++template <typename T>
++const T* Keep(const T* data, size_t count) {
++    static constinit thread_local const std::vector<T>* recent[4096]{};
++    u64 hash = count;
++    for (size_t i = 0; i < count; ++i) hash = (hash ^ data[i]) * 0x9E3779B97F4A7C15ULL;
++    const std::vector<T>*& known = recent[hash >> 52];
++    if (!known || known->size() != count || std::memcmp(known->data(), data, count * sizeof(T)) != 0) {
++        static std::mutex lock;
++        static std::set<std::vector<T>> all;
++        std::scoped_lock guard{lock};
++        known = &*all.emplace(data, data + count).first;
++    }
++    return known->data();
++}
++void KeepShaders(Command& c, const u64* shaders, size_t count) {
++    c.shader_data = count ? Keep(shaders, count) : nullptr;
++    c.shader_count = count;
++}
++FORCE_INLINE void KeepWords(Command& c, const u32* words, u32 count) {
++    c.word_count = static_cast<u8>(count);
++    if (count <= Command::kInlineWords) std::memcpy(c.inline_words, words, count * sizeof(u32));
++    else c.kept_words = Keep(words, count);
++}
++
++/// Commands that only set what is set already are left out. KARTRECOMP_NVN_REPEATS=1 keeps them, and so do the modes that compare
++/// command lists.
++bool KeepRepeats() {
++    static const bool keep = [] {
++        const auto is = [](const char* name, std::string_view value) {
++            const char* v = std::getenv(name);
++            return v && value == v;
++        };
++        return is("KARTRECOMP_NVN_REPEATS", "1") || is("KARTRECOMP_NVN_DIRECT", "verify") || is("KARTRECOMP_NATIVE_FNS", "verify");
++    }();
++    return keep;
++}
 +
 +/// A command buffer's commands while the game records it. One thread records a command buffer at a time, and entries are never
 +/// removed from State::recording, so a thread may keep a pointer to one for good and append without a lock while it is open.
@@ -109662,6 +109915,81 @@ index 0000000000..30411ccbf5
 +        SnapRange::Kind kind;
 +    };
 +    std::array<Seen, 512> seen{};
++
++    /// What the commands of this recording have set so far. Nothing is known at its start and after a nested list.
++    struct State {
++        struct One {
++            u64 payload[4];
++            u32 index, stage;
++            u8 words;
++            bool known;
++        };
++        struct Uniform {
++            u64 address, size;
++        };
++        std::array<One, 32> ones;
++        u64 textures[6][32];
++        Uniform uniforms[6][16];
++        void Forget() {
++            for (One& o : ones) o.known = false;
++            std::memset(textures, 0xFF, sizeof(textures));
++            ForgetUniforms();
++        }
++        void ForgetUniforms() {
++            std::memset(uniforms, 0xFF, sizeof(uniforms));
++        }
++    } state;
++    const bool keep_repeats = KeepRepeats();
++
++    /// Whether the command sets what is set already (then it can go), and remembers what it sets.
++    FORCE_INLINE bool Repeats(const Command& c) {
++        if (keep_repeats) return false;
++        switch (c.op) {
++        case Op::BindTexture: {
++            if (c.stage >= 6 || c.index >= 32) return false;
++            u64& now = state.textures[c.stage][c.index];
++            return std::exchange(now, c.handle) == c.handle && c.handle != ~u64{0};
++        }
++        case Op::BindUniformBuffer: {
++            if (c.stage >= 6 || c.index >= 16) return false;
++            auto& now = state.uniforms[c.stage][c.index];
++            if (now.address == c.address && now.size == c.size) return c.address != ~u64{0};
++            now = {c.address, c.size};
++            return false;
++        }
++        case Op::BindProgram:
++        case Op::BindVertexAttribs:
++        case Op::BindVertexStreams:
++        case Op::BindDepthStencil:
++        case Op::BindColor:
++        case Op::BindChannelMask:
++        case Op::BindBlend:
++        case Op::BindPolygon:
++        case Op::Viewport:
++        case Op::Scissor:
++        case Op::RasterizerDiscard:
++        case Op::PolygonOffset:
++        case Op::DepthClamp:
++        case Op::DepthRange:
++        case Op::BlendColor: {
++            // The same as the latest of its kind (blend states are per target, which is part of their bits).
++            auto& now = state.ones[static_cast<size_t>(c.op)];
++            if (now.known && now.index == c.index && now.stage == c.stage && now.words == c.word_count &&
++                std::memcmp(now.payload, c.payload, sizeof(now.payload)) == 0) {
++                return true;
++            }
++            std::memcpy(now.payload, c.payload, sizeof(now.payload));
++            now.index = c.index;
++            now.stage = c.stage;
++            now.words = c.word_count;
++            now.known = true;
++            return false;
++        }
++        case Op::UpdateUniformBuffer: state.ForgetUniforms(); return false;
++        case Op::Call: state.Forget(); return false;
++        default: return false;
++        }
++    }
 +
 +    /// Call after a command went into list.commands.
 +    void Note() {
@@ -109702,6 +110030,7 @@ index 0000000000..30411ccbf5
 +        }
 +    }
 +    void Push(Command&& c) {
++        if (Repeats(c)) return;
 +        list.commands.push_back(std::move(c));
 +        Note();
 +    }
@@ -109710,6 +110039,7 @@ index 0000000000..30411ccbf5
 +        list.commands.reserve(commands);
 +        list.ranges.reserve(ranges);
 +        seen.fill({});
++        state.Forget();
 +        open.store(true, std::memory_order_release);
 +    }
 +};
@@ -109787,8 +110117,22 @@ index 0000000000..30411ccbf5
 +    bool ranges_stale = false; ///< a pool went without its ranges being taken out (under `lock`)
 +    std::shared_mutex range_lock;
 +    std::atomic<Core::System*> system_ptr{nullptr};
-+    std::unordered_map<u64, TextureDesc> texture_builders;
-+    std::unordered_map<u64, TextureDesc> textures;
++    /// Texture builders by guest address. The game sets up about 150 textures a frame, ten calls each, from several threads: without
++    /// `lock`, each part under its own.
++    struct alignas(64) TextureBuilders {
++        std::mutex lock;
++        std::unordered_map<u64, TextureDesc> map;
++    };
++    std::array<TextureBuilders, 16> texture_builders;
++    /// Runs fn(TextureDesc&) on a builder.
++    template <typename Fn>
++    void Builder(u64 address, Fn&& fn) {
++        TextureBuilders& part = texture_builders[((address >> 4) * 0x9E3779B97F4A7C15ULL) >> 60];
++        std::scoped_lock guard{part.lock};
++        fn(part.map[address]);
++    }
++    std::unordered_map<u64, TextureDesc> textures; ///< under texture_lock
++    std::shared_mutex texture_lock; ///< nothing else is locked while it is held
 +    std::unordered_map<u64, MemoryPool> pool_builders;
 +    std::unordered_map<u64, MemoryPool> pools;
 +    /// Pools the game has finalized, kept readable for a moment (see the nvnMemoryPoolFinalize hook): key in `pools`, time of the finalize.
@@ -109809,7 +110153,7 @@ index 0000000000..30411ccbf5
 +    std::vector<std::unique_ptr<Backend>> backends;
 +    std::atomic<u64> decode_matches{0};
 +    std::atomic<u64> decode_mismatches{0};
-+    u64 decoded_lookups = 0;
++    std::atomic<u64> decoded_lookups{0};
 +    Core::System* system = nullptr;
 +    // Shader translation (phase 4 bring-up): program addresses seen and results.
 +    std::set<u64> shaders_seen;
@@ -109838,7 +110182,7 @@ index 0000000000..30411ccbf5
 +    std::map<u64, u64> pool_base_offsets; ///< struct offset -> times it held the GPU base
 +};
 +
-+State& S() {
++FORCE_INLINE State& S() {
 +    // Never destroyed: hook and worker threads may still touch it during exit.
 +    static State* const state = new State;
 +    return *state;
@@ -109893,8 +110237,9 @@ index 0000000000..30411ccbf5
 +/// Texture objects are tracked by address, but the engine also copies
 +/// initialized structs around; those are decoded from their contents.
 +TextureDesc ResolveTexture(HookContext& ctx, State& s, u64 texture) {
-+    if (const auto it = s.textures.find(texture); it != s.textures.end()) {
-+        return it->second;
++    {
++        std::shared_lock lock{s.texture_lock};
++        if (const auto it = s.textures.find(texture); it != s.textures.end()) return it->second;
 +    }
 +    ++s.decoded_lookups;
 +    return DecodeTextureStruct(Mem(ctx), texture);
@@ -109904,7 +110249,7 @@ index 0000000000..30411ccbf5
 +thread_local bool t_unlocked = false;
 +
 +/// The command buffer's open recording, or null.
-+Recording* OpenRecording(State& st, u64 cmdbuf) {
++FORCE_INLINE Recording* OpenRecording(State& st, u64 cmdbuf) {
 +    struct Entry {
 +        u64 cmdbuf = 0;
 +        Recording* recording = nullptr;
@@ -110271,7 +110616,7 @@ index 0000000000..30411ccbf5
 +void TextureBuilderField(std::map<std::string, Handler>& h, const char* name,
 +                         u32 TextureDesc::*field) {
 +    h[name] = [field](HookContext& ctx, State& s) {
-+        s.texture_builders[ctx.x[0]].*field = Arg32(ctx, 1);
++        s.Builder(ctx.x[0], [&](TextureDesc& b) { b.*field = Arg32(ctx, 1); });
 +    };
 +}
 +
@@ -110343,7 +110688,7 @@ index 0000000000..30411ccbf5
 +
 +    // Texture builders and textures
 +    h["nvnTextureBuilderSetDefaults"] = [](HookContext& ctx, State& s) {
-+        s.texture_builders[ctx.x[0]] = {};
++        s.Builder(ctx.x[0], [](TextureDesc& b) { b = {}; });
 +    };
 +    TextureBuilderField(h, "nvnTextureBuilderSetTarget", &TextureDesc::target);
 +    TextureBuilderField(h, "nvnTextureBuilderSetFormat", &TextureDesc::format);
@@ -110354,25 +110699,32 @@ index 0000000000..30411ccbf5
 +    TextureBuilderField(h, "nvnTextureBuilderSetSamples", &TextureDesc::samples);
 +    TextureBuilderField(h, "nvnTextureBuilderSetFlags", &TextureDesc::flags);
 +    h["nvnTextureBuilderSetSize2D"] = [](HookContext& ctx, State& s) {
-+        auto& b = s.texture_builders[ctx.x[0]];
-+        b.width = Arg32(ctx, 1);
-+        b.height = Arg32(ctx, 2);
++        s.Builder(ctx.x[0], [&](TextureDesc& b) {
++            b.width = Arg32(ctx, 1);
++            b.height = Arg32(ctx, 2);
++        });
 +    };
 +    h["nvnTextureBuilderSetSize3D"] = [](HookContext& ctx, State& s) {
-+        auto& b = s.texture_builders[ctx.x[0]];
-+        b.width = Arg32(ctx, 1);
-+        b.height = Arg32(ctx, 2);
-+        b.depth = Arg32(ctx, 3);
++        s.Builder(ctx.x[0], [&](TextureDesc& b) {
++            b.width = Arg32(ctx, 1);
++            b.height = Arg32(ctx, 2);
++            b.depth = Arg32(ctx, 3);
++        });
 +    };
 +    h["nvnTextureBuilderSetStorage"] = [](HookContext& ctx, State& s) {
-+        auto& b = s.texture_builders[ctx.x[0]];
-+        b.pool = ctx.x[1];
-+        b.offset = ctx.x[2];
++        s.Builder(ctx.x[0], [&](TextureDesc& b) {
++            b.pool = ctx.x[1];
++            b.offset = ctx.x[2];
++        });
 +    };
 +    h["nvnTextureInitialize"] = [](HookContext& ctx, State& s) {
-+        TextureDesc d = s.texture_builders[ctx.x[1]];
++        TextureDesc d;
++        s.Builder(ctx.x[1], [&](const TextureDesc& b) { d = b; });
 +        d.valid = true;
-+        s.textures[ctx.x[0]] = d;
++        {
++            std::unique_lock lock{s.texture_lock};
++            s.textures[ctx.x[0]] = d;
++        }
 +        // Calibrate the struct decoder against what the builder said.
 +        RecompHooks::TrapReturn(ctx, [tex = ctx.x[0], d](HookContext& ret) {
 +            const TextureDesc decoded = DecodeTextureStruct(Mem(ret), tex);
@@ -110394,7 +110746,10 @@ index 0000000000..30411ccbf5
 +            }
 +        });
 +    };
-+    h["nvnTextureFinalize"] = [](HookContext& ctx, State& s) { s.textures.erase(ctx.x[0]); };
++    h["nvnTextureFinalize"] = [](HookContext& ctx, State& s) {
++        std::unique_lock lock{s.texture_lock};
++        s.textures.erase(ctx.x[0]);
++    };
 +
 +    // Window
 +    h["nvnWindowBuilderSetTextures"] = [](HookContext& ctx, State& s) {
@@ -110654,8 +111009,7 @@ index 0000000000..30411ccbf5
 +        {
 +            std::shared_lock lock{s.program_lock};
 +            if (const auto it = s.programs.find(ctx.x[1]); it != s.programs.end()) {
-+                c.shader_count = std::min<size_t>(it->second.size(), 6);
-+                std::copy_n(it->second.begin(), c.shader_count, c.shader_data);
++                KeepShaders(c, it->second.data(), std::min<size_t>(it->second.size(), 6));
 +            }
 +        }
 +        c.stage = Arg32(ctx, 2);
@@ -110671,13 +111025,17 @@ index 0000000000..30411ccbf5
 +    h["nvnCommandBufferBindVertexAttribState"] = [](HookContext& ctx, State& s) {
 +        Command c{.op = Op::BindVertexAttribs};
 +        const u32 count = std::min<u32>(Arg32(ctx, 1), 32);
-+        Mem(ctx).ReadBlock(ctx.x[2], c.VertexWords(count), count * 4);
++        u32 words[32];
++        Mem(ctx).ReadBlock(ctx.x[2], words, count * 4);
++        KeepWords(c, words, count);
 +        Append(s, ctx.x[0], std::move(c));
 +    };
 +    h["nvnCommandBufferBindVertexStreamState"] = [](HookContext& ctx, State& s) {
 +        Command c{.op = Op::BindVertexStreams};
 +        const u32 count = std::min<u32>(Arg32(ctx, 1), 32);
-+        Mem(ctx).ReadBlock(ctx.x[2], c.VertexWords(count * 2), count * 8);
++        u32 words[64];
++        Mem(ctx).ReadBlock(ctx.x[2], words, count * 8);
++        KeepWords(c, words, count * 2);
 +        Append(s, ctx.x[0], std::move(c));
 +    };
 +    h["nvnCommandBufferBindVertexBuffer"] = [](HookContext& ctx, State& s) {
@@ -111003,6 +111361,12 @@ index 0000000000..30411ccbf5
 +        "nvnCommandBufferSetPolygonOffsetClamp", "nvnCommandBufferSetViewport", "nvnCommandBufferSetViewports",
 +        "nvnCommandBufferSetScissor", "nvnCommandBufferSetScissors", "nvnCommandBufferSetRasterizerDiscard",
 +        "nvnCommandBufferUpdateUniformBuffer", "nvnPolygonStateSetPolygonOffsetEnables", "nvnPolygonStateSetDefaults",
++        "nvnCommandBufferSetRenderTargets", "nvnCommandBufferClearColor", "nvnCommandBufferClearDepthStencil",
++        // These have their own locks.
++        "nvnTextureBuilderSetDefaults", "nvnTextureBuilderSetTarget", "nvnTextureBuilderSetFormat", "nvnTextureBuilderSetWidth",
++        "nvnTextureBuilderSetHeight", "nvnTextureBuilderSetDepth", "nvnTextureBuilderSetLevels", "nvnTextureBuilderSetSamples",
++        "nvnTextureBuilderSetFlags", "nvnTextureBuilderSetSize2D", "nvnTextureBuilderSetSize3D", "nvnTextureBuilderSetStorage",
++        "nvnTextureInitialize", "nvnTextureFinalize", "nvnTexturePoolRegisterTexture",
 +    };
 +    return names.contains(name);
 +}
@@ -111017,12 +111381,21 @@ index 0000000000..30411ccbf5
 +struct Guest {
 +    u64 x[32];
 +    u64 pc;
-+};
++    u8 nzcv[4];
++    u64 other[5];
++    u64 v[32][2];
 +
-+u16 draw_entry[static_cast<size_t>(DrawKind::Other) + 1]{};
++    /// s0..s7: the floating-point arguments.
++    float Float(int reg) const {
++        return std::bit_cast<float>(static_cast<u32>(v[reg][0]));
++    }
++};
++static_assert(offsetof(Guest, v) == 0x138);
++
++u8 draw_entry[static_cast<size_t>(DrawKind::Other) + 1]{};
 +std::atomic<u64> compared{0}, mismatches{0};
 +
-+bool Read(u64 address, void* out, size_t size) {
++FORCE_INLINE bool Read(u64 address, void* out, size_t size) {
 +    const u8* const base = KartRuntime::DirectMemory::Detail::g_base.load(std::memory_order_relaxed);
 +    const u64 all = KartRuntime::DirectMemory::Detail::g_size.load(std::memory_order_relaxed);
 +    if (!base || address >= all || size > all - address) return false;
@@ -111040,7 +111413,7 @@ index 0000000000..30411ccbf5
 +    c.op = Op::Draw;
 +    c.draw = kind;
 +    c.entry = draw_entry[static_cast<size_t>(kind)];
-+    std::memcpy(c.args, g.x + 1, sizeof(c.args));
++    c.SetArgs(g.x + 1);
 +    return true;
 +}
 +
@@ -111087,7 +111460,34 @@ index 0000000000..30411ccbf5
 +bool VertexState(Command& c, const Guest& g) {
 +    c.op = op;
 +    const u32 count = std::min<u32>(Arg(g, 1), 32) * words;
-+    return Read(g.x[2], c.VertexWords(count), count * 4);
++    u32 state[64];
++    if (!Read(g.x[2], state, count * 4)) return false;
++    KeepWords(c, state, count);
++    return true;
++}
++
++bool PolygonOffset(Command& c, const Guest& g) {
++    c.op = Op::PolygonOffset;
++    for (int i = 0; i < 3; ++i) c.rgba[i] = g.Float(i);
++    return true;
++}
++
++bool DepthRange(Command& c, const Guest& g) {
++    c.op = Op::DepthRange;
++    for (int i = 0; i < 2; ++i) c.rgba[i] = g.Float(i);
++    return true;
++}
++
++bool BlendColor(Command& c, const Guest& g) {
++    c.op = Op::BlendColor;
++    return Read(g.x[1], c.rgba, sizeof(c.rgba));
++}
++
++template <Op op>
++bool Switch(Command& c, const Guest& g) {
++    c.op = op;
++    c.index = Arg(g, 1) & 1;
++    return true;
 +}
 +
 +template <Op op>
@@ -111100,7 +111500,7 @@ index 0000000000..30411ccbf5
 +bool Program(Command& c, const Guest& g) {
 +    struct Entry {
 +        u64 program = 0, generation = 0, count = 0;
-+        u64 shaders[6]{};
++        const u64* shaders = nullptr;
 +    };
 +    static constinit thread_local Entry cache[256]{};
 +    auto& s = S();
@@ -111112,11 +111512,13 @@ index 0000000000..30411ccbf5
 +        std::shared_lock lock{s.program_lock};
 +        entry = {.program = program, .generation = s.program_generation.load(std::memory_order_relaxed)};
 +        if (const auto it = s.programs.find(program); it != s.programs.end()) {
-+            entry.count = std::min<size_t>(it->second.size(), 6);
-+            std::copy_n(it->second.begin(), entry.count, entry.shaders);
++            Command kept;
++            KeepShaders(kept, it->second.data(), std::min<size_t>(it->second.size(), 6));
++            entry.count = kept.shader_count;
++            entry.shaders = kept.shader_data;
 +        }
 +    }
-+    std::memcpy(c.shader_data, entry.shaders, sizeof(entry.shaders));
++    c.shader_data = entry.shaders;
 +    c.shader_count = entry.count;
 +    return true;
 +}
@@ -111133,8 +111535,7 @@ index 0000000000..30411ccbf5
 +
 +bool Same(const Command& a, const Command& b) {
 +    return a.op == b.op && a.draw == b.draw && a.entry == b.entry && a.index == b.index && a.mask == b.mask && a.stage == b.stage &&
-+           std::memcmp(a.args, b.args, sizeof(a.args)) == 0 && a.address == b.address && a.size == b.size && a.handle == b.handle &&
-+           a.raw == b.raw && std::ranges::equal(a.Words(), b.Words()) && a.Ex().bytes == b.Ex().bytes;
++           std::memcmp(a.payload, b.payload, sizeof(a.payload)) == 0 && std::ranges::equal(a.Words(), b.Words()) && a.Ex().bytes == b.Ex().bytes;
 +}
 +
 +template <bool (*fill)(Command&, const Guest&), bool verify>
@@ -111163,7 +111564,8 @@ index 0000000000..30411ccbf5
 +        if ((n & (n - 1)) == 0) LOG_INFO(Core_ARM, "nvn direct: {} compared, {} different", n, mismatches.load());
 +        return;
 +    }
-+    recording->Note();
++    if (recording->Repeats(list.back())) list.pop_back();
++    else recording->Note();
 +    g.pc = g.x[30];
 +}
 +
@@ -111237,6 +111639,11 @@ index 0000000000..30411ccbf5
 +    KR_DIRECT("SetViewport", Rect<Op::Viewport>),
 +    KR_DIRECT("SetScissor", Rect<Op::Scissor>),
 +    KR_DIRECT("UpdateUniformBuffer", UpdateUniform),
++    KR_DIRECT("SetPolygonOffsetClamp", PolygonOffset),
++    KR_DIRECT("SetDepthRange", DepthRange),
++    KR_DIRECT("SetBlendColor", BlendColor),
++    KR_DIRECT("SetDepthClamp", Switch<Op::DepthClamp>),
++    KR_DIRECT("SetRasterizerDiscard", Switch<Op::RasterizerDiscard>),
 +};
 +#undef KR_DIRECT
 +
@@ -111292,7 +111699,9 @@ index 0000000000..30411ccbf5
 +    const Recording* const recording = OpenRecording(S(), cmdbuf);
 +    if (!recording || index >= recording->list.commands.size()) return false;
 +    const Command& c = recording->list.commands[index];
-+    return c.op == Op::Draw && std::memcmp(c.args, args, sizeof(args)) == 0;
++    bool same = c.op == Op::Draw;
++    for (u32 i = 0; i < 7; ++i) same = same && c.Arg(i) == args[i];
++    return same;
 +}
 +
 +namespace {
@@ -111545,15 +111954,15 @@ index 0000000000..30411ccbf5
 +        const bool replaced = Replaced(name);
 +        RecompHooks::Install(address, [entry, op, kind, replaced](HookContext& ctx) {
 +            auto& st = S();
-+            Command c{.op = op, .draw = kind, .entry = entry};
-+            std::memcpy(c.args, ctx.x + 1, sizeof(c.args));
++            Command c{.op = op, .draw = kind, .entry = static_cast<u8>(entry)};
++            c.SetArgs(ctx.x + 1);
 +            if (op == Op::Dispatch) {
 +                KartRe::Log("nvn-dispatch groups={}x{}x{}", ctx.x[1], ctx.x[2], ctx.x[3]);
 +            }
 +            AppendUnlocked(st, ctx.x[0], std::move(c));
 +            return replaced && ReturnFromCall(ctx);
 +        });
-+        if (op == Op::Draw) Direct::draw_entry[static_cast<size_t>(kind)] = entry;
++        if (op == Op::Draw) Direct::draw_entry[static_cast<size_t>(kind)] = static_cast<u8>(entry);
 +        if (replaced) Direct::Install(name, address);
 +        return;
 +    }
@@ -111641,10 +112050,10 @@ index 0000000000..30411ccbf5
 +} // namespace Core::NvnHost
 diff --git a/src/core/nvn_host/nvn_host.h b/src/core/nvn_host/nvn_host.h
 new file mode 100644
-index 0000000000..7a773e1101
+index 0000000000..2fa3d906aa
 --- /dev/null
 +++ b/src/core/nvn_host/nvn_host.h
-@@ -0,0 +1,314 @@
+@@ -0,0 +1,324 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: nvn-host, the native NVN implementation (shadow stage).
 +//
@@ -111771,51 +112180,61 @@ index 0000000000..7a773e1101
 +    std::shared_ptr<const RecordedList> call; ///< Op::Call
 +};
 +
-+/// A race frame records about 8,000 of these on the game's own threads and drops them a frame or two later, so it is kept small
-+/// (136 bytes): the fields of different operations share `args`, and CommandExtra is only there when something needs it.
++/// One entry of a command list. A heavy 4-player frame records about 45,000 on the game's own threads, and the render thread reads them
++/// back: as much memory as a handheld's whole last-level cache when they were 136 bytes each. So: one cache line, the payloads of the
++/// different operations share their space, what few carry is in CommandExtra, and shader lists and long vertex states are kept once
++/// (KeepShaders, KeepWords).
 +struct Command {
 +    Op op{};
 +    DrawKind draw = DrawKind::Other;
-+    u8 word_count = 0; ///< of inline_words
-+    u16 entry = 0; ///< Draw: which entry point
++    u8 word_count = 0; ///< of a vertex state
++    u8 entry = 0; ///< Draw: which entry point
++    u32 stage = 0;
 +    // ClearColor: index + rgba (as raw float bits) + mask; ClearDepthStencil: depth/stencil
 +    u32 index = 0;
 +    u32 mask = 0;
-+    u32 stage = 0;
 +    u32 snap_slot = 0; ///< index + 1 into RecordedList::ranges: the guest memory this command reads as of submit time
++    static constexpr u32 kInlineWords = 8;
 +    union {
-+        u64 args[7]{}; ///< Draw, Dispatch: the scalar arguments (x1..x7 as passed)
++        u64 payload[4]{};
++        struct {
++            u64 address, size, handle, raw;
++        };
++        struct {
++            u64 wide_arg;     ///< Draw, Dispatch: x4 (an index buffer's address); see Arg
++            u32 small_arg[6]; ///< the others, x1 x2 x3 x5 x6 x7
++        };
 +        struct {
 +            float rgba[4];
 +            s32 rect[4]; ///< Viewport, Scissor
++        };
++        struct {
 +            float depth_value;
 +            u32 stencil_value;
 +        };
 +        struct {
-+            u64 shader_data[6]; ///< BindProgram
++            const u64* shader_data; ///< BindProgram
 +            u64 shader_count;
 +        };
-+        u32 inline_words[14]; ///< BindVertexAttribs, BindVertexStreams, when they fit (word_count)
++        u32 inline_words[kInlineWords]; ///< BindVertexAttribs, BindVertexStreams up to kInlineWords
++        const u32* kept_words;          ///< longer ones
 +    };
-+    u64 address = 0;
-+    u64 size = 0;
-+    u64 handle = 0;
-+    u64 raw = 0;
 +    std::unique_ptr<CommandExtra> extra;
++
++    /// The scalar arguments of a draw or dispatch (0 = x1 .. 6 = x7). All but x4 are 32-bit numbers.
++    u64 Arg(u32 i) const {
++        return i == 3 ? wide_arg : small_arg[i < 3 ? i : i - 1];
++    }
++    void SetArgs(const u64* x1) {
++        wide_arg = x1[3];
++        for (u32 i = 0; i < 3; ++i) small_arg[i] = static_cast<u32>(x1[i]);
++        for (u32 i = 3; i < 6; ++i) small_arg[i] = static_cast<u32>(x1[i + 1]);
++    }
 +
 +    /// Vertex attribute / stream states and the numbers of copies.
 +    std::span<const u32> Words() const {
-+        if (word_count) return {inline_words, word_count};
++        if (word_count) return {word_count <= kInlineWords ? inline_words : kept_words, word_count};
 +        return Ex().words;
-+    }
-+    /// Room for n words of a vertex state, zeroed.
-+    u32* VertexWords(u32 n) {
-+        if (n <= std::size(inline_words)) {
-+            word_count = static_cast<u8>(n);
-+            return inline_words;
-+        }
-+        MutableEx().words.resize(n);
-+        return extra->words.data();
 +    }
 +
 +    std::span<const u64> Shaders() const {
@@ -111830,7 +112249,7 @@ index 0000000000..7a773e1101
 +        return *extra;
 +    }
 +};
-+static_assert(sizeof(Command) <= 136);
++static_assert(sizeof(Command) == 64);
 +
 +/// Recorded command lists are immutable once recording ends and are shared, not
 +/// copied: a submit carries pointers into them plus references keeping them alive.
@@ -112505,7 +112924,7 @@ index 0000000000..575c404818
 +
 +} // namespace Core::NvnHost
 diff --git a/src/core/recompiler/arm64_to_c.h b/src/core/recompiler/arm64_to_c.h
-index 699980238b..cef1c20ca4 100644
+index 699980238b..2247079fcc 100644
 --- a/src/core/recompiler/arm64_to_c.h
 +++ b/src/core/recompiler/arm64_to_c.h
 @@ -329,6 +329,18 @@ inline bool g_emit_fpx = false;
@@ -113536,7 +113955,7 @@ index 699980238b..cef1c20ca4 100644
                              (fpx == 2 ? "/* FPX1 shadow instrumentation build (never timed). */\n"
                                          "void recomp_fpx_shadow(unsigned kind, int gate, int kept, uint64_t fast,\n"
                                          "    uint64_t exact, uint64_t fpsr_before, uint64_t fpsr_after,\n"
-@@ -6978,6 +7567,170 @@ int  recomp_load_segments(GuestContext* c, const char* data_dir);
+@@ -6978,6 +7567,172 @@ int  recomp_load_segments(GuestContext* c, const char* data_dir);
      return text;
  }
  
@@ -113666,6 +114085,8 @@ index 699980238b..cef1c20ca4 100644
 +static RECOMP_INLINE int recomp_fpq_s##op##b(GuestContext* c,uint64_t _a,uint64_t _b,uint64_t _z,uint64_t* _out){ \
 +  volatile uint64_t _in[3]; volatile uint64_t _res; uint64_t _t,_m; (void)_z; \
 +  if(c->fpcr&RECOMP_FPX_FPCR_MASK) return 0; \
++  if((c->fpsr&24u)==24u){ /* UFC and IXC are set already: no flag left that a finite result could add */ \
++    const F x=ld(_a),y=ld(_b),z=ld(_z); (void)z; _t=bits(expr); _m=_t&ABSMASK; if(_m<INF&&_m!=MINN){ *_out=_t; return 1; } } \
 +  _in[0]=_a; _in[1]=_b; _in[2]=_z; \
 +  { RECOMP_FPQ_BEGIN { const F x=ld(_in[0]),y=ld(_in[1]),z=ld(_in[2]); (void)z; _res=bits(expr); } RECOMP_FPQ_END \
 +    _t=_res; _m=_t&ABSMASK; if(_m>=INF||_m==MINN) return 0; \
@@ -113707,7 +114128,7 @@ index 699980238b..cef1c20ca4 100644
  // One cached text per variant: the first caller must not fix the variant for
  // the whole process.
  inline int FpxVariant() {
-@@ -6993,7 +7746,7 @@ inline const char* RuntimeH() {
+@@ -6993,7 +7748,7 @@ inline const char* RuntimeH() {
      return texts[g_emit_fastmem ? 1 : 0][EmitGuardGen() ? 1 : 0][FpxVariant()].c_str();
  }
  
@@ -113716,7 +114137,7 @@ index 699980238b..cef1c20ca4 100644
      return R"EST(/* Isolated Armv8 S/D reciprocal-estimate prototype. Integer-only lane core.
   * Exception flags accumulate in *fpsr. Exception traps are not delivered here.
   * Interfaces deliberately do not depend on GuestContext or shared emitter code.
-@@ -7049,6 +7802,39 @@ uint64_t recomp_fp_estimate(GuestContext* c,uint64_t bits,unsigned width,int rsq
+@@ -7049,6 +7804,39 @@ uint64_t recomp_fp_estimate(GuestContext* c,uint64_t bits,unsigned width,int rsq
  )EST";
  }
  
@@ -113756,7 +114177,7 @@ index 699980238b..cef1c20ca4 100644
  // ABI 6 (FM1) memory helpers. `abi5` is the ABI 5 helper text. It is kept
  // verbatim as the slow path, with only the twelve public helpers renamed to
  // recomp_*_slow (their calls to one another included) and made static and
-@@ -7241,7 +8027,8 @@ inline std::string BuildRuntimeC(bool fastmem, bool guard_gen = false) {
+@@ -7241,7 +8029,8 @@ inline std::string BuildRuntimeC(bool fastmem, bool guard_gen = false) {
      // than being a single literal. Adjacent-literal concatenation would not
      // help: the limit applies to the result as well. The memory helpers are a
      // piece of their own because ABI 6 reuses their exact text as its slow path.
@@ -113766,7 +114187,7 @@ index 699980238b..cef1c20ca4 100644
  #include <stdio.h>
  #include <stdlib.h>
  #include <string.h>
-@@ -7580,6 +8367,25 @@ void recomp_stp32(GuestContext* c,uint64_t a,uint64_t v0,uint64_t v1){
+@@ -7580,6 +8369,25 @@ void recomp_stp32(GuestContext* c,uint64_t a,uint64_t v0,uint64_t v1){
     (renamed) copy in recomp_export.c instead. */
  uint64_t g_module_base = 0;
  #endif
@@ -113792,7 +114213,7 @@ index 699980238b..cef1c20ca4 100644
  
  uint64_t recomp_umulh(uint64_t a,uint64_t b){
    /* Portable 64x64->high64: split into 32-bit halves. Avoids depending on
-@@ -7895,6 +8701,10 @@ inline const char* RuntimeC() {
+@@ -7895,6 +8703,10 @@ inline const char* RuntimeC() {
          return (EmitGuardGen() ? guard_gen_shadow : g_emit_fastmem ? fastmem_shadow : abi5_shadow)
              .c_str();
      }

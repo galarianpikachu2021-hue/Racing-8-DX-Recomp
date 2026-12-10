@@ -1018,6 +1018,36 @@ index 1736884079..2e107722e7 100644
  private:
      void InitJoystick(SDL_JoystickID joystick_id);
      void CloseJoystick(SDL_Joystick* sdl_joystick);
+diff --git a/src/input_common/drivers/tas_input.cpp b/src/input_common/drivers/tas_input.cpp
+index 5a7c97ceeb..cb743746da 100644
+--- a/src/input_common/drivers/tas_input.cpp
++++ b/src/input_common/drivers/tas_input.cpp
+@@ -236,6 +236,8 @@ void Tas::UpdateThread() {
+     if (current_command < script_length) {
+         LOG_DEBUG(Input, "Playing TAS {}/{}", current_command, script_length);
+         const size_t frame = current_command++;
++        const bool refresh = frame % 64 == 0;
++        static std::array<TASCommand, PLAYER_NUMBER> previous{};
+         for (size_t player_index = 0; player_index < commands.size(); player_index++) {
+             TASCommand command{};
+             if (frame < commands[player_index].size()) {
+@@ -249,9 +251,16 @@ void Tas::UpdateThread() {
+             };
+             for (std::size_t i = 0; i < sizeof(command.buttons) * 8; ++i) {
+                 const bool button_status = (command.buttons & (1LLU << i)) != 0;
++                // Only what changed: four players' 64 buttons each step were a visible part of a frame in benchmarks.
++                if (!refresh && button_status == ((previous[player_index].buttons & (1LLU << i)) != 0)) continue;
+                 const int button = static_cast<int>(i);
+                 SetButton(identifier, button, button_status);
+             }
++            const TASCommand before = std::exchange(previous[player_index], command);
++            if (!refresh && before.l_axis.x == command.l_axis.x && before.l_axis.y == command.l_axis.y &&
++                before.r_axis.x == command.r_axis.x && before.r_axis.y == command.r_axis.y) {
++                continue;
++            }
+             SetTasAxis(identifier, TasAxis::StickX, command.l_axis.x);
+             SetTasAxis(identifier, TasAxis::StickY, command.l_axis.y);
+             SetTasAxis(identifier, TasAxis::SubstickX, command.r_axis.x);
 diff --git a/src/input_common/main.cpp b/src/input_common/main.cpp
 index d65a6a1eec..13178c6ac9 100644
 --- a/src/input_common/main.cpp
@@ -18796,10 +18826,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..07e7bbfe8c
+index 0000000000..4d54fb0a8c
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,11752 @@
+@@ -0,0 +1,11779 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -22197,6 +22227,7 @@ index 0000000000..07e7bbfe8c
 +    // ------------------------------------------------------------ draw state
 +    struct DrawState {
 +        std::vector<u64> program;
++        const u64* program_id = nullptr; ///< Command::shader_data of `program`: one address per distinct list, for good
 +        std::vector<u32> attribs;
 +        std::vector<u32> streams; // stride, divisor pairs
 +        struct Range {
@@ -22445,6 +22476,25 @@ index 0000000000..07e7bbfe8c
 +        return mask;
 +    }
 +
++    /// GetProgram's answers by the address of the shader list (a program change otherwise hashes and compares the whole list).
++    struct KnownProgram {
++        const u64* id = nullptr;
++        u32 mask = 0, generation = 0;
++        ProgramEntry* entry = nullptr;
++    };
++    KnownProgram& KnownSlot(const u64* id, u32 mask) {
++        return known_programs[(reinterpret_cast<uintptr_t>(id) ^ mask) * 0x9E3779B97F4A7C15ULL >> 54];
++    }
++    ProgramEntry* FindKnown(const u64* id, u32 mask) {
++        const KnownProgram& k = KnownSlot(id, mask);
++        return id && k.id == id && k.mask == mask && k.generation == known_generation ? k.entry : nullptr;
++    }
++    void ForgetPrograms() {
++        last_program = nullptr;
++        layout_prog = nullptr;
++        ++known_generation;
++    }
++
 +    ProgramEntry* GetProgram(const std::vector<u64>& stages, const DrawState& st) {
 +        // Integer-output variants get their own entry (key = stages + marker + mask).
 +        const u32 uint_mask = UintOutputMask(st);
@@ -22456,6 +22506,9 @@ index 0000000000..07e7bbfe8c
 +        }();
 +        if (memo && last_program && last_program_mask == uint_mask && last_program_stages == stages) {
 +            return last_program;
++        }
++        if (memo) {
++            if (ProgramEntry* const known = FindKnown(st.program_id, uint_mask)) return known;
 +        }
 +        std::vector<u64>& keyed = program_key_scratch;
 +        keyed.assign(stages.begin(), stages.end());
@@ -22479,6 +22532,7 @@ index 0000000000..07e7bbfe8c
 +                last_program = &it->second;
 +                last_program_mask = uint_mask;
 +                last_program_stages = stages;
++                if (st.program_id) KnownSlot(st.program_id, uint_mask) = {st.program_id, uint_mask, known_generation, last_program};
 +            }
 +            return &it->second;
 +        }
@@ -22607,8 +22661,7 @@ index 0000000000..07e7bbfe8c
 +                    }
 +                }
 +                retired_programs.push_back(std::move(it->second));
-+                last_program = nullptr;
-+        layout_prog = nullptr;
++                ForgetPrograms();
 +                programs.erase(it);
 +                ++programs_replaced;
 +            }
@@ -22653,8 +22706,7 @@ index 0000000000..07e7bbfe8c
 +                        it->second.speculative = false;
 +                    } else {
 +                        DestroyProgram(it->second);
-+                        last_program = nullptr;
-+        layout_prog = nullptr;
++                        ForgetPrograms();
 +                        programs.erase(it);
 +                        ++speculation_misses;
 +                    }
@@ -22719,7 +22771,10 @@ index 0000000000..07e7bbfe8c
 +                ApplyRenderTargets(st, c, false);
 +                break;
 +            case Op::BindProgram:
-+                if (!(c.stage == 0x20 && c.Shaders().size() == 1)) st.program.assign(c.Shaders().begin(), c.Shaders().end());
++                if (!(c.stage == 0x20 && c.Shaders().size() == 1)) {
++                    st.program.assign(c.Shaders().begin(), c.Shaders().end());
++                    st.program_id = c.shader_data;
++                }
 +                break;
 +            case Op::BindVertexAttribs: st.attribs.assign(c.Words().begin(), c.Words().end()); break;
 +            case Op::BindVertexStreams: st.streams.assign(c.Words().begin(), c.Words().end()); break;
@@ -22747,7 +22802,7 @@ index 0000000000..07e7bbfe8c
 +                if (st.discard || st.program.empty() || c.draw == DrawKind::Other) break;
 +                const auto it = programs.find(ProgramKey(st.program, st));
 +                if (it == programs.end() || !it->second.ok || it->second.unsupported_resources) break;
-+                const auto topology = MapTopology(static_cast<u32>(c.args[0]));
++                const auto topology = MapTopology(static_cast<u32>(c.Arg(0)));
 +                if (!topology) break;
 +                VertexLayout layout = ComputeVertexLayout(it->second.stages.front(), st);
 +                std::string key = PipelineKey(it->second, st, *topology, layout.attrs, layout.binds);
@@ -23770,7 +23825,7 @@ index 0000000000..07e7bbfe8c
 +        }
 +        const bool indexed = c.draw == DrawKind::Elements || c.draw == DrawKind::ElementsInstanced ||
 +                             c.draw == DrawKind::ElementsBaseVertex;
-+        const u32 mode = static_cast<u32>(c.args[0]);
++        const u32 mode = static_cast<u32>(c.Arg(0));
 +        const auto topology = MapTopology(mode);
 +        if (!topology || c.draw == DrawKind::Other) {
 +            ++skip_topology;
@@ -23821,8 +23876,8 @@ index 0000000000..07e7bbfe8c
 +            KartRe::Log("dumpframe pass{:03} draw kind={} args={:#x},{:#x},{:#x},{:#x},{:#x} attribs[{}] "
 +                        "streams[{}] vb[{}] vp={},{},{},{} sc={},{},{},{} ds={:#x} color={:#x} mask={:#x} "
 +                        "poly={:#x} blend0={:#x} vs_loads_generic0={}",
-+                        pass_index, static_cast<int>(c.draw), c.args[0], c.args[1], c.args[2],
-+                        c.args[3], c.args[4], attribs, streams, vbs, st.viewport[0], st.viewport[1],
++                        pass_index, static_cast<int>(c.draw), c.Arg(0), c.Arg(1), c.Arg(2),
++                        c.Arg(3), c.Arg(4), attribs, streams, vbs, st.viewport[0], st.viewport[1],
 +                        st.viewport[2], st.viewport[3], st.scissor[0], st.scissor[1], st.scissor[2],
 +                        st.scissor[3], st.depth_stencil & 0xFF, st.color, st.channel_mask,
 +                        st.polygon & 0xFF, st.blend[0], prog->stages.front().info.loads.Generic(0));
@@ -23832,22 +23887,22 @@ index 0000000000..07e7bbfe8c
 +        s32 base_vertex = 0;
 +        u64 index_address = 0;
 +        if (indexed) {
-+            index_type = static_cast<u32>(c.args[1]);
-+            count = static_cast<u32>(c.args[2]);
-+            index_address = c.args[3];
++            index_type = static_cast<u32>(c.Arg(1));
++            count = static_cast<u32>(c.Arg(2));
++            index_address = c.Arg(3);
 +            if (c.draw == DrawKind::ElementsBaseVertex || c.draw == DrawKind::ElementsInstanced) {
-+                base_vertex = static_cast<s32>(c.args[4]);
++                base_vertex = static_cast<s32>(c.Arg(4));
 +            }
 +            if (c.draw == DrawKind::ElementsInstanced) {
-+                base_instance = static_cast<u32>(c.args[5]);
-+                instance_count = static_cast<u32>(c.args[6]);
++                base_instance = static_cast<u32>(c.Arg(5));
++                instance_count = static_cast<u32>(c.Arg(6));
 +            }
 +        } else {
-+            first = static_cast<u32>(c.args[1]);
-+            count = static_cast<u32>(c.args[2]);
++            first = static_cast<u32>(c.Arg(1));
++            count = static_cast<u32>(c.Arg(2));
 +            if (c.draw == DrawKind::ArraysInstanced) {
-+                base_instance = static_cast<u32>(c.args[3]);
-+                instance_count = static_cast<u32>(c.args[4]);
++                base_instance = static_cast<u32>(c.Arg(3));
++                instance_count = static_cast<u32>(c.Arg(4));
 +            }
 +        }
 +        if (count == 0 || instance_count == 0 || count > 4'000'000) {
@@ -25725,7 +25780,7 @@ index 0000000000..07e7bbfe8c
 +        }
 +        KartRe::Log("compute program={:#x} wg={}x{}x{} groups={}x{}x{} ok={} err={} cbufs:{} ssbos:{} tex:{} | "
 +                    "bound ubo:{} ssbo:{} images:{} gmem:{}",
-+                    st.compute_program, wg[0], wg[1], wg[2], c.args[0], c.args[1], c.args[2], t.ok,
++                    st.compute_program, wg[0], wg[1], wg[2], c.Arg(0), c.Arg(1), c.Arg(2), t.ok,
 +                    t.error, cbufs, ssbos, texs, ubos, bound, t.info.image_descriptors.size(),
 +                    t.info.uses_global_memory);
 +    }
@@ -28942,8 +28997,7 @@ index 0000000000..07e7bbfe8c
 +    }
 +
 +    void Render(const Frame& frame) {
-+        last_program = nullptr;
-+        layout_prog = nullptr;
++        ForgetPrograms();
 +        {
 +            // Wayland never reports the swapchain out of date on resize (the
 +            // compositor just stretches it): follow the window size ourselves.
@@ -29288,7 +29342,8 @@ index 0000000000..07e7bbfe8c
 +                if (c.stage == 0x20 && c.Shaders().size() == 1) {
 +                    st.compute_program = c.Shaders()[0]; // compute-only bind
 +                } else {
-+                    st.program.assign(c.Shaders().begin(), c.Shaders().end());
++                    if (st.program_id != c.shader_data || st.program.empty()) st.program.assign(c.Shaders().begin(), c.Shaders().end());
++                    st.program_id = c.shader_data;
 +                }
 +                break;
 +            case Op::UpdateUniformBuffer: {
@@ -30509,6 +30564,8 @@ index 0000000000..07e7bbfe8c
 +    std::unordered_map<u64, SampledTexture> sampled;
 +    const ProgramEntry* layout_prog = nullptr; ///< what draw_layout was made for
 +    std::vector<u32> layout_attribs, layout_streams;
++    std::array<KnownProgram, 1024> known_programs{};
++    u32 known_generation = 1;
 +    ProgramEntry* last_program = nullptr; ///< GetProgram's last answer (see there)
 +    u32 last_program_mask = 0;
 +    std::vector<u64> last_program_stages, program_key_scratch;
