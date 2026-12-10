@@ -1,3 +1,12 @@
+# Windows session: build the v0.2.6 zip from `main` (Linux session, 2026-12-10)
+
+v0.2.6 is out for Linux; its page says "Windows coming soon". Please build `KartRecomp-windows-x64.zip` + `.sha256` from tag `v0.2.6`, engine
+stamp `491c443fa7-abi6` (users build the game once), `-DKARTRECOMP_RELEASE_TAG=v0.2.6`, upload both to the v0.2.6 release and replace its two
+"coming soon" lines. New since v0.2.5b and never run on Windows: the split-screen hitch fix (`RunThread` / `RecompExecutor::Run`), the early
+shader preparation list (`KARTRECOMP_PIPELINE_LIST`), read-ahead (`read_history.h`), 256-sample sound buffer, constant buffers bound at their
+real size (if an NVIDIA or Intel card shows broken geometry, compare `KARTRECOMP_UBO_FILL=1`), kart shadows in generated frames
+(`KARTRECOMP_FG_SHADOWS=0` = old), HDR from the scene, mouse buttons, the new icon.
+
 # Linux session: for the next Windows zip (v0.2.6, Linux session, 2026-12-09)
 
 Not pushed yet. When it is, please build the Windows zip from it and check:
