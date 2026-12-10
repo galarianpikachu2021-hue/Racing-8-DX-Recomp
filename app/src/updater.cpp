@@ -123,9 +123,11 @@ void Updater::offer(const QString& tag, const QString& notes, const QString& pag
                            tr("Changes to the game itself take effect after you rebuild the game from your files."));
     box.setDetailedText(notes);
     box.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
-    box.button(QMessageBox::Ok)->setText(tr("Update"));
+    QAbstractButton* const update = box.button(QMessageBox::Ok);
+    update->setText(tr("Update"));
     box.button(QMessageBox::Cancel)->setText(tr("Later"));
-    if (box.exec() != QMessageBox::Ok) return;
+    box.exec();
+    if (box.clickedButton() != update) return; // (by button: with Qt 6.12 a renamed standard button no longer reports as Ok)
     if (!root.isEmpty()) updateCheckout(root);
     else if (!appimage.isEmpty() && !asset_url.isEmpty()) updateAppImage(asset_url);
     else QDesktopServices::openUrl(QUrl(page));
