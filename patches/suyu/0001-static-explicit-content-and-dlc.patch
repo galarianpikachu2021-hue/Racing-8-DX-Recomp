@@ -19142,11 +19142,14 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..508501e234
+index 0000000000..2ad6067244
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,11943 @@
+@@ -0,0 +1,11946 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
++#ifdef _MSC_VER
++#pragma warning(disable : 4458) // locals named like members (e.g. `bound`) are fine here
++#endif
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
 +#include "suyu_cmd/native_gpu/native_surface.h"
