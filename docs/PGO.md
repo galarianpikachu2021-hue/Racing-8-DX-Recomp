@@ -28,10 +28,13 @@ Use the toolchain and the exporter of the release, so the profile matches what p
      and `bin/llvm-profdata` from the same LLVM 20.1.8 release (`packaging/make-toolchain.sh` downloads it), and add
      `-Wl,-u,__llvm_profile_runtime` before the library: the link does not go through clang's `-fprofile-generate` driver step, and
      without it the part of the runtime that writes the counts at exit is never linked (no `.profraw` appears).
+   - Add `write-profile.o` (from `tools/pgo/write-profile.c`, `clang -O2 -fPIC -c`) to `KARTRECOMP_EXTRA_LDFLAGS`: since 2026-12 the
+     engine ends with `_Exit`, which skips the runtime's own writing at exit.
    - Paths in these variables are split at spaces: use paths (or links to them) without spaces.
 2. **Play the instrumented game.** Set `LLVM_PROFILE_FILE=<empty folder>/%m.profraw` and play, by hand or with a TAS
    (`tools/make-menu-tas.py`), then quit the game normally.
-   - The counts are written at exit, one `.profraw` per game module.
+   - Set `KARTRECOMP_PROFILE_WRITE_AT=<seconds>` too: the counts are written that long after the start, one `.profraw` per game
+     module ("write-profile: written" on the terminal). Further runs add to the same files.
    - Cover what players do: several courses and several cups. The profile only speeds up the code it has seen. The
      numbers above come from the first race of cups 1, 4, 7 and 11 (`make-menu-tas.py --cup=0`, `3`, `6`, `10`).
    - Keep the display clock at 60 Hz (`KARTRECOMP_VSYNC_HZ` unset). Loading screens take real time, so an uncapped game
@@ -79,3 +82,12 @@ No scenario got slower. Setup with the profile takes ~30 s longer (233 s vs 201 
 (`-Wno-backend-plugin`), so a stale profile shows up only as a smaller gain: re-measure after any change to the generated code.
 Not measured: 2-player, Wireless Play, the Grand Prix menus and credits, CTGP DX.
 
+## Recorded again for v0.2.6 (2026-12-09)
+The generated code changed after the 2026-11-27 recording (quiet FP forms, new hook points), so the profile was recorded again on the current
+code: six runs at 150cc on 4.0.1 (4 players: CTGP track 0, cups 2 and 4; 1 player: cups 1 and 8; 2 players: cup 0). Compared on a desktop PC
+held at Steam Deck-like clocks (not a Deck), 4 players, 150cc, `KARTRECOMP_VSYNC_HZ=120`, 2 alternating runs each, ms per frame over game
+frames 4300-4900:
+- CTGP track 0 (in the training set): no profile 18.15, old profile 17.64, new profile 16.79.
+- CTGP cup 22 (not in the training set): 18.12, 17.12, 16.87.
+- Cup 3 (not in the training set): 13.91, 13.18, 12.79.
+The old profile still gives most of the gain where it was not trained. Two runs of the same build differ by up to about 0.7 ms.

@@ -88,11 +88,14 @@ def main() -> int:
     cc = next((int(a.split("=", 1)[1]) for a in sys.argv if a.startswith("--cc=")), 0)
     # Split-screen has other menus (2026-12-09, looked at frame by frame): a mode list (Grand Prix, VS Race, Battle) comes before the
     # class list, which is up from about 758, and the cup screen is up from about 1345. No player may tap A while player 1 chooses.
-    mp_cc_at, mp_cup_at = 764, 1352 + (120 if cc else 0)
+    mp_cc_at = 764
+    cup_at = 1352 + (120 if cc else 0) if players > 1 else 1144 + (60 if cc else 0)
+    # The cup screen has two rows of six (and more pages): the 7th to 12th are one Down and up to five Rights away.
+    cup_moves = ["KEY_DDOWN"] * (cup // 6) + ["KEY_DRIGHT"] * (cup % 6)
     if players > 1 and cc:
         menu_taps = [f for f in menu_taps if not 740 <= f < 860]
-    if players > 1 and cup:
-        menu_taps = [f for f in menu_taps if not mp_cup_at - 12 <= f < mp_cup_at + 16 * cup + 4]
+    if cup and (players > 1 or len(cup_moves) > 3):
+        menu_taps = [f for f in menu_taps if not cup_at - 12 <= f < cup_at + 16 * len(cup_moves) + 4]
     if players > 1:
         for k in range(4):
             lines.append(f"{530 + k} KEY_DDOWN 0;0 0;0")
@@ -115,9 +118,9 @@ def main() -> int:
     # N right-presses in between move N cups along (1 = Flower Cup, whose first course, Mario Circuit,
     # has an open sky; the default Mushroom Cup starts in the mostly enclosed Mario Kart Stadium).
     # 2026-11-18: presses 8 frames apart were too close (the second one was lost: --cup=2 stopped on the Flower Cup); 16 apart.
-    for i in range(cup):
+    for i, key in enumerate(cup_moves):
         for k in range(4):
-            lines.append(f"{(mp_cup_at if players > 1 else 1144) + 16 * i + k} KEY_DRIGHT 0;0 0;0")
+            lines.append(f"{cup_at + 16 * i + k} {key} 0;0 0;0")
     # --cc=N: the engine class, a vertical list: 0 = 50cc (default), 1 = 100cc, 2 = 150cc, 3 = Mirror (150cc), 4 = 200cc. The class screen is
     # up from about frame 690; the A tap at 700 is dropped, N Down presses go in from 698 (13 frames apart) and the tap at 760 confirms.
     if cc and players > 1:
