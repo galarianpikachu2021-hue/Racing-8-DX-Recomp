@@ -364,6 +364,14 @@ is made only once. Fixed in `ArmRecomp::RunThread` and `RecompExecutor::Run`. Fr
 
 A second run of CT 22 and CT 24 with the fix had 2 and 0. Single player had none before or after.
 
+**Those runs used a game compiled with a speed profile (PGO), which Setup does not do.** The same test with a game built as Setup builds it
+(no profile, final engine; no "before" run was made with this build): CT 22 59.92 fps, 8 frames over 25 ms, slowest 48 ms; CT 24 60.00 fps,
+1, 34 ms; cup 3 60.00 fps, 0, 22 ms. So normal tracks hold 60 in this simulation and the heaviest CTGP track nearly does. The tables below
+are from profiled builds too.
+
+When watching test runs: `KARTRECOMP_NATIVE_SHOTS` stops the game for about 425 ms per picture. `local/exp/hitchper.py <label>` lists
+the slow frames of a traced run and how far apart they are.
+
 **Game thread** (uncapped, ms per frame; three alternating runs each):
 
 | | CT 22 | CT 24 |
