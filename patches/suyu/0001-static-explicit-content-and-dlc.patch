@@ -18826,10 +18826,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..ff607aa4ef
+index 0000000000..287c72ab63
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,11864 @@
+@@ -0,0 +1,11881 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -19858,6 +19858,7 @@ index 0000000000..ff607aa4ef
 +    bool speculative = false;
 +    std::vector<std::pair<int, u32>> texture_queries; ///< (NVN stage, slot) asked
 +    u64 code_hash = 0; ///< of the stages' code: shader memory is reused across courses
++    u64 whole_hash = 0; ///< of all of the stages' code (code_hash stops at 1 KB): was it all there when it was translated ahead?
 +    VkPipelineLayout motion_layout = VK_NULL_HANDLE; ///< kart-recomp: set 0 = set_layout, set 1 = object-motion resources
 +    u32 uint_outputs = 0; ///< as translated
 +    /// Recorder only: the translator's cbuf questions, (NVN stage, index, offset, value, TextureTypeForHandle(value)).
@@ -22592,7 +22593,7 @@ index 0000000000..ff607aa4ef
 +        // Programs are translated when the game sets their shaders, which can be before the code is in memory. The GP trophy
 +        // ceremony's fragment shader was read while its memory still held something else, translated as a vertex shader, and
 +        // the program reached the NVIDIA driver with two vertex stages, which crashed it.
-+        if (e.code_hash != CodeHash(datas)) {
++        if (e.code_hash != CodeHash(datas) || e.whole_hash != WholeCodeHash(datas)) {
 +            static std::atomic<int> logged{0};
 +            if (logged++ < 8) {
 +                LOG_INFO(Frontend, "nvn-host vulkan: program {:016x} was translated before its code was in place: translated again",
@@ -22629,6 +22630,20 @@ index 0000000000..ff607aa4ef
 +            code.fill(0);
 +            ReadShaderMemory(memory, data, code.data(), code.size());
 +            h = h * 0x9E3779B97F4A7C15ULL ^ HashBytes(code.data(), code.size());
++        }
++        return h;
++    }
++
++    /// Hash of each stage's whole code. A shader translated while the game was still writing it can have its first 1 KB in place and
++    /// its end missing; CodeHash does not see that.
++    static u64 WholeCodeHash(const std::vector<u64>& datas, const Core::NvnHost::GpuReader* memory = nullptr) {
++        u64 h = 0;
++        std::vector<u8> code;
++        for (const u64 data : datas) {
++            const u32 size = StageCodeSize(data, memory);
++            code.assign(size ? size_t{0x30} + size : 0, 0);
++            if (size) ReadShaderMemory(memory, data, code.data(), code.size());
++            h = h * 0x9E3779B97F4A7C15ULL ^ HashBytes(code.data(), code.size()) ^ size;
 +        }
 +        return h;
 +    }
@@ -23005,6 +23020,8 @@ index 0000000000..ff607aa4ef
 +    ProgramEntry BuildProgram(const std::vector<u64>& datas, const TextureTable& textures,
 +                              u32 uint_outputs = 0, const Core::NvnHost::GpuReader* memory = nullptr) const {
 +        ProgramEntry entry;
++        // Before anything else reads the code (see SpeculationHolds).
++        entry.whole_hash = WholeCodeHash(datas, memory);
 +        // A stage's code ends at data + 0x30 + its size. Served past that, the translator could read the next shader in
 +        // memory, so the SPIR-V depended on what follows the code; cut there, the game files translate as in game.
 +        // (data, end) by data; end 0 = size unknown, read unbounded as before.

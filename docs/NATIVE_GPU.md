@@ -829,3 +829,16 @@ Symptom: on the character select a custom Mii's face was black (sometimes with t
   (`Op::CopyTextureToTexture`, `Op::ClearTexture`) and executed as image copies / blits / full-level clears; a clear of part of a level is
   still skipped and logged.
 Trace switches: `KARTRECOMP_FACE_TRACE=1` (stderr lines `face-trace ...`).
+
+## Barriers between passes (2026-12-10)
+A full barrier used to follow every render pass: about 260 a frame in 4-player split-screen, half of them after 32x32 light-probe faces that
+nothing reads yet. `EndPass` now leaves it pending. It is recorded (`FlushPasses`) when a draw samples, or a pass draws into, an image level
+written since the last barrier, and always when rendering really ends (`EndRendering`: copies, upscaling, presenting). Bookkeeping per image:
+`written`, `sampled`, `written_levels`. About 150 a frame are left. A new kind of access to a render target inside the frame needs
+`NoteSampled` / `NoteWritten`, or an `EndRendering` before it. Wrong pictures that go away with `KARTRECOMP_PASS_BARRIER=each` mean a missing
+one. The log's per-frame line counts them ("passes N with M barriers").
+
+## Shaders translated before they are complete (2026-12-10)
+Programs are translated when the game sets their shaders, sometimes while it is still writing them ("Invalid insn" lines in the log; harmless
+by themselves). The check at first use compared the first 1 KB of each stage only, so a shader whose end came late could have been used as it
+was. It compares the whole code now (`WholeCodeHash`). No wrong picture was ever traced to this.
