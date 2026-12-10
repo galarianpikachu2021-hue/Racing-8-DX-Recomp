@@ -5,8 +5,10 @@
 // and follows them (a surface at x1 in the current frame is at x1 + mv * (1 - t) at time t), and of the surfaces that really arrive
 // here it keeps the nearest one. That surface's colour is read from both frames. Where something else stood in front of it in the
 // previous frame (its own vectors moved differently there), only the current frame is used; where nothing of the current frame
-// arrives, the background is read from the previous frame. Things that move with the camera and not with the surface they are on
-// (the kart's shadow, sparks, glows) have no vectors of their own: they look alike without motion and unlike with it.
+// arrives, the background is read from the previous frame. The karts' shadows stay with the kart while the road runs on under them: the
+// game's own shadow mask says where they are, and the surface's colour is brought from the light it had to the light it has here. Other
+// things that move with the camera and not with the surface they are on (sparks, glows) have no vectors of their own: they look alike
+// without motion and unlike with it.
 // The HUD of the current frame (where the finished frame differs from the 3D image) is laid over the result. For HDR, the tonemap's
 // table coordinates (hdr.frag) are moved along with the picture, so highlights sit on the generated frame's own lamps.
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -22,6 +24,8 @@ layout(binding = 8) uniform sampler2D depth_img;       // the current frame's de
 layout(binding = 9) uniform sampler2D lut_img;         // HDR: table coordinate of the current frame
 layout(binding = 10) uniform sampler2D prev_lut_img;   // ... and of the previous one
 layout(binding = 11, rgba16f) uniform writeonly image2D out_lut;
+layout(binding = 12) uniform sampler2D mask_img;       // the sun-shadow mask, green: karts and other moving things (1 = lit)
+layout(binding = 13) uniform sampler2D prev_mask_img;
 layout(push_constant) uniform P {
     ivec2 size;
     vec2 render_size;
@@ -30,6 +34,7 @@ layout(push_constant) uniform P {
     float linear3d; // 1: the 3D images (and the plugin's) hold linear light, the finished frame is sRGB-encoded
     float depth_ok; // 1: depth_img is this frame's depth
     float lut_ok;   // 0: no HDR table coordinates; 1: only the current frame's; 2: both
+    float mask_ok;  // 1: both shadow masks are there
 } p;
 
 const float kNearer = 0.75;                        // another surface must be this much nearer to win over the one found here
@@ -45,6 +50,16 @@ vec3 enc(vec3 v) {
     v = clamp(v, 0.0, 1.0);
     return mix(12.92 * v, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), v));
 }
+vec3 dec(vec3 v) {
+    v = clamp(v, 0.0, 1.0);
+    return mix(v / 12.92, pow((v + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), v));
+}
+// Linear light, where a shadow is a factor.
+vec3 curl(vec2 x) { vec3 v = textureLod(cur_img, x / size, 0.0).rgb; return p.linear3d < 0.5 ? dec(v) : v; }
+vec3 prvl(vec2 x) { vec3 v = textureLod(prev_img, x / size, 0.0).rgb; return p.linear3d < 0.5 ? dec(v) : v; }
+vec3 to_srgb(vec3 v) { v = clamp(v, 0.0, 1.0); return mix(12.92 * v, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), v)); }
+float lit1(vec2 x) { return textureLod(mask_img, x / size, 0.0).g; }
+float lit0(vec2 x) { return textureLod(prev_mask_img, x / size, 0.0).g; }
 vec3 cur(vec2 x) { return enc(textureLod(cur_img, x / size, 0.0).rgb); }
 vec3 prv(vec2 x) { return enc(textureLod(prev_img, x / size, 0.0).rgb); }
 bool inside(vec2 x) { return x.x >= 0.0 && x.y >= 0.0 && x.x < size.x && x.y < size.y; }
@@ -114,18 +129,49 @@ void main() {
     if (!in1 && !in0) { x1 = x; w1 = 1.0; }   // seen by neither: the current frame as it is
     vec3 col = mix(prv(x0), cur(x1), w1);
 
-    // What moves with the camera instead of with the surface.
+    // The moving shadows: kt is the light that reaches this place at time t, k1 and k0 the light the surface had in the two frames.
+    float u1 = 1.0, u0 = 1.0;
+    if (p.mask_ok > 0.5) {
+        u1 = lit1(x);
+        u0 = lit0(x);
+        float kt = mix(u0, u1, p.t), k1 = lit1(x1), k0 = lit0(x0);
+        if (in1 && in0 && abs(k1 - k0) > 0.3) { // lit in one frame, in the shadow in the other: both colours are known
+            vec3 a = curl(x1), b = prvl(x0);
+            col = to_srgb(a + (a - b) / (k1 - k0) * (kt - k1));
+        } else if (in1 || in0) {
+            float k = mix(k0, k1, w1);
+            if (abs(kt - k) > 0.1) { // only one of the two is known: what the light does to the colours around here and around there
+                bool now = abs(kt - u1) <= abs(kt - u0);
+                vec3 a = vec3(0.0), b = vec3(0.0);
+                float na = 0.0, nb = 0.0, st = size.y / 240.0;
+                for (int n = 0; n < 49; ++n) {
+                    vec2 o = vec2(n % 7 - 3, n / 7 - 3) * st;
+                    vec2 qa = x + o, qb = (in1 ? x1 : x0) + o;
+                    if (abs((now ? lit1(qa) : lit0(qa)) - kt) < 0.3) { a += now ? curl(qa) : prvl(qa); na += 1.0; }
+                    if (abs((in1 ? lit1(qb) : lit0(qb)) - k) < 0.3) { b += in1 ? curl(qb) : prvl(qb); nb += 1.0; }
+                }
+                if (na > 2.0 && nb > 2.0) col = to_srgb(mix(prvl(x0), curl(x1), w1) * clamp((a / na + 0.002) / (b / nb + 0.002), 0.15, 6.0));
+            }
+        }
+    }
+
+    // What else moves with the camera instead of with the surface. (Not judged where the light changed: that is the shadow.)
     float still = 0.0;
     if (length(mv) > 2.0) {
-        float moved = 0.0, unmoved = 0.0;
+        float moved = 0.0, unmoved = 0.0, n = 0.0;
         for (int i = 0; i < 9; ++i) {
             vec2 o = vec2(i % 3 - 1, i / 3 - 1) * 3.0 * size.y / 1440.0;
+            if (p.mask_ok > 0.5) {
+                float v1 = lit1(x + o), v0 = lit0(x + o), s1 = in1 ? lit1(x1 + o) : v1, s0 = in0 ? lit0(x0 + o) : v0;
+                if (max(max(v1, v0), max(s1, s0)) - min(min(v1, v0), min(s1, s0)) >= 0.15) continue;
+            }
             vec3 a = cur(x + o), b = prv(x + o);
             // With only one frame to read the moved surface from, it is compared with what is here unmoved.
             moved += diff(in1 ? cur(x1 + o) : a, in0 ? prv(x0 + o) : a);
             unmoved += diff(a, b);
+            n += 1.0;
         }
-        still = clamp((moved / 9.0 - 2.5 * unmoved / 9.0 - 0.03) / 0.08, 0.0, 1.0);
+        if (n > 0.0) still = clamp((moved / n - 2.5 * unmoved / n - 0.03) / 0.08, 0.0, 1.0) * min(n / 3.0, 1.0);
     }
     vec3 c0 = cur(x);
     if (still > 0.0) col = mix(col, mix(prv(x), c0, p.t), still);

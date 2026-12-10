@@ -6451,10 +6451,10 @@ index 0000000000..5530fbab86
 +} // namespace Core::KartHookTrace
 diff --git a/src/core/arm/recomp/native_fs.cpp b/src/core/arm/recomp/native_fs.cpp
 new file mode 100644
-index 0000000000..23e8b13c87
+index 0000000000..083756d7dd
 --- /dev/null
 +++ b/src/core/arm/recomp/native_fs.cpp
-@@ -0,0 +1,267 @@
+@@ -0,0 +1,268 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/native_fs.h"
 +
@@ -6541,14 +6541,15 @@ index 0000000000..23e8b13c87
 +};
 +
 +NativeFs& Fs() {
-+    static NativeFs fs;
++    // Never destroyed: its files belong to the file system object in main(), which is gone before static objects are (crash at quit).
++    static NativeFs& fs = *new NativeFs;
 +    return fs;
 +}
 +
 +/// The game's content, as the file system service would open it (OpenDataStorageByCurrentProcess).
 +std::shared_ptr<NativeFs::Tree> OpenContent(Core::System& system) {
 +    static std::mutex lock;
-+    static std::shared_ptr<NativeFs::Tree> tree;
++    static auto& tree = *new std::shared_ptr<NativeFs::Tree>; // never destroyed, see Fs()
 +    std::scoped_lock lk{lock};
 +    if (tree) return tree;
 +    auto* process = system.ApplicationProcess();

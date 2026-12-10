@@ -374,3 +374,12 @@ percentile 3.7-7.4, max ~70 (stadium lights, camera flashes, glare); about 2% of
 Debug: `KARTRECOMP_HDR_LUT_DUMP=<frame>[,...]` draws the twin without an HDR display and writes `native_dump/lut_<frame>.f16`
 (480x270 RGBA16F raw); `KARTRECOMP_HDR_LUT_OFFSET` (default 1/64); `KARTRECOMP_TM_LOG=<frame>` logs that frame's tonemap draws
 (program, shader addresses for `KARTRECOMP_SPV_DUMP`, textures, uniform blocks).
+
+## Kart shadows in generated frames (2026-12-10)
+User report (v0.2.6test8, 3x): the kart's shadow came out cut up, doubled or speckled. Only the generated frames: the road moves, the shadow
+stays with the kart, and the colours alone do not say which is which. `interp.comp` now reads the game's sun-shadow mask (RGBA8 written over
+the normal buffer, raw green = karts and other moving things), kept for two frames (`CaptureShadowMask`, copied at the pass after the mask's):
+the surface's colour is taken to linear light and from the light it had to the light this place has at time t. Lit in one frame and shadowed in
+the other: a straight line between the two colours. Otherwise the ratio of the same-light colours around both places (7x7 samples, only there).
+Scored against a hidden real frame (`local/exp/fgv7.py`, wrong pixels around the kart): 14.7 -> 11.0 %, 10.8 -> 3.2 %, 4.1 -> 4.2 %, 17.9 ->
+14.5 %. `KARTRECOMP_FG_SHADOWS=0` = old. FSR 3's own frame generation does not use it.
