@@ -865,10 +865,10 @@ index 0000000000..378f8717d5
 +} // namespace KartLayout
 diff --git a/src/common/kart_native_fns.h b/src/common/kart_native_fns.h
 new file mode 100644
-index 0000000000..44c934681c
+index 0000000000..915c3a6b31
 --- /dev/null
 +++ b/src/common/kart_native_fns.h
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,108 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: where the game functions that have host rewrites (core/arm/recomp/native_game_fns.cpp) start, found by their
 +// instruction pattern. Shared by the exporter (which keeps a hook check at their start, also inside hot regions) and the engine
@@ -908,7 +908,7 @@ index 0000000000..44c934681c
 +}
 +
 +/// Functions known by their whole code: the rewrite copies the algorithm, so it may only stand in for exactly that code.
-+enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns };
++enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture };
 +struct Function {
 +    Id id;
 +    const char* name;
@@ -924,6 +924,11 @@ index 0000000000..44c934681c
 +    {Id::NameListAdd, "name-list-add", {0xf81b0ff9, 0xa9015ff8}, 38, 0xbe600980dce94802}, // 0x784f50 / 0x791cf4
 +    {Id::FindByName, "find-by-name", {0xf81b0ff9, 0xa9015ff8}, 74, 0x22a387a51c9a840e},   // 0x7528fc / 0x75f6a0
 +    {Id::VisibleRuns, "visible-runs", {0xf9400008, 0xf9401108}, 177, 0xb1bc6b3bba1342eb}, // 0xa75b18
++    {Id::BindBlock, "bind-block", {0xa9bd57f6, 0xa9014ff4}, 65, 0x410e9ae08046c597},      // 0xaa11b4
++    {Id::DrawElements, "draw-elements", {0xa9bb67fa, 0xa9015ff8}, 38, 0x7c3ed303ff4688aa}, // 0xa69600
++    {Id::BufferView, "buffer-view", {0xf81e0ff3, 0xa9017bfd}, 13, 0xb8fcacc0ba4c8787},    // 0xa69460
++    {Id::DrawPart, "draw-part", {0xd10143ff, 0xf9000bf7}, 41, 0x75cb6a02060c812b},        // 0x5a1188
++    {Id::BindTexture, "bind-texture", {0xa9bc5ff8, 0xa90157f6}, 63, 0xbf124b53e24e3865},  // 0x6296ac
 +};
 +
 +/// FNV-1a over the instructions with everything that depends on where code and data lie taken out: branch targets outside the
@@ -2684,7 +2689,7 @@ index 1a42742556..00842faedb 100644
          if (svc_mem_info.permission == Kernel::Svc::MemoryPermission::ReadExecute &&
              (svc_mem_info.state == Kernel::Svc::MemoryState::Code ||
 diff --git a/src/core/arm/recomp/arm_recomp.cpp b/src/core/arm/recomp/arm_recomp.cpp
-index 67a55424e9..9257b36b77 100644
+index 67a55424e9..aa72e6ad9a 100644
 --- a/src/core/arm/recomp/arm_recomp.cpp
 +++ b/src/core/arm/recomp/arm_recomp.cpp
 @@ -17,9 +17,19 @@
@@ -2892,7 +2897,7 @@ index 67a55424e9..9257b36b77 100644
  namespace {
  
  const char* PinCauseName(RecompGuardGen::PinCause cause) {
-@@ -912,8 +1077,47 @@ struct ArmRecomp::Impl {
+@@ -912,8 +1077,54 @@ struct ArmRecomp::Impl {
      // so no fallback either) these degrade to plain accesses with STXR always
      // succeeding - the old behaviour, and wrong under threads, but that
      // configuration cannot run a real title anyway.
@@ -2905,10 +2910,17 @@ index 67a55424e9..9257b36b77 100644
 +        static const bool on = [] { const char* v = std::getenv("KARTRECOMP_FAST_EXCLUSIVE"); return !(v && *v == '0'); }();
 +        return on;
 +    }
++    /// Host address of a game address for a fast exclusive: the arena itself with direct memory (what the game's own loads and stores
++    /// use), else through the page table.
++    static u8* ExclPointer(Impl* self, u64 va) {
++        u8* const base = KartRuntime::DirectMemory::Detail::g_base.load(std::memory_order_relaxed);
++        if (base && va < KartRuntime::DirectMemory::Detail::g_size.load(std::memory_order_relaxed)) [[likely]] return base + va;
++        return self->system.ApplicationMemory().GetPointerSilent(va);
++    }
 +    template <typename T>
 +    static bool FastExclLoad(Impl* self, u64 va, u64& out) {
 +        if (va & (sizeof(T) - 1)) return false; // unaligned exclusives fault on hardware; leave them to the monitor
-+        u8* p = self->system.ApplicationMemory().GetPointerSilent(va);
++        u8* p = ExclPointer(self, va);
 +        if (!p) return false;
 +        const T v = std::atomic_ref<T>(*reinterpret_cast<T*>(p)).load(std::memory_order_acquire);
 +        self->excl_va = va;
@@ -2920,7 +2932,7 @@ index 67a55424e9..9257b36b77 100644
 +    }
 +    template <typename T>
 +    static u32 FastExclStore(Impl* self, u64 va, u64 value) {
-+        u8* p = self->system.ApplicationMemory().GetPointerSilent(va);
++        u8* p = ExclPointer(self, va);
 +        T expected = static_cast<T>(self->excl_value);
 +        self->excl_state = 0;
 +        if (!p) return 1;
@@ -2940,7 +2952,7 @@ index 67a55424e9..9257b36b77 100644
          if (!self->exclusive_monitor) {
              return HostLoad(user, va, size);
          }
-@@ -931,6 +1135,19 @@ struct ArmRecomp::Impl {
+@@ -931,6 +1142,19 @@ struct ArmRecomp::Impl {
      /// status register STXR writes.
      static u32 HostExclusiveStore(void* user, u64 va, u32 size, u64 value) {
          auto* self = static_cast<Impl*>(user);
@@ -2960,7 +2972,7 @@ index 67a55424e9..9257b36b77 100644
          if (!self->exclusive_monitor) {
              HostStore(user, va, size, value);
              return 0;
-@@ -1002,6 +1219,7 @@ struct ArmRecomp::Impl {
+@@ -1002,6 +1226,7 @@ struct ArmRecomp::Impl {
          bridge.page_bits = view.page_bits;
          bridge.pointer_mask = view.pointer_mask;
          bridge.address_space_max = view.address_space_max;
@@ -2968,7 +2980,7 @@ index 67a55424e9..9257b36b77 100644
          if (kSlowPathAbove != 0 && kSlowPathAbove < bridge.address_space_max &&
              TotalStaticBlocks() >= kSlowPathAfterBlocks) {
              bridge.address_space_max = kSlowPathAbove;
-@@ -1031,7 +1249,8 @@ struct ArmRecomp::Impl {
+@@ -1031,7 +1256,8 @@ struct ArmRecomp::Impl {
      void ActivateGuardGen(Kernel::KProcess& process, u64 key) {
          // Watch every page of each stable module's span: GG1 stores there go to
          // HostStore, and Core::Memory reports writes and raw pointers there.
@@ -2978,7 +2990,7 @@ index 67a55424e9..9257b36b77 100644
          const auto watch = [&entries](u64 va, u64 size) {
              const u64 first = va >> Memory::YUZU_PAGEBITS;
              const u64 last = (va + size - 1) >> Memory::YUZU_PAGEBITS;
-@@ -1060,6 +1279,7 @@ struct ArmRecomp::Impl {
+@@ -1060,6 +1286,7 @@ struct ArmRecomp::Impl {
  
      static void HostClearExclusive(void* user) {
          auto* self = static_cast<Impl*>(user);
@@ -2986,7 +2998,7 @@ index 67a55424e9..9257b36b77 100644
          if (self->exclusive_monitor) {
              self->exclusive_monitor->ClearExclusive(self->core_index);
          }
-@@ -1168,7 +1388,7 @@ struct ArmRecomp::Impl {
+@@ -1168,7 +1395,7 @@ struct ArmRecomp::Impl {
      u64 ModuleBaseFor(Kernel::KThread* thread, u64 pc) {
          if (!modules_read) {
              modules_read = true;
@@ -2995,7 +3007,7 @@ index 67a55424e9..9257b36b77 100644
                  modules = FindModules(process);
                  g_counters.RecordModules(modules);
                  // Now that the loader has placed everything, tell each image
-@@ -1179,6 +1399,7 @@ struct ArmRecomp::Impl {
+@@ -1179,6 +1406,7 @@ struct ArmRecomp::Impl {
                      for (const auto& [module_base, name] : modules) {
                          setter(index++, name.c_str(), module_base);
                      }
@@ -3003,7 +3015,7 @@ index 67a55424e9..9257b36b77 100644
                  }
              }
          }
-@@ -1585,7 +1806,7 @@ struct ArmRecomp::Impl {
+@@ -1585,7 +1813,7 @@ struct ArmRecomp::Impl {
      }
  
      void SampleDiagnostics(Kernel::KThread* thread) {
@@ -3012,7 +3024,7 @@ index 67a55424e9..9257b36b77 100644
          auto* process = thread->GetOwnerProcess();
          if (!process) return;
          auto& memory = process->GetMemory();
-@@ -1604,6 +1825,9 @@ struct ArmRecomp::Impl {
+@@ -1604,6 +1832,9 @@ struct ArmRecomp::Impl {
  
      RecompDiagnosticSampler diagnostics;
      System& system;
@@ -3022,7 +3034,7 @@ index 67a55424e9..9257b36b77 100644
      RecompLookupFn lookup{};
      GuestContextView ctx{};
      RecompHostMem bridge{};
-@@ -1626,7 +1850,7 @@ struct ArmRecomp::Impl {
+@@ -1626,7 +1857,7 @@ struct ArmRecomp::Impl {
      ExclusiveMonitor* exclusive_monitor{};
      // Last guest thread run on this core, so a reservation is voided on a real
      // context switch and left alone on an ordinary return to the host.
@@ -3031,7 +3043,7 @@ index 67a55424e9..9257b36b77 100644
      std::size_t core_index{};
      bool uses_wall_clock{};
  #ifndef SUYU_NO_JIT
-@@ -1636,6 +1860,24 @@ struct ArmRecomp::Impl {
+@@ -1636,6 +1867,24 @@ struct ArmRecomp::Impl {
      bool fallback_unavailable{false};
  };
  
@@ -3056,7 +3068,7 @@ index 67a55424e9..9257b36b77 100644
  ArmRecomp::ArmRecomp(System& system, bool uses_wall_clock, RecompLookupFn lookup,
                       Kernel::KProcess* process, ExclusiveMonitor* exclusive_monitor,
                       std::size_t core_index)
-@@ -1789,6 +2031,10 @@ HaltReason ArmRecomp::RunFallback(Kernel::KThread* thread) {
+@@ -1789,6 +2038,10 @@ HaltReason ArmRecomp::RunFallback(Kernel::KThread* thread) {
  #endif
  }
  
@@ -3067,7 +3079,7 @@ index 67a55424e9..9257b36b77 100644
  HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
      // A context switch voids any outstanding reservation. A thread preempted
      // between its LDXR and STXR would otherwise have the STXR succeed against a
-@@ -1798,8 +2044,10 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1798,8 +2051,10 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
      // Only on an actual switch: this backend returns to the host constantly
      // (chain budget, SVCs), so clearing on every entry would void reservations
      // the same thread is still in the middle of.
@@ -3080,7 +3092,7 @@ index 67a55424e9..9257b36b77 100644
          if (impl->exclusive_monitor) {
              impl->exclusive_monitor->ClearExclusive(impl->core_index);
          }
-@@ -1870,7 +2118,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1870,7 +2125,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
      // their per-entry check. Module bases are set by now (above, or by the
      // explicit prepare callback), and no block of this process has run yet.
      if (RecompGuardGen::Watching()) {
@@ -3089,7 +3101,7 @@ index 67a55424e9..9257b36b77 100644
              const u64 key = process->GetProcessId() | (u64{1} << 63);
              if (!RecompGuardGen::IsActive(key)) {
                  impl->ActivateGuardGen(*process, key);
-@@ -1904,18 +2152,22 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1904,18 +2159,22 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          impl->in_fallback = false;
      }
      if (impl->in_fallback) {
@@ -3117,7 +3129,7 @@ index 67a55424e9..9257b36b77 100644
          }
          impl->SampleDiagnostics(thread);
          if (impl->core_index < g_current_pcs.size()) {
-@@ -1929,6 +2181,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1929,6 +2188,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          // resumed, so clear it before continuing.
          if (impl->ctx.pending_svc != kNoPendingSvc) {
              impl->ctx.pending_svc = kNoPendingSvc;
@@ -3125,7 +3137,7 @@ index 67a55424e9..9257b36b77 100644
          }
  
          // A recompiled image is keyed by each block's offset within its own
-@@ -1948,6 +2201,26 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1948,6 +2208,26 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          // computed it; without the predecessors there is no way to tell a bad
          // GOT read from a bad emitted branch.
          impl->trail[impl->trail_pos++ & (Impl::kTrail - 1)] = impl->ctx.pc;
@@ -3152,7 +3164,7 @@ index 67a55424e9..9257b36b77 100644
  
          if (impl->ctx.pc == kUnresolvedImportTrap) {
              // Landed here via a BLR through a GOT/JUMP_SLOT slot patched by
-@@ -1968,13 +2241,82 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1968,13 +2248,82 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
              continue;
          }
  
@@ -3236,7 +3248,7 @@ index 67a55424e9..9257b36b77 100644
          if (first_run) {
              LOG_INFO(Core_ARM, "First static lookup: pc={:#x}, covered={}", impl->ctx.pc,
                       block != nullptr);
-@@ -2246,9 +2588,21 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2246,9 +2595,21 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
                               "recomp: no JIT fallback available at PC {:#x}; thread cannot "
                               "continue",
                               impl->ctx.pc);
@@ -3259,7 +3271,7 @@ index 67a55424e9..9257b36b77 100644
          }
  
          // Dump periodically: teardown is not guaranteed to run (the emulated
-@@ -2258,6 +2612,9 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2258,6 +2619,9 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          t_blocks.slot->n.store(seen, std::memory_order_relaxed);
          if ((seen & 0x3FFFFULL) == 0x3FFFFULL) {
              WriteRecompCoverageFile(FormatRecompCoverage());
@@ -3269,7 +3281,7 @@ index 67a55424e9..9257b36b77 100644
              // Time-limited inside; teardown is not guaranteed, as above.
              RecompGaps::Flush(true, false);
          }
-@@ -2271,7 +2628,32 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2271,7 +2635,32 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          if (first_run) {
              LOG_INFO(Core_ARM, "Calling first signed static block at pc={:#x}", impl->ctx.pc);
          }
@@ -3302,7 +3314,7 @@ index 67a55424e9..9257b36b77 100644
          if (early_dispatch < 64) {
              LOG_INFO(Core_ARM, "Early static return #{}: pc={:#x}, svc={}, halted={}",
                       early_dispatch, impl->ctx.pc, impl->ctx.pending_svc, impl->ctx.halted);
-@@ -2306,7 +2688,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2306,7 +2695,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
              impl->ctx.pending_svc = kNoPendingSvc;
              // Forward the guest instruction-cache operation to each CPU interface.
              for (size_t core = 0; core < Hardware::NUM_CPU_CORES; ++core) {
@@ -3311,7 +3323,7 @@ index 67a55424e9..9257b36b77 100644
              }
              impl->ctx.pc += 4;
              impl->ctx.halted = 0;
-@@ -2350,7 +2732,8 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2350,7 +2739,8 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
                               unsupported_opcode, impl->ctx.pc);
                  return HaltReason::PrefetchAbort;
              }
@@ -3321,7 +3333,7 @@ index 67a55424e9..9257b36b77 100644
          }
  
          if (impl->ctx.pending_svc != kNoPendingSvc) {
-@@ -2404,7 +2787,7 @@ HaltReason ArmRecomp::StepThread(Kernel::KThread* thread) {
+@@ -2404,7 +2794,7 @@ HaltReason ArmRecomp::StepThread(Kernel::KThread* thread) {
          const u64 address = impl->ctx.pending_svc;
          impl->ctx.pending_svc = kNoPendingSvc;
          for (size_t core = 0; core < Hardware::NUM_CPU_CORES; ++core) {
@@ -3330,7 +3342,7 @@ index 67a55424e9..9257b36b77 100644
          }
          impl->ctx.pc += 4;
          impl->ctx.halted = 0;
-@@ -2537,3 +2920,55 @@ void ArmRecomp::RewindBreakpointInstruction() {
+@@ -2537,3 +2927,55 @@ void ArmRecomp::RewindBreakpointInstruction() {
  }
  
  } // namespace Core
@@ -3431,10 +3443,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..add7c48ea0
+index 0000000000..43a4a88040
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,1894 @@
+@@ -0,0 +1,1907 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/ctgp_dx.h"
 +
@@ -3865,7 +3877,20 @@ index 0000000000..add7c48ea0
 +
 +/// The cup a game cup id stands for on the current cup screen line (plugin FUN_1382c): CTGP's cup database decides its courses.
 +const Cup* CupForGameId(int raw) {
-+    if (TestCup() >= 0) return CupById(TestCup());
++    if (TestCup() >= 0) {
++        // KARTRECOMP_CTGP_TEST_SLOT=<0-3>: the cup starts with that course (tests of every track).
++        static const std::unique_ptr<Cup> turned = [] {
++            std::unique_ptr<Cup> cup;
++            const char* v = std::getenv("KARTRECOMP_CTGP_TEST_SLOT");
++            const Cup* from = v && *v ? CupById(TestCup()) : nullptr;
++            if (from && !from->courses.empty()) {
++                cup = std::make_unique<Cup>(*from);
++                std::rotate(cup->courses.begin(), cup->courses.begin() + std::strtoul(v, nullptr, 10) % cup->courses.size(), cup->courses.end());
++            }
++            return cup;
++        }();
++        return turned ? turned.get() : CupById(TestCup());
++    }
 +    return CupById(RemapCup(raw));
 +}
 +
@@ -5585,10 +5610,10 @@ index 0000000000..5147ae6eb0
 +CTGP_SITE(0x87b1c, 0x88a74, Call, 0, 0x38, 0x0, "page_id", "0x8fcfc (after 'str w8, [x19,")
 diff --git a/src/core/arm/recomp/host_hooks.cpp b/src/core/arm/recomp/host_hooks.cpp
 new file mode 100644
-index 0000000000..9fd54b2df5
+index 0000000000..809354739a
 --- /dev/null
 +++ b/src/core/arm/recomp/host_hooks.cpp
-@@ -0,0 +1,306 @@
+@@ -0,0 +1,316 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include <array>
 +#include "core/arm/recomp/host_hooks.h"
@@ -5610,6 +5635,7 @@ index 0000000000..9fd54b2df5
 +};
 +
 +std::atomic<bool> g_active{false};
++std::atomic<u32> g_generation{1};
 +
 +// Lock-free prefilter for Dispatch, which runs on every dispatcher iteration of
 +// every guest thread: one bit per (pc >> 2) bucket. Bits are only ever set
@@ -5624,7 +5650,8 @@ index 0000000000..9fd54b2df5
 +
 +void FilterAdd(u64 pc) {
 +    const size_t i = FilterIndex(pc);
-+    g_filter[i >> 6].fetch_or(u64{1} << (i & 63), std::memory_order_release);
++    const u64 bit = u64{1} << (i & 63);
++    if (!(g_filter[i >> 6].fetch_or(bit, std::memory_order_release) & bit)) g_generation.fetch_add(1, std::memory_order_release);
 +}
 +
 +bool FilterMayContain(u64 pc) {
@@ -5717,6 +5744,7 @@ index 0000000000..9fd54b2df5
 +    slot = std::move(next);
 +    PublishSlot(pc, slot.get());
 +    Refresh();
++    g_generation.fetch_add(1, std::memory_order_release);
 +}
 +
 +namespace {
@@ -5743,6 +5771,7 @@ index 0000000000..9fd54b2df5
 +void InstallDirect(u64 pc, DirectFn fn) {
 +    std::unique_lock lock{g_lock};
 +    if (Slot* const slot = OnlyHookSlot(pc)) slot->direct.store(fn, std::memory_order_release);
++    g_generation.fetch_add(1, std::memory_order_release);
 +}
 +
 +DirectFn FindDirect(u64 pc) {
@@ -5758,6 +5787,10 @@ index 0000000000..9fd54b2df5
 +BlockFn FindBlock(u64 pc) {
 +    const Slot* const slot = SlotOf(pc);
 +    return slot ? slot->block.load(std::memory_order_acquire) : nullptr;
++}
++
++u32 Generation() {
++    return g_generation.load(std::memory_order_acquire);
 +}
 +
 +void SetDirectFallback(DirectFn fn) {
@@ -5776,6 +5809,7 @@ index 0000000000..9fd54b2df5
 +        g_hooks.erase(it);
 +    }
 +    Refresh();
++    g_generation.fetch_add(1, std::memory_order_release);
 +}
 +
 +void Clear() {
@@ -5787,6 +5821,7 @@ index 0000000000..9fd54b2df5
 +    g_hooks.clear();
 +    g_returns.clear();
 +    Refresh();
++    g_generation.fetch_add(1, std::memory_order_release);
 +}
 +
 +void OnReturn(u64 return_pc, u64 sp, std::function<void(HookContext&)> fn) {
@@ -5897,10 +5932,10 @@ index 0000000000..9fd54b2df5
 +} // namespace Core::RecompHooks
 diff --git a/src/core/arm/recomp/host_hooks.h b/src/core/arm/recomp/host_hooks.h
 new file mode 100644
-index 0000000000..d8dcfda2af
+index 0000000000..889d0ee64f
 --- /dev/null
 +++ b/src/core/arm/recomp/host_hooks.h
-@@ -0,0 +1,79 @@
+@@ -0,0 +1,82 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: host hooks for the static recompiler's dispatcher.
 +//
@@ -5943,6 +5978,9 @@ index 0000000000..d8dcfda2af
 +/// May Dispatch have something for pc (a hook, a return watch, a return trap)? False positives only. Code that enters a block
 +/// without passing the dispatcher (XM1 cross-module calls) asks this first.
 +bool MayHook(u64 pc);
++/// Changes whenever the answer to "what runs at this address" may have changed (a hook added or removed, the first return watch on an
++/// address): callers that remember an answer drop it then. Return traps are not counted; their addresses must not be remembered.
++u32 Generation();
 +/// Removes every hook at pc.
 +void Remove(u64 pc);
 +void Clear();
@@ -6639,10 +6677,10 @@ index 0000000000..276599a0bb
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..ca025a7979
+index 0000000000..bc089f9efe
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,914 @@
+@@ -0,0 +1,1211 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -6671,6 +6709,7 @@ index 0000000000..ca025a7979
 +#include "core/arm/recomp/host_hooks.h"
 +#include "core/core.h"
 +#include "core/memory.h"
++#include "core/nvn_host/nvn_host.h"
 +#include "kart_runtime/direct_memory.h"
 +#include "kart_runtime/visible_runs.h"
 +#include "kart_runtime/yaz0.h"
@@ -7434,6 +7473,286 @@ index 0000000000..ca025a7979
 +    return false;
 +}
 +
++// ---------------------------------------------------------------------------------------------------------------------------
++// The game's drawing helpers. Everything it draws goes through them, on all its threads, and each is a handful of table lookups and
++// calls through pointers that end in our own graphics code. Here one step: the registers are set as the game would and the graphics
++// call's host function (RecompHooks::FindDirect) is called.
++
++/// Module offset of the pointer slot behind "adrp xN, page ... ldr xM, [xN, #off]", or 0.
++u64 DecodeSlot(std::span<const u8> image, size_t adrp_at, size_t ldr_at) {
++    u32 adrp = 0, ldr = 0;
++    if (adrp_at + 4 > image.size() || ldr_at + 4 > image.size()) return 0;
++    std::memcpy(&adrp, image.data() + adrp_at, 4);
++    std::memcpy(&ldr, image.data() + ldr_at, 4);
++    if ((adrp & 0x9F000000) != 0x90000000 || (ldr & 0xFFC00000) != 0xF9400000 || (ldr >> 5 & 31) != (adrp & 31)) return 0;
++    const s64 pages = static_cast<s32>(((adrp >> 5 & 0x7FFFF) << 2 | (adrp >> 29 & 3)) << 11) >> 11;
++    return (adrp_at & ~u64{0xFFF}) + static_cast<u64>(pages * 4096) + (ldr >> 10 & 0xFFF) * 8;
++}
++
++/// Where the BL at `at` goes.
++size_t DecodeCall(std::span<const u8> image, size_t at) {
++    u32 w = 0;
++    std::memcpy(&w, image.data() + at, 4);
++    return at + static_cast<size_t>(static_cast<s64>(static_cast<s32>(w << 6) >> 6) * 4);
++}
++
++/// Module offset of the table of "u32 f(u32 i) { return table[i]; }", which the BL at `at` calls, or 0.
++u64 DecodeTable(std::span<const u8> image, size_t at) {
++    const size_t fn = DecodeCall(image, at);
++    u32 w[4];
++    if (fn + sizeof(w) > image.size()) return 0;
++    std::memcpy(w, image.data() + fn, sizeof(w));
++    if ((w[0] & 0x9F00001F) != 0x90000008 || (w[1] & 0xFFC003FF) != 0x91000108 || w[2] != 0xB8605900 || w[3] != 0xD65F03C0) return 0;
++    const s64 pages = static_cast<s32>(((w[0] >> 5 & 0x7FFFF) << 2 | (w[0] >> 29 & 3)) << 11) >> 11;
++    return (fn & ~u64{0xFFF}) + static_cast<u64>(pages * 4096) + (w[1] >> 10 & 0xFFF);
++}
++
++struct DrawHelpers {
++    u64 bind_slot = 0, stages = 0;             ///< bind-block: pointer to the pointer to nvnCommandBufferBindUniformBuffer; stage table
++    u64 texture_slot = 0;                      ///< bind-texture: pointer to the pointer to nvnCommandBufferBindTexture
++    u64 draw_slot = 0, modes = 0, types = 0;   ///< draw-elements: the same for its draw call; primitive and index type tables
++} g_draw;
++
++template <typename T>
++T Load(const u8* base, u64 at) {
++    T v;
++    std::memcpy(&v, base + at, sizeof(T));
++    return v;
++}
++
++/// The host function of the graphics call behind a pointer slot (a pointer to the pointer), and its address in the game.
++struct GraphicsCall {
++    u64 target = 0;
++    RecompHooks::DirectFn fn = nullptr;
++    u32 generation = 0;
++};
++bool Follow(const u8* base, u64 slot, GraphicsCall& call) {
++    const u64 at = Load<u64>(base, slot);
++    if (!InArena(at, 8)) return false;
++    const u64 target = Load<u64>(base, at);
++    const u32 now = RecompHooks::Generation();
++    if (target != call.target || now != call.generation) [[unlikely]] call = {target, RecompHooks::FindDirect(target), now};
++    return call.fn != nullptr;
++}
++
++/// void bind(context, const s8 slots[3], view, u64 size): one uniform block for up to three shader stages (slot -1: not used there).
++struct BlockBinds {
++    u64 cmdbuf = 0, address = 0, size = 0;
++    u32 count = 0, stage[3]{}, slot[3]{};
++};
++bool PlanBlock(const u64* x, BlockBinds& plan) {
++    const u8* const base = Arena();
++    if (!base || !InArena(x[0], 0xC8) || !InArena(x[1], 3)) return false;
++    if (x[3] == 0) return true;
++    if (!InArena(x[2], 16) || !NvnHost::BufferAddress(Load<u64>(base, x[2] + 8), plan.address)) return false;
++    plan.cmdbuf = Load<u64>(base, x[0] + 0xC0);
++    plan.size = static_cast<u32>(x[3]);
++    for (u32 i = 0; i < 3; ++i) {
++        const u8 slot = base[x[1] + i];
++        if (slot == 0xFF) continue;
++        plan.stage[plan.count] = Load<u32>(base, g_draw.stages + 4 * i);
++        plan.slot[plan.count++] = static_cast<u32>(static_cast<s32>(static_cast<s8>(slot)));
++    }
++    return true;
++}
++bool BindBlock(void* raw) {
++    u64* const x = static_cast<u64*>(raw);
++    static constinit thread_local GraphicsCall bind{};
++    BlockBinds plan;
++    if (!PlanBlock(x, plan) || (plan.count && !Follow(Arena(), g_draw.bind_slot, bind))) return false;
++    for (u32 i = 0; i < plan.count; ++i) {
++        x[0] = plan.cmdbuf;
++        x[1] = plan.stage[i];
++        x[2] = plan.slot[i];
++        x[3] = plan.address;
++        x[4] = plan.size;
++        x[32] = bind.target;
++        bind.fn(raw);
++    }
++    x[32] = x[30];
++    return true;
++}
++
++/// void draw(context, u32 mode, u32 index type, const u64* index address, u32 count, s32 base vertex, u32 instances, u32 base instance):
++/// the helper's own argument order; what it passes on is in `out` (x1..x7).
++bool PlanDraw(const u64* x, u64& cmdbuf, u64 (&out)[7]) {
++    const u8* const base = Arena();
++    if (!base || !InArena(x[0], 0xC0) || !InArena(x[3], 16)) return false;
++    const u32 mode = static_cast<u32>(x[1]), type = static_cast<u32>(x[2]);
++    if (mode > 64 || type > 16) return false;
++    cmdbuf = Load<u64>(base, x[0] + 0xB8);
++    out[0] = Load<u32>(base, g_draw.modes + 4 * mode);
++    out[1] = Load<u32>(base, g_draw.types + 4 * type);
++    out[2] = static_cast<u32>(x[4]);
++    out[3] = Load<u64>(base, x[3]);
++    out[4] = static_cast<u32>(x[5]);
++    out[5] = static_cast<u32>(x[7]);
++    out[6] = static_cast<u32>(x[6]);
++    return true;
++}
++bool DrawElements(void* raw) {
++    u64* const x = static_cast<u64*>(raw);
++    static constinit thread_local GraphicsCall draw{};
++    u64 cmdbuf, args[7];
++    if (!PlanDraw(x, cmdbuf, args) || !Follow(Arena(), g_draw.draw_slot, draw)) return false;
++    x[0] = cmdbuf;
++    std::memcpy(x + 1, args, sizeof(args));
++    x[32] = draw.target;
++    draw.fn(raw); // returns to our caller, as the game's tail call does
++    return true;
++}
++
++/// void part(mesh, context, s32 first, s32 count, u32 instances): draws a run of a mesh's parts with one call. The mesh: {u32 byte offset,
++/// u32 indices} per part at 0, index buffer object at 0x10, mode 0x24, index type 0x28 (also the shift from bytes to indices), base vertex 0x30.
++bool PlanPart(const u64* x, u64& cmdbuf, u64 (&out)[7]) {
++    const u8* const base = Arena();
++    const u64 mesh = x[0];
++    if (!base || !g_draw.draw_slot || !InArena(mesh, 0x34) || !InArena(x[1], 0xC0)) return false;
++    const u64 parts = Load<u64>(base, mesh), object = Load<u64>(base, mesh + 0x10);
++    const auto entry = [&](u32 i) { return parts + static_cast<u64>(static_cast<s64>(static_cast<s32>(i))) * 8; };
++    const u32 first = static_cast<u32>(x[2]), last = first + static_cast<u32>(x[3]) - 1;
++    u64 address;
++    if (!InArena(entry(first), 8) || !InArena(entry(last), 8) || !InArena(object, 16)) return false;
++    if (!NvnHost::BufferAddress(Load<u64>(base, object + 8), address)) return false;
++    const u32 mode = Load<u32>(base, mesh + 0x24), type = Load<u32>(base, mesh + 0x28);
++    if (mode > 64 || type > 16) return false;
++    const u32 start = Load<u32>(base, entry(first));
++    const s64 bytes = static_cast<s64>(u64{Load<u32>(base, entry(last))} - start);
++    cmdbuf = Load<u64>(base, x[1] + 0xB8);
++    out[0] = Load<u32>(base, g_draw.modes + 4 * mode);
++    out[1] = Load<u32>(base, g_draw.types + 4 * type);
++    out[2] = static_cast<u32>(bytes >> type) + Load<u32>(base, entry(last) + 4);
++    out[3] = address + start;
++    out[4] = Load<u32>(base, mesh + 0x30);
++    out[5] = 0;
++    out[6] = static_cast<u32>(x[4]);
++    return true;
++}
++bool DrawPart(void* raw) {
++    u64* const x = static_cast<u64*>(raw);
++    static constinit thread_local GraphicsCall draw{};
++    u64 cmdbuf, args[7];
++    if (!PlanPart(x, cmdbuf, args) || !Follow(Arena(), g_draw.draw_slot, draw)) return false;
++    x[0] = cmdbuf;
++    std::memcpy(x + 1, args, sizeof(args));
++    x[32] = draw.target;
++    draw.fn(raw);
++    return true;
++}
++
++/// void bind(_, context, u64 handle, const s8 slots[3], u32 unit): one texture for up to three shader stages (slot -1: not used there).
++/// When the unit is marked as written (bit unit % 60 at 0x1B0 of the context) a barrier follows: left to the game.
++bool PlanTexture(const u64* x, BlockBinds& plan) {
++    const u8* const base = Arena();
++    if (!base || !InArena(x[1], 0x1B8) || !InArena(x[3], 3)) return false;
++    plan.address = x[2];
++    for (u32 i = 0; i < 3; ++i) {
++        const u8 slot = base[x[3] + i];
++        if (slot == 0xFF) continue;
++        plan.stage[plan.count] = i;
++        plan.slot[plan.count++] = static_cast<u32>(static_cast<s32>(static_cast<s8>(slot)));
++    }
++    if (plan.count == 0) return true;
++    plan.cmdbuf = Load<u64>(base, x[1] + 0xC0);
++    const u64 unit = static_cast<u64>(static_cast<s64>(static_cast<s32>(x[4])));
++    return (Load<u64>(base, x[1] + 0x1B0) >> (unit % 60) & 1) == 0;
++}
++bool BindTexture(void* raw) {
++    u64* const x = static_cast<u64*>(raw);
++    static constinit thread_local GraphicsCall bind{};
++    BlockBinds plan;
++    if (!PlanTexture(x, plan) || (plan.count && !Follow(Arena(), g_draw.texture_slot, bind))) return false;
++    for (u32 i = 0; i < plan.count; ++i) {
++        x[0] = plan.cmdbuf;
++        x[1] = plan.stage[i];
++        x[2] = plan.slot[i];
++        x[3] = plan.address;
++        x[32] = bind.target;
++        bind.fn(raw);
++    }
++    x[32] = x[30];
++    return true;
++}
++
++/// void view(object, u64 out[2]): the address of the object's buffer, then 0.
++bool PlanView(const u64* x, u64& address) {
++    const u8* const base = Arena();
++    return base && InArena(x[0], 16) && InArena(x[1], 16) && NvnHost::BufferAddress(Load<u64>(base, x[0] + 8), address);
++}
++bool BufferView(void* raw) {
++    u64* const x = static_cast<u64*>(raw);
++    u64 out[2]{};
++    if (!PlanView(x, out[0])) return false;
++    std::memcpy(Arena() + x[1], out, sizeof(out));
++    x[32] = x[30];
++    return true;
++}
++
++/// The ordinary hook of these: the same work, or (verify) the game's code with its result compared.
++template <bool (*block)(void*)>
++bool DrawHelperHook(RecompHooks::HookContext& ctx, size_t index, bool verify) {
++    const auto left = [&] {
++        g_whole_stats[index].left.fetch_add(1, std::memory_order_relaxed);
++        return false;
++    };
++    if (!verify) return block(ctx.x) || left(); // ctx.x is the start of the guest context
++    if constexpr (block == &BufferView) {
++        u64 address;
++        if (!PlanView(ctx.x, address)) return left();
++        RecompHooks::TrapReturn(ctx, [index, address, out = ctx.x[1]](RecompHooks::HookContext&) {
++            const u64 game = Load<u64>(Arena(), out);
++            WholeReport(index, game == address && Load<u64>(Arena(), out + 8) == 0, game, address);
++        });
++    } else if constexpr (block == &BindBlock || block == &BindTexture) {
++        constexpr bool texture = block == &BindTexture;
++        BlockBinds plan;
++        if (!(texture ? PlanTexture(ctx.x, plan) : PlanBlock(ctx.x, plan))) return left();
++        const size_t before = plan.cmdbuf ? NvnHost::RecordedCount(plan.cmdbuf) : 0;
++        RecompHooks::TrapReturn(ctx, [index, plan, before](RecompHooks::HookContext&) {
++            const size_t after = plan.cmdbuf ? NvnHost::RecordedCount(plan.cmdbuf) : 0;
++            bool same = after == before + plan.count;
++            for (u32 i = 0; i < plan.count; ++i)
++                same = same && (texture ? NvnHost::RecordedTextureIs(plan.cmdbuf, before + i, plan.stage[i], plan.slot[i], plan.address)
++                                        : NvnHost::RecordedBindIs(plan.cmdbuf, before + i, plan.stage[i], plan.slot[i], plan.address, plan.size));
++            WholeReport(index, same, after - before, plan.count);
++        });
++    } else {
++        struct { u64 args[7]; } plan;
++        u64 cmdbuf;
++        if (!(block == &DrawPart ? PlanPart(ctx.x, cmdbuf, plan.args) : PlanDraw(ctx.x, cmdbuf, plan.args))) return left();
++        const size_t before = NvnHost::RecordedCount(cmdbuf);
++        RecompHooks::TrapReturn(ctx, [index, plan, cmdbuf, before](RecompHooks::HookContext&) {
++            const size_t after = NvnHost::RecordedCount(cmdbuf);
++            WholeReport(index, after == before + 1 && NvnHost::RecordedDrawIs(cmdbuf, before, plan.args), after - before, 1);
++        });
++    }
++    return false;
++}
++
++/// Where the helper's tables and pointer slots are; false when the code around them is not as expected.
++bool LocateDraw(std::span<const u8> image, u64 load_base, KartNativeFns::Id id, size_t at) {
++    const auto set = [&](u64& where, u64 offset) {
++        where = offset ? load_base + offset : 0;
++        return offset != 0;
++    };
++    if (id == KartNativeFns::Id::BindBlock) {
++        return set(g_draw.bind_slot, DecodeSlot(image, at + 0x54, at + 0x5C)) && set(g_draw.stages, DecodeTable(image, at + 0x50)) &&
++               DecodeSlot(image, at + 0x8C, at + 0x94) + load_base == g_draw.bind_slot && DecodeSlot(image, at + 0xC4, at + 0xCC) + load_base == g_draw.bind_slot;
++    }
++    if (id == KartNativeFns::Id::BindTexture) {
++        return set(g_draw.texture_slot, DecodeSlot(image, at + 0x34, at + 0x38)) &&
++               DecodeSlot(image, at + 0x68, at + 0x6C) + load_base == g_draw.texture_slot && DecodeSlot(image, at + 0x94, at + 0x98) + load_base == g_draw.texture_slot;
++    }
++    if (id == KartNativeFns::Id::DrawElements) {
++        const size_t same = DecodeCall(image, at + 0x50); // "u64 f(u64 v) { return v; }"
++        u32 word = 0;
++        if (same + 4 <= image.size()) std::memcpy(&word, image.data() + same, 4);
++        return word == 0xD65F03C0 && set(g_draw.draw_slot, DecodeSlot(image, at + 0x54, at + 0x58)) &&
++               set(g_draw.modes, DecodeTable(image, at + 0x38)) && set(g_draw.types, DecodeTable(image, at + 0x44));
++    }
++    return true;
++}
++
 +void InstallWhole(std::span<const u8> image, u64 load_base) {
 +    // KARTRECOMP_NATIVE_FNS_SKIP=<name,...> leaves single ones to the game (tests).
 +    const char* skip_env = std::getenv("KARTRECOMP_NATIVE_FNS_SKIP");
@@ -7451,12 +7770,28 @@ index 0000000000..ca025a7979
 +        case KartNativeFns::Id::NameListAdd: handler = NameListAdd; break;
 +        case KartNativeFns::Id::FindByName: handler = FindByName; break;
 +        case KartNativeFns::Id::VisibleRuns: handler = VisibleRunsHook; break;
++        case KartNativeFns::Id::BindBlock: handler = DrawHelperHook<BindBlock>; break;
++        case KartNativeFns::Id::DrawElements: handler = DrawHelperHook<DrawElements>; break;
++        case KartNativeFns::Id::BufferView: handler = DrawHelperHook<BufferView>; break;
++        case KartNativeFns::Id::DrawPart: handler = DrawHelperHook<DrawPart>; break;
++        case KartNativeFns::Id::BindTexture: handler = DrawHelperHook<BindTexture>; break;
++        }
++        if (!LocateDraw(image, load_base, hit.fn->id, hit.offset)) {
++            LOG_INFO(Core_ARM, "native {}: the code around it is not as expected; the game's code runs", hit.fn->name);
++            continue;
 +        }
 +        RecompHooks::Install(load_base + hit.offset, [handler, index, verify](RecompHooks::HookContext& ctx) {
 +            g_whole_stats[index].calls.fetch_add(1, std::memory_order_relaxed);
 +            return handler(ctx, index, verify);
 +        });
-+        if (!verify && hit.fn->id == KartNativeFns::Id::VisibleRuns) RecompHooks::InstallBlock(load_base + hit.offset, VisibleRunsBlock);
++        const RecompHooks::BlockFn block = hit.fn->id == KartNativeFns::Id::VisibleRuns    ? VisibleRunsBlock
++                                           : hit.fn->id == KartNativeFns::Id::BindBlock    ? BindBlock
++                                           : hit.fn->id == KartNativeFns::Id::DrawElements ? DrawElements
++                                           : hit.fn->id == KartNativeFns::Id::BufferView   ? BufferView
++                                           : hit.fn->id == KartNativeFns::Id::DrawPart     ? DrawPart
++                                           : hit.fn->id == KartNativeFns::Id::BindTexture  ? BindTexture
++                                                                                           : nullptr;
++        if (!verify && block) RecompHooks::InstallBlock(load_base + hit.offset, block);
 +        names += fmt::format(" {}@{:#x}", hit.fn->name, hit.offset);
 +    }
 +    LOG_INFO(Core_ARM, "native game functions ({}):{}", verify ? "verify" : "on", names.empty() ? " none found" : names);
@@ -7900,10 +8235,10 @@ index 0000000000..bf85c754dc
 +} // namespace Core::NativeHid
 diff --git a/src/core/arm/recomp/native_libc.cpp b/src/core/arm/recomp/native_libc.cpp
 new file mode 100644
-index 0000000000..cdb937417e
+index 0000000000..9cb4f4a2ef
 --- /dev/null
 +++ b/src/core/arm/recomp/native_libc.cpp
-@@ -0,0 +1,268 @@
+@@ -0,0 +1,335 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/native_libc.h"
 +#if defined(__linux__)
@@ -7916,6 +8251,7 @@ index 0000000000..cdb937417e
 +#include <cstdlib>
 +#include <cstring>
 +#include <map>
++#include <set>
 +#include <string>
 +#include <vector>
 +
@@ -7925,6 +8261,7 @@ index 0000000000..cdb937417e
 +#include "core/core.h"
 +#include "core/memory.h"
 +#include "kart_runtime/direct_memory.h"
++#include "kart_runtime/guest_libc.h"
 +
 +namespace Core::NativeLibc {
 +namespace {
@@ -8015,6 +8352,69 @@ index 0000000000..cdb937417e
 +
 +int ByteDiff(u8 a, u8 b) { return static_cast<int>(a) - static_cast<int>(b); }
 +
++/// The same functions as plain calls from the generated code (RecompHooks::InstallDirect): no hook lists and one page check instead of
++/// several page-table walks (kart_runtime/guest_libc.h). What they do not take goes to the hooks below.
++/// KARTRECOMP_LIBC_DIRECT=0: hooks only.
++namespace Direct {
++
++/// The start of the generated code's guest context (GuestContextView in arm_recomp.cpp).
++struct Context {
++    u64 x[32];
++    u64 pc;
++};
++
++constexpr u64 kLargeFill = 256u << 10; ///< from here a fill with zeros gives the pages back (ZeroFill)
++
++KartRuntime::GuestLibc::Arena Memory() {
++    namespace Detail = KartRuntime::DirectMemory::Detail;
++    return {Detail::g_base.load(std::memory_order_relaxed), Detail::g_size.load(std::memory_order_relaxed),
++            Detail::g_is_mapped.load(std::memory_order_relaxed)};
++}
++
++template <bool (*work)(u64* x)>
++void Call(void* raw) {
++    auto& c = *static_cast<Context*>(raw);
++    if (!work(c.x)) {
++        RecompHooks::DirectFallback(raw);
++        return;
++    }
++    c.pc = c.x[30];
++}
++
++bool Copy(u64* x) { return KartRuntime::GuestLibc::Copy(Memory(), x[0], x[1], x[2]); }
++bool Fill(u64* x) { return x[2] < kLargeFill && KartRuntime::GuestLibc::Fill(Memory(), x[0], static_cast<u8>(x[1]), x[2]); }
++bool Compare(u64* x) {
++    s64 result;
++    if (!KartRuntime::GuestLibc::Compare(Memory(), x[0], x[1], x[2], result)) return false;
++    x[0] = static_cast<u64>(result);
++    return true;
++}
++bool Length(u64* x) {
++    u64 result;
++    if (!KartRuntime::GuestLibc::Length(Memory(), x[0], result)) return false;
++    x[0] = result;
++    return true;
++}
++bool CompareText(u64* x) {
++    s64 result;
++    if (!KartRuntime::GuestLibc::CompareText(Memory(), x[0], x[1], result)) return false;
++    x[0] = static_cast<u64>(result);
++    return true;
++}
++
++RecompHooks::DirectFn Find(std::string_view name) {
++    static const bool on = [] { const char* v = std::getenv("KARTRECOMP_LIBC_DIRECT"); return !(v && *v == '0'); }();
++    if (!on) return nullptr;
++    if (name == "memcpy" || name == "__memcpy_device" || name == "memmove" || name == "__memmove_device") return Call<Copy>;
++    if (name == "memset") return Call<Fill>;
++    if (name == "memcmp") return Call<Compare>;
++    if (name == "strlen") return Call<Length>;
++    if (name == "strcmp") return Call<CompareText>;
++    return nullptr;
++}
++
++} // namespace Direct
++
 +} // namespace
 +
 +bool Enabled() {
@@ -8080,10 +8480,12 @@ index 0000000000..cdb937417e
 +    std::map<std::string, u64> exports;
 +    for (const auto& [fn, offset] : SdkTrace::ExportedFunctions(image)) exports.emplace(fn, load_base + offset);
 +    int installed = 0;
++    std::set<u64> taken;
 +    const auto hook = [&](const char* fn, RecompHooks::HookFn handler) {
 +        const auto it = exports.find(fn);
-+        if (it == exports.end()) return;
++        if (it == exports.end() || !taken.insert(it->second).second) return; // memcpy and memmove can be one function: one hook
 +        RecompHooks::Install(it->second, std::move(handler));
++        if (const auto direct = Enabled() ? Direct::Find(fn) : nullptr) RecompHooks::InstallDirect(it->second, direct);
 +        ++installed;
 +    };
 +    Core::System* sys = &system;
@@ -109201,10 +109603,10 @@ index a7dc92a2e3..6a761feb42 100644
                      "Attempted to read input state, but applet resource is not initialized!");
 diff --git a/src/core/nvn_host/nvn_host.cpp b/src/core/nvn_host/nvn_host.cpp
 new file mode 100644
-index 0000000000..d24dd3f2c5
+index 0000000000..30411ccbf5
 --- /dev/null
 +++ b/src/core/nvn_host/nvn_host.cpp
-@@ -0,0 +1,1942 @@
+@@ -0,0 +1,2032 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/nvn_host/nvn_host.h"
 +#include "common/settings.h"
@@ -110765,6 +111167,50 @@ index 0000000000..d24dd3f2c5
 +    g.pc = g.x[30];
 +}
 +
++/// nvnBufferGetAddress and nvnBufferMap: the buffer's memory pool is asked for its address through a virtual function that returns one
++/// of the pool's fields, and the buffer's offset is added. The game asks for nearly every buffer it binds, so it is answered here: the
++/// virtual function is looked at once (ldr x0,[x0,#field]; ret) and the SDK's own code runs when it is anything else.
++template <u32 vtable_slot, bool zero_stays>
++bool AskPool(u64 object, u64& result) {
++    struct Getter { u64 function = 0; s64 field = -1; };
++    static constinit thread_local Getter known{};
++    struct { u64 pool, offset; } buffer;
++    u64 vtable = 0, function = 0, value = 0;
++    if (!Read(object + 0x10, &buffer, sizeof(buffer)) || !Read(buffer.pool, &vtable, 8) || !Read(vtable + vtable_slot, &function, 8)) return false;
++    if (function != known.function) {
++        u32 code[2]{};
++        known = {.function = function};
++        if (Read(function, code, sizeof(code)) && (code[0] & 0xFFC003FFu) == 0xF9400000u && code[1] == 0xD65F03C0u)
++            known.field = static_cast<s64>((code[0] >> 10 & 0xFFF) * 8);
++    }
++    if (known.field < 0 || !Read(buffer.pool + static_cast<u64>(known.field), &value, 8)) return false;
++    result = zero_stays && value == 0 ? 0 : value + buffer.offset;
++    return true;
++}
++
++template <u32 vtable_slot, bool zero_stays, bool verify>
++void PoolAddress(void* raw) {
++    auto& g = *static_cast<Guest*>(raw);
++    u64 result;
++    if (!AskPool<vtable_slot, zero_stays>(g.x[0], result)) {
++        RecompHooks::DirectFallback(raw);
++        return;
++    }
++    if constexpr (verify) {
++        const u64 caller = g.x[30];
++        RecompHooks::DirectFallback(raw);
++        if (g.pc != caller) return; // paused inside (its budget ran out): it goes on from the dispatcher, with no answer here yet
++        const u64 n = compared.fetch_add(1) + 1;
++        if (g.x[0] != result && mismatches.fetch_add(1) < 20) {
++            LOG_WARNING(Core_ARM, "nvn direct: pool address {:#x}, the SDK says {:#x}", result, g.x[0]);
++        }
++        if ((n & (n - 1)) == 0) LOG_INFO(Core_ARM, "nvn direct: {} compared, {} different", n, mismatches.load());
++        return;
++    }
++    g.x[0] = result;
++    g.pc = g.x[30];
++}
++
 +struct Entry {
 +    const char* name;
 +    RecompHooks::DirectFn call, verify;
@@ -110794,6 +111240,12 @@ index 0000000000..d24dd3f2c5
 +};
 +#undef KR_DIRECT
 +
++/// Calls that only read: no hook of their own, so each gets one that lets the SDK's code run (the dispatcher's way in).
++constexpr Entry kQueries[] = {
++    {"nvnBufferGetAddress", PoolAddress<0x38, false, false>, PoolAddress<0x38, false, true>},
++    {"nvnBufferMap", PoolAddress<0x28, true, false>, PoolAddress<0x28, true, true>},
++};
++
 +/// After the call's ordinary hook.
 +void Install(const std::string& name, u64 address) {
 +    static const char* const mode = std::getenv("KARTRECOMP_NVN_DIRECT");
@@ -110802,10 +111254,48 @@ index 0000000000..d24dd3f2c5
 +    for (const Entry& entry : kEntries) {
 +        if (name == entry.name) RecompHooks::InstallDirect(address, verify ? entry.verify : entry.call);
 +    }
++    for (const Entry& entry : kQueries) {
++        if (name != entry.name) continue;
++        RecompHooks::Install(address, [](HookContext&) { return false; });
++        RecompHooks::InstallDirect(address, verify ? entry.verify : entry.call);
++    }
 +}
 +
 +} // namespace Direct
 +
++}  // namespace
++
++bool BufferAddress(u64 buffer, u64& address) {
++    return Direct::AskPool<0x38, false>(buffer, address);
++}
++
++size_t RecordedCount(u64 cmdbuf) {
++    const Recording* const recording = OpenRecording(S(), cmdbuf);
++    return recording ? recording->list.commands.size() : 0;
++}
++
++bool RecordedBindIs(u64 cmdbuf, size_t index, u32 stage, u32 slot, u64 address, u64 size) {
++    const Recording* const recording = OpenRecording(S(), cmdbuf);
++    if (!recording || index >= recording->list.commands.size()) return false;
++    const Command& c = recording->list.commands[index];
++    return c.op == Op::BindUniformBuffer && c.stage == stage && c.index == slot && c.address == address && c.size == size;
++}
++
++bool RecordedTextureIs(u64 cmdbuf, size_t index, u32 stage, u32 slot, u64 handle) {
++    const Recording* const recording = OpenRecording(S(), cmdbuf);
++    if (!recording || index >= recording->list.commands.size()) return false;
++    const Command& c = recording->list.commands[index];
++    return c.op == Op::BindTexture && c.stage == stage && c.index == slot && c.handle == handle;
++}
++
++bool RecordedDrawIs(u64 cmdbuf, size_t index, const u64 (&args)[7]) {
++    const Recording* const recording = OpenRecording(S(), cmdbuf);
++    if (!recording || index >= recording->list.commands.size()) return false;
++    const Command& c = recording->list.commands[index];
++    return c.op == Op::Draw && std::memcmp(c.args, args, sizeof(args)) == 0;
++}
++
++namespace {
 +/// Returns from a replaced NVN call (all are void): resume at the caller.
 +bool ReturnFromCall(HookContext& ctx) {
 +    ctx.pc = ctx.x[30];
@@ -111071,6 +111561,8 @@ index 0000000000..d24dd3f2c5
 +    if (it == handlers.end()) {
 +        if (Replaced(name)) {
 +            RecompHooks::Install(address, [](HookContext& ctx) { return ReturnFromCall(ctx); });
++        } else {
++            Direct::Install(name, address);
 +        }
 +        return;
 +    }
@@ -111149,10 +111641,10 @@ index 0000000000..d24dd3f2c5
 +} // namespace Core::NvnHost
 diff --git a/src/core/nvn_host/nvn_host.h b/src/core/nvn_host/nvn_host.h
 new file mode 100644
-index 0000000000..d078769980
+index 0000000000..7a773e1101
 --- /dev/null
 +++ b/src/core/nvn_host/nvn_host.h
-@@ -0,0 +1,304 @@
+@@ -0,0 +1,314 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: nvn-host, the native NVN implementation (shadow stage).
 +//
@@ -111447,6 +111939,16 @@ index 0000000000..d078769980
 +
 +/// Called by the NVN resolver for every entry point the game resolves.
 +void OnResolved(const std::string& name, u64 address);
++
++/// What nvnBufferGetAddress answers for this buffer, without running the SDK; false when its memory pool is not the known kind.
++bool BufferAddress(u64 buffer, u64& address);
++
++/// For checking native versions of the game's drawing helpers: the commands recorded so far for a command buffer (0: not recording),
++/// and whether the one at `index` is this.
++size_t RecordedCount(u64 cmdbuf);
++bool RecordedBindIs(u64 cmdbuf, size_t index, u32 stage, u32 slot, u64 address, u64 size);
++bool RecordedTextureIs(u64 cmdbuf, size_t index, u32 stage, u32 slot, u64 handle);
++bool RecordedDrawIs(u64 cmdbuf, size_t index, const u64 (&args)[7]);
 +
 +/// Adds a backend; every backend sees every frame. A statistics backend is
 +/// always present. Takes ownership.
@@ -112003,7 +112505,7 @@ index 0000000000..575c404818
 +
 +} // namespace Core::NvnHost
 diff --git a/src/core/recompiler/arm64_to_c.h b/src/core/recompiler/arm64_to_c.h
-index 699980238b..f66d474a66 100644
+index 699980238b..cef1c20ca4 100644
 --- a/src/core/recompiler/arm64_to_c.h
 +++ b/src/core/recompiler/arm64_to_c.h
 @@ -329,6 +329,18 @@ inline bool g_emit_fpx = false;
@@ -112098,7 +112600,7 @@ index 699980238b..f66d474a66 100644
                   nm, (unsigned long long)t, nm);
      } else {
          snprintf(b, sizeof b, "{ c->pc=g_module_base+0x%llxULL; return; }",
-@@ -369,6 +429,110 @@ inline std::string ChainTo(u64 t) {
+@@ -369,6 +429,114 @@ inline std::string ChainTo(u64 t) {
      return b;
  }
  
@@ -112150,6 +112652,10 @@ index 699980238b..f66d474a66 100644
 +    }
 +    return "return;";
 +}
++/// Import stubs whose whole function is one instruction, done in place of the call (exporter, kartrecomp_export.cpp): address of the
++/// stub in the module being generated -> that instruction. sqrtf alone was a stub, a lookup in the host and an SDK block per call.
++inline std::map<u64, u32> g_inline_stubs;
++
 +// BLR with native calls: the target is looked up in this module's block index (a miss, or a block the host hooks, goes to the
 +// dispatcher as before), called as a C function, and a RET to the instruction after the BLR continues there directly.
 +inline std::string NativeCallIndirect(unsigned rn, u64 next) {
@@ -112209,7 +112715,7 @@ index 699980238b..f66d474a66 100644
  // The same for a computed target. A chain of blocks otherwise ends at the first
  // BR, BLR or RET, and every one of those is a round trip out to the host
  // dispatcher: RunThread plus the dispatch lambda are 24.7% of all cycles in a
-@@ -476,6 +640,7 @@ inline std::string FpxArgs(const char* op) {
+@@ -476,6 +644,7 @@ inline std::string FpxArgs(const char* op) {
      return "_a,_b";
  }
  inline std::string EmitFPNativeValue(bool dbl, const char* op) {
@@ -112217,7 +112723,7 @@ index 699980238b..f66d474a66 100644
      if (!g_emit_fpx) return {};
      const std::string call = std::string("recomp_fpx_") + op + (dbl ? "64(" : "32(") + FpxArgs(op);
      if (g_emit_fpx_shadow) {
-@@ -485,7 +650,15 @@ inline std::string EmitFPNativeValue(bool dbl, const char* op) {
+@@ -485,7 +654,15 @@ inline std::string EmitFPNativeValue(bool dbl, const char* op) {
      return "do{if(RECOMP_FPX_OPEN(c)&&RECOMP_LIKELY(" + call +
             ",&_v))){RECOMP_FPX_PROBE(1);break;}RECOMP_FPX_PROBE(2);";
  }
@@ -112233,7 +112739,7 @@ index 699980238b..f66d474a66 100644
      if (!g_emit_fpx) return {};
      if (g_emit_fpx_shadow) {
          static const char* const kinds[] = {"add", "sub", "mul", "div", "fma", "recps", "rsqrts", "sqrt"};
-@@ -502,7 +675,27 @@ inline std::string EmitFPNativeSuffix(bool dbl, const char* op) {
+@@ -502,7 +679,27 @@ inline std::string EmitFPNativeSuffix(bool dbl, const char* op) {
      return "}while(0);";
  }
  
@@ -112261,7 +112767,7 @@ index 699980238b..f66d474a66 100644
      return EmitFPNativeValue(dbl, subtract ? "sub" : "add") +
          "{ const unsigned _f=" + std::string(dbl?"52":"23") +
          ";const uint64_t _hidden=1ULL<<_f,_frac=_hidden-1,_quiet=_hidden>>1,_exp="+
-@@ -545,6 +738,7 @@ inline std::string EmitFPAddSubValue(bool dbl, bool subtract) {
+@@ -545,6 +742,7 @@ inline std::string EmitFPAddSubValue(bool dbl, bool subtract) {
  // IEEE bit patterns. A multiply supplies a same-sign zero addend so its zero
  // result has the product sign in every rounding mode.
  inline std::string EmitFPDivideValue(bool dbl) {
@@ -112269,7 +112775,7 @@ index 699980238b..f66d474a66 100644
      return EmitFPNativeValue(dbl, "div") +
          "{ const unsigned _f="+std::string(dbl?"52":"23")+",_bias="+(dbl?"1023":"127")+R"C(;
  const uint64_t _hidden=1ULL<<_f,_frac=_hidden-1,_quiet=_hidden>>1;
-@@ -658,6 +852,7 @@ else {
+@@ -658,6 +856,7 @@ else {
  // `mul` marks a multiply (FMUL/FNMUL), whose addend is the sign-matched zero
  // the caller supplies: the fast path then needs no fused multiply-add.
  inline std::string EmitFPMulAddValue(bool dbl, bool mul = false) {
@@ -112277,7 +112783,7 @@ index 699980238b..f66d474a66 100644
      std::string s=EmitFPNativeValue(dbl, mul ? "mul" : "fma")+
          "{ const unsigned _f="+std::string(dbl?"52":"23")+
          ",_bias="+(dbl?"1023":"127")+",_count="+(dbl?"67":"9")+
-@@ -736,6 +931,7 @@ else {
+@@ -736,6 +935,7 @@ else {
  // access trap delivery and FEAT_AFP remain unsupported. The line breaks match
  // what put() emits, so the scalar text is unchanged by sharing it.
  inline std::string EmitFPStepValue(bool dbl, bool half) {
@@ -112285,7 +112791,7 @@ index 699980238b..f66d474a66 100644
      std::string s = std::string("const unsigned _f=")+(dbl?"52":"23")+",_bias="+(dbl?"1023":"127")+
              ",_count="+(dbl?"67":"9")+";const int _base="+
              std::to_string((dbl?-2148:-298)-(half?1:0))+";"
-@@ -946,8 +1142,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -946,8 +1146,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
      if ((i & 0xFFFFF0FF) == 0xD503305F) { put("recomp_clrex(c);"); return true; }
  
      if ((i & 0xFFFFF0FF) == 0xD50330DF) {
@@ -112295,10 +112801,21 @@ index 699980238b..f66d474a66 100644
      }
      if ((i & 0xFFFFF01F) == 0xD503301F) { put("recomp_barrier();"); return true; }
  
-@@ -1188,16 +1383,33 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -1188,16 +1387,44 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
          if ((i & 0xFC000000) == 0x94000000) {
              snprintf(buf, sizeof buf, "c->x[30]=g_module_base+0x%llxULL;", (unsigned long long)next);
              put(buf);
++            if (const auto stub = g_inline_stubs.find(t); stub != g_inline_stubs.end() && g_native_calls && g_chain_blocks && g_chain_mod) {
++                std::string body;
++                if (Translate(stub->second, t, body)) {
++                    // Then on after the call, with the checks every native call makes there (interrupts, the block budget).
++                    out += body;
++                    snprintf(buf, sizeof buf, "c->pc=g_module_base+0x%llxULL; if (c->halted || c->pending_svc != ~UINT64_C(0) || "
++                             "--c->chain_budget <= 0) return; ", (unsigned long long)next);
++                    put(buf + AfterNativeCall(next));
++                    return false;
++                }
++            }
 +            put(NativeCallTo(t, next));
 +            return false;
          }
@@ -112333,7 +112850,7 @@ index 699980238b..f66d474a66 100644
          snprintf(buf, sizeof buf,
                   "{ uint64_t _target=c->x[%u]; c->x[30]=g_module_base+0x%llxULL; "
                   "c->pc=_target; return; } /* BLR */",
-@@ -1209,16 +1421,11 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -1209,16 +1436,11 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
          const s64 off = ((s32)((i >> 5) << 13) >> 13);
          const u64 tt = pc + off * 4;
          const u32 cond = i & 15;
@@ -112353,7 +112870,7 @@ index 699980238b..f66d474a66 100644
      if ((i & 0xFFE0001F) == 0xD4000001) { u32 imm = (i >> 5) & 0xFFFF; snprintf(buf, sizeof buf, "c->pc=g_module_base+0x%llxULL; c->pending_svc=%uULL; recomp_svc(c,%u); return;", (unsigned long long)next, imm, imm); put(buf); return false; }
      if ((i & 0xFFE0001F) == 0xD4200000) {
          const u32 imm = (i >> 5) & 0xFFFF;
-@@ -2174,7 +2381,9 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -2174,7 +2396,9 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
              const unsigned lanes=scalar||scalar_pair?1:(q?16:8)/(dbl?8:4);
              const bool sub=scalar?(i&0x1000)!=0:vector&&(i&0x800000)!=0;
              const std::string ct=dbl?"uint64_t":"uint32_t",count=dbl?"2":"4";
@@ -112364,7 +112881,7 @@ index 699980238b..f66d474a66 100644
                  "memcpy(_n,c->vreg["+std::to_string(rn)+"],16);memcpy(_m,c->vreg["+std::to_string(rm)+"],16);");
              for(unsigned e=0;e<lanes;++e) {
                  const std::string src=vector_pair&&e>=lanes/2?"_m":"_n";
-@@ -2184,7 +2393,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -2184,7 +2408,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
                      (scalar_pair||vector_pair?src:"_m")+"["+std::to_string(b)+"],_v=0;"+
                      EmitFPAddSubValue(dbl,sub)+"_r["+std::to_string(e)+"]=("+ct+")_v;}");
              }
@@ -112373,7 +112890,7 @@ index 699980238b..f66d474a66 100644
              return true;
          }
      }
-@@ -4282,7 +4491,12 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -4282,7 +4506,12 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
              const int bytes = scl_idx ? fsz : (Q ? 16 : 8);
              const int lanes = bytes / fsz;
              if (!(dbl && L)) {   // L must be zero for the 64-bit form
@@ -112387,7 +112904,7 @@ index 699980238b..f66d474a66 100644
                                  "],_r[" + std::to_string(lanes) + "],_m; ";
                  s += "memcpy(_a,c->vreg[" + std::to_string(rn) + "]," + std::to_string(bytes) + "); ";
                  s += "memcpy(&_m,(const uint8_t*)c->vreg[" + std::to_string(rm) + "]+" +
-@@ -4299,7 +4513,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -4299,7 +4528,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
                  s+="_r[_i]=("+std::string(ct)+")_v;}}";
                  s += "c->vreg[" + std::to_string(rd) + "][0]=0; c->vreg[" + std::to_string(rd) +
                       "][1]=0; ";
@@ -112396,7 +112913,7 @@ index 699980238b..f66d474a66 100644
                  put(s);
                  return true;
              }
-@@ -4708,7 +4922,8 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -4708,7 +4937,8 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
              // opcode 11001: FMLA (a=0) / FMLS (a=1), both U=0.
              if (opc5 == 0x19 && !U) {
                  const std::string ty=dbl?"uint64_t":"uint32_t";
@@ -112406,7 +112923,7 @@ index 699980238b..f66d474a66 100644
                      "memcpy(_n,c->vreg["+std::to_string(rn)+"],"+std::to_string(vbytes)+");"
                      "memcpy(_m,c->vreg["+std::to_string(rm)+"],"+std::to_string(vbytes)+");"
                      "memcpy(_d,c->vreg["+std::to_string(rd)+"],"+std::to_string(vbytes)+");"
-@@ -4717,7 +4932,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -4717,7 +4947,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
                  put(EmitFPMulAddValue(dbl));
                  put("_d[_j]=("+ty+")_v;}memcpy(c->vreg["+std::to_string(rd)+"],_d,"+std::to_string(vbytes)+");");
                  if(!Q)put("c->vreg["+std::to_string(rd)+"][1]=0;");
@@ -112415,7 +112932,7 @@ index 699980238b..f66d474a66 100644
                  return true;
              }
              // opcode 11011 with U=1 and a=0 is FMUL. The U=0 encoding at the
-@@ -4725,7 +4940,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -4725,7 +4955,7 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
              // it is deliberately left alone rather than aliased to FMUL.
              if (opc5 == 0x1B && U && !a) {
                  const std::string ty=dbl?"uint64_t":"uint32_t";
@@ -112424,7 +112941,7 @@ index 699980238b..f66d474a66 100644
                      "memcpy(_n,c->vreg["+std::to_string(rn)+"],"+std::to_string(vbytes)+");"
                      "memcpy(_m,c->vreg["+std::to_string(rm)+"],"+std::to_string(vbytes)+");"
                      "for(unsigned _j=0;_j<"+std::to_string(fne)+";++_j){uint64_t _a=_n[_j],_b=_m[_j],_z=(_a^_b)&"+
-@@ -4733,20 +4948,20 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
+@@ -4733,20 +4963,20 @@ inline bool Translate(u32 i, u64 pc, std::string& out, bool* unhandled = nullptr
                  put(EmitFPMulAddValue(dbl,true));
                  put("_d[_j]=("+ty+")_v;}memcpy(c->vreg["+std::to_string(rd)+"],_d,"+std::to_string(vbytes)+");");
                  if(!Q)put("c->vreg["+std::to_string(rd)+"][1]=0;");
@@ -112448,7 +112965,7 @@ index 699980238b..f66d474a66 100644
                  return true;
              }
          }
-@@ -5100,7 +5315,9 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5100,7 +5330,9 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
      // enough that a compiler needs hours and a great deal of memory, or gives
      // up outright. Splitting keeps each unit to a sane size and lets the build
      // compile them in parallel.
@@ -112459,7 +112976,7 @@ index 699980238b..f66d474a66 100644
      const size_t unit_count =
          blocks.empty() ? 1 : (blocks.size() + kBlocksPerUnit - 1) / kBlocksPerUnit;
      // Written straight to disk rather than buffered. A whole module is over a
-@@ -5183,7 +5400,7 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5183,7 +5415,7 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
                   u);
          rcu += line;
          for (size_t i = lo; i < hi; ++i) {
@@ -112468,7 +112985,7 @@ index 699980238b..f66d474a66 100644
              snprintf(line, sizeof line, "  {0x%llxULL, 0x%llxULL, %s},\n",
                       (unsigned long long)blocks[i].vaddr,
                       (unsigned long long)(blocks[i].vaddr + (u64)(blocks[i].count - 1) * 4),
-@@ -5219,6 +5436,80 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5219,6 +5451,80 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
          }
      } chain_scope;
  
@@ -112549,7 +113066,7 @@ index 699980238b..f66d474a66 100644
      size_t cur_unit = 0;
      for (const auto& b : blocks) {
          const size_t unit = block_index / kBlocksPerUnit;
-@@ -5228,10 +5519,88 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5228,10 +5534,88 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
              cur_unit = unit;
          }
          ++block_index;
@@ -112639,7 +113156,7 @@ index 699980238b..f66d474a66 100644
          const u32 first = (u32)((b.vaddr - base) / 4);
          rcu += "    static const uint32_t _expected[]={";
          if (EmitGuardGen()) {
-@@ -5257,12 +5626,36 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5257,12 +5641,36 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
              rcu += "};\n    recomp_code_guard(c,g_module_base+" + std::to_string(b.vaddr) +
                     "ULL,_expected," + std::to_string(b.count) + "U,g_recomp_guard_host_v2);\n";
          }
@@ -112677,7 +113194,7 @@ index 699980238b..f66d474a66 100644
              char addr[32];
              rcu += "    { uint64_t _entry=c->pc-g_module_base; if(_entry!=0x";
              snprintf(addr, sizeof addr, "%llx", (unsigned long long)b.vaddr);
-@@ -5299,6 +5692,15 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5299,6 +5707,15 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
              bool unhandled = false;
              open = Translate(insn, insn_pc, body, &unhandled);
              rcu += body;
@@ -112693,7 +113210,7 @@ index 699980238b..f66d474a66 100644
              ++stats.emitted;
              if (unhandled) {
                  ++stats.unhandled;
-@@ -5321,12 +5723,19 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5321,12 +5738,19 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
          // PC" path - which happily returns *some other module's* block at the
          // same offset and runs it against this module's register state.
          if (open) {
@@ -112717,7 +113234,15 @@ index 699980238b..f66d474a66 100644
          flush_unit(unit, false);
      }
      emit_seg(cur_unit);
-@@ -5566,7 +5975,7 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5428,6 +5852,7 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+           "\n"
+           "BlockFn recomp_lookup(uint64_t pc){\n"
+           "  if(_idx && pc>=_idx_lo && pc<=_idx_hi && ((pc-_idx_lo)&3ULL)==0) return _idx[(size_t)((pc-_idx_lo)>>2)];\n"
++          "  if(_idx) return 0; /* the index covers every block: a call out of this module (graphics, libc) must not search below */\n"
+           "  {\n"
+           "  unsigned slo=0, shi=(unsigned)_NSEG;\n"
+           "  while(slo<shi){ unsigned m=slo+(shi-slo)/2; if(_seg_hi[m]<pc) slo=m+1; else shi=m; }\n"
+@@ -5566,7 +5991,7 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
         // lower of that and the core count.
         << "cmake_host_system_information(RESULT _recomp_ram_mb QUERY TOTAL_PHYSICAL_MEMORY)\n"
         << "cmake_host_system_information(RESULT _recomp_cores QUERY NUMBER_OF_LOGICAL_CORES)\n"
@@ -112726,7 +113251,7 @@ index 699980238b..f66d474a66 100644
         << "if(_recomp_ram_jobs LESS 1)\n  set(_recomp_ram_jobs 1)\nendif()\n"
         << "if(_recomp_ram_jobs LESS _recomp_cores)\n"
         << "  set(_recomp_default_jobs ${_recomp_ram_jobs})\n"
-@@ -5746,6 +6155,7 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5746,6 +6171,7 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
  
      std::ostringstream ex;
      ex << "/* auto-generated by suyu static recompiler - DO NOT EDIT */\n"
@@ -112734,7 +113259,7 @@ index 699980238b..f66d474a66 100644
            "#include \"recomp_runtime.h\"\n\n"
            "/* The one symbol suyu resolves out of a recompiled image. Named\n"
            "   distinctly from the internal recomp_lookup so the export is\n"
-@@ -5758,7 +6168,8 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5758,7 +6184,8 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
            "/* The shared runtime is compiled once for the whole link and therefore\n"
            "   cannot own this - each module needs its own load base. */\n"
            "uint64_t g_module_base = 0;\n"
@@ -112744,7 +113269,7 @@ index 699980238b..f66d474a66 100644
            "#define RECOMP_API __declspec(dllexport)\n"
            "#else\n"
            "#define RECOMP_API __attribute__((visibility(\"default\")))\n"
-@@ -5799,13 +6210,66 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5799,13 +6226,66 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
                "  return &g_recomp_gg_word;\n"
                "}\n";
      }
@@ -112812,7 +113337,7 @@ index 699980238b..f66d474a66 100644
                "RECOMP_API unsigned recomp_image_fastmem_v1(uint32_t page_bits, uint32_t stride_log2,\n"
                "                                            uint64_t ptr_mask, uint32_t off_table,\n"
                "                                            uint32_t off_limit){\n"
-@@ -5838,12 +6302,25 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5838,12 +6318,25 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
            "   cross-library host dispatcher. Every additional block consumes the\n"
            "   same execution budget, bounding the interval between interrupt checks\n"
            "   and the host's executed-block accounting. */\n"
@@ -112840,7 +113365,7 @@ index 699980238b..f66d474a66 100644
            "    first=0; f(c);\n"
            "  }\n"
            "}\n\n"
-@@ -5865,7 +6342,8 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
+@@ -5865,7 +6358,8 @@ inline RecompileStats EmitProject(const std::string& mod, const u8* text, size_t
            "RECOMP_API void recomp_image_set_base(uint64_t base){ g_module_base = base;\n"
            "  /* Single-threaded here, which is what makes the index safe to\n"
            "     build without locking. */\n"
@@ -112850,7 +113375,7 @@ index 699980238b..f66d474a66 100644
            "/* Reports the entry PC so the loader does not have to be told it\n"
            "   separately or parse the image again. */\n"
         << "RECOMP_API uint64_t recomp_image_entry(void){ return 0x"
-@@ -6368,6 +6846,70 @@ RECOMP_GG_STATIC RECOMP_NOINLINE void recomp_gg_miss(GuestContext* c,uint32_t* s
+@@ -6368,6 +6862,70 @@ RECOMP_GG_STATIC RECOMP_NOINLINE void recomp_gg_miss(GuestContext* c,uint32_t* s
  )RT";
  }
  
@@ -112921,7 +113446,7 @@ index 699980238b..f66d474a66 100644
  // ABI 6 feature FPX1 pieces of the runtime header. Empty unless the option is on.
  // Kept under MSVC's 16380-byte limit per string literal.
  inline const char* FpxAbiH() {
-@@ -6495,7 +7037,7 @@ static RECOMP_INLINE int recomp_fpx_div32(uint64_t a, uint64_t b, uint64_t* v) {
+@@ -6495,7 +7053,7 @@ static RECOMP_INLINE int recomp_fpx_div32(uint64_t a, uint64_t b, uint64_t* v) {
      (void)a; (void)b; (void)v; return 0;
  }
  static RECOMP_INLINE int recomp_fpx_fma32(uint64_t a, uint64_t b, uint64_t z, uint64_t* v) {
@@ -112930,7 +113455,7 @@ index 699980238b..f66d474a66 100644
      const uint64_t t = recomp_fpx_fb(__builtin_fmaf(recomp_fpx_f(a), recomp_fpx_f(b), recomp_fpx_f(z)));
  #elif RECOMP_FPX_HOST == 2
      const double s = (double)recomp_fpx_f(a) * (double)recomp_fpx_f(b) + (double)recomp_fpx_f(z);
-@@ -6511,7 +7053,7 @@ static RECOMP_INLINE int recomp_fpx_fma32(uint64_t a, uint64_t b, uint64_t z, ui
+@@ -6511,7 +7069,7 @@ static RECOMP_INLINE int recomp_fpx_fma32(uint64_t a, uint64_t b, uint64_t z, ui
  /* FRECPS: 2 - a*b; FRSQRTS: (3 - a*b)/2, each rounded once. inf*0 gives NaN
     here, which is never kept; the exact body returns 2.0 or 1.5. */
  static RECOMP_INLINE int recomp_fpx_recps32(uint64_t a, uint64_t b, uint64_t* v) {
@@ -112939,7 +113464,7 @@ index 699980238b..f66d474a66 100644
      const uint64_t t = recomp_fpx_fb(__builtin_fmaf(-recomp_fpx_f(a), recomp_fpx_f(b), 2.0f));
  #elif RECOMP_FPX_HOST == 2
      const double s = 2.0 - (double)recomp_fpx_f(a) * (double)recomp_fpx_f(b);
-@@ -6525,7 +7067,7 @@ static RECOMP_INLINE int recomp_fpx_recps32(uint64_t a, uint64_t b, uint64_t* v)
+@@ -6525,7 +7083,7 @@ static RECOMP_INLINE int recomp_fpx_recps32(uint64_t a, uint64_t b, uint64_t* v)
      (void)a; (void)b; (void)v; return 0;
  }
  static RECOMP_INLINE int recomp_fpx_rsqrts32(uint64_t a, uint64_t b, uint64_t* v) {
@@ -112948,7 +113473,7 @@ index 699980238b..f66d474a66 100644
      /* Halving a normal result is exact, and a normal result is all that is kept. */
      const uint64_t t = recomp_fpx_fb(__builtin_fmaf(-recomp_fpx_f(a), recomp_fpx_f(b), 3.0f) * 0.5f);
  #elif RECOMP_FPX_HOST == 2
-@@ -6558,6 +7100,7 @@ static RECOMP_INLINE int recomp_fpx_sqrt32(uint64_t a, uint64_t* v) {
+@@ -6558,6 +7116,7 @@ static RECOMP_INLINE int recomp_fpx_sqrt32(uint64_t a, uint64_t* v) {
  )RT";
  }
  
@@ -112956,7 +113481,7 @@ index 699980238b..f66d474a66 100644
  inline const char* FpxH64() {
      return R"RT(
  static RECOMP_INLINE int recomp_fpx_add64(uint64_t a, uint64_t b, uint64_t* v) {
-@@ -6888,11 +7431,33 @@ typedef char recomp_layout_tpidrro[offsetof(GuestContext, tpidrro_el0) == 840 ?
+@@ -6888,11 +7447,33 @@ typedef char recomp_layout_tpidrro[offsetof(GuestContext, tpidrro_el0) == 840 ?
     real memory rather than near null. One global per image, since each module
     is its own shared library. */
  extern uint64_t g_module_base;
@@ -112990,7 +113515,7 @@ index 699980238b..f66d474a66 100644
  BlockFn recomp_lookup(uint64_t pc); void recomp_run(GuestContext* c);
  /* Builds the direct block index. Called once at load, before any
     guest thread runs. */
-@@ -6960,11 +7525,19 @@ int  recomp_load_segments(GuestContext* c, const char* data_dir);
+@@ -6960,11 +7541,19 @@ int  recomp_load_segments(GuestContext* c, const char* data_dir);
          text.replace(text.find(abi5_line), abi5_line.size(),
                       std::string("#define RECOMP_IMAGE_ABI ") + (fastmem ? FastmemAbiH() : FpxAbiH()));
      }
@@ -113011,7 +113536,7 @@ index 699980238b..f66d474a66 100644
                              (fpx == 2 ? "/* FPX1 shadow instrumentation build (never timed). */\n"
                                          "void recomp_fpx_shadow(unsigned kind, int gate, int kept, uint64_t fast,\n"
                                          "    uint64_t exact, uint64_t fpsr_before, uint64_t fpsr_after,\n"
-@@ -6978,6 +7551,170 @@ int  recomp_load_segments(GuestContext* c, const char* data_dir);
+@@ -6978,6 +7567,170 @@ int  recomp_load_segments(GuestContext* c, const char* data_dir);
      return text;
  }
  
@@ -113182,7 +113707,7 @@ index 699980238b..f66d474a66 100644
  // One cached text per variant: the first caller must not fix the variant for
  // the whole process.
  inline int FpxVariant() {
-@@ -6993,7 +7730,7 @@ inline const char* RuntimeH() {
+@@ -6993,7 +7746,7 @@ inline const char* RuntimeH() {
      return texts[g_emit_fastmem ? 1 : 0][EmitGuardGen() ? 1 : 0][FpxVariant()].c_str();
  }
  
@@ -113191,7 +113716,7 @@ index 699980238b..f66d474a66 100644
      return R"EST(/* Isolated Armv8 S/D reciprocal-estimate prototype. Integer-only lane core.
   * Exception flags accumulate in *fpsr. Exception traps are not delivered here.
   * Interfaces deliberately do not depend on GuestContext or shared emitter code.
-@@ -7049,6 +7786,39 @@ uint64_t recomp_fp_estimate(GuestContext* c,uint64_t bits,unsigned width,int rsq
+@@ -7049,6 +7802,39 @@ uint64_t recomp_fp_estimate(GuestContext* c,uint64_t bits,unsigned width,int rsq
  )EST";
  }
  
@@ -113231,7 +113756,7 @@ index 699980238b..f66d474a66 100644
  // ABI 6 (FM1) memory helpers. `abi5` is the ABI 5 helper text. It is kept
  // verbatim as the slow path, with only the twelve public helpers renamed to
  // recomp_*_slow (their calls to one another included) and made static and
-@@ -7241,7 +8011,8 @@ inline std::string BuildRuntimeC(bool fastmem, bool guard_gen = false) {
+@@ -7241,7 +8027,8 @@ inline std::string BuildRuntimeC(bool fastmem, bool guard_gen = false) {
      // than being a single literal. Adjacent-literal concatenation would not
      // help: the limit applies to the result as well. The memory helpers are a
      // piece of their own because ABI 6 reuses their exact text as its slow path.
@@ -113241,7 +113766,7 @@ index 699980238b..f66d474a66 100644
  #include <stdio.h>
  #include <stdlib.h>
  #include <string.h>
-@@ -7580,6 +8351,25 @@ void recomp_stp32(GuestContext* c,uint64_t a,uint64_t v0,uint64_t v1){
+@@ -7580,6 +8367,25 @@ void recomp_stp32(GuestContext* c,uint64_t a,uint64_t v0,uint64_t v1){
     (renamed) copy in recomp_export.c instead. */
  uint64_t g_module_base = 0;
  #endif
@@ -113267,7 +113792,7 @@ index 699980238b..f66d474a66 100644
  
  uint64_t recomp_umulh(uint64_t a,uint64_t b){
    /* Portable 64x64->high64: split into 32-bit halves. Avoids depending on
-@@ -7895,6 +8685,10 @@ inline const char* RuntimeC() {
+@@ -7895,6 +8701,10 @@ inline const char* RuntimeC() {
          return (EmitGuardGen() ? guard_gen_shadow : g_emit_fastmem ? fastmem_shadow : abi5_shadow)
              .c_str();
      }
@@ -115389,6 +115914,113 @@ index 0000000000..1555c08363
 +};
 +
 +} // namespace KartRuntime
+diff --git a/src/kart_runtime/guest_libc.h b/src/kart_runtime/guest_libc.h
+new file mode 100644
+index 0000000000..d452c84b48
+--- /dev/null
++++ b/src/kart_runtime/guest_libc.h
+@@ -0,0 +1,101 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart_runtime: the game's C library functions (memcpy, memset, memcmp, strlen, strcmp), answered on direct memory.
++//
++// With direct memory (direct_memory.h) the game's address space is one host range, so a copy is one host memmove. Each function
++// answers true when it did the whole job, false when the caller must take its general path; nothing has been written then.
++//   - Reads need no check: unmapped pages read as zeros, as for the game's own code (the fault handler maps a zero page).
++//   - Writes are checked page by page first: one to an unmapped page belongs to the fault handler, one instruction at a time.
++// No dependencies beyond the standard library; see README.md.
++#pragma once
++
++#include <algorithm>
++#include <bit>
++#include <cstdint>
++#include <cstring>
++
++namespace KartRuntime::GuestLibc {
++
++struct Arena {
++    std::uint8_t* base;                       ///< host address of game address 0; null: no direct memory
++    std::uint64_t size;                       ///< bytes of address space
++    bool (*is_mapped)(std::uint64_t address); ///< does the game have this address mapped?
++};
++
++inline constexpr std::uint64_t kPage = 0x1000;
++
++inline bool Inside(const Arena& a, std::uint64_t va, std::uint64_t n) {
++    return a.base && va < a.size && n <= a.size - va;
++}
++
++inline bool Writable(const Arena& a, std::uint64_t va, std::uint64_t n) {
++    if (!Inside(a, va, n) || !a.is_mapped) return false;
++    if (n == 0) return true;
++    for (std::uint64_t page = va & ~(kPage - 1); page < va + n; page += kPage)
++        if (!a.is_mapped(page)) return false;
++    return true;
++}
++
++/// memcpy and memmove: the ranges may overlap.
++inline bool Copy(const Arena& a, std::uint64_t dst, std::uint64_t src, std::uint64_t n) {
++    if (!Inside(a, src, n) || !Writable(a, dst, n)) return false;
++    std::memmove(a.base + dst, a.base + src, n);
++    return true;
++}
++
++inline bool Fill(const Arena& a, std::uint64_t dst, std::uint8_t value, std::uint64_t n) {
++    if (!Writable(a, dst, n)) return false;
++    std::memset(a.base + dst, value, n);
++    return true;
++}
++
++/// memcmp; `result` is the difference of the first two bytes that differ (the game's library returns that, not just a sign).
++inline bool Compare(const Arena& a, std::uint64_t left, std::uint64_t right, std::uint64_t n, std::int64_t& result) {
++    if (!Inside(a, left, n) || !Inside(a, right, n)) return false;
++    const std::uint8_t* const l = a.base + left;
++    const std::uint8_t* const r = a.base + right;
++    std::uint64_t i = 0;
++    for (; n - i >= 8; i += 8) {
++        std::uint64_t x, y;
++        std::memcpy(&x, l + i, 8);
++        std::memcpy(&y, r + i, 8);
++        if (x != y) break;
++    }
++    for (; i < n; ++i)
++        if (l[i] != r[i]) {
++            result = std::int64_t{l[i]} - std::int64_t{r[i]};
++            return true;
++        }
++    result = 0;
++    return true;
++}
++
++inline constexpr std::uint64_t kLongestText = std::uint64_t{1} << 20; ///< past this it is no text: the general path decides
++
++inline bool Length(const Arena& a, std::uint64_t text, std::uint64_t& result) {
++    if (!Inside(a, text, kLongestText)) return false;
++    // Page by page: memchr may be told of bytes past the end of the text, and must not touch a page the text does not reach.
++    for (std::uint64_t n = 0; n < kLongestText;) {
++        const std::uint64_t room = kPage - ((text + n) & (kPage - 1));
++        const std::uint8_t* const from = a.base + text + n;
++        if (const void* const end = std::memchr(from, 0, room)) {
++            result = n + static_cast<std::uint64_t>(static_cast<const std::uint8_t*>(end) - from);
++            return true;
++        }
++        n += room;
++    }
++    return false;
++}
++
++inline bool CompareText(const Arena& a, std::uint64_t left, std::uint64_t right, std::int64_t& result) {
++    if (!Inside(a, left, kLongestText) || !Inside(a, right, kLongestText)) return false;
++    const std::uint8_t* const l = a.base + left;
++    const std::uint8_t* const r = a.base + right;
++    for (std::uint64_t i = 0; i < kLongestText; ++i)
++        if (l[i] != r[i] || l[i] == 0) {
++            result = std::int64_t{l[i]} - std::int64_t{r[i]};
++            return true;
++        }
++    return false;
++}
++
++} // namespace KartRuntime::GuestLibc
 diff --git a/src/kart_runtime/hipc.h b/src/kart_runtime/hipc.h
 new file mode 100644
 index 0000000000..dd0326c478
@@ -119976,6 +120608,84 @@ index 0000000000..9bc40a8729
 +    std::printf("shutdown: a sleeping thread ends at once\n");
 +    std::printf("game_kernel: all tests passed\n");
 +    return 0;
++}
+diff --git a/src/kart_runtime/tests/test_guest_libc.cpp b/src/kart_runtime/tests/test_guest_libc.cpp
+new file mode 100644
+index 0000000000..1715745940
+--- /dev/null
++++ b/src/kart_runtime/tests/test_guest_libc.cpp
+@@ -0,0 +1,72 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#undef NDEBUG
++#include <cassert>
++#include <cstdio>
++#include <random>
++#include <vector>
++#include "../guest_libc.h"
++
++using namespace KartRuntime::GuestLibc;
++
++static bool mapped[16];
++static bool IsMapped(std::uint64_t va) { return va / kPage < 16 && mapped[va / kPage]; }
++
++int main() {
++    std::mt19937_64 rng(5);
++    const std::uint64_t small = 16 * kPage;
++    std::vector<std::uint8_t> memory(small + kLongestText), want;
++    const Arena arena{memory.data(), small, &IsMapped};
++    for (auto& m : mapped) m = true;
++    mapped[9] = false;
++    for (auto& b : memory) b = static_cast<std::uint8_t>(rng() % 3);
++
++    for (int round = 0; round < 200000; ++round) {
++        const std::uint64_t n = rng() % (round % 8 == 0 ? 3 * kPage : 70);
++        const std::uint64_t dst = rng() % small, src = round % 3 ? rng() % small : std::min(small - 1, dst + rng() % 40);
++        const bool inside = dst + n <= small && src + n <= small;
++        bool hole = false;
++        for (std::uint64_t i = 0; i < n; ++i) hole |= (dst + i) / kPage == 9;
++        if (round % 50 == 0) { // whole memory compared now and then: nothing outside the range may change
++            want = memory;
++            if (inside && !hole) std::memmove(want.data() + dst, memory.data() + src, n);
++            assert(Copy(arena, dst, src, n) == (inside && !hole));
++            assert(memory == want);
++            want = memory;
++            const bool fits = dst + n <= small && !hole;
++            if (fits) std::memset(want.data() + dst, round & 1, n);
++            assert(Fill(arena, dst, static_cast<std::uint8_t>(round & 1), n) == fits);
++            assert(memory == want);
++        }
++        std::int64_t got = 99, plain = 0;
++        for (std::uint64_t i = 0; inside && i < n && !plain; ++i) plain = std::int64_t{memory[dst + i]} - memory[src + i];
++        assert(Compare(arena, dst, src, n, got) == inside);
++        if (inside) assert(got == plain);
++    }
++    // Equal ranges that differ in one place, at every offset of the eight-byte steps.
++    for (int at = 0; at < 40; ++at) {
++        std::memset(memory.data(), 7, 100);
++        memory[50 + at] = 200;
++        std::int64_t got = 0;
++        assert(Compare(arena, 0, 50, 40, got) && got == 7 - 200);
++        assert(Compare(arena, 50, 0, 40, got) && got == 200 - 7);
++    }
++
++    const Arena large{memory.data(), memory.size(), &IsMapped};
++    for (int round = 0; round < 20000; ++round) {
++        const std::uint64_t a = rng() % small, b = round % 2 ? rng() % small : a;
++        std::uint64_t length = 0;
++        assert(Length(large, a, length) && length == std::strlen(reinterpret_cast<const char*>(memory.data() + a)));
++        std::int64_t got = 99, plain = 0;
++        for (std::uint64_t i = 0;; ++i) {
++            plain = std::int64_t{memory[a + i]} - memory[b + i];
++            if (plain || !memory[a + i]) break;
++        }
++        assert(CompareText(large, a, b, got) && got == plain);
++    }
++    std::uint64_t length = 0;
++    std::int64_t order = 0;
++    assert(!Length(arena, 0, length) && !CompareText(arena, 0, 0, order)); // could run off the end: the general path
++    assert(!Copy({nullptr, small, &IsMapped}, 0, 8, 4) && !Copy(arena, ~0ull, 0, 4) && !Fill(arena, small - 2, 0, 4));
++    assert(Copy(arena, 9 * kPage, 0, 0)); // nothing to write: no page needed
++    std::puts("guest libc ok");
 +}
 diff --git a/src/kart_runtime/tests/test_native_fs.cpp b/src/kart_runtime/tests/test_native_fs.cpp
 new file mode 100644

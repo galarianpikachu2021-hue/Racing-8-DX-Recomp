@@ -76,10 +76,10 @@ index 0000000000..9cb62faa28
 +#endif
 diff --git a/src/frontend_common/kart_static_recomp.cpp b/src/frontend_common/kart_static_recomp.cpp
 new file mode 100644
-index 0000000000..15fc843ed7
+index 0000000000..5b356dc14f
 --- /dev/null
 +++ b/src/frontend_common/kart_static_recomp.cpp
-@@ -0,0 +1,580 @@
+@@ -0,0 +1,596 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +// kart-recomp: registration of the statically linked recompiled modules with ArmRecomp, shared by the desktop static build
 +// (suyu_cmd/suyu.cpp) and the Android app (android/app/src/main/jni/native.cpp). Compiled into each of those targets (with
@@ -524,7 +524,7 @@ index 0000000000..15fc843ed7
 +                // every dispatch keep the dispatcher. KARTRECOMP_NO_XM=1 turns it off (images built before XM1 never ask).
 +                static const bool xm = !std::getenv("KARTRECOMP_NO_XM") && !Core::KartHookTrace::CoverageEnabled() &&
 +                                       !Core::KartHookTrace::StringWatchEnabled();
-+                static constexpr Core::RecompBlockFn (*enter)(u64) = [](u64 pc) -> Core::RecompBlockFn {
++                static constexpr Core::RecompBlockFn (*resolve)(u64) = [](u64 pc) -> Core::RecompBlockFn {
 +                    // A hooked target (the game's graphics calls: thousands a frame) runs its hooks on this native frame, then
 +                    // the block if no hook took the call (KARTRECOMP_XM_HOOKS=0: back to the dispatcher as before).
 +                    static const bool inline_hooks = [] { const char* v = std::getenv("KARTRECOMP_XM_HOOKS"); return !(v && v[0] == '0'); }();
@@ -562,6 +562,22 @@ index 0000000000..15fc843ed7
 +                        }
 +                    }
 +                    return nullptr;
++                };
++                // The game calls the same few hundred SDK functions over and over: each thread remembers what `resolve` said, until
++                // a hook changes. Only found targets are kept, and never a return trap's address (one use each; resolve says null).
++                static constexpr Core::RecompBlockFn (*enter)(u64) = [](u64 pc) -> Core::RecompBlockFn {
++                    struct Known { u64 pc; Core::RecompBlockFn fn; };
++                    static constinit thread_local Known known[1024]{};
++                    static constinit thread_local u32 known_generation = 0;
++                    if (const u32 now = Core::RecompHooks::Generation(); now != known_generation) [[unlikely]] {
++                        std::fill(std::begin(known), std::end(known), Known{});
++                        known_generation = now;
++                    }
++                    Known& slot = known[((pc >> 2) * 0x9E3779B97F4A7C15ULL) >> 54];
++                    if (slot.pc == pc && slot.fn) [[likely]] return slot.fn;
++                    const auto fn = resolve(pc);
++                    if (fn) slot = {pc, fn};
++                    return fn;
 +                };
 +                // Only targets in these modules are entered directly (KARTRECOMP_XM_TARGETS=main,sdk,... to choose). Default: the
 +                // SDK, which is where the game's calls go (all of the measured gain). Targets in rtld or subsdk0 broke a Grand Prix
@@ -3024,10 +3040,10 @@ index 0000000000..c7738e3737
 +} // namespace KartMultiplayer
 diff --git a/src/suyu_cmd/kartrecomp_export.cpp b/src/suyu_cmd/kartrecomp_export.cpp
 new file mode 100644
-index 0000000000..100813d883
+index 0000000000..4a7506723a
 --- /dev/null
 +++ b/src/suyu_cmd/kartrecomp_export.cpp
-@@ -0,0 +1,505 @@
+@@ -0,0 +1,536 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +// kart-recomp: headless exporter. Turns the user's own update NSP (its Program NCA holds the whole 64-bit ExeFS) into the generated C tree,
 +// one folder per NSO module, with the same generator the suyu GUI's AOT export uses (core/recompiler/arm64_to_c.h). No Qt, no window,
@@ -3045,6 +3061,7 @@ index 0000000000..100813d883
 +#include <filesystem>
 +#include <fstream>
 +#include <sstream>
++#include <map>
 +#include <string>
 +#include <vector>
 +
@@ -3202,6 +3219,35 @@ index 0000000000..100813d883
 +        const u64 sym = d.symtab + static_cast<u64>(i) * 24;
 +        if (static_cast<u16>(ReadU32(m, sym + 6) & 0xFFFF) == 0) continue; // SHN_UNDEF: an import
 +        if (const u64 value = ReadU64(m, sym + 8)) out.push_back(value);
++    }
++    return out;
++}
++
++/// Import stubs (adrp x16 / ldr x17 / add x16 / br x17) of functions that are one instruction: stub address -> the instruction.
++std::map<u64, u32> FindInlineStubs(const Module& m) {
++    static const std::map<std::string, u32> kOneInstruction = {{"sqrtf", 0x1E21C000u}, {"sqrt", 0x1E61C000u}}; // fsqrt s0,s0 / d0,d0
++    std::map<u64, u32> out;
++    const Dyn d = ReadDyn(m);
++    if (!d.ok || !d.symtab || !d.strtab || !d.jmprel) return out;
++    std::map<u64, u32> slots; // the address the stub loads its target from -> instruction
++    for (u64 p = d.jmprel; p + 24 <= d.jmprel + d.jmprelsz; p += 24) {
++        const u32 sym = static_cast<u32>(ReadU64(m, p + 8) >> 32);
++        if (!sym) continue;
++        std::string name;
++        for (u64 at = d.strtab + ReadU32(m, d.symtab + u64{sym} * 24); name.size() < 8; ++at) {
++            u8 c = 0;
++            if (!ReadBytes(m, at, &c, 1) || !c) break;
++            name += static_cast<char>(c);
++        }
++        if (const auto it = kOneInstruction.find(name); it != kOneInstruction.end()) slots[ReadU64(m, p)] = it->second;
++    }
++    for (u64 off = 0; off + 16 <= m.text.size(); off += 4) {
++        const u64 va = m.text_vaddr + off;
++        const u32 adrp = ReadU32(m, va), ldr = ReadU32(m, va + 4);
++        if ((adrp & 0x9F00001Fu) != 0x90000010u || (ldr & 0xFFC003FFu) != 0xF9400211u || ReadU32(m, va + 12) != 0xD61F0220u) continue;
++        const s64 pages = static_cast<s32>((((adrp >> 5) & 0x7FFFF) << 2 | ((adrp >> 29) & 3)) << 11) >> 11;
++        const u64 slot = (va & ~u64{0xFFF}) + static_cast<u64>(pages * 4096) + ((ldr >> 10) & 0xFFF) * 8;
++        if (const auto it = slots.find(slot); it != slots.end()) out[va] = it->second;
 +    }
 +    return out;
 +}
@@ -3479,6 +3525,7 @@ index 0000000000..100813d883
 +    u64 blocks = 0;
 +    for (const auto& m : modules) {
 +        Progress(5 + static_cast<int>(90 * done_bytes / std::max<u64>(total_bytes, 1)), "Translating " + m.name);
++        suyu::recomp::g_inline_stubs = FindInlineStubs(m);
 +        std::vector<u64> roots = CollectExportedSymbolAddresses(m);
 +        for (auto r : ScanDataForCodePointers(m)) roots.push_back(r);
 +        for (auto r : ScanRelocationsForCodePointers(m)) roots.push_back(r);
