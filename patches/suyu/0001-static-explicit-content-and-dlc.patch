@@ -18826,10 +18826,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..4d54fb0a8c
+index 0000000000..ff607aa4ef
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,11779 @@
+@@ -0,0 +1,11864 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -19650,6 +19650,8 @@ index 0000000000..4d54fb0a8c
 +    float scale = 1.0f;                       ///< its scale when `scaled`
 +    float wide = 1.0f;                        ///< extra horizontal factor when `scaled` (ultrawide), see wide_x
 +    bool shadow_map = false;                  ///< a depth target that is not screen-sized (a light's shadow map): Ultra quality draws it larger
++    u64 written = 0, sampled = 0; ///< `flush_serial` when a pass last drew into it / a draw last read it (see FlushPasses)
++    u32 written_levels = 0;        ///< the mip levels drawn into since then, one bit each
 +    u32 levels = 1;
 +    u32 layers = 1; ///< array layers (layered targets, cube faces)
 +    bool cube = false;
@@ -20752,18 +20754,25 @@ index 0000000000..4d54fb0a8c
 +                while (std::chrono::steady_clock::now() < until) {
 +                }
 +            }
-+            // KARTRECOMP_FRAME_TRACE=<first frame>: one line per frame for 240 frames - when the guest presented it
++            // KARTRECOMP_FRAME_TRACE=<first frame>[,<frames>]: one line per frame for 240 (or that many) frames - when the guest presented it
 +            // relative to the last one, how long it sat queued, and how long the render thread took.
 +            static const long trace_from = [] {
 +                const char* v = std::getenv("KARTRECOMP_FRAME_TRACE");
 +                return v ? std::atol(v) : -1L;
 +            }();
++            static const long trace_count = [] {
++                const char* v = std::getenv("KARTRECOMP_FRAME_TRACE");
++                const char* comma = v ? std::strchr(v, ',') : nullptr;
++                return comma ? std::atol(comma + 1) : 240L;
++            }();
 +            static auto last_queued = frame.queued;
-+            if (trace_from >= 0 && static_cast<long>(frames) >= trace_from && static_cast<long>(frames) < trace_from + 240) {
++            if (trace_from >= 0 && static_cast<long>(frames) >= trace_from && static_cast<long>(frames) < trace_from + trace_count) {
 +                const auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };
-+                LOG_INFO(Frontend, "frame trace {}: guest interval {:.1f} ms, queued {:.1f} ms, render {:.1f} ms, draws {}",
-+                         frames, ms(frame.queued - last_queued), ms(t_start - frame.queued),
-+                         ms(std::chrono::steady_clock::now() - t_start), frame.guest_draws);
++                static const auto trace_start = t_start;
++                // (Not the log: it leaves out lines that come this often.)
++                fmt::print(stderr, "frame trace {}: guest interval {:.1f} ms, queued {:.1f} ms, render {:.1f} ms, draws {}, done at {:.1f}\n", frames,
++                           ms(frame.queued - last_queued), ms(t_start - frame.queued), ms(std::chrono::steady_clock::now() - t_start),
++                           frame.guest_draws, ms(std::chrono::steady_clock::now() - trace_start));
 +            }
 +            last_queued = frame.queued;
 +            spare_commands = std::move(frame.commands);
@@ -22091,6 +22100,7 @@ index 0000000000..4d54fb0a8c
 +    }
 +
 +    void MemoryBarrier() {
++        NoteFlushed();
 +        VkMemoryBarrier b{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
 +        b.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
 +        b.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
@@ -22104,12 +22114,43 @@ index 0000000000..4d54fb0a8c
 +    /// 4-player races. KARTRECOMP_PASS_BARRIER=full: as before.
 +    void PassBarrier() {
 +        if (full_pass_barrier) return MemoryBarrier();
++        NoteFlushed();
++        ++pass_barriers;
 +        VkMemoryBarrier b{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
 +        b.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
 +        b.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
 +        vk.vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
 +                                         VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
 +                                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &b, 0, nullptr, 0, nullptr);
++    }
++
++    /// Everything drawn so far is visible to whatever is recorded from here on.
++    void NoteFlushed() {
++        ++flush_serial;
++        flush_pending = false;
++    }
++    /// The barrier that a pass ended by EndPass still owes, if any. A race frame has up to 250 passes and most do not use each other's
++    /// pictures (127 of them are 32x32 pixels, in 4-player): waiting after each one kept the GPU idle for a third of the frame.
++    void FlushPasses() {
++        if (flush_pending) PassBarrier();
++    }
++    /// A draw is about to read `img`: noted, and true when a pass wrote it since the last barrier.
++    bool NoteSampled(Image* img) {
++        img->sampled = flush_serial;
++        draw_sources.push_back(img);
++        return img->written == flush_serial;
++    }
++    static u32 LevelBit(u32 level) { return 1u << std::min(level, 31u); }
++    void NoteWritten(Image* img, u32 level) {
++        if (!img) return;
++        if (img->written != flush_serial) img->written_levels = 0;
++        img->written = flush_serial;
++        img->written_levels |= LevelBit(std::min(level, img->levels - 1));
++    }
++    /// Attached by the next pass: true when an earlier pass read it or drew into that level since the last barrier. (Levels of one image
++    /// do not depend on each other: the light probes are drawn as level 0, level 1 of one cube after the other.)
++    bool UsedSinceFlush(const Image* img, u32 level) const {
++        return img && (img->sampled == flush_serial || (img->written == flush_serial && (img->written_levels & LevelBit(std::min(level, img->levels - 1)))));
 +    }
 +
 +    void Prepare(Image* img) {
@@ -23116,7 +23157,20 @@ index 0000000000..4d54fb0a8c
 +        return entry;
 +    }
 +
++    /// Ends the open pass. Its barrier is put off until something needs it: only for what follows with more of the game's passes.
++    void EndPass() {
++        if (!rendering || full_pass_barrier || each_pass_barrier || dump_frame || !pass_bc_copies.empty()) return EndRendering();
++        vk.vkCmdEndRendering(cmd);
++        rendering = false;
++        for (size_t i = 0; i < pass_colors.size(); ++i) NoteWritten(pass_colors[i], i < pass_color_levels.size() ? pass_color_levels[i] : 0);
++        NoteWritten(pass_depth, 0);
++        flush_pending = true;
++        ++pass_index;
++    }
++
++    /// Ends the open pass, if any; all that was drawn so far is visible to what follows.
 +    void EndRendering() {
++        if (!rendering) FlushPasses();
 +        if (rendering) {
 +            vk.vkCmdEndRendering(cmd);
 +            rendering = false;
@@ -23373,6 +23427,12 @@ index 0000000000..4d54fb0a8c
 +        if (width == UINT32_MAX) {
 +            return false; // nothing to render into
 +        }
++        if (flush_pending) {
++            bool used = UsedSinceFlush(st.depth, 0);
++            for (size_t i = 0; i < st.colors.size(); ++i) used |= UsedSinceFlush(st.colors[i], i < st.color_levels.size() ? st.color_levels[i] : 0);
++            if (used) PassBarrier();
++        }
++        ++passes_begun;
 +        VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
 +        ri.renderArea = {{0, 0}, {width, height}};
 +        ri.layerCount = 1;
@@ -23385,6 +23445,7 @@ index 0000000000..4d54fb0a8c
 +        rendering = true;
 +        ForgetBoundState();
 +        pass_colors = st.colors;
++        pass_color_levels = st.color_levels;
 +        pass_bc_copies = st.bc_copies;
 +        pass_depth = st.depth;
 +        pass_depth_layer = st.depth_layer;
@@ -23809,6 +23870,8 @@ index 0000000000..4d54fb0a8c
 +    }
 +    bool DrawImpl(DrawState& st, const Command& c) {
 +        hit_deferred = false;
++        draw_needs_flush = false;
++        draw_sources.clear();
 +        defer_ok = !st.colors.empty() && st.colors[0] && current_frame && st.colors[0]->guest_width == current_frame->present.width;
 +        if (st.program.empty()) {
 +            ++skip_no_program;
@@ -24330,11 +24393,13 @@ index 0000000000..4d54fb0a8c
 +            ++skip_deferred;
 +            return false;
 +        }
++        if (draw_needs_flush) EndRendering(); // it reads what a pass before this one drew
 +        if (!BeginRendering(st)) {
 +            ++skip_no_target;
 +            return false;
 +        }
 +        CaptureOpaqueColor(st);
++        for (Image* img : draw_sources) img->sampled = flush_serial; // again: a barrier may have been placed since they were noted
 +        const VkPipeline pipeline = GetPipeline(*prog, st, *topology, attrs, binds);
 +        if (!pipeline) {
 +            return false;
@@ -24615,6 +24680,7 @@ index 0000000000..4d54fb0a8c
 +        VkDescriptorImageInfo info{};
 +        bool scaled = false, wide = false;
 +        float scale = 1.0f;
++        Image* source = nullptr; ///< the render target it reads, if it is one
 +    };
 +    void ForgetTextures() { ++resolve_gen; }
 +
@@ -24641,6 +24707,7 @@ index 0000000000..4d54fb0a8c
 +                return fresh;
 +            }
 +            ++draw_textures;
++            if (e.source) draw_needs_flush |= NoteSampled(e.source);
 +            last_resolve_scaled = e.scaled;
 +            last_resolve_scale = e.scale;
 +            draw_samples_wide |= e.wide;
@@ -24652,7 +24719,7 @@ index 0000000000..4d54fb0a8c
 +        const VkDescriptorImageInfo info = ResolveTextureSlow(st, nvn_stage, td, element);
 +        // Stand-ins and textures still to come are asked for again. (The generation is read after: resolving may make an image.)
 +        if (textures_dummy == dummies && !hit_deferred)
-+            e = {handle, resolve_gen, kind, info, last_resolve_scaled, draw_samples_wide, last_resolve_scale};
++            e = {handle, resolve_gen, kind, info, last_resolve_scaled, draw_samples_wide, last_resolve_scale, last_resolve_source};
 +        hit_deferred |= deferred_before;
 +        draw_samples_wide |= wide_before;
 +        return info;
@@ -24662,6 +24729,7 @@ index 0000000000..4d54fb0a8c
 +                                             const Shader::TextureDescriptor& td, u32 element) {
 +        ++draw_textures;
 +        last_resolve_scaled = false;
++        last_resolve_source = nullptr;
 +        static const bool white_bloom = [] {
 +            const char* t = std::getenv("KARTRECOMP_NATIVE_SIMPLE");
 +            return t && std::strstr(t, "whitebloom");
@@ -24783,6 +24851,8 @@ index 0000000000..4d54fb0a8c
 +                        info.sampler = pinned_lod ? GameSampler(handle, td.is_depth, true) : GameSampler(handle, td.is_depth);
 +                        last_resolve_scaled = img->scaled;
 +                        last_resolve_scale = img->scale;
++                        last_resolve_source = img;
++                        draw_needs_flush |= NoteSampled(img);
 +                        if (ScaleActive(img->wide)) draw_samples_wide = true;
 +                        ++textures_native;
 +                        return info;
@@ -24970,11 +25040,15 @@ index 0000000000..4d54fb0a8c
 +        if (it->second.ok && it->second.guest_size <= (4u << 20) && it->second.checked_frame != frames &&
 +            check_now) {
 +            it->second.checked_frame = frames;
-+            auto& now = tex_check_scratch; // kept between checks: no allocation and zero-fill per texture
-+            now.resize(it->second.guest_size);
-+            Core::NvnHost::ReadGpuMemory(it->second.gpu_address, now.data(), now.size());
-+            tex_check_bytes += now.size();
-+            if (HashBytes(now.data(), now.size()) == it->second.content_hash) {
++            const size_t size = it->second.guest_size;
++            const u8* now = Core::NvnHost::GpuMemoryInPlace(it->second.gpu_address, size);
++            if (!now) {
++                tex_check_scratch.resize(size); // kept between checks: no allocation and zero-fill per texture
++                Core::NvnHost::ReadGpuMemory(it->second.gpu_address, tex_check_scratch.data(), size);
++                now = tex_check_scratch.data();
++            }
++            tex_check_bytes += size;
++            if (HashBytes(now, size) == it->second.content_hash) {
 +                ++it->second.unchanged;
 +            } else {
 +                SampledTexture fresh = UploadTexture(tic);
@@ -29247,7 +29321,9 @@ index 0000000000..4d54fb0a8c
 +            const Command& c = *fc.cmd;
 +            switch (c.op) {
 +            case Op::SetRenderTargets:
-+                EndRendering();
++                // (The points where our own passes come in need everything finished.)
++                if ((ss_cmd && &c == ss_cmd) || (hud_cmd && &c == hud_cmd) || (tm_cmd && &c == tm_cmd)) EndRendering();
++                else EndPass();
 +                if (frame_parts > 1 && frame_part + 1 < frame_parts && draws_executed - part_draws_from >= kPartDraws && !dump_frame) SubmitPart();
 +                if (pass_timing) MarkPass(&c);
 +                NoteSceneTargets(st);
@@ -29777,9 +29853,10 @@ index 0000000000..4d54fb0a8c
 +                     ms(Profile::DrawTotal), ms(Profile::IndexScan), ms(Profile::PreDescriptors),
 +                     ms(Profile::Submit));
 +            LOG_INFO(Frontend, "nvn-host vulkan: per frame: upload reuse {:.0f}, descriptor set reuse {:.0f}, "
-+                     "game waited on renderer {:.2f} ms, commands {:.0f}, texture check {:.1f} MB, refreshed {:.1f}",
++                     "game waited on renderer {:.2f} ms, commands {:.0f}, texture check {:.1f} MB, refreshed {:.1f}, passes {:.0f} with {:.0f} barriers",
 +                     upload_cache_hits / 300.0, descriptor_cache_hits / 300.0, throttle_ns.exchange(0) / 300.0 / 1e6,
-+                     commands_seen / 300.0, tex_check_bytes / 300.0 / 1e6, textures_refreshed / 300.0);
++                     commands_seen / 300.0, tex_check_bytes / 300.0 / 1e6, textures_refreshed / 300.0, passes_begun / 300.0, pass_barriers / 300.0);
++            passes_begun = pass_barriers = 0;
 +            tex_check_bytes = 0;
 +            textures_refreshed = 0;
 +            if (fg_on) {
@@ -30058,6 +30135,7 @@ index 0000000000..4d54fb0a8c
 +    bool dump_frame = false;
 +    std::vector<std::pair<std::string, std::pair<u64, std::pair<u32, u32>>>> dumps;
 +    std::vector<Image*> pass_colors;
++    std::vector<u32> pass_color_levels;
 +    VkFormat pass_color_format = VK_FORMAT_UNDEFINED;
 +    Image* pass_depth = nullptr;
 +    std::vector<DrawState::BcCopy> pass_bc_copies;
@@ -30109,6 +30187,12 @@ index 0000000000..4d54fb0a8c
 +    u64 speculative_built = 0, speculation_misses = 0;
 +    std::set<std::string> traced_set;
 +    u32 pass_draws = 0, pass_index = 0;
++    u64 flush_serial = 1;                ///< counts barriers that cover everything drawn (Image::written, Image::sampled)
++    bool flush_pending = false;          ///< EndPass left out a pass's barrier
++    bool draw_needs_flush = false;       ///< the draw being set up reads what a pass wrote since the last barrier
++    std::vector<Image*> draw_sources;    ///< the render targets it reads
++    u64 pass_barriers = 0, passes_begun = 0; ///< log: per frame
++    Image* last_resolve_source = nullptr;  ///< ResolveTexture's last result reads this render target
 +    std::string dump_dir_name;
 +    int ds_logged = 0;
 +    VkImage dump_image = VK_NULL_HANDLE;
@@ -30394,6 +30478,7 @@ index 0000000000..4d54fb0a8c
 +    u32 cam_logs = 0;
 +    float timestamp_period = 1.0f;
 +    VkQueryPool mv_queries = VK_NULL_HANDLE;
++    const bool each_pass_barrier = [] { const char* v = std::getenv("KARTRECOMP_PASS_BARRIER"); return v && *v == 'e'; }(); // "each": after every pass
 +    const bool full_pass_barrier = [] { const char* v = std::getenv("KARTRECOMP_PASS_BARRIER"); return v && *v == 'f'; }();
 +    const bool pass_clears = [] { const char* v = std::getenv("KARTRECOMP_PASS_CLEARS"); return !(v && *v == '0'); }();
 +    const bool format_lists = [] { const char* v = std::getenv("KARTRECOMP_FORMAT_LISTS"); return !(v && *v == '0'); }();

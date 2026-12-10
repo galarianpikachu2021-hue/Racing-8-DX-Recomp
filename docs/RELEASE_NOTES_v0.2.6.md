@@ -17,6 +17,8 @@ Download: **Linux** `Racing_8_DX_Recomp-x86_64.AppImage` and **Windows** `KartRe
   remembers which parts of the game files it needs and reads them ahead while you are in the menus (from the second start on).
 - **Shaders are prepared again by themselves after a graphics driver update** (SteamOS brings them). Until now such an update threw
   the prepared shaders away and races stuttered until every effect had been seen once. Only for game version 4.0.1.
+- **4-player split-screen is smoother.** About once a second the whole game could stop for a moment on slower PCs, while a background task
+  of the game prepared the replay. That is fixed, and drawing needs less CPU and GPU time.
 - Less CPU work overall: the game's sound effects no longer run through slow software arithmetic while they process silence.
 
 ## HDR, redone (#61)

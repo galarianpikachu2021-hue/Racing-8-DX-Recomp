@@ -865,10 +865,10 @@ index 0000000000..378f8717d5
 +} // namespace KartLayout
 diff --git a/src/common/kart_native_fns.h b/src/common/kart_native_fns.h
 new file mode 100644
-index 0000000000..744b6ed3bf
+index 0000000000..b8249e83bd
 --- /dev/null
 +++ b/src/common/kart_native_fns.h
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,109 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: where the game functions that have host rewrites (core/arm/recomp/native_game_fns.cpp) start, found by their
 +// instruction pattern. Shared by the exporter (which keeps a hook check at their start, also inside hot regions) and the engine
@@ -908,7 +908,7 @@ index 0000000000..744b6ed3bf
 +}
 +
 +/// Functions known by their whole code: the rewrite copies the algorithm, so it may only stand in for exactly that code.
-+enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial, AreaAt };
++enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial };
 +struct Function {
 +    Id id;
 +    const char* name;
@@ -930,7 +930,6 @@ index 0000000000..744b6ed3bf
 +    {Id::DrawPart, "draw-part", {0xd10143ff, 0xf9000bf7}, 41, 0x75cb6a02060c812b},        // 0x5a1188
 +    {Id::BindTexture, "bind-texture", {0xa9bc5ff8, 0xa90157f6}, 63, 0xbf124b53e24e3865},  // 0x6296ac
 +    {Id::BindMaterial, "bind-material", {0xf81c0ff7, 0xa90157f6}, 38, 0xf35885b22679d580}, // 0xad0858
-+    {Id::AreaAt, "area-at", {0xf9412808, 0xb4000068}, 589, 0x2cef003adcea6017},         // 0x6b1d8c
 +};
 +
 +/// FNV-1a over the instructions with everything that depends on where code and data lie taken out: branch targets outside the
@@ -2691,7 +2690,7 @@ index 1a42742556..00842faedb 100644
          if (svc_mem_info.permission == Kernel::Svc::MemoryPermission::ReadExecute &&
              (svc_mem_info.state == Kernel::Svc::MemoryState::Code ||
 diff --git a/src/core/arm/recomp/arm_recomp.cpp b/src/core/arm/recomp/arm_recomp.cpp
-index 67a55424e9..aa72e6ad9a 100644
+index 67a55424e9..2aaec48202 100644
 --- a/src/core/arm/recomp/arm_recomp.cpp
 +++ b/src/core/arm/recomp/arm_recomp.cpp
 @@ -17,9 +17,19 @@
@@ -3103,7 +3102,7 @@ index 67a55424e9..aa72e6ad9a 100644
              const u64 key = process->GetProcessId() | (u64{1} << 63);
              if (!RecompGuardGen::IsActive(key)) {
                  impl->ActivateGuardGen(*process, key);
-@@ -1904,18 +2159,22 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1904,18 +2159,24 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          impl->in_fallback = false;
      }
      if (impl->in_fallback) {
@@ -3111,8 +3110,11 @@ index 67a55424e9..aa72e6ad9a 100644
          return RunFallback(thread);
      }
  
-     impl->interrupted.store(false, std::memory_order_relaxed);
+-    impl->interrupted.store(false, std::memory_order_relaxed);
++    // An interrupt asked for just before the thread got here counts: it was cleared unseen once, and since the scheduler asks only
++    // once, the game's replay thread then kept its core for its whole job while the main thread waited (a hitch every 64 frames).
      impl->ctx.halted = 0;
++    if (impl->interrupted.exchange(false, std::memory_order_acq_rel)) return HaltReason::BreakLoop;
  
 +    // native-perf: the FP-mode read (stmxcsr) was about 2% of the game thread when done on every dispatch. Only host
 +    // work can change the mode, so check after the places that run it: entry (above), a serviced SVC and a host hook.
@@ -3131,7 +3133,7 @@ index 67a55424e9..aa72e6ad9a 100644
          }
          impl->SampleDiagnostics(thread);
          if (impl->core_index < g_current_pcs.size()) {
-@@ -1929,6 +2188,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1929,6 +2190,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          // resumed, so clear it before continuing.
          if (impl->ctx.pending_svc != kNoPendingSvc) {
              impl->ctx.pending_svc = kNoPendingSvc;
@@ -3139,7 +3141,7 @@ index 67a55424e9..aa72e6ad9a 100644
          }
  
          // A recompiled image is keyed by each block's offset within its own
-@@ -1948,6 +2208,26 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1948,6 +2210,26 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          // computed it; without the predecessors there is no way to tell a bad
          // GOT read from a bad emitted branch.
          impl->trail[impl->trail_pos++ & (Impl::kTrail - 1)] = impl->ctx.pc;
@@ -3166,7 +3168,7 @@ index 67a55424e9..aa72e6ad9a 100644
  
          if (impl->ctx.pc == kUnresolvedImportTrap) {
              // Landed here via a BLR through a GOT/JUMP_SLOT slot patched by
-@@ -1968,13 +2248,82 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1968,13 +2250,82 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
              continue;
          }
  
@@ -3250,7 +3252,7 @@ index 67a55424e9..aa72e6ad9a 100644
          if (first_run) {
              LOG_INFO(Core_ARM, "First static lookup: pc={:#x}, covered={}", impl->ctx.pc,
                       block != nullptr);
-@@ -2246,9 +2595,21 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2246,9 +2597,21 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
                               "recomp: no JIT fallback available at PC {:#x}; thread cannot "
                               "continue",
                               impl->ctx.pc);
@@ -3273,7 +3275,7 @@ index 67a55424e9..aa72e6ad9a 100644
          }
  
          // Dump periodically: teardown is not guaranteed to run (the emulated
-@@ -2258,6 +2619,9 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2258,6 +2621,9 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          t_blocks.slot->n.store(seen, std::memory_order_relaxed);
          if ((seen & 0x3FFFFULL) == 0x3FFFFULL) {
              WriteRecompCoverageFile(FormatRecompCoverage());
@@ -3283,7 +3285,7 @@ index 67a55424e9..aa72e6ad9a 100644
              // Time-limited inside; teardown is not guaranteed, as above.
              RecompGaps::Flush(true, false);
          }
-@@ -2271,7 +2635,32 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2271,7 +2637,32 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          if (first_run) {
              LOG_INFO(Core_ARM, "Calling first signed static block at pc={:#x}", impl->ctx.pc);
          }
@@ -3316,7 +3318,7 @@ index 67a55424e9..aa72e6ad9a 100644
          if (early_dispatch < 64) {
              LOG_INFO(Core_ARM, "Early static return #{}: pc={:#x}, svc={}, halted={}",
                       early_dispatch, impl->ctx.pc, impl->ctx.pending_svc, impl->ctx.halted);
-@@ -2306,7 +2695,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2306,7 +2697,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
              impl->ctx.pending_svc = kNoPendingSvc;
              // Forward the guest instruction-cache operation to each CPU interface.
              for (size_t core = 0; core < Hardware::NUM_CPU_CORES; ++core) {
@@ -3325,7 +3327,7 @@ index 67a55424e9..aa72e6ad9a 100644
              }
              impl->ctx.pc += 4;
              impl->ctx.halted = 0;
-@@ -2350,7 +2739,8 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2350,7 +2741,8 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
                               unsupported_opcode, impl->ctx.pc);
                  return HaltReason::PrefetchAbort;
              }
@@ -3335,7 +3337,7 @@ index 67a55424e9..aa72e6ad9a 100644
          }
  
          if (impl->ctx.pending_svc != kNoPendingSvc) {
-@@ -2404,7 +2794,7 @@ HaltReason ArmRecomp::StepThread(Kernel::KThread* thread) {
+@@ -2404,7 +2796,7 @@ HaltReason ArmRecomp::StepThread(Kernel::KThread* thread) {
          const u64 address = impl->ctx.pending_svc;
          impl->ctx.pending_svc = kNoPendingSvc;
          for (size_t core = 0; core < Hardware::NUM_CPU_CORES; ++core) {
@@ -3344,7 +3346,7 @@ index 67a55424e9..aa72e6ad9a 100644
          }
          impl->ctx.pc += 4;
          impl->ctx.halted = 0;
-@@ -2537,3 +2927,55 @@ void ArmRecomp::RewindBreakpointInstruction() {
+@@ -2537,3 +2929,55 @@ void ArmRecomp::RewindBreakpointInstruction() {
  }
  
  } // namespace Core
@@ -6679,10 +6681,10 @@ index 0000000000..276599a0bb
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..44996cc66e
+index 0000000000..abe1742fdf
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,1415 @@
+@@ -0,0 +1,1308 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -7512,7 +7514,6 @@ index 0000000000..44996cc66e
 +struct DrawHelpers {
 +    u64 bind_slot = 0, stages = 0;             ///< bind-block: pointer to the pointer to nvnCommandBufferBindUniformBuffer; stage table
 +    u64 texture_slot = 0;                      ///< bind-texture: pointer to the pointer to nvnCommandBufferBindTexture
-+    u64 tls_slot = 0, tls_getter = 0;          ///< area-at: pointer to its nn::os thread slot number; pointer to GetTlsValue
 +    u64 material_slot = 0, handle_slot = 0;    ///< bind-material: the same for nvnCommandBufferBindTexture and nvnDeviceGetTextureHandle
 +    u64 draw_slot = 0, modes = 0, types = 0;   ///< draw-elements: the same for its draw call; primitive and index type tables
 +} g_draw;
@@ -7750,99 +7751,6 @@ index 0000000000..44996cc66e
 +    return true;
 +}
 +
-+/// bool area_at(areas, out, const float point[3]): which lighting area the point is in (boxes in a list). Mostly it is in none; that
-+/// answer is given here, four numbers at a time, and the game's code runs when the point is in a box (or anything is unusual: every
-+/// comparison is made with the same roundings, and one with a NaN counts as "not outside" like the game's).
-+struct AreaMiss {
-+    bool known = false;
-+    u64 hits = 0;       ///< the calling thread's hit list, to be emptied (0: none)
-+};
-+bool AbsAbove(__m128 value, __m128 limit) { ///< any of the first three lanes: |value| > limit
-+    const __m128 abs = _mm_andnot_ps(_mm_set1_ps(-0.0f), value);
-+    return (_mm_movemask_ps(_mm_cmpgt_ps(abs, limit)) & 7) != 0;
-+}
-+AreaMiss PlanArea(const u64* x) {
-+    const u8* const base = Arena();
-+    const u64 areas = x[0], point = x[2];
-+    if (!base || !g_draw.tls_slot || !InArena(areas, 0x318) || !InArena(point, 16)) return {};
-+    const u64 list = Load<u64>(base, areas + 0x250);
-+    const u32 flags = Load<u32>(base, areas + 0x264);
-+    if (list == 0 || !(flags & 0x10000)) return {.known = true};
-+    if (!InArena(list, 0x6C)) return {};
-+    const u32 count = Load<u16>(base, list + 0x6A);
-+    const __m128 p = _mm_loadu_ps(reinterpret_cast<const float*>(base + point)); // x y z _
-+    if (!(flags & 0x20000)) {
-+        // Upright boxes: centre and half size, by way of each area's entry.
-+        const u64 entries = Load<u64>(base, list + 0x30);
-+        if (count && !InArena(entries, u64{count} * 0x70)) return {};
-+        for (u32 i = 0; i < count; ++i) {
-+            const u64 entry = entries + u64{i} * 0x70, owner = Load<u64>(base, entry + 0x20);
-+            if (!InArena(owner, 0x36)) return {};
-+            const u64 box = Load<u64>(base, entry + 0x40) + u64{Load<u16>(base, owner + 0x34)} * 0x18;
-+            if (!InArena(box, 0x1C)) return {};
-+            const __m128 centre = _mm_loadu_ps(reinterpret_cast<const float*>(base + box));
-+            const __m128 half = _mm_loadu_ps(reinterpret_cast<const float*>(base + box + 12));
-+            if (!AbsAbove(_mm_sub_ps(p, centre), half)) return {};
-+        }
-+        return {.known = true};
-+    }
-+    // Turned boxes: three planes and their limits. The threads' hit lists: this thread's number is in one of its nn::os slots.
-+    const u64 slot_at = Load<u64>(base, g_draw.tls_slot), getter_at = Load<u64>(base, g_draw.tls_getter), thread = x[105]; // tpidrro_el0
-+    static constexpr u32 kGetter[] = {0xD53BD068, 0xF940FD08, 0x8B204D08, 0xF9404500, 0xD65F03C0}; // [[tpidrro + 0x1f8] + slot * 8 + 0x88]
-+    static std::atomic<u64> known_getter{0};
-+    if (getter_at != known_getter.load(std::memory_order_relaxed)) [[unlikely]] {
-+        if (!InArena(getter_at, sizeof(kGetter)) || std::memcmp(base + getter_at, kGetter, sizeof(kGetter)) != 0) return {};
-+        known_getter.store(getter_at, std::memory_order_relaxed);
-+    }
-+    if (!InArena(slot_at, 4) || !InArena(thread, 0x200)) return {};
-+    const u64 os_thread = Load<u64>(base, thread + 0x1F8), value_at = os_thread + u64{Load<u32>(base, slot_at)} * 8 + 0x88;
-+    if (!InArena(value_at, 8)) return {};
-+    const u64 value = Load<u64>(base, value_at);
-+    const s32 number = static_cast<s32>(static_cast<u32>(value) - 1);
-+    if (value == 0 || number < 0 || static_cast<u32>(number) >= Load<u32>(base, areas + 0x308)) return {};
-+    AreaMiss miss{.known = true, .hits = Load<u64>(base, areas + 0x310) + static_cast<u64>(number) * 0x220};
-+    if (!InArena(miss.hits, 0x18)) return {};
-+    const u32 boxes = Load<u32>(base, areas + 0x2F8);
-+    const u64 first = Load<u64>(base, areas + 0x300);
-+    if (count && !InArena(first, u64{std::max(boxes, 1u)} * 0x3C + 4)) return {};
-+    const __m128 px = _mm_shuffle_ps(p, p, 0x00), py = _mm_shuffle_ps(p, p, 0x55), pz = _mm_shuffle_ps(p, p, 0xAA);
-+    for (u32 i = 0; i < count; ++i) {
-+        const float* const box = reinterpret_cast<const float*>(base + first + (i < boxes ? u64{i} * 0x3C : 0));
-+        __m128 a = _mm_loadu_ps(box), b = _mm_loadu_ps(box + 4), c = _mm_loadu_ps(box + 8), d = _mm_setzero_ps();
-+        const __m128 raw = _mm_loadu_ps(box + 12);
-+        _MM_TRANSPOSE4_PS(a, b, c, d);
-+        const __m128 distance = _mm_add_ps(d, _mm_add_ps(_mm_add_ps(_mm_mul_ps(a, px), _mm_mul_ps(b, py)), _mm_mul_ps(c, pz)));
-+        if (!AbsAbove(distance, raw)) return {};
-+    }
-+    return miss;
-+}
-+bool AreaAt(void* raw) {
-+    u64* const x = static_cast<u64*>(raw);
-+    const AreaMiss miss = PlanArea(x);
-+    if (!miss.known) return false;
-+    if (miss.hits) {
-+        // The hits of the call before go back to the free chain.
-+        u8* const base = Arena();
-+        const s32 count = Load<s32>(base, miss.hits);
-+        const u64 nodes = Load<u64>(base, miss.hits + 8);
-+        if (count > 0) {
-+            if (!InArena(nodes, static_cast<u64>(count) * 8)) return false;
-+            u64 chain = Load<u64>(base, miss.hits + 0x10);
-+            for (s32 i = 0; i < count; ++i) {
-+                const u64 node = Load<u64>(base, nodes + static_cast<u64>(i) * 8);
-+                if (!InArena(node, 8)) return false;
-+                std::memcpy(base + node, &chain, 8);
-+                chain = node;
-+            }
-+            std::memcpy(base + miss.hits + 0x10, &chain, 8);
-+        }
-+        std::memset(base + miss.hits, 0, 4);
-+    }
-+    x[0] = 0;
-+    x[32] = x[30];
-+    return true;
-+}
-+
 +/// void view(object, u64 out[2]): the address of the object's buffer, then 0.
 +bool PlanView(const u64* x, u64& address) {
 +    const u8* const base = Arena();
@@ -7885,12 +7793,6 @@ index 0000000000..44996cc66e
 +                                        : NvnHost::RecordedBindIs(plan.cmdbuf, before + i, plan.stage[i], plan.slot[i], plan.address, plan.size));
 +            WholeReport(index, same, after - before, plan.count);
 +        });
-+    } else if constexpr (block == &AreaAt) {
-+        const AreaMiss miss = PlanArea(ctx.x);
-+        if (!miss.known) return left();
-+        RecompHooks::TrapReturn(ctx, [index, miss](RecompHooks::HookContext& ret) {
-+            WholeReport(index, static_cast<u32>(ret.x[0]) == 0 && (!miss.hits || Load<u32>(Arena(), miss.hits) == 0), ret.x[0], 0);
-+        });
 +    } else if constexpr (block == &BindMaterial) {
 +        MaterialBinds plan;
 +        if (!PlanMaterial(ctx.x, plan)) return left();
@@ -7928,11 +7830,6 @@ index 0000000000..44996cc66e
 +    if (id == KartNativeFns::Id::BindTexture) {
 +        return set(g_draw.texture_slot, DecodeSlot(image, at + 0x34, at + 0x38)) &&
 +               DecodeSlot(image, at + 0x68, at + 0x6C) + load_base == g_draw.texture_slot && DecodeSlot(image, at + 0x94, at + 0x98) + load_base == g_draw.texture_slot;
-+    }
-+    if (id == KartNativeFns::Id::AreaAt) {
-+        // Its slot number is behind the pointer at (page, offset); GetTlsValue behind its import stub (adrp x16; ldr x17).
-+        const size_t stub = DecodeCall(image, at + 0x50);
-+        return set(g_draw.tls_slot, DecodeSlot(image, at + 0x38, at + 0x3C)) && set(g_draw.tls_getter, DecodeSlot(image, stub, stub + 4));
 +    }
 +    if (id == KartNativeFns::Id::BindMaterial) {
 +        // Its three callees must be the known ones: texture by index, "handle, then bind", and bind-texture.
@@ -7978,7 +7875,6 @@ index 0000000000..44996cc66e
 +        case KartNativeFns::Id::DrawPart: handler = DrawHelperHook<DrawPart>; break;
 +        case KartNativeFns::Id::BindTexture: handler = DrawHelperHook<BindTexture>; break;
 +        case KartNativeFns::Id::BindMaterial: handler = DrawHelperHook<BindMaterial>; break;
-+        case KartNativeFns::Id::AreaAt: handler = DrawHelperHook<AreaAt>; break;
 +        }
 +        if (!LocateDraw(image, load_base, hit.fn->id, hit.offset)) {
 +            LOG_INFO(Core_ARM, "native {}: the code around it is not as expected; the game's code runs", hit.fn->name);
@@ -7995,7 +7891,6 @@ index 0000000000..44996cc66e
 +                                           : hit.fn->id == KartNativeFns::Id::DrawPart     ? DrawPart
 +                                           : hit.fn->id == KartNativeFns::Id::BindTexture  ? BindTexture
 +                                           : hit.fn->id == KartNativeFns::Id::BindMaterial ? BindMaterial
-+                                           : hit.fn->id == KartNativeFns::Id::AreaAt       ? AreaAt
 +                                                                                           : nullptr;
 +        if (!verify && block) RecompHooks::InstallBlock(load_base + hit.offset, block);
 +        names += fmt::format(" {}@{:#x}", hit.fn->name, hit.offset);
@@ -28571,10 +28466,10 @@ index 0000000000..b5a824350a
 +} // namespace Kernel::NativeServices
 diff --git a/src/core/hle/kernel/native_game.cpp b/src/core/hle/kernel/native_game.cpp
 new file mode 100644
-index 0000000000..0935668297
+index 0000000000..1d09f82142
 --- /dev/null
 +++ b/src/core/hle/kernel/native_game.cpp
-@@ -0,0 +1,428 @@
+@@ -0,0 +1,436 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/hle/kernel/native_game.h"
 +
@@ -28657,6 +28552,11 @@ index 0000000000..0935668297
 +        // console (each thread has its own runner, so the runner's own "last thread" check never sees the switch).
 +        if (running[static_cast<size_t>(core) % running.size()].exchange(cpu, std::memory_order_acq_rel) != cpu)
 +            process.GetExclusiveMonitor().ClearExclusive(static_cast<size_t>(core));
++        // From here on Interrupt(core) finds this runner. A request to yield made before went to the runner of the thread before it, and
++        // is not made again: honour it now. (The scheduler sets its request first and then looks up the runner; here it is the other
++        // way round, so one of the two always sees the other.)
++        std::atomic_thread_fence(std::memory_order_seq_cst);
++        if (scheduler && t.sched && scheduler->PreemptRequested(t.sched.get())) return -1;
 +        Core::ArmRecomp::SetNativeThreadToken(&t);
 +        Svc::ThreadContext ctx;
 +        static_assert(sizeof(ctx) == sizeof(t.ctx));
@@ -28673,6 +28573,7 @@ index 0000000000..0935668297
 +        }
 +        return -1;
 +    }
++    void SetScheduler(const CoreScheduler* s) { scheduler = s; }
 +    void Interrupt(int core) override {
 +        if (auto* cpu = running[static_cast<size_t>(core) % running.size()].load(std::memory_order_acquire)) cpu->SignalInterrupt(nullptr);
 +    }
@@ -28718,6 +28619,7 @@ index 0000000000..0935668297
 +
 +    Core::System& system;
 +    KProcess& process;
++    const CoreScheduler* scheduler = nullptr;
 +    std::mutex lock;
 +    std::vector<std::unique_ptr<Core::ArmRecomp>> runners;
 +    std::array<std::atomic<Core::ArmInterface*>, Core::Hardware::NUM_CPU_CORES> running{};
@@ -28891,6 +28793,7 @@ index 0000000000..0935668297
 +    } // !prepared
 +    st->scheduler = std::make_unique<CoreScheduler>(4, true); // each thread has its own runner: moves wait for its yield
 +    st->executor = std::make_unique<RecompExecutor>(system, process);
++    st->executor->SetScheduler(st->scheduler.get());
 +    st->scheduler->SetPreemptCallback([exec = st->executor.get()](CoreScheduler::Thread* t) { exec->Interrupt(t->Core()); });
 +
 +    GameKernel::Config cfg;
@@ -109809,10 +109712,10 @@ index a7dc92a2e3..6a761feb42 100644
                      "Attempted to read input state, but applet resource is not initialized!");
 diff --git a/src/core/nvn_host/nvn_host.cpp b/src/core/nvn_host/nvn_host.cpp
 new file mode 100644
-index 0000000000..f446ba0244
+index 0000000000..3db397ef9b
 --- /dev/null
 +++ b/src/core/nvn_host/nvn_host.cpp
-@@ -0,0 +1,2235 @@
+@@ -0,0 +1,2240 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/nvn_host/nvn_host.h"
 +#include "common/settings.h"
@@ -109838,6 +109741,7 @@ index 0000000000..f446ba0244
 +#include <tuple>
 +#include <thread>
 +#include <unordered_map>
++#include <utility>
 +
 +#include "common/fs/path_util.h"
 +#include <atomic>
@@ -110438,43 +110342,38 @@ index 0000000000..f446ba0244
 +    }
 +}
 +
-+bool ReadGpu(State& s, u64 gpu, void* out, size_t size, bool /*lock_held*/ = false) {
++/// The pool range that holds a GPU address, or null. Valid until the thread's next call.
++const State::Range* FindRange(State& s, u64 addr) {
 +    // A few recent hits per thread; otherwise a binary search under a shared lock.
 +    // Ranges never move once a pool is initialized.
 +    thread_local std::array<State::Range, 8> recent{};
 +    thread_local u32 next_slot = 0;
++    for (const auto& r : recent) {
++        if (r.size && addr >= r.base && addr < r.base + r.size) return &r;
++    }
++    std::shared_lock lock{s.range_lock};
++    auto it = std::upper_bound(s.ranges.begin(), s.ranges.end(), addr, [](u64 a, const State::Range& r) { return a < r.base; });
++    // Mappings can nest: look back a few ranges for one that contains addr.
++    for (int back = 0; back < 16 && it != s.ranges.begin(); ++back) {
++        --it;
++        if (addr < it->base + it->size) {
++            State::Range& slot = recent[next_slot];
++            next_slot = (next_slot + 1) % recent.size();
++            slot = *it;
++            return &slot;
++        }
++    }
++    return nullptr;
++}
++
++bool ReadGpu(State& s, u64 gpu, void* out, size_t size, bool /*lock_held*/ = false) {
 +    Core::System* system = s.system_ptr.load(std::memory_order_acquire);
 +    auto* dst = static_cast<u8*>(out);
 +    bool first_mapped = false;
 +    size_t done = 0;
 +    while (done < size) {
 +        const u64 addr = gpu + done;
-+        const State::Range* hit = nullptr;
-+        for (const auto& r : recent) {
-+            if (r.size && addr >= r.base && addr < r.base + r.size) {
-+                hit = &r;
-+                break;
-+            }
-+        }
-+        State::Range found{};
-+        if (!hit) {
-+            std::shared_lock lock{s.range_lock};
-+            auto it = std::upper_bound(s.ranges.begin(), s.ranges.end(), addr,
-+                                       [](u64 a, const State::Range& r) { return a < r.base; });
-+            // Mappings can nest: look back a few ranges for one that contains addr.
-+            for (int back = 0; back < 16 && it != s.ranges.begin(); ++back) {
-+                --it;
-+                if (addr < it->base + it->size) {
-+                    found = *it;
-+                    break;
-+                }
-+            }
-+            if (found.size) {
-+                recent[next_slot] = found;
-+                next_slot = (next_slot + 1) % recent.size();
-+                hit = &found;
-+            }
-+        }
++        const State::Range* const hit = FindRange(s, addr);
 +        if (!hit || !system) {
 +            std::memset(dst + done, 0, size - done);
 +            break;
@@ -111795,6 +111694,15 @@ index 0000000000..f446ba0244
 +    return ReadGpu(S(), gpu_address, out, size, true);
 +}
 +
++const u8* GpuMemoryInPlace(u64 gpu_address, size_t size) {
++    auto& s = S();
++    Core::System* const system = s.system_ptr.load(std::memory_order_acquire);
++    const State::Range* const hit = FindRange(s, gpu_address);
++    if (!system || !hit || size > hit->base + hit->size - gpu_address) return nullptr;
++    // The const overload: the other one reports the pages as about to be written.
++    return std::as_const(system->ApplicationMemory()).GetSpan(hit->storage + (gpu_address - hit->base), size);
++}
++
 +bool ReadGpuMemory(u64 gpu_address, void* out, size_t size) {
 +    const bool ok = ReadGpu(S(), gpu_address, out, size);
 +    if (!ok && KartRe::Enabled()) {
@@ -112050,10 +111958,10 @@ index 0000000000..f446ba0244
 +} // namespace Core::NvnHost
 diff --git a/src/core/nvn_host/nvn_host.h b/src/core/nvn_host/nvn_host.h
 new file mode 100644
-index 0000000000..2fa3d906aa
+index 0000000000..92cd02c8c3
 --- /dev/null
 +++ b/src/core/nvn_host/nvn_host.h
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,326 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: nvn-host, the native NVN implementation (shadow stage).
 +//
@@ -112331,6 +112239,8 @@ index 0000000000..2fa3d906aa
 +
 +/// Reads guest memory by GPU address (through the memory pools). Thread-safe.
 +bool ReadGpuMemory(u64 gpu_address, void* out, size_t size);
++/// The same memory where it lies, without a copy; null when it is not all in one piece. The game may write to it at any time.
++const u8* GpuMemoryInPlace(u64 gpu_address, size_t size);
 +
 +/// Same, for use only inside Backend::Submit / Backend::Present (the model lock
 +/// is already held there). Lets a backend snapshot data the game will overwrite.

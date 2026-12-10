@@ -341,3 +341,44 @@ shader cache off, storage slowed to a memory card (95 MB/s, 600 us) or eMMC (250
   in that mode): the result is the same.
 - Still there: about 215 ms for a course's first frame, shown behind the loading screen; a character or item effect whose shader is
   not in the list compiles once (16 ms here).
+
+
+## 4-player split-screen at 1080p (2026-12-09/10)
+
+Goal: a steady 60 fps on a Steam Deck LCD. **Simulated, not run on a Deck**: 4 CPUs of the desktop held at 1.9 GHz, the GPU (RX 9070) at
+its lowest clock (about 500 MHz), 150cc, High, game version 4.0.1 with `split60`. CT 22 and CT 24 are CTGP tracks (the heaviest found),
+cup 3 a normal one.
+
+**The hitch every 64 frames.** Average frame rates hid it: capped at 60 a race ran at 60.00 fps, but once a second a frame took about
+30 ms. Every 64 frames a background thread of the game thins out the last second of kart movement for the replay (17 ms of work at this
+clock). It has a lower priority than the main thread, but ran on one of the game's virtual cores until it was done, while the thread it
+had displaced held a lock the two others wait for. Cause: the scheduler's request to give the core back got lost when it came while the
+thread was just starting to run (`RunThread` cleared the flag on entry, or the request went to the runner of the thread before it), and it
+is made only once. Fixed in `ArmRecomp::RunThread` and `RecompExecutor::Run`. Frames 2,200 to 5,200, one run each:
+
+| 4 players | over 25 ms before | after | slowest before | after |
+|---|---|---|---|---|
+| CT 22 | 34 | 1 | 36 ms | 28 ms |
+| CT 24 | 14 | 0 | 32 ms | 24 ms |
+| cup 3 | 22 | 0 | 29 ms | 20 ms |
+
+A second run of CT 22 and CT 24 with the fix had 2 and 0. Single player had none before or after.
+
+**Game thread** (uncapped, ms per frame; three alternating runs each):
+
+| | CT 22 | CT 24 |
+|---|---|---|
+| start of the night | about 15.9 | 13.6 / 12.8 / 15.7 by section |
+| 64-byte draw commands, repeated state skipped, direct calls | 14.8 | 12.9 / 12.5 / 15.0 |
+| no global lock on the draw path, program lookup by address, `bind-material` | 13.8 | 11.9 / 11.3 / 13.7 |
+
+**GPU**: a barrier followed every render pass (about 260 in a frame). Now `EndPass` puts it off until a draw reads, or a pass draws into,
+something used since the last barrier, per mip level (`FlushPasses`, `NoteSampled`, `UsedSinceFlush` in `vk_shadow_backend.cpp`): about 150
+are left. GPU busy time per frame, as the kernel counts it: 6.36 -> 5.77 ms (CT 24), 6.81 -> 5.92 ms (CT 22).
+`KARTRECOMP_PASS_BARRIER=each` (after every pass) and `=full` switch back. High, Low and Ultra cost the same there, and 720p only 8% less:
+most of it is work per draw, not per pixel. How that carries over to a Deck's GPU (fewer units, higher clock, slower memory) is not known.
+
+**Tried and left out** (correct, but no gain in 3 to 4 alternating runs): native versions of the draw list's sort and of the lighting-area
+test, fetching the draw list's objects ahead, ending a block chain early on a yield request.
+
+Tools: `KARTRECOMP_FRAME_TRACE=<first frame>,<frames>` prints one line per frame (stderr).
