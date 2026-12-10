@@ -42,6 +42,11 @@ Status as of v0.2.5 preparation (2026-11-28). Done items are kept short; open it
   with a clear message instead, and firmware 23.0.0 with matching keys runs.
 
 ## Performance
+- **Adjustable frame rate** (stretch goal, 2026-12-09): pick any rate as in a PC game, with the game really drawing that often, not generated
+  frames. The game advances one step per picture and counts its timers in whole frames (docs/FRAMERATE.md), so there is no single value to
+  change. The way there: keep the game's 60 steps a second and make drawing independent of them, from native versions of the parts that
+  hand the scene to the renderer (object and bone matrices, cameras, particles), drawn between the last two steps. Each such part that
+  becomes native for speed is also a piece of this.
 - Windows: frame pacing on some PCs (#14, #20): shader-compile stalls at load, CPU time in the recompiled code.
 - Split-screen with 2+ players drops to about 30 fps on some PCs.
 - Load-time pipeline stalls (about 3 s at startup, 220-400 ms at race load).

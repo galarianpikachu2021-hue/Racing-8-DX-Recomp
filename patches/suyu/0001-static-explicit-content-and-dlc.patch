@@ -18749,10 +18749,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..e8d5854de9
+index 0000000000..07e7bbfe8c
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,11646 @@
+@@ -0,0 +1,11752 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_tune_sites.h"
 +#include "suyu_cmd/native_gpu/vk_shadow_backend.h"
@@ -18812,6 +18812,7 @@ index 0000000000..e8d5854de9
 +#include <fmt/format.h>
 +#include "common/kart_re_log.h"
 +#include "common/cityhash.h"
++#include "kart_runtime/draw_tables.h"
 +#include "common/settings.h"
 +#include "common/fs/path_util.h"
 +#include "common/logging/log.h"
@@ -19461,6 +19462,49 @@ index 0000000000..e8d5854de9
 +    std::condition_variable cv, done_cv;
 +};
 +
++/// Takes what a drawn frame held (its command lists: tens of thousands of commands) and frees it on a thread of its own.
++class FrameBin {
++public:
++    using Lists = std::vector<Core::NvnHost::CommandList>;
++    ~FrameBin() {
++        {
++            std::scoped_lock lock{m};
++            stop = true;
++        }
++        cv.notify_all();
++        if (worker.joinable()) worker.join();
++    }
++    void Put(Lists&& lists) {
++        if (lists.empty()) return;
++        {
++            std::scoped_lock lock{m};
++            if (!worker.joinable()) worker = std::thread([this] { Work(); });
++            full.push_back(std::move(lists));
++        }
++        cv.notify_all();
++    }
++
++private:
++    void Work() {
++        KrPlatform::SetCurrentThreadName("NativeFree");
++        std::unique_lock lock{m};
++        while (true) {
++            cv.wait(lock, [this] { return stop || !full.empty(); });
++            if (full.empty()) return;
++            std::vector<Lists> now;
++            now.swap(full);
++            lock.unlock();
++            now.clear();
++            lock.lock();
++        }
++    }
++    std::mutex m;
++    std::condition_variable cv;
++    std::vector<Lists> full;
++    bool stop = false;
++    std::thread worker;
++};
++
 +class SnapshotBuffer {
 +public:
 +    size_t size() const { return used; }
@@ -19721,6 +19765,8 @@ index 0000000000..e8d5854de9
 +        int lut_state = 0;                          ///< 0 not tried, 1 module_lut made, -1 not a colour-table shader
 +        u32 code_size = 0;     ///< recorder only: size at +4 of the prefix, 0 when unknown
 +        std::string code_sha1; ///< recorder only: of [data + 0x30, data + 0x30 + code_size) as translated
++        u32 generic_inputs = 0; ///< vertex stage: one bit per generic input it reads (GenericInputs), when known
++        bool generic_inputs_known = false;
 +    };
 +    std::vector<Stage> stages;
 +    std::vector<DescriptorRef> descriptors;
@@ -19739,7 +19785,6 @@ index 0000000000..e8d5854de9
 +    std::vector<std::array<u32, 5>> record_answers;
 +};
 +
-+/// Vertex buffers up to this size are captured at submit (dynamic per-frame data).
 +
 +/// Graphics stages' driver cbuf 0: storage buffer descriptors start here.
 +constexpr u64 kStorageDescriptorBase = 0x110;
@@ -20617,6 +20662,7 @@ index 0000000000..e8d5854de9
 +            }
 +            idle_cv.notify_all();
 +            const auto t_start = std::chrono::steady_clock::now();
++            frame.commands = std::move(spare_commands);
 +            ExpandCommands(frame);
 +            Render(frame);
 +            // KARTRECOMP_RENDER_PAD_MS=<ms>: experiment, makes every frame take that much longer on the render thread.
@@ -20643,6 +20689,9 @@ index 0000000000..e8d5854de9
 +                         ms(std::chrono::steady_clock::now() - t_start), frame.guest_draws);
 +            }
 +            last_queued = frame.queued;
++            spare_commands = std::move(frame.commands);
++            spare_commands.clear();
++            frame_bin.Put(std::move(frame.lists));
 +        }
 +        Shutdown();
 +    }
@@ -22022,10 +22071,9 @@ index 0000000000..e8d5854de9
 +        // once, at record time): particles and effects reuse one vertex buffer and
 +        // one set of constants for hundreds of draws, so upload each range once.
 +        const u64 cache_key = gpu * 0x9E3779B97F4A7C15ULL ^ size;
-+        if (const auto it = upload_cache.find(cache_key);
-+            it != upload_cache.end() && it->second.gpu == gpu && it->second.size == size && it->second.offset % align == 0) {
++        if (const UploadEntry* const it = upload_cache.Find(cache_key); it && it->gpu == gpu && it->size == size && it->offset % align == 0) {
 +            ++upload_cache_hits;
-+            return it->second.offset;
++            return it->offset;
 +        }
 +        upload_bytes += size;
 +        const auto offset = Allocate(std::max<u64>(size, 4), align);
@@ -22043,7 +22091,33 @@ index 0000000000..e8d5854de9
 +                KartRe::Log("unmapped read gpu={:#x} size={:#x}", gpu, size);
 +            }
 +        }
-+        upload_cache[cache_key] = {gpu, size, *offset};
++        upload_cache.Put(cache_key, {gpu, size, *offset});
++        return offset;
++    }
++
++    /// A vertex buffer's first `size` bytes for this frame. Draws use different lengths of one buffer (by their highest index), and a
++    /// shorter one is part of a longer one: the first use in a frame copies the most the buffer needed in the last frame (never past
++    /// `limit`, the size it was bound with; 0 = unknown), so all of them share that copy. KARTRECOMP_VERTEX_SHARE=0: one per length.
++    std::optional<u64> UploadVertices(u64 gpu, u64 size, u64 limit) {
++        static const bool share = [] { const char* v = std::getenv("KARTRECOMP_VERTEX_SHARE"); return !(v && *v == '0'); }();
++        if (!share) return UploadGpu(gpu, size, 16, true);
++        VertexCopy& copy = vertex_copies[gpu];
++        if (copy.frame == flight_no && copy.size >= size) {
++            copy.needed = std::max(copy.needed, size);
++            ++upload_cache_hits;
++            return copy.offset;
++        }
++        if (copy.frame != flight_no) {
++            copy.before = copy.frame + 1 == flight_no ? copy.needed : 0;
++            copy.needed = 0;
++        }
++        const u64 whole = std::max(size, std::min(copy.before, limit));
++        const auto offset = UploadGpu(gpu, whole, 16, true);
++        if (!offset) return std::nullopt;
++        copy.frame = flight_no;
++        copy.offset = *offset;
++        copy.size = whole;
++        copy.needed = std::max(copy.needed, size);
 +        return offset;
 +    }
 +
@@ -22219,6 +22293,13 @@ index 0000000000..e8d5854de9
 +        return out;
 +    }
 +
++    static u32 GenericInputs(const Shader::Info& info) {
++        u32 bits = 0;
++        for (u32 i = 0; i < 32; ++i)
++            if (info.loads.Generic(i)) bits |= 1u << i;
++        return bits;
++    }
++
 +    /// `out` keeps its capacity: Draw() calls this once per draw.
 +    static void ComputeVertexLayoutInto(const ProgramEntry::Stage& vs, const DrawState& st, VertexLayout& out) {
 +        out.attrs.clear();
@@ -22230,10 +22311,10 @@ index 0000000000..e8d5854de9
 +        std::array<s32, 16> stream_binding;
 +        stream_binding.fill(-1);
 +        s32 zero_binding = -1;
-+        for (u32 i = 0; i < 32; ++i) {
-+            if (!vs.info.loads.Generic(i)) {
-+                continue;
-+            }
++        u32 inputs = vs.generic_inputs;
++        if (!vs.generic_inputs_known) inputs = GenericInputs(vs.info);
++        for (; inputs; inputs &= inputs - 1) {
++            const u32 i = static_cast<u32>(std::countr_zero(inputs));
 +            const u32 word = i < st.attribs.size() ? st.attribs[i] : 0;
 +            const u32 stream = word & 0x1F;
 +            const u32 offset = (word >> 7) & 0x3FFF;
@@ -22469,6 +22550,7 @@ index 0000000000..e8d5854de9
 +                // pipelines (keys start with the entry's address). Kept alive
 +                // until shutdown since an in-flight frame may still use them.
 +                const ProgramEntry* old = &it->second;
++                pipeline_memo.Clear();
 +                for (auto p = pipelines.begin(); p != pipelines.end();) {
 +                    if (p->first.size() >= sizeof(old) && std::memcmp(p->first.data(), &old, sizeof(old)) == 0) {
 +                        retired_pipelines.push_back(p->second);
@@ -22497,7 +22579,8 @@ index 0000000000..e8d5854de9
 +        std::vector<u64> bound, checked;
 +        std::vector<std::pair<std::vector<u64>, TextureTable>> jobs;
 +        std::set<std::vector<u64>> queued;
-+        std::set<u32> seen_ids;
++        if (seen_ids.empty()) seen_ids.resize(1u << 20);
++        ++seen_ids_frame;
 +        std::set<u64> tex_keys;
 +        std::vector<std::pair<u64, Tegra::Texture::TICEntry>> tex_jobs;
 +        for (const FrameCommand& fc : frame.commands) {
@@ -22511,7 +22594,7 @@ index 0000000000..e8d5854de9
 +                    if (textures[c.stage][c.index] == c.handle) break;
 +                    textures[c.stage][c.index] = c.handle;
 +                }
-+                if (c.handle && seen_ids.insert(static_cast<u32>(c.handle & 0xFFFFF)).second) {
++                if (c.handle && std::exchange(seen_ids[c.handle & 0xFFFFF], seen_ids_frame) != seen_ids_frame) {
 +                    QueueTexturePrefetch(static_cast<u32>(c.handle & 0xFFFFF), tex_jobs, tex_keys);
 +                }
 +                break;
@@ -22926,6 +23009,7 @@ index 0000000000..e8d5854de9
 +        plci.pushConstantRangeCount = 1;
 +        plci.pPushConstantRanges = &push;
 +        vk.vkCreatePipelineLayout(device, &plci, nullptr, &entry.layout);
++        for (auto& s : entry.stages) s.generic_inputs = GenericInputs(s.info), s.generic_inputs_known = true;
 +        entry.ok = true;
 +        return entry;
 +    }
@@ -23222,9 +23306,16 @@ index 0000000000..e8d5854de9
 +                           const std::vector<VkVertexInputAttributeDescription>& attrs,
 +                           const std::vector<VkVertexInputBindingDescription>& binds) {
 +        Profile::Scope ps{prof, Profile::Pipelines};
-+        std::string& key = draw_pipeline_key; // keeps its capacity: this runs once per draw
++        KartRuntime::DrawTables::KeyBytes bytes; // the same key, looked up without a string
++        PipelineKeyInto(bytes, prog, st, topology, attrs, binds);
++        const u64 hash = bytes.Hash();
++        if (state_memo && bytes.Fits()) {
++            if (const VkPipeline* const known = pipeline_memo.Find(bytes, hash)) return *known;
++        }
++        std::string& key = draw_pipeline_key;
 +        PipelineKeyInto(key, prog, st, topology, attrs, binds);
 +        if (const auto it = pipelines.find(key); it != pipelines.end()) {
++            if (bytes.Fits() && it->second) pipeline_memo.Put(bytes, hash, it->second);
 +            return it->second;
 +        }
 +        pipeline_missed = true;
@@ -23326,7 +23417,8 @@ index 0000000000..e8d5854de9
 +        return key;
 +    }
 +
-+    static void PipelineKeyInto(std::string& key, const ProgramEntry& prog, const DrawState& st, VkPrimitiveTopology topology,
++    template <typename Key>
++    static void PipelineKeyInto(Key& key, const ProgramEntry& prog, const DrawState& st, VkPrimitiveTopology topology,
 +                                const std::vector<VkVertexInputAttributeDescription>& attrs,
 +                                const std::vector<VkVertexInputBindingDescription>& binds) {
 +        key.clear();
@@ -23724,12 +23816,12 @@ index 0000000000..e8d5854de9
 +        // The same index list again in this frame (the other views of split-screen, shadow maps, the depth pass): its copy and its
 +        // highest vertex are known. KARTRECOMP_INDEX_CACHE=0: off.
 +        const u64 index_key = (index_address * 0x9E3779B97F4A7C15ULL) ^ (static_cast<u64>(count) << 2 | index_type);
-+        const auto index_hit = indexed && index_caching ? index_cache.find(index_key) : index_cache.end();
-+        if (index_hit != index_cache.end() && index_hit->second.address == index_address && index_hit->second.count == count &&
-+            index_hit->second.type == index_type) {
-+            index_offset = index_hit->second.offset;
-+            vk_index = index_hit->second.vk_type;
-+            max_vertex = static_cast<u32>(std::max<s64>(0, static_cast<s64>(index_hit->second.highest) + base_vertex)) + 1;
++        const IndexEntry* const index_hit = indexed && index_caching ? index_cache.Find(index_key) : nullptr;
++        if (index_hit && index_hit->address == index_address && index_hit->count == count &&
++            index_hit->type == index_type) {
++            index_offset = index_hit->offset;
++            vk_index = index_hit->vk_type;
++            max_vertex = static_cast<u32>(std::max<s64>(0, static_cast<s64>(index_hit->highest) + base_vertex)) + 1;
 +            ++index_cache_hits;
 +        } else if (indexed) {
 +            const u32 isize = index_type == 2 ? 4 : index_type == 1 ? 2 : 1;
@@ -23766,10 +23858,7 @@ index 0000000000..e8d5854de9
 +                    return false;
 +                }
 +                if (isize == 2) {
-+                    const auto* src = reinterpret_cast<const u16*>(index_scratch.data());
-+                    for (u32 i = 0; i < count; ++i) {
-+                        if (src[i] != 0xFFFF) highest = std::max<u32>(highest, src[i]);
-+                    }
++                    highest = KartRuntime::DrawTables::HighestIndex(reinterpret_cast<const u16*>(index_scratch.data()), count);
 +                } else {
 +                    const auto* src = reinterpret_cast<const u32*>(index_scratch.data());
 +                    for (u32 i = 0; i < count; ++i) {
@@ -23781,7 +23870,7 @@ index 0000000000..e8d5854de9
 +                index_offset = *raw;
 +            }
 +            max_vertex = static_cast<u32>(std::max<s64>(0, static_cast<s64>(highest) + base_vertex)) + 1;
-+            if (index_caching) index_cache[index_key] = {index_address, index_offset, count, index_type, highest, vk_index};
++            if (index_caching) index_cache.Put(index_key, {index_address, index_offset, count, index_type, highest, vk_index});
 +        }
 +
 +        // Vertex input: the attributes the vertex shader reads, one upload per stream.
@@ -23839,17 +23928,16 @@ index 0000000000..e8d5854de9
 +                    }
 +                }
 +                const u64 snap_key = (vb.snapshot << 1) * 0xC2B2AE3D27D4EB4FULL ^ bytes ^ 0xA5A5;
-+                if (const auto it = upload_cache.find(snap_key);
-+                    it != upload_cache.end() && it->second.gpu == ~vb.snapshot && it->second.size == bytes) {
-+                    off = it->second.offset;
++                if (const UploadEntry* const it = upload_cache.Find(snap_key); it && it->gpu == ~vb.snapshot && it->size == bytes) {
++                    off = it->offset;
 +                } else if ((off = Allocate(bytes, 16))) {
 +                    const u64 avail = std::min<u64>(bytes, vb.size);
 +                    std::memcpy(ring_ptr + *off, current_frame->snapshot.data() + (vb.snapshot - 1), avail);
 +                    if (avail < bytes) std::memset(ring_ptr + *off + avail, 0, bytes - avail);
-+                    upload_cache[snap_key] = {~vb.snapshot, bytes, *off};
++                    upload_cache.Put(snap_key, {~vb.snapshot, bytes, *off});
 +                }
 +            } else {
-+                off = vb.address ? UploadGpu(vb.address, bytes, 16, true) : Allocate(bytes, 16);
++                off = vb.address ? UploadVertices(vb.address, bytes, vb.size) : Allocate(bytes, 16);
 +            }
 +            if (!off) {
 +                return false;
@@ -23934,9 +24022,8 @@ index 0000000000..e8d5854de9
 +                        }
 +                        // Same snapshot bytes, same size: reuse this frame's copy.
 +                        const u64 snap_key = (u.snapshot << 1) * 0xC2B2AE3D27D4EB4FULL ^ size ^ 0x5A5A;
-+                        if (const auto it = upload_cache.find(snap_key);
-+                            it != upload_cache.end() && it->second.gpu == ~u.snapshot && it->second.size == size) {
-+                            off = it->second.offset;
++                        if (const UploadEntry* const it = upload_cache.Find(snap_key); it && it->gpu == ~u.snapshot && it->size == size) {
++                            off = it->offset;
 +                            ++upload_cache_hits;
 +                        } else {
 +                            off = Allocate(size, ubo_align);
@@ -23944,7 +24031,7 @@ index 0000000000..e8d5854de9
 +                                const u64 avail = std::min<u64>(size, u.size);
 +                                std::memcpy(ring_ptr + *off, current_frame->snapshot.data() + (u.snapshot - 1), avail);
 +                                if (avail < size) std::memset(ring_ptr + *off + avail, 0, size - avail);
-+                                upload_cache[snap_key] = {~u.snapshot, size, *off};
++                                upload_cache.Put(snap_key, {~u.snapshot, size, *off});
 +                            }
 +                        }
 +                    } else {
@@ -28904,8 +28991,9 @@ index 0000000000..e8d5854de9
 +        ScanTextureDescriptors();
 +        hook_color = hook_depth = nullptr;
 +        hook_done = false;
-+        upload_cache.clear();
-+        index_cache.clear();
++        upload_cache.Clear();
++        if (vertex_copies.size() > 16384) vertex_copies.clear(); // addresses of courses long gone
++        index_cache.Clear();
 +        ForgetTextures(); // descriptors are read again, textures checked again
 +        g_desc_generation.fetch_add(1, std::memory_order_relaxed); // descriptors are read again this frame
 +        descriptor_cache.clear(); // the pool is reset with the frame
@@ -30285,14 +30373,22 @@ index 0000000000..e8d5854de9
 +    struct UploadEntry {
 +        u64 gpu, size, offset;
 +    };
-+    std::unordered_map<u64, UploadEntry> upload_cache; ///< this frame's uploads by guest range
++    struct VertexCopy {
++        u64 frame = ~0ULL - 1;        ///< flight_no of the copy
++        u64 offset = 0, size = 0;     ///< where it is in the ring
++        u64 needed = 0, before = 0;   ///< the most a draw used, in that frame and in the one before
++    };
++    std::unordered_map<u64, VertexCopy> vertex_copies; ///< vertex buffers by address (UploadVertices)
++    KartRuntime::DrawTables::FrameTable<UploadEntry> upload_cache; ///< this frame's uploads by guest range
 +    struct IndexEntry {
 +        u64 address, offset;
 +        u32 count, type, highest;
 +        VkIndexType vk_type;
 +    };
-+    std::unordered_map<u64, IndexEntry> index_cache; ///< this frame's index lists: where they were copied, and their highest vertex
++    KartRuntime::DrawTables::FrameTable<IndexEntry> index_cache; ///< this frame's index lists: where they were copied, and their highest vertex
 +    u64 index_cache_hits = 0;
++    std::vector<u32> seen_ids; ///< PrebuildPrograms: the frame that last looked at each texture id
++    u32 seen_ids_frame = 0;
 +    std::vector<ResolvedTexture> resolved = std::vector<ResolvedTexture>(4096);
 +    u64 resolve_gen = 1, resolve_hits = 0, resolve_verified = 0, resolve_wrong = 0;
 +    const int resolve_cache_mode = [] { const char* v = std::getenv("KARTRECOMP_RESOLVE_CACHE"); return !v ? 1 : *v == '0' ? 0 : *v == 'v' ? 2 : 1; }();
@@ -30323,6 +30419,8 @@ index 0000000000..e8d5854de9
 +    SnapTable snap_seen; ///< guest thread, under the submit lock
 +    std::vector<SnapshotCopyPool::Job> snap_jobs;     ///< Submit(): copies queued for the end of the submit
 +    SnapshotCopyPool snap_pool;
++    FrameBin frame_bin;
++    std::vector<FrameCommand> spare_commands; ///< the last frame's, for its memory
 +    StreamCopyPool upload_stream; ///< render thread: deferred vertex uploads (UploadGpu defer), finished by FlushUploads
 +    u64 upload_cache_hits = 0;
 +    std::unordered_map<std::string, VkDescriptorSet> descriptor_cache;
@@ -30341,6 +30439,7 @@ index 0000000000..e8d5854de9
 +    std::vector<DrawCbuf> draw_cbuf_ring;
 +    std::string draw_descriptor_key;
 +    std::string draw_pipeline_key;
++    KartRuntime::DrawTables::KeyMemo<VkPipeline> pipeline_memo; ///< in front of `pipelines`; emptied when one is taken out of it
 +    u64 descriptor_cache_hits = 0;
 +    std::atomic<u64> throttle_ns{0};
 +    u64 commands_seen = 0;
@@ -30352,7 +30451,14 @@ index 0000000000..e8d5854de9
 +    VkImageView dummy_depth_array_view = VK_NULL_HANDLE;
 +    std::vector<std::pair<VkImage, u32>> dummy_layers;
 +    bool dummies_cleared = false;
-+    std::map<std::vector<u64>, ProgramEntry> programs;
++    struct StagesHash {
++        size_t operator()(const std::vector<u64>& v) const {
++            u64 h = v.size();
++            for (const u64 x : v) h = (h ^ x) * 0x9E3779B97F4A7C15ULL, h ^= h >> 32;
++            return static_cast<size_t>(h);
++        }
++    };
++    std::unordered_map<std::vector<u64>, ProgramEntry, StagesHash> programs;
 +    std::unordered_map<u64, SampledTexture> sampled;
 +    const ProgramEntry* layout_prog = nullptr; ///< what draw_layout was made for
 +    std::vector<u32> layout_attribs, layout_streams;
