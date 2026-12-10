@@ -15,3 +15,5 @@ for p in "$here"/patches/suyu/*.patch; do
   echo "applying $(basename "$p")"
   git -C "$dir" apply --whitespace=nowarn "$p"
 done
+# The Windows engine's .exe icon (suyu.rc embeds dist/suyu.ico): the project logo instead of suyu's.
+cp "$here/packaging/windows/kartrecomp.ico" "$dir/dist/suyu.ico"
