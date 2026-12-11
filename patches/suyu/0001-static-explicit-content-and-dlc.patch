@@ -30790,7 +30790,7 @@ index aedbdd9285..1c6db4aafe 100644
  
  void SdlConfig::ReadSdlValues() {
 diff --git a/src/suyu_cmd/suyu.cpp b/src/suyu_cmd/suyu.cpp
-index 03f738eb63..0268bbca45 100644
+index 03f738eb63..350ef1f6e9 100644
 --- a/src/suyu_cmd/suyu.cpp
 +++ b/src/suyu_cmd/suyu.cpp
 @@ -1,6 +1,11 @@
@@ -31946,7 +31946,7 @@ index 03f738eb63..0268bbca45 100644
              return 2;
          }
          if (explicit_content_probe) {
-@@ -1797,6 +2218,28 @@ int main(int argc, char** argv) {
+@@ -1797,6 +2218,31 @@ int main(int argc, char** argv) {
      // Apply the command line arguments
      system.ApplySettings();
  
@@ -31962,6 +31962,9 @@ index 03f738eb63..0268bbca45 100644
 +        g_configured_backend = Settings::values.renderer_backend.GetValue();
 +        Settings::values.renderer_backend.SetValue(Settings::RendererBackend::Null);
 +        LOG_INFO(Frontend, "kart-recomp: verification boot, Null renderer");
++        // ... and no sound either: the game plays while it is checked (issue #66), so the audio output is the null one.
++        Settings::values.sink_id.SetValue(Settings::AudioEngine::Null);
++        Settings::values.audio_muted.SetValue(true);
 +    }
 +    // Declared after `config`, so it runs first at exit: the config's destructor
 +    // then saves the renderer the user chose, not this run's override.
@@ -31975,7 +31978,7 @@ index 03f738eb63..0268bbca45 100644
      std::unique_ptr<EmuWindow_SDL2> emu_window;
      switch (Settings::values.renderer_backend.GetValue()) {
      case Settings::RendererBackend::OpenGL_GLSL:
-@@ -1825,6 +2268,46 @@ int main(int argc, char** argv) {
+@@ -1825,6 +2271,46 @@ int main(int argc, char** argv) {
  #endif
  
      LOG_INFO(Frontend, "suyu-cmd: Window created, loading game...");
@@ -32022,7 +32025,7 @@ index 03f738eb63..0268bbca45 100644
      if (!explicit_content_base) {
          system.SetContentProvider(std::make_unique<FileSys::ContentProviderUnion>());
          system.SetFilesystem(std::make_shared<FileSys::RealVfsFilesystem>());
-@@ -1857,8 +2340,45 @@ int main(int argc, char** argv) {
+@@ -1857,8 +2343,45 @@ int main(int argc, char** argv) {
                                               app_display_version_override);
      }
      system.GetFileSystemController().CreateFactories(*system.GetFilesystem());
@@ -32068,7 +32071,7 @@ index 03f738eb63..0268bbca45 100644
      if (static_cast<u32>(load_parameters.applet_id)) {
          // code below based off of suyu/main.cpp : GMainWindow::OnHomeMenu()
          // Inline minimal mapping (AppletIdToProgramId is in an anonymous namespace)
-@@ -1911,6 +2431,36 @@ int main(int argc, char** argv) {
+@@ -1911,6 +2434,36 @@ int main(int argc, char** argv) {
      const Core::SystemResultStatus load_result{system.Load(*emu_window, filepath, load_parameters)};
      LOG_INFO(Frontend, "suyu-cmd: system.Load returned: {}", static_cast<int>(load_result));
  
@@ -32105,7 +32108,7 @@ index 03f738eb63..0268bbca45 100644
      switch (load_result) {
      case Core::SystemResultStatus::ErrorGetLoader:
          LOG_CRITICAL(Frontend, "Failed to obtain loader for {}!", filepath);
-@@ -1925,6 +2475,9 @@ int main(int argc, char** argv) {
+@@ -1925,6 +2478,9 @@ int main(int argc, char** argv) {
          LOG_CRITICAL(Frontend, "Failed to initialize VideoCore!");
          return -1;
      case Core::SystemResultStatus::Success:
@@ -32115,7 +32118,7 @@ index 03f738eb63..0268bbca45 100644
          break; // Expected case
      default:
          if (static_cast<u32>(load_result) >
-@@ -2043,23 +2596,51 @@ int main(int argc, char** argv) {
+@@ -2043,23 +2599,51 @@ int main(int argc, char** argv) {
      };
  #endif
  
@@ -32176,7 +32179,7 @@ index 03f738eb63..0268bbca45 100644
      system.GetCpuManager().OnGpuReady();
  
      // A game export is launched over and over by a player, always for the same
-@@ -2075,7 +2656,7 @@ int main(int argc, char** argv) {
+@@ -2075,7 +2659,7 @@ int main(int argc, char** argv) {
          Settings::values.use_disk_shader_cache.SetValue(false);
      }
  
@@ -32185,7 +32188,7 @@ index 03f738eb63..0268bbca45 100644
          // Build the cached shaders on their own thread, as the Qt frontend does from its
          // emulation thread. The progress callback runs on the shader workers, so it only
          // records counts; the window belongs to this thread, which keeps it responding and
-@@ -2147,6 +2728,7 @@ int main(int argc, char** argv) {
+@@ -2147,6 +2731,7 @@ int main(int argc, char** argv) {
      // emulator stops making progress, which is the case worth seeing. The
      // status sampler hands these counters no sample at all while this owns
      // them, so there is still only one reader of them.
@@ -32193,7 +32196,7 @@ index 03f738eb63..0268bbca45 100644
      const bool perf_sampling = std::getenv("SUYU_CMD_PERF_SAMPLE") != nullptr;
      std::atomic<bool> perf_sampling_run{perf_sampling};
      std::thread perf_sampler;
-@@ -2171,6 +2753,30 @@ int main(int argc, char** argv) {
+@@ -2171,6 +2756,30 @@ int main(int argc, char** argv) {
                   "PERF sampling off: the window status refresh owns the perf counters");
      }
  
@@ -32224,7 +32227,7 @@ index 03f738eb63..0268bbca45 100644
      const char* capture_dir_env = std::getenv("SUYU_CMD_CAPTURE_DIR");
      const std::filesystem::path capture_dir = capture_dir_env ? capture_dir_env : "";
      if (!capture_dir.empty()) {
-@@ -2188,6 +2794,17 @@ int main(int argc, char** argv) {
+@@ -2188,6 +2797,17 @@ int main(int argc, char** argv) {
          // The wait is bounded (see EmuWindow_SDL2::WaitEvent), so this loop also
          // runs with no input, which keeps a NetPlay join or leave current in Discord.
          emu_window->WaitEvent();
@@ -32242,7 +32245,7 @@ index 03f738eb63..0268bbca45 100644
  #ifdef USE_DISCORD_PRESENCE
          if (discord_enabled) {
              std::string next_state = discord_title;
-@@ -2204,12 +2821,12 @@ int main(int argc, char** argv) {
+@@ -2204,12 +2824,12 @@ int main(int argc, char** argv) {
              }
          }
  #endif
@@ -32258,7 +32261,7 @@ index 03f738eb63..0268bbca45 100644
          auto pixels = std::make_shared<std::vector<u8>>(width * height * 4);
          const std::string output =
              (capture_dir / ("frame-" + std::to_string(++capture_index) + ".png")).string();
-@@ -2236,14 +2853,23 @@ int main(int argc, char** argv) {
+@@ -2236,14 +2856,23 @@ int main(int argc, char** argv) {
          next_capture += capture_interval;
      }
  

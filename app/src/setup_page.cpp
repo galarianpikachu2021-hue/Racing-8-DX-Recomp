@@ -278,7 +278,7 @@ void SetupPage::revalidate() {
 void SetupPage::refreshButtons() {
     const bool built = IsBuilt(layout, paths.engineVersion);
     buildButton->setEnabled(inputsValid && !building && !gameRunning);
-    buildButton->setText(QFileInfo::exists(layout.workDir()) ? tr("Rebuild game") : tr("Build game"));
+    buildButton->setText(tr("Build game")); // one name, also for a second build (issue #65: people looked for a "Rebuild" button)
     cancelButton->setEnabled(building);
     playButton->setEnabled(built && !building && !gameRunning);
     if (!building) bar->setValue(built ? bar->maximum() : 0);

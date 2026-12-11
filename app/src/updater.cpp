@@ -120,7 +120,7 @@ void Updater::offer(const QString& tag, const QString& notes, const QString& pag
     box.setText(tr("Racing 8 DX Recomp %1 is available%2 (you have %3).")
                     .arg(tag, UpdateLogic::IsPrerelease(tag) ? tr(" (a beta)") : QString{}, currentTag()));
     box.setInformativeText(how + QLatin1Char('\n') +
-                           tr("Changes to the game itself take effect after you rebuild the game from your files."));
+                           tr("Changes to the game itself take effect after you press \"Build game\" on the Setup page again."));
     box.setDetailedText(notes);
     box.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
     QAbstractButton* const update = box.button(QMessageBox::Ok);
