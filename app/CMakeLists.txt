@@ -85,3 +85,7 @@ target_link_libraries(kartrecomp-build PRIVATE kartrecomp_build)
 # The Setup page's pipeline from a shell.
 add_executable(kartrecomp-setup src/setup_cli.cpp)
 target_link_libraries(kartrecomp-setup PRIVATE kartrecomp_build)
+if (WIN32)
+    target_sources(kartrecomp-build PRIVATE kartrecomp.rc) # the logo as these .exe icons too
+    target_sources(kartrecomp-setup PRIVATE kartrecomp.rc)
+endif()

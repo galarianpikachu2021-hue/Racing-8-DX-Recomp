@@ -117479,10 +117479,10 @@ index 0000000000..43f996ab22
 +} // namespace KartRuntime
 diff --git a/src/kart_runtime/read_history.h b/src/kart_runtime/read_history.h
 new file mode 100644
-index 0000000000..46637f23cc
+index 0000000000..db89bbc356
 --- /dev/null
 +++ b/src/kart_runtime/read_history.h
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,294 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart_runtime: remembers which parts of the big game files a session read, and reads them ahead of the game the next time.
 +//
@@ -117523,6 +117523,12 @@ index 0000000000..46637f23cc
 +#define NOMINMAX
 +#endif
 +#include <windows.h>
++// windows.h turns these names into macros; the game's file system classes have methods of the same names.
++#undef CreateFile
++#undef CopyFile
++#undef MoveFile
++#undef DeleteFile
++#undef CreateDirectory
 +#endif
 +
 +namespace KartRuntime {
