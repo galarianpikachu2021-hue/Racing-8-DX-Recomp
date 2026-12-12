@@ -662,9 +662,13 @@ QProcessEnvironment MainWindow::launchEnvironment() const {
         static const int kHeights[] = {720, 1080, 1440, 2160};
         env.insert(QStringLiteral("KARTRECOMP_NATIVE_HEIGHT"),
                    QString::number(kHeights[qBound(0, native_res_combo->currentIndex(), 3)]));
-        static const char* const kShapes[] = {"", "auto", "64:27", "32:9"};
-        if (const int shape = wide_combo && wide_combo->currentIndex() <= 3 ? qMax(0, wide_combo->currentIndex()) : 0)
-            env.insert(QStringLiteral("KARTRECOMP_ASPECT"), QLatin1String(kShapes[shape]));
+        // "Match screen" passes the screen's own number: the engine's "auto" reads the window as it opens, which is not yet the
+        // final size (a 621x646 start window gave a 0.6 picture on a 16:9 screen).
+        static const char* const kShapes[] = {"", "", "64:27", "32:9"};
+        const int shape = wide_combo && wide_combo->currentIndex() <= 3 ? qMax(0, wide_combo->currentIndex()) : 0;
+        if (shape >= 2) env.insert(QStringLiteral("KARTRECOMP_ASPECT"), QLatin1String(kShapes[shape]));
+        if (shape == 1 && wantedUiAspect() > 0.0)
+            env.insert(QStringLiteral("KARTRECOMP_ASPECT"), QString::number(wantedUiAspect(), 'f', 6));
         // The ultrawide UI layouts are squeezed for one aspect: the game uses exactly that one and stretches its UI to the picture.
         if (const double ui = wantedUiAspect(); ui > 0.0 && ModAddon::HasAspectUi(package.root())) {
             env.insert(QStringLiteral("KARTRECOMP_ASPECT"), QString::number(ui, 'f', 6));

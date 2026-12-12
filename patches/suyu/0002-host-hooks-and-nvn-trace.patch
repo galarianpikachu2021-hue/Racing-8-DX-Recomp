@@ -30373,15 +30373,16 @@ index 0000000000..a43679a38f
 +} // namespace Kernel::NativeServices
 diff --git a/src/core/hle/kernel/native_services_list.cpp b/src/core/hle/kernel/native_services_list.cpp
 new file mode 100644
-index 0000000000..70efa84405
+index 0000000000..3c5d331e79
 --- /dev/null
 +++ b/src/core/hle/kernel/native_services_list.cpp
-@@ -0,0 +1,417 @@
+@@ -0,0 +1,436 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/hle/kernel/native_services_list.h"
 +#include <nlohmann/json.hpp>
 +#include <fstream>
 +#include "core/internal_network/network.h"
++#include "core/internal_network/network_interface.h"
 +
 +#include <algorithm>
 +#include <functional>
@@ -30735,6 +30736,24 @@ index 0000000000..70efa84405
 +    if (g_applets) g_applets->OnOperationModeChanged();
 +}
 +
++
++/// The PC's own network, which the game asks nifm for: its LAN play (L+R+left stick on the main menu) then works over it, with
++/// other copies and with consoles on the same network (issue #71). Nothing goes over the network until the player picks LAN play.
++static KartRuntime::Services::NetworkOnline LanNetwork() {
++    KartRuntime::Services::NetworkOnline net;
++    const auto iface = Network::GetSelectedNetworkInterface();
++    if (!iface) {
++        LOG_WARNING(Service, "LAN play: no network interface with an address found");
++        return net;
++    }
++    net.on = true;
++    std::memcpy(net.ip.data(), &iface->ip_address, 4);
++    std::memcpy(net.mask.data(), &iface->subnet_mask, 4);
++    std::memcpy(net.gateway.data(), &iface->gateway, 4);
++    LOG_INFO(Service, "LAN play: {} {}.{}.{}.{}", iface->name, net.ip[0], net.ip[1], net.ip[2], net.ip[3]);
++    return net;
++}
++
 +std::shared_ptr<KartRuntime::Service> MakeService(KartRuntime::NativeKernel& runtime, KernelCore& kernel, const std::string& name) {
 +    static Time time;
 +    Core::System& system = kernel.System();
@@ -30758,9 +30777,9 @@ index 0000000000..70efa84405
 +        {"friend:a", [] { return MakeFriends("friend:a", {}); }},
 +        {"lm", [] { return MakeLog(); }},
 +        {"csrng", [] { return MakeRandom(); }},
-+        {"nifm:u", [&] { return MakeNetwork(runtime, "nifm:u", {}); }},
-+        {"nifm:a", [&] { return MakeNetwork(runtime, "nifm:a", {}); }},
-+        {"nifm:s", [&] { return MakeNetwork(runtime, "nifm:s", {}); }},
++        {"nifm:u", [&] { return MakeNetwork(runtime, "nifm:u", LanNetwork()); }},
++        {"nifm:a", [&] { return MakeNetwork(runtime, "nifm:a", LanNetwork()); }},
++        {"nifm:s", [&] { return MakeNetwork(runtime, "nifm:s", LanNetwork()); }},
 +        {"mm:u", [] { return MakeMultimedia(); }},
 +        {"nfp:user", [&] { return MakeAmiibo(runtime, "nfp:user"); }},
 +        {"acc:u0", [&] { auto cfg = MakeAccountConfig(system); cfg.kernel = &runtime; return MakeAccount("acc:u0", cfg); }},

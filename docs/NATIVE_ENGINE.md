@@ -845,3 +845,13 @@ Lower the game's own CPU cost by replacing its hottest functions, one at a time,
 projects grow), each checked against the recompiled original (same outputs on recorded inputs, TAS races identical frame for frame).
 Order: after moving the engine's own work (NVN hooks, dispatch) off the Deck's main thread. First step will be a per-function profile
 of `main` on the Deck to pick candidates (math/collision/animation loops that run every frame).
+
+## LAN play (2026-12-12, issue #71)
+
+The game has its own LAN mode: on the main menu, L+R+left-stick click turns *Wireless Play* into *LAN Play*. It talks over ordinary sockets
+(`bsd:u`, host sockets outside a room) and only asks `nifm` whether there is a network. `nifm` always answers yes with the PC's own
+address, mask and gateway (`LanNetwork()`, `core/hle/kernel/native_services_list.cpp`); there is no launcher option (user's decision: the
+game uses the network only once LAN play is picked).
+Online Play still returns to the menu. The interface is the first one with a default gateway (suyu's `GetSelectedNetworkInterface`), so a
+bare cable between two machines without a gateway is not found. Verified with two copies in two network namespaces (a full race); not with a
+console.

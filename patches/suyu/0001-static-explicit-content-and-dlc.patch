@@ -18564,10 +18564,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..2adce094fb
+index 0000000000..0f11e2a398
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,12046 @@
+@@ -0,0 +1,12082 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#ifdef _MSC_VER
 +#pragma warning(disable : 4458) // locals named like members (e.g. `bound`) are fine here
@@ -21397,14 +21397,18 @@ index 0000000000..2adce094fb
 +                             info->format == VK_FORMAT_D24_UNORM_S8_UINT || info->format == VK_FORMAT_D32_SFLOAT_S8_UINT)) {
 +            static const bool scale_shadow = [] { const char* v = std::getenv("KARTRECOMP_SCALE_SHADOWMAPS"); return !v || *v != '0'; }();
 +            const bool screen_size = current_frame && t.width == current_frame->present.width && t.height == current_frame->present.height;
++            // The game's shadow maps are square (1024, 1536, 2048). Every other depth target goes with a colour picture of the same
++            // size and has to scale with it: a split-screen player's view (960x1080, 480x540) or a half-size effect buffer is not
++            // screen-sized either, and doubling only its depth under Ultra quality zoomed each view to its top-left quarter (#69).
++            const bool shadow = !screen_size && t.width == t.height;
 +            static int logged = 0;
 +            if (logged < 24) {
 +                ++logged;
 +                LOG_INFO(Frontend, "scalable depth target {}x{} (target {}, layers {}, format {}){}", t.width, t.height, t.target, t.depth,
-+                         static_cast<int>(info->format), screen_size ? " - screen size" : " - NOT screen size (shadow map?)");
++                         static_cast<int>(info->format), shadow ? " - shadow map" : " - follows the picture");
 +            }
-+            if (!scale_shadow && !screen_size) img.scalable = false;
-+            img.shadow_map = !screen_size;
++            if (!scale_shadow && shadow) img.scalable = false;
++            img.shadow_map = shadow;
 +        }
 +        const float eff_scale = cur_scale * ShadowBoost(img, cur_scale);
 +        img.scaled = img.scalable && (ScaleActive(eff_scale) || ScaleActive(cur_wide));
@@ -23144,6 +23148,31 @@ index 0000000000..2adce094fb
 +        }
 +        const VkClearRect rect{{{0, 0}, {render_width, render_height}}, 0, 1};
 +        vk.vkCmdClearAttachments(cmd, 1, &a, 1, &rect);
++        return true;
++    }
++
++    /// Clears a colour target that the game is using in another format than the image was made in (effect targets reuse the memory of
++    /// HDR buffers): through a view of that format. vkCmdClearColorImage writes in the image's own format, which drops what that format
++    /// lacks. B10G11R11 has no alpha, so an RGBA8 clear to (0,0,0,1) left alpha 0 and the composite that follows (scene x alpha) turned
++    /// the whole picture black (Squeaky Clean Sprint, #43 / #67). False when the format is the image's own: the caller clears the image.
++    bool ClearAliased(Image* img, VkFormat format, u32 level, u32 layer, const float (&rgba)[4]) {
++        if (format == VK_FORMAT_UNDEFINED || format == img->info.format || img->depth > 1 || !ViewFormatOk(img, format, "clear")) return false;
++        level = std::min(level, img->levels - 1);
++        VkRenderingAttachmentInfo att{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
++        att.imageView = ViewFor(img, format, level, layer);
++        att.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
++        att.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
++        att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
++        std::copy(std::begin(rgba), std::end(rgba), att.clearValue.color.float32);
++        VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
++        ri.renderArea = {{0, 0}, {std::max(1u, img->width >> level), std::max(1u, img->height >> level)}};
++        ri.layerCount = 1;
++        ri.colorAttachmentCount = 1;
++        ri.pColorAttachments = &att;
++        MemoryBarrier();
++        vk.vkCmdBeginRendering(cmd, &ri);
++        vk.vkCmdEndRendering(cmd);
++        MemoryBarrier();
 +        return true;
 +    }
 +
@@ -25632,6 +25661,8 @@ index 0000000000..2adce094fb
 +        VkClearColorValue v{};
 +        std::copy(std::begin(c.rgba), std::end(c.rgba), v.float32);
 +        const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, level, 1, layer, 1};
++        const auto as = MapFormat(c.Ex().colors[0].format);
++        if (as && ClearAliased(img, as->format, level, layer, c.rgba)) return;
 +        MemoryBarrier();
 +        vk.vkCmdClearColorImage(cmd, img->image, VK_IMAGE_LAYOUT_GENERAL, &v, 1, &range);
 +        MemoryBarrier();
@@ -26315,7 +26346,8 @@ index 0000000000..2adce094fb
 +        // The race cameras take the wide aspect from the tuning slot; the replay cameras (Mario Kart TV, the title screen's demo,
 +        // the award ceremony) keep the game's 16:9 projection. Stretching those over the wide frame made everything fat (#59), so a
 +        // frame is only wide when the camera's own aspect is wide: the others are drawn 16:9 in the middle like the menus.
-+        // (Split-screen views are wider or as wide per view, so the test still holds there: 2P views are 32:9 before widening.)
++        // Split-screen (multi_view still holds the last frame's value here) is only ever a race, and a side-by-side 2P view is 8:9
++        // before widening, which the test would never pass: the views were then drawn with the wide camera into a 16:9 frame.
 +        // The pause menu has no game camera but draws over a picture of the wide race, with the race archive's squeezed layouts: the
 +        // frame stays wide while a wide frame keeps reading a picture made in a camera frame. Pictures made in these held frames
 +        // are not "race" pictures, so loading screens and results cannot keep it going.
@@ -26324,7 +26356,7 @@ index 0000000000..2adce094fb
 +        frame_sampled_cam_wide = false;
 +        if (cam_prev_ok) {
 +            wide_race_frames = 30;
-+            cam_latched_wide = wide_x <= 1.0f || cam_prev_aspect >= (16.0f / 9.0f) * std::sqrt(wide_x);
++            cam_latched_wide = wide_x <= 1.0f || multi_view || cam_prev_aspect >= (16.0f / 9.0f) * std::sqrt(wide_x);
 +        } else if (hold_wide) {
 +            wide_race_frames = std::max(wide_race_frames, 2);
 +        } else if (wide_race_frames > 0) {
@@ -29301,8 +29333,12 @@ index 0000000000..2adce094fb
 +                        range.baseArrayLayer = std::min(st.color_layers[c.index], img->layers - 1);
 +                        range.layerCount = 1;
 +                    }
-+                    vk.vkCmdClearColorImage(cmd, img->image, VK_IMAGE_LAYOUT_GENERAL, &v, 1, &range);
-+                    MemoryBarrier();
++                    const VkFormat used = c.index < st.color_formats.size() ? st.color_formats[c.index] : VK_FORMAT_UNDEFINED;
++                    const u32 layer = c.index < st.color_layers.size() ? st.color_layers[c.index] : 0;
++                    if (!ClearAliased(img, used, range.baseMipLevel, layer, c.rgba)) {
++                        vk.vkCmdClearColorImage(cmd, img->image, VK_IMAGE_LAYOUT_GENERAL, &v, 1, &range);
++                        MemoryBarrier();
++                    }
 +                    ++clears;
 +                }
 +                break;
