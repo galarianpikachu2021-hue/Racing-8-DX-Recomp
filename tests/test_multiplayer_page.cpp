@@ -6,7 +6,6 @@
 #include <QTemporaryDir>
 
 #include "multiplayer_page.h"
-#include "nextendo_auth.h"
 
 #include <QFile>
 
@@ -112,40 +111,6 @@ private slots:
         Set(true, Join, QStringLiteral("Racer One"), QStringLiteral("x"), 24872, QStringLiteral("a:b")); // ':' would split the spec
         MultiplayerPage page3;
         QVERIFY(!page3.problem().isEmpty());
-    }
-    void nextendo() {
-        // Nextendo mode: refused on another game version, then until signed in; once signed in, the engine gets the account file.
-        QSettings s;
-        s.clear();
-        s.setValue(QStringLiteral("online/mode"), 2);
-        MultiplayerPage page;
-        QCOMPARE(page.online(), MultiplayerPage::Nextendo);
-        const QString file = dir.filePath(QStringLiteral("nextendo_account.json"));
-        page.setAccountFile(file);
-        page.setGameVersion(QStringLiteral("3.0.4"));
-        QVERIFY(page.problem().contains(QStringLiteral("4.0.1")));
-        page.setGameVersion(QStringLiteral("4.0.1"));
-        QVERIFY(page.problem().contains(QStringLiteral("Sign in")));
-        QProcessEnvironment env;
-        page.apply(env);
-        QVERIFY(!env.contains(QStringLiteral("KARTRECOMP_NEXTENDO")));
-        QFile f(file);
-        QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write(R"({"access_token":"t","display_name":"Racer"})");
-        f.close();
-        QVERIFY(page.problem().isEmpty());
-        page.apply(env);
-        QCOMPARE(env.value(QStringLiteral("KARTRECOMP_NEXTENDO")), QStringLiteral("1"));
-        QCOMPARE(env.value(QStringLiteral("KARTRECOMP_NEXTENDO_ACCOUNT")), file);
-        QVERIFY(!env.contains(QStringLiteral("KARTRECOMP_ROOM")) && !env.contains(QStringLiteral("KARTRECOMP_ROOM_HOST")));
-    }
-    void pkce() {
-        // RFC 7636, appendix B.
-        QCOMPARE(NextendoAuth::ChallengeFor(QStringLiteral("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")),
-                 QStringLiteral("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"));
-        const QString v = NextendoAuth::MakeVerifier();
-        QVERIFY(v.size() >= 43 && v.size() <= 128);
-        QVERIFY(v != NextendoAuth::MakeVerifier());
     }
 };
 

@@ -425,6 +425,8 @@ QString MouseButtonName(int b) {
     case 2: return ControllerMapper::tr("Middle mouse button");
     case 3: return ControllerMapper::tr("Mouse back button");
     case 4: return ControllerMapper::tr("Mouse forward button");
+    case 5: return ControllerMapper::tr("Mouse extra button 1");
+    case 6: return ControllerMapper::tr("Mouse extra button 2");
     default: return ControllerMapper::tr("Mouse button %1").arg(b + 1);
     }
 }
@@ -765,7 +767,7 @@ protected:
         }
     }
     // A mouse button (keyboard players): clicked anywhere in this window except on Cancel. The engine numbers them like SDL:
-    // 0 left, 1 right, 2 middle (wheel), 3 back, 4 forward (#62).
+    // 0 left, 1 right, 2 middle (wheel), 3 back, 4 forward, 5/6 the extra buttons of gaming mice (#62).
     void mousePressEvent(QMouseEvent* e) override {
         if (!want_keys) return QDialog::mousePressEvent(e);
         switch (e->button()) {
@@ -774,6 +776,8 @@ protected:
         case Qt::MiddleButton: mouse_button = 2; break;
         case Qt::BackButton: mouse_button = 3; break;
         case Qt::ForwardButton: mouse_button = 4; break;
+        case Qt::TaskButton: mouse_button = 5; break;
+        case Qt::ExtraButton4: mouse_button = 6; break;
         default: return;
         }
         accept();

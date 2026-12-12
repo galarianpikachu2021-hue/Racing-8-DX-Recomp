@@ -1032,10 +1032,10 @@ index 0000000000..b8249e83bd
 +} // namespace KartNativeFns
 diff --git a/src/common/kart_overlay.h b/src/common/kart_overlay.h
 new file mode 100644
-index 0000000000..d4f7d1ed43
+index 0000000000..74fbeb9a40
 --- /dev/null
 +++ b/src/common/kart_overlay.h
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,226 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: input path to the in-game overlay menu (suyu_cmd/native_gpu/overlay_menu.h).
 +// The window and controller drivers push navigation events here; while the menu is open the
@@ -1247,6 +1247,11 @@ index 0000000000..d4f7d1ed43
 +
 +/// True while the window thread waits for the press of a capture: controller presses then go to the input library (not to the
 +/// menu), and the keyboard's next key is taken as the binding (Escape cancels).
++/// F9 pressed (a tester marks "this looks wrong now"): the renderer writes its recent frame-shape history into the log.
++inline std::atomic<int>& MarkRequests() {
++    static std::atomic<int> n{0};
++    return n;
++}
 +inline std::atomic<bool>& Capturing() {
 +    static std::atomic<bool> on{false};
 +    return on;
@@ -1510,6 +1515,19 @@ index 0000000000..7ac7c09f34
 +}
 +
 +} // namespace KartTune
+diff --git a/src/common/settings.h b/src/common/settings.h
+index 076f8e45f4..cc04356f6c 100644
+--- a/src/common/settings.h
++++ b/src/common/settings.h
+@@ -881,7 +881,7 @@ struct Values {
+ 
+     /// Hostname to answer with when a game asks for one of Nintendo's online
+     /// services. Those are unreachable and are otherwise refused; pointing this
+-    /// at a replacement network - Nextendo and similar, which reimplement
++    /// at a replacement network, which reimplements
+     /// identity and matchmaking and which a modded console reaches by
+     /// redirecting its DNS - turns the refusal into a redirect. Empty keeps the
+     /// refuse-everything behaviour.
 diff --git a/src/common/thread.cpp b/src/common/thread.cpp
 index 5617a93b91..849d89f383 100644
 --- a/src/common/thread.cpp
@@ -1680,7 +1698,7 @@ index af26bfff5b..6a098a7bbd 100644
  #else
      ASSERT(munmap(base, size) == 0);
 diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
-index 408daa6839..e85dcf2d74 100644
+index 408daa6839..e0dc67484a 100644
 --- a/src/core/CMakeLists.txt
 +++ b/src/core/CMakeLists.txt
 @@ -12,6 +12,29 @@ add_library(core STATIC
@@ -2539,7 +2557,7 @@ index 408daa6839..e85dcf2d74 100644
      hle/service/set/settings.h
      hle/service/set/settings_server.cpp
      hle/service/set/settings_server.h
-@@ -1081,66 +570,16 @@ add_library(core STATIC
+@@ -1081,66 +570,14 @@ add_library(core STATIC
      hle/service/sm/sm.h
      hle/service/sm/sm_controller.cpp
      hle/service/sm/sm_controller.h
@@ -2550,8 +2568,6 @@ index 408daa6839..e85dcf2d74 100644
 +    hle/service/sockets/bsd_sockets.cpp
 +    hle/service/sockets/bsd_sockets.h
      hle/service/sockets/sfdnsres.cpp
-+    hle/service/sockets/nextendo.cpp
-+    hle/service/sockets/nextendo.h
      hle/service/sockets/sfdnsres.h
 -    hle/service/sockets/sockets.cpp
      hle/service/sockets/sockets.h
@@ -2610,7 +2626,7 @@ index 408daa6839..e85dcf2d74 100644
      internal_network/emu_net_state.cpp
      internal_network/emu_net_state.h
      internal_network/network.cpp
-@@ -1187,6 +626,7 @@ add_library(core STATIC
+@@ -1187,6 +624,7 @@ add_library(core STATIC
      tools/renderdoc.cpp
      tools/renderdoc.h)
  
@@ -2618,7 +2634,7 @@ index 408daa6839..e85dcf2d74 100644
  if (ENABLE_WIFI_SCAN)
      target_sources(core PRIVATE internal_network/wifi_scanner.cpp)
      if (PLATFORM_LINUX)
-@@ -1226,7 +666,7 @@ else()
+@@ -1226,7 +664,7 @@ else()
  endif()
  
  target_include_directories(core PRIVATE ${OPUS_INCLUDE_DIRS})
@@ -2627,7 +2643,7 @@ index 408daa6839..e85dcf2d74 100644
  
  if (BOOST_NO_HEADERS)
      target_link_libraries(core PUBLIC Boost::container Boost::heap Boost::asio Boost::crc)
-@@ -1285,11 +725,6 @@ if ((ARCHITECTURE_x86_64 OR ARCHITECTURE_arm64 OR ARCHITECTURE_riscv64 OR ARCHIT
+@@ -1285,11 +723,6 @@ if ((ARCHITECTURE_x86_64 OR ARCHITECTURE_arm64 OR ARCHITECTURE_riscv64 OR ARCHIT
          arm/dynarmic/dynarmic_cp15.h
          arm/dynarmic/dynarmic_exclusive_monitor.cpp
          arm/dynarmic/dynarmic_exclusive_monitor.h
@@ -2639,7 +2655,7 @@ index 408daa6839..e85dcf2d74 100644
          hle/service/jit/jit.h)
      target_link_libraries(core PRIVATE dynarmic::dynarmic)
  endif()
-@@ -1335,3 +770,9 @@ endif()
+@@ -1335,3 +768,9 @@ endif()
  # endif()
  
  create_target_directory_groups(core)
@@ -28231,14 +28247,13 @@ index 0000000000..e1eacc7ed6
 +} // namespace Kernel::NativeServices
 diff --git a/src/core/hle/kernel/native_dns.cpp b/src/core/hle/kernel/native_dns.cpp
 new file mode 100644
-index 0000000000..9a3d61d587
+index 0000000000..f5ae349a7f
 --- /dev/null
 +++ b/src/core/hle/kernel/native_dns.cpp
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,104 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: the name resolver service ("sfdnsres") answered by the runtime. The lookups are suyu's (sfdnsres.cpp: the host's
-+// getaddrinfo and the console's serialized answers), with the Nextendo Network redirect rules in front (sockets/nextendo.h) when the
-+// launcher's Online play tab chose Nextendo; otherwise Nintendo's names are refused, as before. The game needs it for Online Play.
++// getaddrinfo and the console's serialized answers); Nintendo's names are refused, as before.
 +#include <algorithm>
 +#include <array>
 +#include <cstring>
@@ -30358,13 +30373,12 @@ index 0000000000..a43679a38f
 +} // namespace Kernel::NativeServices
 diff --git a/src/core/hle/kernel/native_services_list.cpp b/src/core/hle/kernel/native_services_list.cpp
 new file mode 100644
-index 0000000000..2719ac6638
+index 0000000000..70efa84405
 --- /dev/null
 +++ b/src/core/hle/kernel/native_services_list.cpp
-@@ -0,0 +1,472 @@
+@@ -0,0 +1,417 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/hle/kernel/native_services_list.h"
-+#include "core/hle/service/sockets/nextendo.h"
 +#include <nlohmann/json.hpp>
 +#include <fstream>
 +#include "core/internal_network/network.h"
@@ -30417,49 +30431,6 @@ index 0000000000..2719ac6638
 +
 +namespace Kernel::NativeServices {
 +namespace {
-+/// Nextendo mode: the friend list the launcher keeps (KARTRECOMP_NEXTENDO_FRIENDS, renewed every minute while the game runs).
-+KartRuntime::Services::FriendSource NextendoFriends() {
-+    if (!KartNextendo::Enabled()) return {};
-+    const char* path = std::getenv("KARTRECOMP_NEXTENDO_FRIENDS");
-+    if (!path || !*path) return {};
-+    return [file = std::string(path)] {
-+        std::vector<KartRuntime::Services::FriendEntry> out;
-+        std::ifstream in(file);
-+        if (!in) return out;
-+        const auto j = nlohmann::json::parse(in, nullptr, false);
-+        if (j.is_discarded() || !j.contains("friends") || !j["friends"].is_array()) return out;
-+        for (const auto& f : j["friends"]) {
-+            KartRuntime::Services::FriendEntry e;
-+            e.account_id = f.value("pid", static_cast<uint64_t>(0));
-+            e.name = f.value("username", std::string{});
-+            if (!e.account_id || e.name.empty()) continue;
-+            const int status = f.value("status", 0);
-+            e.same_game = f.value("app_id", std::string{}) == "0100152000022000";
-+            e.status = status == 0 ? 0 : (status == 2 && e.same_game) ? 2 : 1;
-+            e.favorite = f.value("favorite", false);
-+            out.push_back(std::move(e));
-+        }
-+        static size_t last = static_cast<size_t>(-1);
-+        if (out.size() != last) LOG_INFO(Service, "nextendo: the game reads the friend list ({} friend(s))", out.size());
-+        last = out.size();
-+        return out;
-+    };
-+}
-+
-+/// Nextendo mode (KARTRECOMP_NEXTENDO=1): the network service reports this PC's connection, so the game's Online Play goes on
-+/// (to Nextendo's servers, through the name lookups' redirect rules). Off: no internet, as before.
-+KartRuntime::Services::NetworkOnline NextendoNetwork() {
-+    KartRuntime::Services::NetworkOnline n;
-+    if (!KartNextendo::Enabled()) return n;
-+    n.on = true;
-+    if (const auto ip = Network::GetHostIPv4Address()) {
-+        n.ip = *ip;
-+        n.gateway = {n.ip[0], n.ip[1], n.ip[2], 1};
-+    }
-+    n.mask = {255, 255, 255, 0};
-+    LOG_INFO(Service, "nextendo: network service online ({}.{}.{}.{})", n.ip[0], n.ip[1], n.ip[2], n.ip[3]);
-+    return n;
-+}
 +} // namespace
 +
 +namespace {
@@ -30522,17 +30493,6 @@ index 0000000000..2719ac6638
 +        else cfg.users.push_back(u);
 +    }
 +    cfg.account_id = last.Hash();
-+    if (KartNextendo::Enabled()) { // Online Play on Nextendo Network: the game's online login carries this token
-+        cfg.network_account_id = KartNextendo::AccountPid();
-+        cfg.id_token = [](std::string* error) {
-+            // The server checks the game version claim; Nextendo accepts Mario Kart 8 Deluxe 4.0.1 only.
-+            const char* v = std::getenv("KARTRECOMP_NEXTENDO_GAME_VERSION");
-+            std::string token = KartNextendo::BuildIdToken(v && *v ? v : "4.0.1", error);
-+            if (token.empty()) LOG_WARNING(Service, "nextendo: no id token for the game: {}", *error);
-+            else LOG_INFO(Service, "nextendo: id token made for the game's online login");
-+            return token;
-+        };
-+    }
 +    return cfg;
 +}
 +
@@ -30794,13 +30754,13 @@ index 0000000000..2719ac6638
 +        {"prepo:a", [] { return MakePlayReport("prepo:a"); }},
 +        {"prepo:a2", [] { return MakePlayReport("prepo:a2"); }},
 +        {"prepo:s", [] { return MakePlayReport("prepo:s"); }},
-+        {"friend:u", [] { return MakeFriends("friend:u", NextendoFriends()); }},
-+        {"friend:a", [] { return MakeFriends("friend:a", NextendoFriends()); }},
++        {"friend:u", [] { return MakeFriends("friend:u", {}); }},
++        {"friend:a", [] { return MakeFriends("friend:a", {}); }},
 +        {"lm", [] { return MakeLog(); }},
 +        {"csrng", [] { return MakeRandom(); }},
-+        {"nifm:u", [&] { return MakeNetwork(runtime, "nifm:u", NextendoNetwork()); }},
-+        {"nifm:a", [&] { return MakeNetwork(runtime, "nifm:a", NextendoNetwork()); }},
-+        {"nifm:s", [&] { return MakeNetwork(runtime, "nifm:s", NextendoNetwork()); }},
++        {"nifm:u", [&] { return MakeNetwork(runtime, "nifm:u", {}); }},
++        {"nifm:a", [&] { return MakeNetwork(runtime, "nifm:a", {}); }},
++        {"nifm:s", [&] { return MakeNetwork(runtime, "nifm:s", {}); }},
 +        {"mm:u", [] { return MakeMultimedia(); }},
 +        {"nfp:user", [&] { return MakeAmiibo(runtime, "nfp:user"); }},
 +        {"acc:u0", [&] { auto cfg = MakeAccountConfig(system); cfg.kernel = &runtime; return MakeAccount("acc:u0", cfg); }},
@@ -30836,7 +30796,7 @@ index 0000000000..2719ac6638
 +} // namespace Kernel::NativeServices
 diff --git a/src/core/hle/kernel/native_services_list.h b/src/core/hle/kernel/native_services_list.h
 new file mode 100644
-index 0000000000..286e50d83f
+index 0000000000..e2182b17e9
 --- /dev/null
 +++ b/src/core/hle/kernel/native_services_list.h
 @@ -0,0 +1,71 @@
@@ -30894,11 +30854,11 @@ index 0000000000..286e50d83f
 +
 +/// Sockets ("bsd:u", "bsd:s") around suyu's socket library; room proxy sockets while in a room (native_bsd.cpp).
 +std::shared_ptr<KartRuntime::Service> MakeSocketService(const char* name);
-+/// "sfdnsres": name lookups (native_dns.cpp), with the Nextendo redirect rules in Nextendo mode.
++/// "sfdnsres": name lookups (native_dns.cpp), Nintendo's names are refused.
 +std::shared_ptr<KartRuntime::Service> MakeDnsService(const char* name);
 +/// "nsd:u" / "nsd:a": the server environment ("lp1") and %-name resolution (native_dns.cpp).
 +std::shared_ptr<KartRuntime::Service> MakeNsdService(const char* name);
-+/// "ssl": the TLS client for Online Play on Nextendo Network (native_ssl.cpp).
++/// "ssl": the TLS client (native_ssl.cpp).
 +std::shared_ptr<KartRuntime::Service> MakeSslService(const char* name);
 +
 +/// How the web applet opens a page in the system browser (set by the frontend).
@@ -30913,17 +30873,14 @@ index 0000000000..286e50d83f
 +} // namespace Kernel::NativeServices
 diff --git a/src/core/hle/kernel/native_ssl.cpp b/src/core/hle/kernel/native_ssl.cpp
 new file mode 100644
-index 0000000000..baf5f4a461
+index 0000000000..b4e3c119e1
 --- /dev/null
 +++ b/src/core/hle/kernel/native_ssl.cpp
-@@ -0,0 +1,460 @@
+@@ -0,0 +1,387 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
-+// kart-recomp: the TLS service ("ssl") answered by the runtime, for Online Play on Nextendo Network (docs/NEXTENDO.md). The game
-+// hands over a connected socket (bsd:u) and a host name; this runs the TLS client with OpenSSL over that socket:
-+//  - names the redirect sends to Nextendo are verified against Nextendo's own roots (network config `ca_pem`, stored by the launcher
-+//    at sign-in) and the host name; verification is never switched off, whatever the game asks;
-+//  - SNI = the game's host name (or the name last resolved to the peer's address); ALPN offers http/1.1 (NEX runs a WebSocket);
-+//  - other names use the system's roots.
++// kart-recomp: the TLS service ("ssl") answered by the runtime. The game hands over a connected socket (bsd:u) and a host name;
++// this runs the TLS client with OpenSSL over that socket: the certificate is verified against the system's roots and the host name
++// (never switched off, whatever the game asks), SNI = the game's host name.
 +// Nothing secret is logged.
 +#include <algorithm>
 +#include <cstdlib>
@@ -30944,7 +30901,6 @@ index 0000000000..baf5f4a461
 +#include "common/string_util.h"
 +#include "core/hle/kernel/native_services_list.h"
 +#include "core/hle/service/sockets/bsd_sockets.h"
-+#include "core/hle/service/sockets/nextendo.h"
 +#include "core/internal_network/sockets.h"
 +#include "kart_runtime/native_kernel.h"
 +
@@ -30972,9 +30928,8 @@ index 0000000000..baf5f4a461
 +    return out;
 +}
 +
-+/// The two client contexts: Nextendo's roots (redirected names) and the system's (everything else). Made once.
++/// The client context (the system's roots) and the BIO method over the guest socket. Made once.
 +struct Contexts {
-+    SSL_CTX* nextendo = nullptr;
 +    SSL_CTX* system = nullptr;
 +    BIO_METHOD* method = nullptr;
 +};
@@ -30987,45 +30942,6 @@ index 0000000000..baf5f4a461
 +    return ctx;
 +}
 +
-+/// Mario Kart 8 Deluxe's NEX server presents a self-signed certificate ("nintendo-private-server", valid 2026-2036, the same key on
-+/// both of Nextendo's addresses) that none of the published roots signs. Its public key is pinned for that one host name (SHA-256
-+/// of the SubjectPublicKeyInfo, base64), so the connection is still authenticated. KARTRECOMP_NEXTENDO_NEX_PIN replaces it if
-+/// Nextendo changes the key.
-+constexpr const char* kMk8NexHost = "g2b309e01-lp1.s.n.srv.nintendo.net";
-+constexpr const char* kMk8NexPin = "dwVR8TFS89VTcN5sA504Wc/w05iC8nxsn8bP2zJ9dLg=";
-+
-+std::string SpkiPin(X509* cert) {
-+    unsigned char* der = nullptr;
-+    const int len = i2d_PUBKEY(X509_get0_pubkey(cert), &der);
-+    if (len <= 0) return {};
-+    unsigned char digest[32];
-+    unsigned int dlen = 0;
-+    EVP_Digest(der, static_cast<size_t>(len), digest, &dlen, EVP_sha256(), nullptr);
-+    OPENSSL_free(der);
-+    unsigned char b64[64] = {};
-+    EVP_EncodeBlock(b64, digest, static_cast<int>(dlen));
-+    return reinterpret_cast<const char*>(b64);
-+}
-+
-+/// Verification for the pinned host: the server certificate's key must be the pinned one (chain and name errors are about the
-+/// self-signed form only); everything else keeps OpenSSL's normal answer.
-+int PinnedVerify(int ok, X509_STORE_CTX* store) {
-+    if (ok) return 1;
-+    X509* cert = X509_STORE_CTX_get_current_cert(store);
-+    const int err = X509_STORE_CTX_get_error(store);
-+    const bool form = err == X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT || err == X509_V_ERR_HOSTNAME_MISMATCH ||
-+                      err == X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY || err == X509_V_ERR_UNABLE_TO_VERIFY_LEAF_SIGNATURE;
-+    if (!form || !cert) return 0;
-+    const char* env = std::getenv("KARTRECOMP_NEXTENDO_NEX_PIN");
-+    const std::string pin = env && *env ? env : kMk8NexPin;
-+    if (SpkiPin(cert) != pin) {
-+        LOG_ERROR(Service_SSL, "tls: {}: the server's key is not the pinned one", kMk8NexHost);
-+        return 0;
-+    }
-+    X509_STORE_CTX_set_error(store, X509_V_OK);
-+    return 1;
-+}
-+
 +struct Connection;
 +int BioWrite(BIO* bio, const char* buf, size_t len, size_t* done);
 +int BioRead(BIO* bio, char* buf, size_t len, size_t* done);
@@ -31036,22 +30952,6 @@ index 0000000000..baf5f4a461
 +        Contexts r;
 +        r.system = NewContext();
 +        if (r.system) SSL_CTX_set_default_verify_paths(r.system);
-+        r.nextendo = NewContext();
-+        if (r.nextendo) {
-+            const std::string pem = KartNextendo::CaPem();
-+            X509_STORE* store = SSL_CTX_get_cert_store(r.nextendo);
-+            int added = 0;
-+            if (BIO* in = BIO_new_mem_buf(pem.data(), static_cast<int>(pem.size()))) {
-+                while (X509* cert = PEM_read_bio_X509(in, nullptr, nullptr, nullptr)) {
-+                    if (X509_STORE_add_cert(store, cert) == 1) ++added;
-+                    X509_free(cert);
-+                }
-+                BIO_free(in);
-+            }
-+            ERR_clear_error(); // the end of the PEM text reads as an error
-+            if (added) LOG_INFO(Service_SSL, "nextendo: {} root certificate(s) from the network config", added);
-+            else LOG_ERROR(Service_SSL, "nextendo: no root certificates in the network config: sign in again on the Online play tab");
-+        }
 +        r.method = BIO_meth_new(BIO_get_new_index() | BIO_TYPE_SOURCE_SINK, "kart-recomp guest socket");
 +        BIO_meth_set_write_ex(r.method, BioWrite);
 +        BIO_meth_set_read_ex(r.method, BioRead);
@@ -31066,7 +30966,6 @@ index 0000000000..baf5f4a461
 +    s32 owned_fd = -1; // the duplicate this connection closes
 +    SSL* ssl = nullptr;
 +    std::string host;
-+    bool nextendo = false;
 +    bool do_not_close = false, cert_chain = false, alpn = false, handshaken = false, eof = false;
 +    std::vector<u8> alpn_protos; // wire format from the game
 +    u32 verify_option = 3;
@@ -31080,12 +30979,7 @@ index 0000000000..baf5f4a461
 +        auto& sh = Shared();
 +        if (!socket || !sh.method) return false;
 +        std::string name = host;
-+        if (name.empty()) {
-+            if (const auto [peer, err] = socket->GetPeerName(); err == Network::Errno::SUCCESS) name = KartNextendo::HostFor(peer.ip);
-+        }
-+        name = KartNextendo::Enabled() ? KartNextendo::Rewrite(name) : name;
-+        nextendo = KartNextendo::Enabled() && KartNextendo::RouteFor(name) != KartNextendo::Route::RealDns;
-+        SSL_CTX* ctx = nextendo ? sh.nextendo : sh.system;
++        SSL_CTX* ctx = sh.system;
 +        if (!ctx || !(ssl = SSL_new(ctx))) return false;
 +        SSL_set_connect_state(ssl);
 +        BIO* bio = BIO_new(sh.method);
@@ -31096,15 +30990,8 @@ index 0000000000..baf5f4a461
 +            SSL_set_tlsext_host_name(ssl, name.c_str());
 +            SSL_set1_host(ssl, name.c_str()); // the certificate must name it
 +        }
-+        if (nextendo && name == kMk8NexHost) SSL_set_verify(ssl, SSL_VERIFY_PEER, PinnedVerify);
-+        static const unsigned char http11[] = {8, 'h', 't', 't', 'p', '/', '1', '.', '1'};
-+        // Nextendo: http/1.1 (NEX is a WebSocket upgrade); the game's own list (h2) only on NPLN hosts.
-+        const bool npln = name.find("npln") != std::string::npos || name.find("gs.nintendo.net") != std::string::npos;
-+        if (alpn && !alpn_protos.empty() && (!nextendo || npln))
-+            SSL_set_alpn_protos(ssl, alpn_protos.data(), static_cast<unsigned>(alpn_protos.size()));
-+        else if (nextendo)
-+            SSL_set_alpn_protos(ssl, http11, sizeof(http11));
-+        LOG_INFO(Service_SSL, "tls: connecting to {} ({})", name.empty() ? "<no name>" : name, nextendo ? "Nextendo roots" : "system roots");
++        if (alpn && !alpn_protos.empty()) SSL_set_alpn_protos(ssl, alpn_protos.data(), static_cast<unsigned>(alpn_protos.size()));
++        LOG_INFO(Service_SSL, "tls: connecting to {}", name.empty() ? "<no name>" : name);
 +        host = name;
 +        return true;
 +    }
@@ -31318,7 +31205,7 @@ index 0000000000..baf5f4a461
 +        if (option == 0) c->do_not_close = on;
 +        else if (option == 1) c->cert_chain = on;
 +        else if (option == 3) c->alpn = on;
-+        // 2 = SkipDefaultVerify: ignored, Nextendo's roots are the verification
++        // 2 = SkipDefaultVerify: ignored
 +    });
 +    s->On(23, [c](Context& x) { // GetOption(option) -> value
 +        const u32 option = x.Pop<u32>();
@@ -103493,329 +103380,6 @@ index 0000000000..4a62878340
 +};
 +
 +} // namespace Service::Sockets
-diff --git a/src/core/hle/service/sockets/nextendo.cpp b/src/core/hle/service/sockets/nextendo.cpp
-new file mode 100644
-index 0000000000..783f9d19b1
---- /dev/null
-+++ b/src/core/hle/service/sockets/nextendo.cpp
-@@ -0,0 +1,261 @@
-+// SPDX-License-Identifier: GPL-3.0-or-later
-+#include "core/hle/service/sockets/nextendo.h"
-+
-+#include <algorithm>
-+#include <array>
-+#include <chrono>
-+#include <cstdlib>
-+#include <fstream>
-+#include <map>
-+#include <mutex>
-+
-+#include <random>
-+
-+#include <nlohmann/json.hpp>
-+#include <openssl/evp.h>
-+#include <openssl/pem.h>
-+#include <openssl/rsa.h>
-+
-+#include "common/logging/log.h"
-+
-+namespace KartNextendo {
-+namespace {
-+
-+std::string Lower(std::string s) {
-+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-+    return s;
-+}
-+
-+bool EndsWith(const std::string& s, const std::string& tail) {
-+    return s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0;
-+}
-+
-+/// `host` is `domain` or a name under it (a redirect wildcard covers any number of labels).
-+bool InDomain(const std::string& host, const std::string& domain) {
-+    return host == domain || EndsWith(host, "." + domain);
-+}
-+
-+const char* Env(const char* name) {
-+    const char* v = std::getenv(name);
-+    return v && *v ? v : nullptr;
-+}
-+
-+/// network_config.server_host / nat_host from the launcher's account file (KARTRECOMP_NEXTENDO_ACCOUNT), when present.
-+std::string ConfigHost(const char* key) {
-+    const char* file = Env("KARTRECOMP_NEXTENDO_ACCOUNT");
-+    if (!file) return {};
-+    std::ifstream in(file);
-+    if (!in) return {};
-+    try {
-+        const auto j = nlohmann::json::parse(in, nullptr, false);
-+        if (j.is_discarded() || !j.contains("network_config")) return {};
-+        const auto& cfg = j["network_config"];
-+        if (cfg.contains(key) && cfg[key].is_string()) return cfg[key].get<std::string>();
-+    } catch (...) {
-+    }
-+    return {};
-+}
-+
-+std::optional<Network::IPv4Address> Lookup(const std::string& name) {
-+    auto res = Network::GetAddressInfo(name, std::nullopt);
-+    if (const auto* list = std::get_if<std::vector<Network::AddrInfo>>(&res)) {
-+        for (const auto& a : *list) {
-+            if (a.family == Network::Domain::INET) return a.addr.ip;
-+        }
-+    }
-+    return std::nullopt;
-+}
-+
-+struct Cached {
-+    std::optional<Network::IPv4Address> address;
-+    std::chrono::steady_clock::time_point at{};
-+};
-+
-+std::mutex lock;
-+std::array<Cached, 2> cache; // server, NAT
-+std::map<Network::IPv4Address, std::string> names_by_address;
-+
-+} // namespace
-+
-+bool Enabled() {
-+    static const bool on = [] {
-+        const char* v = Env("KARTRECOMP_NEXTENDO");
-+        return v && *v == '1';
-+    }();
-+    return on;
-+}
-+
-+std::string Rewrite(const std::string& host_in) {
-+    std::string host = Lower(host_in);
-+    for (size_t at; (at = host.find('%')) != std::string::npos;) host.replace(at, 1, "lp1");
-+    if (host == "accounts.nintendo.com" || host == "api.accounts.nintendo.com") return "e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com";
-+    return host;
-+}
-+
-+Route RouteFor(const std::string& host_in) {
-+    const std::string host = Lower(host_in);
-+    // The NAT check compares two vantage points: nncs1 on the server address, nncs2 on the second one. Mario Kart 8 Deluxe's NEX
-+    // server lives on the second address too.
-+    if (host == "g2b309e01-lp1.s.n.srv.nintendo.net") return Route::Nat;
-+    if (host.rfind("nncs2-", 0) == 0 && EndsWith(host, ".n.n.srv.nintendo.net")) return Route::Nat;
-+    for (const char* d : {"nintendo.net", "nintendo.com", "nintendowifi.net", "nintendo.co.jp"}) {
-+        if (InDomain(host, d)) return Route::Server;
-+    }
-+    return Route::RealDns;
-+}
-+
-+std::optional<Network::IPv4Address> AddressFor(Route route) {
-+    if (route == Route::RealDns) return std::nullopt;
-+    const bool nat = route == Route::Nat;
-+    std::scoped_lock guard{lock};
-+    Cached& c = cache[nat ? 1 : 0];
-+    const auto now = std::chrono::steady_clock::now();
-+    if (c.address && now - c.at < std::chrono::minutes(10)) return c.address;
-+    std::string name;
-+    if (const char* v = Env(nat ? "KARTRECOMP_NEXTENDO_NAT" : "KARTRECOMP_NEXTENDO_SERVER")) name = v;
-+    if (name.empty()) name = ConfigHost(nat ? "nat_host" : "server_host");
-+    if (name.empty()) name = nat ? "nat.nextendo.network" : "nex.nextendo.network";
-+    if (const auto found = Lookup(name)) {
-+        if (!c.address || *c.address != *found)
-+            LOG_INFO(Network, "nextendo: {} address {} ({})", nat ? "NAT" : "server", Network::IPv4AddressToString(*found), name);
-+        c.address = found;
-+        c.at = now;
-+    } else if (c.address) {
-+        LOG_WARNING(Network, "nextendo: {} could not be resolved; keeping {}", name, Network::IPv4AddressToString(*c.address));
-+    } else {
-+        LOG_ERROR(Network, "nextendo: {} could not be resolved", name);
-+    }
-+    return c.address;
-+}
-+
-+namespace {
-+nlohmann::json AccountFile() {
-+    const char* file = Env("KARTRECOMP_NEXTENDO_ACCOUNT");
-+    if (!file) return {};
-+    std::ifstream in(file);
-+    if (!in) return {};
-+    auto j = nlohmann::json::parse(in, nullptr, false);
-+    return j.is_discarded() ? nlohmann::json{} : j;
-+}
-+
-+std::string Base64Url(const unsigned char* data, size_t size) {
-+    std::string out(4 * ((size + 2) / 3) + 1, '\0');
-+    const int n = EVP_EncodeBlock(reinterpret_cast<unsigned char*>(out.data()), data, static_cast<int>(size));
-+    out.resize(static_cast<size_t>(n));
-+    for (char& c : out) c = c == '+' ? '-' : c == '/' ? '_' : c;
-+    while (!out.empty() && out.back() == '=') out.pop_back();
-+    return out;
-+}
-+std::string Base64Url(const std::string& s) { return Base64Url(reinterpret_cast<const unsigned char*>(s.data()), s.size()); }
-+
-+std::string RandomHex(size_t bytes) {
-+    static std::mt19937_64 rng{std::random_device{}()};
-+    static const char* digits = "0123456789abcdef";
-+    std::string out;
-+    for (size_t i = 0; i < bytes; ++i) {
-+        const auto b = static_cast<unsigned>(rng() & 0xFF);
-+        out += digits[b >> 4];
-+        out += digits[b & 15];
-+    }
-+    return out;
-+}
-+
-+/// The signing key: KARTRECOMP_NEXTENDO_BAAS_KEY (PEM text or a file) when given, else a 2048-bit key made once per run.
-+EVP_PKEY* SigningKey() {
-+    static EVP_PKEY* key = [] {
-+        EVP_PKEY* k = nullptr;
-+        if (const char* v = Env("KARTRECOMP_NEXTENDO_BAAS_KEY")) {
-+            std::string pem = v;
-+            if (pem.find("-----BEGIN") == std::string::npos) {
-+                std::ifstream in(v);
-+                pem.assign(std::istreambuf_iterator<char>(in), {});
-+            }
-+            if (BIO* bio = BIO_new_mem_buf(pem.data(), static_cast<int>(pem.size()))) {
-+                k = PEM_read_bio_PrivateKey(bio, nullptr, nullptr, nullptr);
-+                BIO_free(bio);
-+            }
-+        }
-+        if (!k) k = EVP_RSA_gen(2048);
-+        return k;
-+    }();
-+    return key;
-+}
-+} // namespace
-+
-+std::string CaPem() {
-+    const auto j = AccountFile();
-+    if (!j.contains("network_config")) return {};
-+    const auto& cfg = j["network_config"];
-+    return cfg.contains("ca_pem") && cfg["ca_pem"].is_string() ? cfg["ca_pem"].get<std::string>() : std::string{};
-+}
-+
-+unsigned long long AccountPid() {
-+    const auto j = AccountFile();
-+    if (j.contains("pid") && j["pid"].is_number_unsigned()) return j["pid"].get<unsigned long long>();
-+    if (j.contains("pid") && j["pid"].is_number_integer()) return static_cast<unsigned long long>(j["pid"].get<long long>());
-+    return 0;
-+}
-+
-+std::string BuildIdToken(const std::string& game_version, std::string* error) {
-+    const auto j = AccountFile();
-+    const std::string nex = j.contains("nex_token") && j["nex_token"].is_string() ? j["nex_token"].get<std::string>() : std::string{};
-+    if (nex.empty()) {
-+        if (error) *error = "no Nextendo game token: sign in on the launcher's Online play tab";
-+        return {};
-+    }
-+    EVP_PKEY* key = SigningKey();
-+    if (!key) {
-+        if (error) *error = "could not make a signing key";
-+        return {};
-+    }
-+    const long long now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-+    const std::string uuid = RandomHex(4) + "-" + RandomHex(2) + "-4" + RandomHex(2).substr(1) + "-" + RandomHex(2) + "-" + RandomHex(6);
-+    const std::string device = RandomHex(16);
-+    const nlohmann::json header = {{"alg", "RS256"}, {"typ", "id_token"}};
-+    const nlohmann::json claims = {
-+        {"iss", "https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com"},
-+        {"aud", "ed9e2f05d286f7b8"},
-+        {"typ", "id_token"},
-+        {"sub", RandomHex(16)},
-+        {"jti", uuid},
-+        {"di", device},
-+        {"bs:did", device},
-+        {"sn", "XAW10000000000"},
-+        {"hm", true},
-+        {"app_id", "0100152000022000"},
-+        {"tv", game_version},
-+        {"nnex", nex},
-+        {"iat", now},
-+        {"exp", now + 3 * 3600},
-+    };
-+    const std::string signing_input = Base64Url(header.dump()) + "." + Base64Url(claims.dump());
-+    std::string signature;
-+    if (EVP_MD_CTX* md = EVP_MD_CTX_new()) {
-+        size_t len = 0;
-+        if (EVP_DigestSignInit(md, nullptr, EVP_sha256(), nullptr, key) == 1 &&
-+            EVP_DigestSign(md, nullptr, &len, reinterpret_cast<const unsigned char*>(signing_input.data()), signing_input.size()) == 1) {
-+            std::vector<unsigned char> sig(len);
-+            if (EVP_DigestSign(md, sig.data(), &len, reinterpret_cast<const unsigned char*>(signing_input.data()), signing_input.size()) == 1)
-+                signature = Base64Url(sig.data(), len);
-+        }
-+        EVP_MD_CTX_free(md);
-+    }
-+    if (signature.empty()) {
-+        if (error) *error = "signing the id_token failed";
-+        return {};
-+    }
-+    return signing_input + "." + signature; // never logged: it carries the game token
-+}
-+
-+void NoteResolved(const Network::IPv4Address& address, const std::string& host) {
-+    std::scoped_lock guard{lock};
-+    names_by_address[address] = host;
-+}
-+
-+std::string HostFor(const Network::IPv4Address& address) {
-+    std::scoped_lock guard{lock};
-+    const auto it = names_by_address.find(address);
-+    return it == names_by_address.end() ? std::string{} : it->second;
-+}
-+
-+} // namespace KartNextendo
-diff --git a/src/core/hle/service/sockets/nextendo.h b/src/core/hle/service/sockets/nextendo.h
-new file mode 100644
-index 0000000000..0f115288fa
---- /dev/null
-+++ b/src/core/hle/service/sockets/nextendo.h
-@@ -0,0 +1,50 @@
-+// SPDX-License-Identifier: GPL-3.0-or-later
-+// kart-recomp: Nextendo Network online play (docs/NEXTENDO.md in the kart-recomp repository). This part holds the network side the
-+// emulated system provides: which of the game's host names go to Nextendo's server or NAT-check address, those addresses, and the
-+// host name each address was last resolved for (the TLS client sends it as SNI when the game connects by address).
-+// On only with KARTRECOMP_NEXTENDO=1 (the launcher's Online play tab, "Nextendo Network").
-+#pragma once
-+
-+#include <optional>
-+#include <string>
-+
-+#include "core/internal_network/network.h"
-+
-+namespace KartNextendo {
-+
-+/// Nextendo mode is on (KARTRECOMP_NEXTENDO=1).
-+bool Enabled();
-+
-+/// Where a host name the game resolves is sent.
-+enum class Route {
-+    RealDns, ///< not a Nintendo name: the PC's own resolver
-+    Server,  ///< Nextendo's server address (every redirected Nintendo name)
-+    Nat,     ///< Nextendo's second address: the NAT check's nncs2 and the Mario Kart 8 Deluxe NEX server
-+};
-+
-+/// The name the system really looks up: `%` becomes `lp1` (NSD's environment), and the Nintendo Account names are the BAAS host.
-+std::string Rewrite(const std::string& host);
-+/// Routing rule for a (rewritten) host name, per Nextendo's integration guide.
-+Route RouteFor(const std::string& host);
-+
-+/// The address for a route: KARTRECOMP_NEXTENDO_SERVER / _NAT (address or name), else the network config the launcher stored
-+/// with the sign-in, else nex.nextendo.network / nat.nextendo.network; resolved with the PC's DNS and cached for 10 minutes (the last
-+/// good answer is kept when a lookup fails). Empty when nothing resolves.
-+std::optional<Network::IPv4Address> AddressFor(Route route);
-+
-+/// Nextendo's root certificates (PEM) from the network config the launcher stored at sign-in; empty when missing.
-+std::string CaPem();
-+
-+/// The Nextendo account's player id (pid, the "nsa" the game sees), from the launcher's sign-in file; 0 when signed out.
-+unsigned long long AccountPid();
-+
-+/// The BAAS id_token the game forwards at NEX login: RS256, valid 3 hours, claims per Nextendo's authentication reference (iss, aud,
-+/// typ, sub, jti, di, bs:did, sn, hm, tv = `game_version`, nnex = the 24-hour game token). Signed with a key made once per run (the
-+/// server trusts the game token inside it). Empty with `error` when the launcher stored no game token.
-+std::string BuildIdToken(const std::string& game_version, std::string* error);
-+
-+/// Remembers that `address` was given out for `host`, and answers it back (for SNI on connections made by address).
-+void NoteResolved(const Network::IPv4Address& address, const std::string& host);
-+std::string HostFor(const Network::IPv4Address& address);
-+
-+} // namespace KartNextendo
 diff --git a/src/core/hle/service/sockets/nsd.cpp b/src/core/hle/service/sockets/nsd.cpp
 deleted file mode 100644
 index 66d62bc062..0000000000
@@ -103998,39 +103562,28 @@ index 5b21337463..0000000000
 -
 -} // namespace Service::Sockets
 diff --git a/src/core/hle/service/sockets/sfdnsres.cpp b/src/core/hle/service/sockets/sfdnsres.cpp
-index 31ee1638d7..4bd837ea05 100644
+index 31ee1638d7..c50f0c6c8c 100644
 --- a/src/core/hle/service/sockets/sfdnsres.cpp
 +++ b/src/core/hle/service/sockets/sfdnsres.cpp
-@@ -13,6 +13,7 @@
- #include "core/core.h"
- #include "core/hle/service/ipc_helpers.h"
- #include "core/hle/service/sockets/sfdnsres.h"
-+#include "core/hle/service/sockets/nextendo.h"
- #include "core/hle/service/sockets/sockets.h"
- #include "core/hle/service/sockets/sockets_translate.h"
- #include "core/internal_network/network.h"
-@@ -122,6 +123,35 @@ static std::optional<std::string> ReplacementHostFor(const std::string& host) {
+@@ -106,8 +106,7 @@ static bool IsBlockedHost(const std::string& host) {
+ /// Hostname to actually resolve for a request the guest aimed at Nintendo.
+ ///
+ /// Nintendo's own online services cannot be reached, so those hostnames are
+-/// normally refused outright. Replacement networks - Nextendo and similar,
+-/// which reimplement identity and matchmaking and are what a modded console
++/// normally refused outright. Replacement networks, which reimplement identity and matchmaking and are what a modded console
+ /// reaches by pointing its DNS at them - work by answering for those same
+ /// hostnames instead. Setting a replacement host turns the block into a
+ /// redirect; leaving it empty keeps the previous refuse-everything behaviour.
+@@ -122,6 +121,22 @@ static std::optional<std::string> ReplacementHostFor(const std::string& host) {
      return replacement;
  }
  
-+/// The name lookup every request goes through. Nextendo mode (docs/NEXTENDO.md): Nintendo names go to Nextendo's server or
-+/// NAT-check address by the guide's rules, everything else to the PC's DNS. Otherwise suyu's behaviour: Nintendo names are refused,
-+/// or sent to the configured replacement host.
++/// The name lookup every request goes through: Nintendo names are refused, or sent to the configured replacement host.
 +static std::variant<std::vector<Network::AddrInfo>, GetAddrInfoError> ResolveForGuest(const std::string& host,
 +                                                                                      const std::optional<std::string>& service) {
 +    std::string resolve_host = host;
-+    if (KartNextendo::Enabled()) {
-+        const std::string name = KartNextendo::Rewrite(host);
-+        const auto route = KartNextendo::RouteFor(name);
-+        resolve_host = name;
-+        if (route != KartNextendo::Route::RealDns) {
-+            const auto address = KartNextendo::AddressFor(route);
-+            if (!address) return GetAddrInfoError::AGAIN;
-+            resolve_host = Network::IPv4AddressToString(*address);
-+            KartNextendo::NoteResolved(*address, name);
-+            LOG_INFO(Network, "nextendo: {} -> {}", host, resolve_host);
-+        }
-+    } else if (const auto replacement = ReplacementHostFor(host)) {
++    if (const auto replacement = ReplacementHostFor(host)) {
 +        LOG_INFO(Network, "Redirecting {} to replacement network host {}", host, *replacement);
 +        resolve_host = *replacement;
 +    } else if (IsBlockedHost(host)) {
@@ -104045,7 +103598,7 @@ index 31ee1638d7..4bd837ea05 100644
  static NetDbError GetAddrInfoErrorToNetDbError(GetAddrInfoError result) {
      // These combinations have been verified on console (but are not
      // exhaustive).
-@@ -222,26 +252,9 @@ static std::pair<u32, GetAddrInfoError> GetHostByNameRequestImpl(HLERequestConte
+@@ -222,26 +237,9 @@ static std::pair<u32, GetAddrInfoError> GetHostByNameRequestImpl(HLERequestConte
      const std::string host = Common::StringFromBuffer(host_buffer);
      // For now, ignore options, which are in input buffer 1 for GetHostByNameRequestWithOptions.
  
@@ -104075,7 +103628,7 @@ index 31ee1638d7..4bd837ea05 100644
  }
  
  void SFDNSRES::GetHostByNameRequest(HLERequestContext& ctx) {
-@@ -343,17 +356,6 @@ static std::pair<u32, GetAddrInfoError> GetAddrInfoRequestImpl(HLERequestContext
+@@ -343,17 +341,6 @@ static std::pair<u32, GetAddrInfoError> GetAddrInfoRequestImpl(HLERequestContext
      const auto host_buffer = ctx.ReadBuffer(0);
      const std::string host = Common::StringFromBuffer(host_buffer);
  
@@ -104093,7 +103646,7 @@ index 31ee1638d7..4bd837ea05 100644
      std::optional<std::string> service = std::nullopt;
      if (ctx.CanReadBuffer(1)) {
          const std::span<const u8> service_buffer = ctx.ReadBuffer(1);
-@@ -361,16 +363,9 @@ static std::pair<u32, GetAddrInfoError> GetAddrInfoRequestImpl(HLERequestContext
+@@ -361,16 +348,9 @@ static std::pair<u32, GetAddrInfoError> GetAddrInfoRequestImpl(HLERequestContext
      }
  
      // Serialized hints are also passed in a buffer, but are ignored for now.
@@ -104113,7 +103666,7 @@ index 31ee1638d7..4bd837ea05 100644
  }
  
  void SFDNSRES::GetAddrInfoRequest(HLERequestContext& ctx) {
-@@ -428,6 +423,22 @@ void SFDNSRES::GetAddrInfoRequestWithOptions(HLERequestContext& ctx) {
+@@ -428,6 +408,22 @@ void SFDNSRES::GetAddrInfoRequestWithOptions(HLERequestContext& ctx) {
      });
  }
  
@@ -104137,7 +103690,7 @@ index 31ee1638d7..4bd837ea05 100644
      LOG_WARNING(Service, "(STUBBED) called");
  
 diff --git a/src/core/hle/service/sockets/sfdnsres.h b/src/core/hle/service/sockets/sfdnsres.h
-index 282ef9071f..ed58615c1c 100644
+index 282ef9071f..d0b0ef0121 100644
 --- a/src/core/hle/service/sockets/sfdnsres.h
 +++ b/src/core/hle/service/sockets/sfdnsres.h
 @@ -3,7 +3,12 @@
@@ -104157,7 +103710,7 @@ index 282ef9071f..ed58615c1c 100644
  
  namespace Service::Sockets {
  
-+/// A name lookup as the game receives it (serialized addrinfo list or hostent), with the Nextendo / blocked-name rules applied
++/// A name lookup as the game receives it (serialized addrinfo list or hostent), with the blocked-name rules applied
 +/// (kart-recomp; shared by this service and the runtime's native sfdnsres).
 +struct GuestLookup {
 +    std::vector<u8> data;
@@ -117779,7 +117332,7 @@ index 0000000000..db89bbc356
 +} // namespace KartRuntime
 diff --git a/src/kart_runtime/services/account.h b/src/kart_runtime/services/account.h
 new file mode 100644
-index 0000000000..1699b87011
+index 0000000000..d0f240f716
 --- /dev/null
 +++ b/src/kart_runtime/services/account.h
 @@ -0,0 +1,165 @@
@@ -117810,10 +117363,10 @@ index 0000000000..1699b87011
 +struct AccountConfig {
 +    std::vector<UserProfile> users; ///< every user; the first one is the one playing ("open")
 +    uint64_t account_id = 0;        ///< what GetAccountId reports for the playing user
-+    /// Online play (Nextendo Network, docs/NEXTENDO.md): builds the id token the game forwards at its online login; empty when
++    /// Online play: builds the id token the game forwards at its online login; empty when
 +    /// online play is off (the token calls then fail, as before). The error text is logged.
 +    std::function<std::string(std::string*)> id_token;
-+    uint64_t network_account_id = 0; ///< the network service account id (Nextendo pid) the game sees; 0 = account_id
++    uint64_t network_account_id = 0; ///< the network service account id the game sees; 0 = account_id
 +    NativeKernel* kernel = nullptr;  ///< for the token request's completion event
 +};
 +
@@ -119063,7 +118616,7 @@ index 0000000000..204e3c4ac4
 +} // namespace KartRuntime::Services
 diff --git a/src/kart_runtime/services/system.h b/src/kart_runtime/services/system.h
 new file mode 100644
-index 0000000000..6c120d75bf
+index 0000000000..1400a67d6c
 --- /dev/null
 +++ b/src/kart_runtime/services/system.h
 @@ -0,0 +1,444 @@
@@ -119183,9 +118736,9 @@ index 0000000000..6c120d75bf
 +    return s;
 +}
 +
-+/// One friend for the game's friend list (Nextendo Network: the launcher's copy of the account's friends).
++/// One friend for the game's friend list (an online-service friend list).
 +struct FriendEntry {
-+    uint64_t account_id = 0; ///< network service account id (Nextendo pid)
++    uint64_t account_id = 0; ///< network service account id 
 +    std::string name;
 +    uint32_t status = 0;     ///< 0 offline, 1 online, 2 online play
 +    bool same_game = false;  ///< playing this game
@@ -119266,7 +118819,7 @@ index 0000000000..6c120d75bf
 +        });
 +        f->Ok(10600); // DeclareOpenOnlinePlaySession
 +        f->Ok(10601); // DeclareCloseOnlinePlaySession
-+        f->Ok(10610); // UpdateUserPresence (Nextendo presence is posted by the launcher side)
++        f->Ok(10610); // UpdateUserPresence (nothing to post)
 +        f->Ok(10700); // GetPlayHistoryRegistrationKey(local play, user) -> key buffer (left as the game passed it)
 +        f->Ok(10701); // GetPlayHistoryRegistrationKeyWithNetworkServiceAccountId
 +        f->Ok(10702); // AddPlayHistory
@@ -119311,8 +118864,8 @@ index 0000000000..6c120d75bf
 +    return s;
 +}
 +
-+/// Nextendo Network mode (docs/NEXTENDO.md in the repository): the network is "there", so the game's Online Play reaches the
-+/// replacement servers (the name lookups send Nintendo's names to them). `ip` / `mask` / `gateway`: the PC's own network.
++/// An online network: the network is "there" (off by default: no internet), so the game's Online Play reaches
++/// its servers. `ip` / `mask` / `gateway`: the PC's own network.
 +struct NetworkOnline {
 +    bool on = false;
 +    std::array<uint8_t, 4> ip{}, mask{}, gateway{};

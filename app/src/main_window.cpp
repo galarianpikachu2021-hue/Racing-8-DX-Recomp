@@ -217,7 +217,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         mii_editor->setLocked(running);
         controller_mapper->setLocked(running);
         storage_page->setLocked(running || setup_page->isBuilding());
-        if (multiplayer_page) multiplayer_page->gameRunning(running);
         refreshMods();
         if (!running) {
             refreshControllers();
@@ -542,9 +541,6 @@ void MainWindow::reloadPackage() {
     loadOverlay();
     refreshMods();
     mii_editor->setPaths(package.miisDir(), package.nandMiiDatabase());
-    // Nextendo: the sign-in lives with the launcher's settings; the server only accepts 4.0.1 (docs/NEXTENDO.md).
-    multiplayer_page->setAccountFile(QDir(DataLayout::ConfigRoot()).filePath(QStringLiteral("nextendo_account.json")));
-    multiplayer_page->setGameVersion(package.root().isEmpty() ? QString() : ModAddon::InstalledUpdate(package.root()));
     mii_editor->setEngine(package.executable(), package.launchArguments(false), package.launchEnvironment(), package.workingDirectory(),
                           package.hasFirmware());
 }
@@ -743,10 +739,6 @@ void MainWindow::launch() {
     }
     if (multiplayer_page && !multiplayer_page->problem().isEmpty()) {
         QMessageBox::warning(this, tr("Multiplayer"), multiplayer_page->problem());
-        return;
-    }
-    if (QString error; multiplayer_page && !multiplayer_page->prepareLaunch(&error)) {
-        QMessageBox::warning(this, tr("Nextendo Network"), error);
         return;
     }
     // Settings are re-read first so edits made by the game since the last load survive.

@@ -45,7 +45,9 @@ void SetChosen(const QString& code) {
 }
 
 void Install() {
-    const QString chosen = Chosen();
+    // KARTRECOMP_LANGUAGE=en (any code from the list) starts the launcher in that language once, whatever is saved: the way back when the
+    // launcher came up in a language the user cannot read (#68).
+    const QString chosen = qEnvironmentVariable("KARTRECOMP_LANGUAGE", Chosen());
     if (chosen == QLatin1String("en")) return;
     // Automatic: the first of the system's languages that has a translation (zh_HK and zh_MO read traditional Chinese).
     QLocale locale = chosen.isEmpty() ? QLocale::system() : QLocale(chosen);

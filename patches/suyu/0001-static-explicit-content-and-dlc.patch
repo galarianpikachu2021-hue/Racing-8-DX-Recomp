@@ -2010,7 +2010,7 @@ index 0000000000..7529a565d0
 +
 +} // namespace SuyuCmd
 diff --git a/src/suyu_cmd/emu_window/emu_window_sdl2.cpp b/src/suyu_cmd/emu_window/emu_window_sdl2.cpp
-index bca83ab630..7b4a5078ea 100644
+index bca83ab630..a82e27c590 100644
 --- a/src/suyu_cmd/emu_window/emu_window_sdl2.cpp
 +++ b/src/suyu_cmd/emu_window/emu_window_sdl2.cpp
 @@ -1,7 +1,17 @@
@@ -2079,10 +2079,40 @@ index bca83ab630..7b4a5078ea 100644
      input_subsystem->Initialize();
      if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD)) {
          LOG_CRITICAL(Frontend, "Failed to initialize SDL3: {}, Exiting...", SDL_GetError());
-@@ -885,6 +918,54 @@ void EmuWindow_SDL2::OnKeyEvent(int key, u8 state) {
+@@ -833,6 +866,10 @@ InputCommon::MouseButton EmuWindow_SDL2::SDLButtonToMouseButton(u32 button) cons
+         return InputCommon::MouseButton::Backward;
+     case SDL_BUTTON_X2:
+         return InputCommon::MouseButton::Forward;
++    case 6: // buttons past back/forward (gaming mice): SDL numbers them 6 and 7
++        return InputCommon::MouseButton::Task;
++    case 7:
++        return InputCommon::MouseButton::Extra;
+     default:
+         return InputCommon::MouseButton::Undefined;
+     }
+@@ -849,6 +886,14 @@ std::pair<float, float> EmuWindow_SDL2::MouseToTouchPos(s32 touch_x, s32 touch_y
+ 
+ void EmuWindow_SDL2::OnMouseButton(u32 button, u8 state, s32 x, s32 y) {
+     const auto mouse_button = SDLButtonToMouseButton(button);
++    // Controls page of the overlay: a mouse button can be the new binding (numbered like the launcher: 0 left, 1 right, 2 middle,
++    // 3 back, 4 forward). The game does not see these clicks.
++    if (KartOverlay::Capturing().load()) {
++        if (state == SDL_PRESSED && mouse_button != InputCommon::MouseButton::Undefined) {
++            captured_mouse = static_cast<int>(mouse_button);
++        }
++        return;
++    }
+     if (state == SDL_PRESSED) {
+         const auto [touch_x, touch_y] = MouseToTouchPos(x, y);
+         input_subsystem->GetMouse()->PressButton(x, y, mouse_button);
+@@ -885,6 +930,58 @@ void EmuWindow_SDL2::OnKeyEvent(int key, u8 state) {
          return;
      }
  #endif
++    if (key == SDL_SCANCODE_F9) { // bug marker: the log gets the recent frame-shape history (see BeginFrameScale)
++        if (state == SDL_PRESSED) KartOverlay::MarkRequests().fetch_add(1);
++        return;
++    }
 +    // F11: fullscreen on and off, in any menu. Held keys repeat, so only the first press counts.
 +    if (key == SDL_SCANCODE_F11) {
 +        static bool f11_held = false;
@@ -2134,7 +2164,7 @@ index bca83ab630..7b4a5078ea 100644
      if (state == SDL_PRESSED) {
          input_subsystem->GetKeyboard()->PressKey(static_cast<std::size_t>(key));
      } else if (state == SDL_RELEASED) {
-@@ -900,7 +981,101 @@ void EmuWindow_SDL2::EnableTasPlayback() {
+@@ -900,7 +997,101 @@ void EmuWindow_SDL2::EnableTasPlayback() {
      tas_playback = true;
  }
  
@@ -2236,7 +2266,7 @@ index bca83ab630..7b4a5078ea 100644
      if (!tas_playback) {
          return;
      }
-@@ -1016,6 +1191,7 @@ void EmuWindow_SDL2::WaitEvent() {
+@@ -1016,6 +1207,7 @@ void EmuWindow_SDL2::WaitEvent() {
              LOG_ERROR(Frontend, "SDL_WaitEventTimeout failed: {}", error);
              SDL_ClearError();
          }
@@ -2244,7 +2274,7 @@ index bca83ab630..7b4a5078ea 100644
          const u64 idle_time = SDL_GetTicks();
          if (idle_time > last_time + kStatusRefreshMs) {
              last_time = idle_time;
-@@ -1090,6 +1266,7 @@ void EmuWindow_SDL2::WaitEvent() {
+@@ -1090,6 +1282,7 @@ void EmuWindow_SDL2::WaitEvent() {
          break;
      }
  
@@ -2252,7 +2282,7 @@ index bca83ab630..7b4a5078ea 100644
      const u64 current_time = SDL_GetTicks();
      if (current_time > last_time + kStatusRefreshMs) {
          last_time = current_time;
-@@ -1215,6 +1392,12 @@ void EmuWindow_SDL2::RefreshWindowStatus() {
+@@ -1215,6 +1408,12 @@ void EmuWindow_SDL2::RefreshWindowStatus() {
      if (gamepad_check_pending) {
          AutoAssignControllers();
      }
@@ -2265,7 +2295,7 @@ index bca83ab630..7b4a5078ea 100644
      if (controls_save_pending && SDL_GetTicks() >= last_controls_save + kControlsSaveMs) {
          controls_save_pending = false;
          last_controls_save = SDL_GetTicks();
-@@ -1227,7 +1410,7 @@ void EmuWindow_SDL2::RefreshWindowStatus() {
+@@ -1227,7 +1426,7 @@ void EmuWindow_SDL2::RefreshWindowStatus() {
  
      SuyuCmd::NativeStatusSnapshot display{};
      SuyuCmd::TryGetNativeStatusSnapshot(display);
@@ -2274,7 +2304,7 @@ index bca83ab630..7b4a5078ea 100644
          display.shaders_building = system.GPU().ShaderNotify().ShadersBuilding();
      }
      const std::string title = SuyuCmd::FormatNativeTitle(display);
-@@ -1243,7 +1426,7 @@ void EmuWindow_SDL2::AutoAssignControllers() {
+@@ -1243,7 +1442,7 @@ void EmuWindow_SDL2::AutoAssignControllers() {
      gamepad_check_pending = false;
      // A TAS replay drives the players itself; their mappings stay as configured.
      if (!g_export_package || !SdlConfig::auto_assign_controllers ||
@@ -2283,7 +2313,7 @@ index bca83ab630..7b4a5078ea 100644
          return;
      }
      const auto devices = input_subsystem->GetInputDevices();
-@@ -1268,23 +1451,32 @@ void EmuWindow_SDL2::AutoAssignControllers() {
+@@ -1268,23 +1467,32 @@ void EmuWindow_SDL2::AutoAssignControllers() {
          MapDefault(*input_subsystem, pad, player);
          LOG_INFO(Frontend, "Assigned {}", pad.Get("display", std::string{"a controller"}));
      };
@@ -2329,7 +2359,7 @@ index bca83ab630..7b4a5078ea 100644
          return;
      }
      SdlConfig::auto_assigned_pads = SuyuCmd::SerializePadBindings(bindings);
-@@ -1298,6 +1490,364 @@ void EmuWindow_SDL2::AutoAssignControllers() {
+@@ -1298,6 +1506,374 @@ void EmuWindow_SDL2::AutoAssignControllers() {
      controls_save_pending = true;
  }
  
@@ -2381,6 +2411,12 @@ index bca83ab630..7b4a5078ea 100644
 +    };
 +    if (engine.empty()) return "(none)";
 +    if (engine == "keyboard") return "Key " + key_name(p.Get("code", 0));
++    if (engine == "mouse") {
++        static constexpr const char* names[] = {"Left mouse button", "Right mouse button", "Middle mouse button", "Mouse back button",
++                                                "Mouse forward button", "Mouse extra button 1", "Mouse extra button 2"};
++        const int b = p.Get("button", 0);
++        return b >= 0 && b < 7 ? names[b] : "Mouse button " + std::to_string(b + 1);
++    }
 +    if (engine == "analog_from_button") {
 +        std::string out = "Keys";
 +        for (const char* dir : {"up", "left", "down", "right"}) {
@@ -2443,7 +2479,7 @@ index bca83ab630..7b4a5078ea 100644
 +    }
 +    const auto uses_keyboard = [&](std::size_t p) {
 +        const std::string engine = Common::ParamPackage{players[p].buttons[Settings::NativeButton::A]}.Get("engine", "");
-+        return engine.empty() || engine == "keyboard";
++        return engine.empty() || engine == "keyboard" || engine == "mouse";
 +    };
 +    bool changed = false, publish = false;
 +    std::array<bool, 4> remember{};
@@ -2458,6 +2494,7 @@ index bca83ab630..7b4a5078ea 100644
 +            cap_player = req_player;
 +            cap_input = req_input;
 +            captured_key = -1;
++            captured_mouse = -1;
 +            capture_started = SDL_GetTicks();
 +            capture = SuyuCmd::Profiles::Capture{};
 +            capture.stick = stick;
@@ -2479,6 +2516,9 @@ index bca83ab630..7b4a5078ea 100644
 +        } else if (keyboard) {
 +            if (captured_key >= 0) {
 +                got = InputCommon::GenerateKeyboardParam(captured_key);
++                got_name = DescribeBinding(got);
++            } else if (captured_mouse >= 0) {
++                got = "engine:mouse,button:" + std::to_string(captured_mouse) + ",port:0,pad:0";
 +                got_name = DescribeBinding(got);
 +            }
 +        } else {
@@ -2694,7 +2734,7 @@ index bca83ab630..7b4a5078ea 100644
  // Credits to Samantas5855 and others for this function.
  void EmuWindow_SDL2::SetWindowIcon() {
  #ifdef _WIN32
-@@ -1351,6 +1901,13 @@ void EmuWindow_SDL2::SetWindowIcon() {
+@@ -1351,6 +1927,13 @@ void EmuWindow_SDL2::SetWindowIcon() {
                                 "falling back to suyu icon.");
      }
  #endif
@@ -2709,7 +2749,7 @@ index bca83ab630..7b4a5078ea 100644
      if (suyu_icon_stream == nullptr) {
          LOG_WARNING(Frontend, "Failed to create suyu icon stream.");
 diff --git a/src/suyu_cmd/emu_window/emu_window_sdl2.h b/src/suyu_cmd/emu_window/emu_window_sdl2.h
-index 257b06d5e7..50f8cb7ded 100644
+index 257b06d5e7..0701be922c 100644
 --- a/src/suyu_cmd/emu_window/emu_window_sdl2.h
 +++ b/src/suyu_cmd/emu_window/emu_window_sdl2.h
 @@ -8,6 +8,7 @@
@@ -2720,7 +2760,7 @@ index 257b06d5e7..50f8cb7ded 100644
  #include "core/frontend/graphics_context.h"
  
  struct SDL_Window;
-@@ -45,6 +46,18 @@ public:
+@@ -45,6 +46,19 @@ public:
      void WaitEvent();
  
      void RefreshWindowStatus();
@@ -2729,6 +2769,7 @@ index 257b06d5e7..50f8cb7ded 100644
 +    void ServiceQuitRequests();
 +    void ServiceControls(); ///< the overlay's Controls page: captures, A/B-X/Y swap, standard layout, published bindings
 +    int captured_key = -1;  ///< SDL scancode pressed during a keyboard capture
++    int captured_mouse = -1; ///< mouse button (0 left .. 4 forward) clicked during a keyboard capture
 +    int cap_player = -1, cap_input = -1; ///< the capture running now
 +    SuyuCmd::Profiles::Capture capture;
 +    SuyuCmd::Profiles::ShortcutCapture shortcut_capture;
@@ -2739,7 +2780,7 @@ index 257b06d5e7..50f8cb7ded 100644
  
      /// Hand connected gamepads to player slots; see SuyuCmd::AssignControllers.
      void AutoAssignControllers();
-@@ -53,6 +66,11 @@ public:
+@@ -53,6 +67,11 @@ public:
      /// a hotkey, and quit once it runs out. Call before the system is run.
      void EnableTasPlayback();
  
@@ -2751,7 +2792,7 @@ index 257b06d5e7..50f8cb7ded 100644
      // Sets the window icon from suyu.bmp
      void SetWindowIcon();
  
-@@ -113,6 +131,8 @@ protected:
+@@ -113,6 +132,8 @@ protected:
  
      /// Whether playback has been started. Set on the first displayed frame.
      bool tas_started = false;
@@ -18523,10 +18564,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..2ad6067244
+index 0000000000..2adce094fb
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,11946 @@
+@@ -0,0 +1,12046 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#ifdef _MSC_VER
 +#pragma warning(disable : 4458) // locals named like members (e.g. `bound`) are fine here
@@ -19349,6 +19390,7 @@ index 0000000000..2ad6067244
 +    bool scalable = false;                    ///< a screen-size target: follows the current scale
 +    float scale = 1.0f;                       ///< its scale when `scaled`
 +    float wide = 1.0f;                        ///< extra horizontal factor when `scaled` (ultrawide), see wide_x
++    bool cam_era = false;                     ///< last written while the game camera was in use (a picture of the wide race)
 +    bool shadow_map = false;                  ///< a depth target that is not screen-sized (a light's shadow map): Ultra quality draws it larger
 +    u64 written = 0, sampled = 0; ///< `flush_serial` when a pass last drew into it / a draw last read it (see FlushPasses)
 +    u32 written_levels = 0;        ///< the mip levels drawn into since then, one bit each
@@ -21843,6 +21885,7 @@ index 0000000000..2ad6067244
 +    }
 +    static u32 LevelBit(u32 level) { return 1u << std::min(level, 31u); }
 +    void NoteWritten(Image* img, u32 level) {
++        if (img) img->cam_era = cam_prev_ok || cam_cur_ok;
 +        if (!img) return;
 +        if (img->written != flush_serial) img->written_levels = 0;
 +        img->written = flush_serial;
@@ -24167,7 +24210,10 @@ index 0000000000..2ad6067244
 +        // 16:9 layouts and keep their shape in the middle of it.
 +        // A draw that reads a wide image is a full-screen copy or effect (the final copy, a blur behind a menu): it fills the target.
 +        // A draw with no texture at all is a fade or a dimmer: it fills the target as well.
-+        const bool pillar = !UiWide() && pass_wide > 1.0001f && (post_phase || !frame_has_scene) && !draw_samples_wide && draw_textures > 0;
++        // A full-screen solid quad (the pause / results dimmer, a fade, the loading screen's white) fills the wide target like a draw with no texture.
++        const bool solid_fill = draw_solid_now;
++        draw_solid_now = false;
++        const bool pillar = !UiWide() && pass_wide > 1.0001f && (post_phase || !frame_has_scene) && !draw_samples_wide && draw_textures > 0 && !solid_fill;
 +        draw_samples_wide = false;
 +        draw_textures = 0;
 +        const float vx = pillar ? vs : vs * pass_wide;
@@ -24237,6 +24283,22 @@ index 0000000000..2ad6067244
 +                     static_cast<u32>(std::max(1, sc_scale(st.scissor[3])))}};
 +        if (!bound.dynamic || !SameBytes(bound.scissor, sc)) vk.vkCmdSetScissor(cmd, 0, 1, &sc);
 +        bound.scissor = sc;
++        // A 2D-only frame (emblem, results) whose first draw to the wide target is a pillared one: the target still holds the last
++        // frame's picture in the side bars, so they are cleared to black once. Any earlier wide draw (pause backdrop) leaves them alone.
++        if (pass_wide > 1.0001f && !UiWide() && !frame_has_scene) {
++            if (pillar && side_clear_state == 0 && pillar_x > 0.5f && !st.colors.empty() && st.colors[0]) {
++                VkClearAttachment a{};
++                a.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++                a.colorAttachment = 0;
++                const u32 px = static_cast<u32>(pillar_x);
++                const VkClearRect rects[2] = {{{{0, 0}, {px, render_height}}, 0, 1},
++                                              {{{static_cast<s32>(render_width - px), 0}, {px, render_height}}, 0, 1}};
++                vk.vkCmdClearAttachments(cmd, 1, &a, 2, rects);
++                side_clear_state = 1;
++            } else if (!pillar) {
++                side_clear_state = 2;
++            }
++        }
 +        // Same conversion as suyu (NVN units are already the hardware's halved value).
 +        float draw_bias[3];
 +        {
@@ -24288,6 +24350,28 @@ index 0000000000..2ad6067244
 +        } else {
 +            vk.vkCmdDraw(cmd, count, instance_count, first, base_instance);
 +        }
++        // The loading screen (white pattern, scrolling kart row) repeats sideways: in a wide frame the pillared draws are drawn again
++        // one period to each side, so the screen fills the width. The background tile repeats every 1040 layout units, the kart row
++        // every 1060 (measured on the 16:9 screen, 1280 units wide), so a copy joins the middle seamlessly.
++        if (ld_pattern_now) ld_frame_now = true;
++        if (pillar && (ld_frame_now || ld_frame_prev)) {
++            const float period = (ld_pattern_now ? 1040.0f : 1060.0f) * 1.5f * vs * (static_cast<float>(pass_guest_width >> pass_color_level) / 1920.0f);
++            for (const float side : {-1.0f, 1.0f}) {
++                VkViewport v2 = vp;
++                v2.x += side * period;
++                VkRect2D s2 = sc;
++                const s32 x0 = sc.offset.x + static_cast<s32>(std::lround(side * period));
++                s2.offset.x = std::max(0, x0);
++                s2.extent.width = static_cast<u32>(std::max<s32>(1, static_cast<s32>(sc.extent.width) + std::min(0, x0)));
++                vk.vkCmdSetViewport(cmd, 0, 1, &v2);
++                vk.vkCmdSetScissor(cmd, 0, 1, &s2);
++                if (indexed) vk.vkCmdDrawIndexed(cmd, count, instance_count, 0, base_vertex, base_instance);
++                else vk.vkCmdDraw(cmd, count, instance_count, first, base_instance);
++            }
++            vk.vkCmdSetViewport(cmd, 0, 1, &vp);
++            vk.vkCmdSetScissor(cmd, 0, 1, &sc);
++        }
++        ld_pattern_now = false;
 +        ++draws_executed;
 +        ++pass_draws;
 +        // HDR: the same tonemap draw again with the colour-table twin, into hdr_lut (the scene's brightness past the table's end).
@@ -24576,7 +24660,7 @@ index 0000000000..2ad6067244
 +                        last_resolve_scale = img->scale;
 +                        last_resolve_source = img;
 +                        draw_needs_flush |= NoteSampled(img);
-+                        if (ScaleActive(img->wide)) draw_samples_wide = true;
++                        if (ScaleActive(img->wide)) { draw_samples_wide = true; prev_frame_sampled_wide = true; if (img->cam_era) frame_sampled_cam_wide = true; }
 +                        ++textures_native;
 +                        return info;
 +                    }
@@ -24586,6 +24670,11 @@ index 0000000000..2ad6067244
 +        // Not a native render target: upload it from guest memory via its TIC.
 +        if (td.cbuf_index == 2 && slot < 32 && !td.is_depth) {
 +            const u64 handle = st.textures[nvn_stage][slot];
++            if (handle) { // the loading screen's repeating background tile (520x266)
++                const TextureDesc tex_size = Core::NvnHost::LookupTextureId(static_cast<u32>(handle & 0xFFFFF));
++                if (tex_size.width == 520 && tex_size.height == 266) ld_pattern_now = true;
++                if (tex_size.width == 8 && tex_size.height == 8 && tex_size.format == 73) draw_solid_now = true; // a solid colour source: fade, dimmer, white background
++            }
 +            {
 +                static const bool face_trace = [] { const char* v = std::getenv("KARTRECOMP_FACE_TRACE"); return v && *v == '1'; }();
 +                static int face_lines = 0;
@@ -26162,6 +26251,47 @@ index 0000000000..2ad6067244
 +        }
 +    }
 +
++    /// Frame-shape history for the F9 marker: one entry whenever the wide factor, the camera, the aspect, the scene or the slot
++    /// changes; F9 writes the last ones with their age (a tester presses it when a screen looks wrong).
++    struct ShapeEntry {
++        std::chrono::steady_clock::time_point at;
++        u64 frame;
++        float cur_wide, aspect;
++        bool cam_ok, tune, scene, wide_pic;
++        int race_frames;
++    };
++    std::deque<ShapeEntry> shape_log;
++    int marks_seen = 0;
++    void NoteFrameShape() {
++        const ShapeEntry e{std::chrono::steady_clock::now(), mv_frame_counter, cur_wide, cam_prev_aspect, cam_prev_ok,
++                           tune_aspect_wide, frame_has_scene, prev_frame_sampled_wide, wide_race_frames};
++        if (shape_log.empty() || shape_log.back().cur_wide != e.cur_wide || shape_log.back().cam_ok != e.cam_ok ||
++            shape_log.back().aspect != e.aspect || shape_log.back().tune != e.tune || shape_log.back().scene != e.scene ||
++            shape_log.back().wide_pic != e.wide_pic) {
++            shape_log.push_back(e);
++            if (shape_log.size() > 400) shape_log.pop_front();
++        }
++        const int marks = KartOverlay::MarkRequests().load();
++        if (marks != marks_seen) {
++            marks_seen = marks;
++            LOG_INFO(Frontend, "MARK {}: frame {} cur_wide {:.2f} cam_ok {} aspect {:.3f} tune {} scene {} wide_pic {} race_frames {}; history (newest last):",
++                     marks, e.frame, e.cur_wide, e.cam_ok, e.aspect, e.tune, e.scene, e.wide_pic, e.race_frames);
++            for (const auto& h : shape_log) {
++                const double ago = std::chrono::duration<double>(e.at - h.at).count();
++                if (ago > 15.0) continue;
++                LOG_INFO(Frontend, "MARK {}:   {:6.2f}s ago frame {} cur_wide {:.2f} cam_ok {} aspect {:.3f} tune {} scene {} wide_pic {} race_frames {}",
++                         marks, ago, h.frame, h.cur_wide, h.cam_ok, h.aspect, h.tune, h.scene, h.wide_pic, h.race_frames);
++            }
++        }
++        prev_frame_sampled_wide = false;
++    }
++    u64 nocam_frames = 0;
++    int side_clear_state = 0; ///< 0: no wide draw yet this frame, 1: side bars cleared, 2: something wide was drawn first
++    bool draw_solid_now = false; ///< this draw's colour comes from an 8x8 texture: a full-screen dimmer / fade / background quad
++    bool ld_pattern_now = false, ld_frame_now = false, ld_frame_prev = false; ///< the loading screen's pattern was drawn (this draw / this frame / last frame)
++    bool frame_sampled_cam_wide = false; ///< a draw of this frame read a wide picture made during the race (a pause menu's backdrop)
++    bool prev_frame_sampled_wide = false; ///< some draw of the last frame read a wide-made picture
++
 +    void BeginFrameScale(const Frame& frame) {
 +        std::memcpy(cam_prev, cam_cur, sizeof(cam_cur));
 +        cam_prev_ok = cam_cur_ok;
@@ -26186,9 +26316,17 @@ index 0000000000..2ad6067244
 +        // the award ceremony) keep the game's 16:9 projection. Stretching those over the wide frame made everything fat (#59), so a
 +        // frame is only wide when the camera's own aspect is wide: the others are drawn 16:9 in the middle like the menus.
 +        // (Split-screen views are wider or as wide per view, so the test still holds there: 2P views are 32:9 before widening.)
++        // The pause menu has no game camera but draws over a picture of the wide race, with the race archive's squeezed layouts: the
++        // frame stays wide while a wide frame keeps reading a picture made in a camera frame. Pictures made in these held frames
++        // are not "race" pictures, so loading screens and results cannot keep it going.
++        side_clear_state = 0;
++        const bool hold_wide = frame_sampled_cam_wide && cur_wide > 1.0001f;
++        frame_sampled_cam_wide = false;
 +        if (cam_prev_ok) {
 +            wide_race_frames = 30;
 +            cam_latched_wide = wide_x <= 1.0f || cam_prev_aspect >= (16.0f / 9.0f) * std::sqrt(wide_x);
++        } else if (hold_wide) {
++            wide_race_frames = std::max(wide_race_frames, 2);
 +        } else if (wide_race_frames > 0) {
 +            --wide_race_frames;
 +        }
@@ -26204,6 +26342,9 @@ index 0000000000..2ad6067244
 +            tune_aspect_wide = wide_race_frames > 0;
 +            KartTune::Set(KartTune::kSlotAspect, tune_aspect_wide ? wide_x : 1.0f);
 +        }
++        NoteFrameShape();
++        ld_frame_prev = ld_frame_now;
++        ld_frame_now = false;
 +        ComputeScales(frame);
 +        post_phase = false;
 +        up_alias = nullptr;

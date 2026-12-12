@@ -835,18 +835,9 @@ Everything in the plan above is done, on Linux and Windows:
 Still suyu's, as libraries the runtime calls: NCA/RomFS readers and crypto (`core/file_sys`), `audio_core` (the renderer DSP),
 `hid_core`, the Mii and profile managers, the shader recompiler. Not planned to go.
 
-## Online services for Nextendo Network (2026-11-28)
+## Online services (Nextendo support removed, 2026-12-11)
 
-Online Play goes to Nextendo Network (docs/NEXTENDO.md) through services the runtime answers:
-- `nifm` reports this PC's connection (`NetworkOnline`, `kart_runtime/services/system.h`) when `KARTRECOMP_NEXTENDO=1`.
-- `sfdnsres` (`core/hle/kernel/native_dns.cpp`, suyu's lookups with Nextendo's redirect rules in front, `sockets/nextendo.*`) and
-  `nsd:u/a` (environment `lp1`).
-- `acc` IManagerForApplication 2/3 (EnsureIdTokenCacheAsync / LoadIdTokenCache): the RS256 id token with the nx2 game token
-  (`KartNextendo::BuildIdToken`); GetAccountId = the Nextendo pid.
-- `ssl` (`core/hle/kernel/native_ssl.cpp`): an OpenSSL client over the game's socket; Nextendo roots + host name, ALPN http/1.1,
-  the MK8 NEX host pinned by key (its certificate is self-signed); verification is never switched off.
-- `friend` (10100/10101/10102): records from the launcher's friend list (`KARTRECOMP_NEXTENDO_FRIENDS`), layout from the SDK.
-- Presence, the session heartbeat and token renewal run in the launcher while the game runs (`NextendoAuth::startSession`).
+Nextendo Network is gone, so its client code was deleted: the launcher's sign-in, the DNS redirect rules (`sockets/nextendo.*`) and the friend list / id token / online network reporting. `ssl` (`core/hle/kernel/native_ssl.cpp`) remains as a plain OpenSSL client over the game's socket (system roots, host name check); `sfdnsres` refuses Nintendo's names as in suyu.
 
 ## Docket: rebuild hot game logic natively (user request, 2026-11-25)
 
