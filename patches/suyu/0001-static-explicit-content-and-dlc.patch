@@ -18728,10 +18728,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..c9dfdcfabe
+index 0000000000..086199e248
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,12084 @@
+@@ -0,0 +1,12106 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#ifdef _MSC_VER
 +#pragma warning(disable : 4458) // locals named like members (e.g. `bound`) are fine here
@@ -18798,6 +18798,7 @@ index 0000000000..c9dfdcfabe
 +#include "common/settings.h"
 +#include "common/fs/path_util.h"
 +#include "common/logging/log.h"
++#include "common/kart_shot_trigger.h"
 +#include "core/nvn_host/shader_translate.h"
 +#include "shader_recompiler/backend/spirv/emit_spirv.h"
 +#include "video_core/memory_manager.h"
@@ -29732,7 +29733,28 @@ index 0000000000..c9dfdcfabe
 +            }
 +            return std::array<u64, 3>{a, b, step};
 +        }();
-+        if (!dump_frame && shots_every && frames % shots_every == 0) {
++        // KARTRECOMP_NATIVE_SHOTS_AFTER=<path text>,<frames>[,<step>] (common/kart_shot_trigger.h): full-size shots after a game file opens.
++        static const std::array<u64, 2> shots_after = [] {
++            u64 n = 0, step = 1;
++            if (const char* v = std::getenv("KARTRECOMP_NATIVE_SHOTS_AFTER"); v && std::strchr(v, ',')) {
++                char* end = nullptr;
++                n = std::strtoull(std::strchr(v, ',') + 1, &end, 10);
++                if (end && *end == ',') step = std::max<u64>(1, std::strtoull(end + 1, nullptr, 10));
++            }
++            return std::array<u64, 2>{n, step};
++        }();
++        static u32 shots_after_seen = 0;
++        static u64 shots_after_from = ~0ull;
++        if (shots_after[0]) {
++            const u32 hits = KartShotTrigger::g_hits.load(std::memory_order_relaxed);
++            if (hits != shots_after_seen) {
++                shots_after_seen = hits;
++                if (shots_after_from == ~0ull || frames > shots_after_from + shots_after[0]) shots_after_from = frames;
++            }
++        }
++        const bool after_shot = shots_after[0] && shots_after_from != ~0ull && frames >= shots_after_from &&
++                                frames <= shots_after_from + shots_after[0] && (frames - shots_after_from) % shots_after[1] == 0;
++        if (!dump_frame && ((shots_every && frames % shots_every == 0) || after_shot)) {
 +            if (Image* w = GetImage(frame.present, false)) {
 +                dump_dir_name = "shots";
 +                // KARTRECOMP_NATIVE_SHOT_MAX=WxH: the largest size written (default 960x540), e.g. 3840x2160 for the full image.

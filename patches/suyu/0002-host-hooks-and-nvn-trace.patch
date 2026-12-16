@@ -1442,6 +1442,27 @@ index 0000000000..bb30652f7a
 +}
 +
 +} // namespace KartShortcuts
+diff --git a/src/common/kart_shot_trigger.h b/src/common/kart_shot_trigger.h
+new file mode 100644
+index 0000000000..f1bb49588a
+--- /dev/null
++++ b/src/common/kart_shot_trigger.h
+@@ -0,0 +1,15 @@
++// SPDX-FileCopyrightText: Copyright 2026 KartRecomp contributors
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++// Debug: KARTRECOMP_NATIVE_SHOTS_AFTER=<path text>,<frames>[,<step>] starts full-size screenshots when the game opens a file whose path
++// contains <path text> (e.g. "Trophy/" at the Grand Prix ceremony), for <frames> presented frames, every <step>-th. The file side
++// (native fs) counts the matches here; the renderer starts a shot window whenever the count changes.
++
++#include <atomic>
++#include <cstdint>
++
++namespace KartShotTrigger {
++inline std::atomic<std::uint32_t> g_hits{0};
++} // namespace KartShotTrigger
 diff --git a/src/common/kart_status.h b/src/common/kart_status.h
 new file mode 100644
 index 0000000000..b38eaf113e
@@ -6750,12 +6771,13 @@ index 0000000000..5530fbab86
 +} // namespace Core::KartHookTrace
 diff --git a/src/core/arm/recomp/native_fs.cpp b/src/core/arm/recomp/native_fs.cpp
 new file mode 100644
-index 0000000000..773946188d
+index 0000000000..8e84d6a7aa
 --- /dev/null
 +++ b/src/core/arm/recomp/native_fs.cpp
-@@ -0,0 +1,280 @@
+@@ -0,0 +1,287 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/native_fs.h"
++#include "common/kart_shot_trigger.h"
 +
 +#include <cstdlib>
 +#include <map>
@@ -6808,6 +6830,12 @@ index 0000000000..773946188d
 +        static const char* watch = std::getenv("KARTRECOMP_FS_LOG");
 +        if (watch && *watch && path.find(watch) != std::string::npos)
 +            LOG_INFO(Core_ARM, "native fs: open {} -> {}", path, f ? "found" : "missing");
++        static const std::string shot_watch = [] {
++            const char* v = std::getenv("KARTRECOMP_NATIVE_SHOTS_AFTER");
++            std::string w = v ? v : "";
++            return w.substr(0, w.find(','));
++        }();
++        if (!shot_watch.empty() && path.find(shot_watch) != std::string::npos) KartShotTrigger::g_hits.fetch_add(1);
 +        if (f && path.size() > 24 && path.compare(0, 7, "Course/") == 0 && path.compare(path.size() - 17, 17, "/course_model.szs") == 0)
 +            KartStatus::CourseLoaded(path.substr(7, path.size() - 7 - 17)); // for the launcher (Discord presence)
 +        if (!f) return -1;
