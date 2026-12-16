@@ -5,6 +5,7 @@
 #include <QProcess>
 
 #include "discord_presence.h"
+#include "plugin_tab.h"
 #include "game_package.h"
 #include <atomic>
 #include <functional>
@@ -68,6 +69,8 @@ private:
     void loadSharedRows();
     void saveSharedRow(const QString& key, int value);
     void refreshMods();
+    void refreshPluginTabs();
+    QList<QWidget*> plugin_tabs;
     void syncTextMerge();
     /// The aspect the UI layouts are made for: the Aspect ratio row's ultrawide choice (width / height), 0 for 16:9 and the stretched ones.
     double wantedUiAspect() const;
@@ -159,6 +162,7 @@ private:
     QPushButton* mod_import_button = nullptr;
     QPushButton* mod_add_folder_button = nullptr;
     QPushButton* mod_add_zip_button = nullptr;
+    QPushButton* mod_add_plugin_button = nullptr;
     QList<ModAddon::ModEntry> mod_entries;
     QPushButton* mod_toggle_button = nullptr;
     QPushButton* mod_remove_button = nullptr;

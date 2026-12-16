@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Plugin zips: only real plugin zips are accepted, with the reason when not; installing replaces an older version.
+#include <QtTest>
+#include <zlib.h>
+
+#include "plugin.h"
+
+namespace {
+
+QByteArray U16(quint16 v) { QByteArray b(2, 0); memcpy(b.data(), &v, 2); return b; }
+QByteArray U32(quint32 v) { QByteArray b(4, 0); memcpy(b.data(), &v, 4); return b; }
+
+// A stored (uncompressed) zip.
+QString MakeZip(const QString& path, const QList<QPair<QString, QByteArray>>& files) {
+    QByteArray out, central;
+    for (const auto& f : files) {
+        const QByteArray name = f.first.toUtf8();
+        const quint32 crc = crc32(0, reinterpret_cast<const Bytef*>(f.second.constData()), static_cast<uInt>(f.second.size()));
+        const quint32 offset = static_cast<quint32>(out.size());
+        out += QByteArray("PK\x03\x04") + U16(20) + U16(0) + U16(0) + U16(0) + U16(0) + U32(crc) + U32(f.second.size()) + U32(f.second.size()) +
+               U16(name.size()) + U16(0) + name + f.second;
+        central += QByteArray("PK\x01\x02") + U16(20) + U16(20) + U16(0) + U16(0) + U16(0) + U16(0) + U32(crc) + U32(f.second.size()) +
+                   U32(f.second.size()) + U16(name.size()) + U16(0) + U16(0) + U16(0) + U16(0) + U32(0) + U32(offset) + name;
+    }
+    const quint32 cd_offset = static_cast<quint32>(out.size());
+    out += central + QByteArray("PK\x05\x06") + U16(0) + U16(0) + U16(files.size()) + U16(files.size()) + U32(central.size()) + U32(cd_offset) + U16(0);
+    QFile f(path);
+    f.open(QIODevice::WriteOnly);
+    f.write(out);
+    return path;
+}
+
+const char* kManifest = R"({"format":"kartrecomp-plugin","format_version":1,"id":"demo-plugin","name":"Demo","version":"1.0",
+  "author":"x","features":["cups"]})";
+
+} // namespace
+
+class TestPlugin : public QObject {
+    Q_OBJECT
+private slots:
+    void manifest() {
+        QVERIFY(Plugin::ParseManifest(kManifest).valid);
+        QVERIFY(!Plugin::ParseManifest("not json").valid);
+        QVERIFY(!Plugin::ParseManifest(R"({"id":"x"})").valid);
+        QVERIFY(!Plugin::ParseManifest(R"({"format":"kartrecomp-plugin","format_version":1,"id":"Bad Id","name":"a","version":"1"})").valid);
+        QVERIFY(!Plugin::ParseManifest(R"({"format":"kartrecomp-plugin","format_version":2,"id":"ok-id","name":"a","version":"1"})").valid);
+        QVERIFY(!Plugin::ParseManifest(R"({"format":"kartrecomp-plugin","format_version":1,"id":"ok-id","name":"a","version":"1","features":["root"]})").valid);
+    }
+    void refusesWhatIsNotAPlugin() {
+        QTemporaryDir d;
+        // a mod zip
+        auto r = Plugin::InspectZip(MakeZip(d.filePath("mod.zip"), {{"romfs/a.bin", "x"}}));
+        QVERIFY(!r.valid);
+        QVERIFY(r.error.contains("plugin.json"));
+        // code inside
+        r = Plugin::InspectZip(MakeZip(d.filePath("code.zip"), {{"plugin.json", kManifest}, {"data/evil.so", "x"}}));
+        QVERIFY(!r.valid);
+        QVERIFY(r.error.contains("code"));
+        // path tricks
+        r = Plugin::InspectZip(MakeZip(d.filePath("trick.zip"), {{"plugin.json", kManifest}, {"romfs/../../x", "x"}}));
+        QVERIFY(!r.valid);
+        // exefs is code
+        r = Plugin::InspectZip(MakeZip(d.filePath("exefs.zip"), {{"plugin.json", kManifest}, {"exefs/main", "x"}}));
+        QVERIFY(!r.valid);
+        // empty
+        r = Plugin::InspectZip(MakeZip(d.filePath("empty.zip"), {{"plugin.json", R"({"format":"kartrecomp-plugin","format_version":1,"id":"nothing","name":"n","version":"1"})"}}));
+        QVERIFY(!r.valid);
+        // not a zip
+        QFile f(d.filePath("x.zip"));
+        f.open(QIODevice::WriteOnly);
+        f.write("hello");
+        f.close();
+        QVERIFY(!Plugin::InspectZip(d.filePath("x.zip")).valid);
+    }
+    void installReplaceRemove() {
+        QTemporaryDir d;
+        const QString zip1 = MakeZip(d.filePath("p.zip"), {{"plugin.json", kManifest}, {"romfs/a.bin", "one"}, {"tabs/t.json", "{}"}, {"readme.md", "hi"}});
+        const auto rep = Plugin::InspectZip(zip1);
+        QVERIFY2(rep.valid, qPrintable(rep.error));
+        QVERIFY(rep.has_romfs);
+        QCOMPARE(rep.tabs, QStringList{"t.json"});
+        const QString root = d.filePath("game");
+        QString err;
+        QVERIFY2(Plugin::Install(zip1, root, &err), qPrintable(err));
+        QCOMPARE(Plugin::Installed(root).size(), 1);
+        QVERIFY(QFile::exists(Plugin::FolderOf(root, "demo-plugin") + "/romfs/a.bin"));
+        // a new version replaces the old
+        const QString zip2 = MakeZip(d.filePath("p2.zip"), {{"plugin.json", kManifest}, {"romfs/b.bin", "two"}});
+        QVERIFY2(Plugin::Install(zip2, root, &err), qPrintable(err));
+        QVERIFY(!QFile::exists(Plugin::FolderOf(root, "demo-plugin") + "/romfs/a.bin"));
+        QVERIFY(QFile::exists(Plugin::FolderOf(root, "demo-plugin") + "/romfs/b.bin"));
+        QVERIFY(Plugin::Remove(root, "demo-plugin", &err));
+        QCOMPARE(Plugin::Installed(root).size(), 0);
+        QVERIFY(!Plugin::Remove(root, "demo-plugin", &err));
+    }
+    void tabs() {
+        const auto doc = [](const char* j) { return QJsonDocument::fromJson(j).object(); };
+        QVERIFY(Plugin::ValidateTab(doc(R"({"title":"More","widgets":[{"type":"check","key":"a","text":"A"}]})")).isEmpty());
+        QVERIFY(!Plugin::ValidateTab(doc(R"({"title":"More","widgets":[{"type":"bogus","key":"a"}]})")).isEmpty());
+        QVERIFY(!Plugin::ValidateTab(doc(R"({"title":"More","widgets":[{"type":"check","key":"a"},{"type":"check","key":"a"}]})")).isEmpty());
+        QVERIFY(!Plugin::ValidateTab(doc(R"({"widgets":[]})")).isEmpty());
+    }
+};
+
+QTEST_MAIN(TestPlugin)
+#include "test_plugin.moc"

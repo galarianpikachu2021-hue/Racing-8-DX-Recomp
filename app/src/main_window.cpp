@@ -4,6 +4,7 @@
 #define KARTRECOMP_DISCORD_APP_ID ""
 #endif
 #include "game_status.h"
+#include "plugin.h"
 #include "setup_validate.h"
 
 #include <algorithm>
@@ -1318,6 +1319,9 @@ QWidget* MainWindow::buildModsTab() {
     mod_import_button = new QPushButton(tr("Convert CTGP DX zip…"));
     mod_add_folder_button = new QPushButton(tr("Add mod folder…"));
     mod_add_zip_button = new QPushButton(tr("Add mod zip…"));
+    mod_add_plugin_button = new QPushButton(tr("Add plugin…"));
+    mod_add_plugin_button->setToolTip(tr("A plugin zip changes the game or this launcher (see docs/PLUGINS.md). Only real plugin zips are accepted; "
+                                         "ordinary mod zips go in with \"Add mod zip\"."));
     mod_toggle_button = new QPushButton(tr("Disable"));
     mod_remove_button = new QPushButton(tr("Remove"));
     mod_recomp_button = new QPushButton(tr("About this conversion"));
@@ -1386,6 +1390,19 @@ QWidget* MainWindow::buildModsTab() {
             return any;
         });
     });
+    connect(mod_add_plugin_button, &QPushButton::clicked, this, [this] {
+        const QString zip = QFileDialog::getOpenFileName(this, tr("Select a plugin zip"), {}, tr("Zip files (*.zip)"));
+        if (zip.isEmpty()) return;
+        const auto report = Plugin::InspectZip(zip);
+        if (!report.valid) {
+            QMessageBox::warning(this, tr("Add plugin"), tr("This zip is not a usable plugin:\n%1").arg(report.error));
+            return;
+        }
+        const QString root = package.root();
+        runImport([zip, root](QString* error, const std::function<bool(int, int, const QString&)>& progress) {
+            return Plugin::Install(zip, root, error, progress);
+        });
+    });
     connect(mod_toggle_button, &QPushButton::clicked, this, [this] {
         QString error;
         const int row = mods_list->currentRow();
@@ -1434,6 +1451,7 @@ QWidget* MainWindow::buildModsTab() {
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(mod_add_folder_button);
     buttons->addWidget(mod_add_zip_button);
+    buttons->addWidget(mod_add_plugin_button);
     buttons->addWidget(mod_import_button);
     buttons->addStretch();
     auto* buttons2 = new QHBoxLayout;
@@ -1452,7 +1470,37 @@ QWidget* MainWindow::buildModsTab() {
     return page;
 }
 
+// Tabs the enabled plugins add (their tabs/*.json), after the built-in ones.
+void MainWindow::refreshPluginTabs() {
+    for (QWidget* w : std::as_const(plugin_tabs)) {
+        const int i = tabs->indexOf(w);
+        if (i >= 0) tabs->removeTab(i);
+        w->deleteLater();
+    }
+    plugin_tabs.clear();
+    const QString root = package.root();
+    if (root.isEmpty()) return;
+    const QString config_dir = QFileInfo(package.configFile()).absolutePath();
+    const QStringList enabled = ModAddon::EnabledModDirs(root);
+    for (const Plugin::Manifest& m : Plugin::Installed(root)) {
+        const QString folder = Plugin::FolderOf(root, m.id);
+        if (!enabled.contains(folder)) continue;
+        const QDir tabs_dir(folder + QStringLiteral("/tabs"));
+        for (const QString& file : tabs_dir.entryList({QStringLiteral("*.json")}, QDir::Files, QDir::Name)) {
+            QFile f(tabs_dir.filePath(file));
+            if (!f.open(QIODevice::ReadOnly)) continue;
+            const QJsonObject tab = QJsonDocument::fromJson(f.readAll()).object();
+            if (!Plugin::ValidateTab(tab).isEmpty()) continue;
+            auto* page = new PluginTab(m.id, folder, config_dir, tab);
+            page->setLocked(game.state() != QProcess::NotRunning);
+            plugin_tabs << scrolled(page);
+            tabs->addTab(plugin_tabs.last(), page->title());
+        }
+    }
+}
+
 void MainWindow::refreshMods() {
+    refreshPluginTabs();
     refreshHiRes();
     const QString root = package.root();
     const bool have_root = !root.isEmpty();
