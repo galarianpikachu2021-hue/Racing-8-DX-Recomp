@@ -43,6 +43,7 @@ constexpr Set kSets[] = {
     {"61e313d5", "N_All_00", SX, true}, {"61e313d5", "N_All_00", SY, true}, {"9a7a5a0e", "N_Capture_00", SX, true},
     {"9a7a5a0e", "N_Capture_01", SX, true}, {"9a7a5a0e", "N_Capture_00", SY, true}, {"9a7a5a0e", "N_Capture_01", SY, true},
     {"44e1a771", "N_Capture_00", SX, true}, {"44e1a771", "N_Capture_00", SY, true},
+    {"46305bab", "P_BG_00", SX, true}, // common.sarc cm_Window_00: the dialog's dimmer keeps the full width
 };
 // Panes moved outwards (x position times 1/s): the race HUD's corner pieces, and title/menu pieces that sit on the wide background.
 const QHash<QString, QStringList>& Spread() {
@@ -119,7 +120,7 @@ void PutF(QByteArray& b, int at, float f) { std::memcpy(b.data() + at, &f, 4); }
 
 /// Patches every BFLYT of a layout archive (Yaz0 SARC, members named by hash) in place: the sizes never change, so the archive keeps
 /// its exact structure. Returns the new .szs, or an empty array when nothing changed. `changed` counts the layouts touched.
-QByteArray PatchSzs(const QByteArray& szs, double s, int& changed) {
+QByteArray PatchSzs(const QByteArray& szs, double s, int& changed, const QSet<QString>* only = nullptr) {
     QByteArray raw = MenuMerge::Yaz0Decode(szs);
     if (raw.size() < 0x20 || !raw.startsWith("SARC") || U16(raw, 6) != 0xFEFF || std::memcmp(raw.constData() + 0x14, "SFAT", 4) != 0) return {};
     const quint32 data_off = U32(raw, 0x0C);
@@ -145,6 +146,7 @@ QByteArray PatchSzs(const QByteArray& szs, double s, int& changed) {
         static const QSet<QString> keep{QStringLiteral("8c72b105"), QStringLiteral("10ae858e"), QStringLiteral("c16f811f"),
                                         QStringLiteral("978ee6e3")};
         if (s < 1.0 && keep.contains(key)) continue;
+        if (only && !only->contains(key)) continue;
         if (!member.startsWith("FLYT") || !PatchLayout(key, member, s)) continue;
         std::memcpy(raw.data() + start, member.constData(), static_cast<size_t>(member.size()));
         any = true;
@@ -230,7 +232,10 @@ int Generate(double aspect, const QStringList& source_dirs, const QString& vanil
         // Only the race HUD is made wide: menus, the title and loading screens keep the game's own 16:9 layouts, which the engine shows
         // in the middle of the window with chequered flag bars at the sides (a race frame is the only wide one).
         // (16:10, narrower than 16:9, still changes every layout: the 16:9 picture would otherwise have bars above and below.)
-        if (s < 1.0 && rel != QLatin1String("race.sarc")) continue;
+        // Exception: the common dialog window (quit confirmation in a race), drawn over the wide race picture.
+        const bool dialog_only = s < 1.0 && rel == QLatin1String("common.sarc");
+        if (s < 1.0 && rel != QLatin1String("race.sarc") && !dialog_only) continue;
+        static const QSet<QString> dialog_keys{QStringLiteral("46305bab")};
         // The archive a mod already replaces (the first in load order) is the one to adapt, else the game's own.
         QString src = path;
         for (const QString& mod : source_dirs) {
@@ -250,7 +255,7 @@ int Generate(double aspect, const QStringList& source_dirs, const QString& vanil
             bool any = false;
             for (auto& m : arc.members) {
                 if (!m.name.endsWith(QLatin1String(".szs"))) continue;
-                const QByteArray patched = PatchSzs(m.data, s, changed);
+                const QByteArray patched = PatchSzs(m.data, s, changed, dialog_only ? &dialog_keys : nullptr);
                 if (!patched.isEmpty()) {
                     m.data = patched;
                     any = true;
@@ -258,7 +263,7 @@ int Generate(double aspect, const QStringList& source_dirs, const QString& vanil
             }
             if (any) result = arc.write();
         } else {
-            result = PatchSzs(data, s, changed);
+            result = PatchSzs(data, s, changed, dialog_only ? &dialog_keys : nullptr);
         }
         if (result.isEmpty()) continue;
         const QString dst = QDir(out_cmn).filePath(rel);

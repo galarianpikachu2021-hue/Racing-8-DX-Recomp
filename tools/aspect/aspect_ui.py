@@ -43,6 +43,7 @@ SET = [
     ('61e313d5', 'N_All_00', 'sx', 'inv'), ('61e313d5', 'N_All_00', 'sy', 'inv'),
     ('9a7a5a0e', 'N_Capture_00', 'sx', 'inv'), ('9a7a5a0e', 'N_Capture_01', 'sx', 'inv'),
     ('9a7a5a0e', 'N_Capture_00', 'sy', 'inv'), ('9a7a5a0e', 'N_Capture_01', 'sy', 'inv'),
+    ('46305bab', 'P_BG_00', 'sx', 'inv'),  # common.sarc cm_Window_00 (dialog): its dimmer keeps the full width
     ('44e1a771', 'N_Capture_00', 'sx', 'inv'), ('44e1a771', 'N_Capture_00', 'sy', 'inv'),
 ]
 # Panes moved outwards: their x position times 1/s (HUD pieces to the corners, title and menu pieces to match the wide background).
@@ -167,7 +168,10 @@ def sarc_members(raw):
     return out
 
 
-def patch_szs(data, s, stats):
+DIALOG_KEYS = {'46305bab'}  # common.sarc: only the dialog window (quit confirmation over the wide race picture)
+
+
+def patch_szs(data, s, stats, only=None):
     """A layout archive (.szs = Yaz0 SARC, members named by hash): patches every BFLYT in place (the sizes never change, so the
     archive keeps its exact structure). None when nothing changed."""
     raw = yaz0_decode(data)
@@ -177,6 +181,8 @@ def patch_szs(data, s, stats):
     changed = False
     for key, start, end in sarc_members(raw):
         member = raw[start:end]
+        if only is not None and key not in only:
+            continue
         if member[:4] == b'FLYT':
             new = patch_layout(key, member, s)
             if new != member:
@@ -196,20 +202,21 @@ def main():
             src = os.path.join(root, f)
             rel = os.path.relpath(src, cmn)
             data = open(src, 'rb').read()
-            if s < 1 and rel not in WIDE_ARCHIVES:
+            dialog = s < 1 and rel == 'common.sarc'
+            if s < 1 and rel not in WIDE_ARCHIVES and not dialog:
                 continue  # only race and replay HUDs; menus, title and loading keep the game's 16:9 layouts
             if f.endswith('.sarc'):
                 arc = Sarc(data)
                 changed = False
                 for name in arc.order:
                     if name.endswith('.szs'):
-                        new = patch_szs(arc.files[name], s, stats)
+                        new = patch_szs(arc.files[name], s, stats, DIALOG_KEYS if dialog else None)
                         if new is not None:
                             arc.files[name] = new
                             changed = True
                 result = arc.write() if changed else None
             elif f.endswith('.szs'):
-                result = patch_szs(data, s, stats)
+                result = patch_szs(data, s, stats, DIALOG_KEYS if dialog else None)
             else:
                 result = None
             if result is not None:
