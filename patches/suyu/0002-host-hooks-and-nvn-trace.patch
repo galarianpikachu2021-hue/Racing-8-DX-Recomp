@@ -3559,10 +3559,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..aa68dc3251
+index 0000000000..9f2ac78226
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,2038 @@
+@@ -0,0 +1,2092 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/ctgp_dx.h"
 +
@@ -3707,6 +3707,12 @@ index 0000000000..aa68dc3251
 +            }
 +            if (c.index < 0) c.index = c.id - 1;
 +            c.plugin = true;
++            // CTGP's per-course music (the in-race music switch, the now-playing banner) belongs to the course the track was made for
++            for (const Course& o : g_courses)
++                if (!o.plugin && o.folder == c.folder) {
++                    c.music = o.music;
++                    break;
++                }
 +            g_courses.push_back(std::move(c));
 +        } else if (kind == "cupset") {
 +            // "cupset <id> [label=<n>] [courses=<id>,<id>,<id>,<id>]": an existing cup gets its own name and/or other tracks (four, all known)
@@ -3878,6 +3884,8 @@ index 0000000000..aa68dc3251
 +Core::System* g_install_system = nullptr; ///< for the file layer (PluginTrackPath)
 +u64 g_singleton = 0;                  ///< race-info object ([+0x1a0] = current course index), seen by the hooks
 +u64 g_saved = 0;                      ///< pointer kept by a Save site
++std::mutex g_reader_lock;
++std::function<std::vector<u8>(const std::string&)> g_romfs_reader; ///< the game's RomFS with mods (from the file layer)
 +float g_speed_multiplier = 1.0f;      ///< per-course "SpeedMultiplier" of the running CTGP track
 +std::string g_mod_root;               ///< host folder of the CTGP mod's romfs
 +
@@ -3900,10 +3908,18 @@ index 0000000000..aa68dc3251
 +    return !g_mod_root.empty() && std::filesystem::is_regular_file(std::filesystem::path(g_mod_root) / romfs_path, ec);
 +}
 +
++/// A file of any mod next to CTGP's (the More than CTGP plugin's folders: its ceremony trophies live in "!More GP icons").
++bool AnyModFileExists(const std::string& romfs_path) {
++    if (g_mod_root.empty()) return false;
++    std::error_code ec;
++    const std::filesystem::path mods = std::filesystem::path(g_mod_root).parent_path().parent_path();
++    for (const auto& e : std::filesystem::directory_iterator(mods, ec))
++        if (std::filesystem::is_regular_file(e.path() / "romfs" / romfs_path, ec)) return true;
++    return false;
++}
++
 +/// "SpeedMultiplier" (float) in the root dictionary of a BYAML file (the plugin reads it from the course map, course_muunt.byaml).
-+float ByamlRootFloat(const std::string& path, const char* key, float fallback) {
-+    std::ifstream in(path, std::ios::binary);
-+    std::vector<u8> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
++float ByamlRootFloat(const std::vector<u8>& d, const char* key, float fallback) {
 +    auto u16at = [&](size_t o) { return o + 2 <= d.size() ? static_cast<u32>(d[o] | d[o + 1] << 8) : 0u; };
 +    auto u24at = [&](size_t o) { return o + 3 <= d.size() ? static_cast<u32>(d[o] | d[o + 1] << 8 | d[o + 2] << 16) : 0u; };
 +    auto u32at = [&](size_t o) { return o + 4 <= d.size() ? static_cast<u32>(d[o] | d[o + 1] << 8 | d[o + 2] << 16 | d[o + 3] << 24) : 0u; };
@@ -3983,6 +3999,17 @@ index 0000000000..aa68dc3251
 +    return def == 1 && c.music.size() > 1 ? 1 : 0;
 +}
 +
++/// The More than CTGP plugin is on (the launcher sets KARTRECOMP_MORE_CTGP=1): its extras on top of CTGP DX (the ceremony trophy with the
++/// cup's emblem, the music switch on a stick press). CTGP DX on its own behaves as on a console. KARTRECOMP_CTGP_TROPHIES=1 is the old name.
++bool MoreCtgp() {
++    static const bool on = [] {
++        const char* a = std::getenv("KARTRECOMP_MORE_CTGP");
++        const char* b = std::getenv("KARTRECOMP_CTGP_TROPHIES");
++        return (a && *a == '1') || (b && *b == '1');
++    }();
++    return on;
++}
++
 +int TestCup() {
 +    static const int cup = [] { const char* v = std::getenv("KARTRECOMP_CTGP_TEST_CUP"); return v && *v ? std::atoi(v) : -1; }();
 +    return cup;
@@ -4005,6 +4032,7 @@ index 0000000000..aa68dc3251
 +    std::array<u64, 8> args;
 +    bool has_s0 = false; ///< a float argument in s0
 +    float s0 = 0.0f;
++    u64 x8 = 0; ///< indirect result address (functions returning a struct in memory)
 +};
 +
 +/// Generator of guest calls: called with the previous call's result (0 before the first); fills `next` and returns true to make
@@ -4028,6 +4056,7 @@ index 0000000000..aa68dc3251
 +    std::weak_ptr<std::function<void(RecompHooks::HookContext&, const GuestCall&)>> weak = arm;
 +    *arm = [state, resume, shared_gen, weak, done](RecompHooks::HookContext& c, const GuestCall& g) {
 +        for (size_t a = 0; a < 8; ++a) c.x[a] = g.args[a];
++        c.x[8] = g.x8;
 +        if (g.has_s0) {
 +            u32 bits;
 +            std::memcpy(&bits, &g.s0, 4);
@@ -4152,6 +4181,7 @@ index 0000000000..aa68dc3251
 +    if (c && slot >= 0 && slot < static_cast<int>(c->courses.size())) ctx.x[10] = static_cast<u32>(c->courses[slot] - 1);
 +    return false;
 +}
++std::atomic<int> g_gp_cup{-1}; ///< cup of the Grand Prix being played (set at its first race)
 +bool H_GpSlot(RecompHooks::HookContext& ctx, const Site&) {
 +    // Grand Prix start, after "ldr w9, [cup table record + slot]": w23 = cup (as the game has it), x22 = slot * 0x10; w9 = the
 +    // course of that slot of the cup the icon stands for (plugin FUN_1382c).
@@ -4160,6 +4190,7 @@ index 0000000000..aa68dc3251
 +    if (!c) return false;
 +    const u64 slot = ctx.x[22] >> 4;
 +    if (slot < c->courses.size()) ctx.x[9] = static_cast<u32>(c->courses[slot] - 1);
++    if (slot == 0) g_gp_cup.store(c->id);
 +    if (slot == 0 && c->id != raw) LOG_INFO(Core_ARM, "CTGP: Grand Prix of cup {} (shown for game cup {}): {}", c->id, raw, CourseById(c->courses[0])->folder);
 +    return false;
 +}
@@ -4181,12 +4212,21 @@ index 0000000000..aa68dc3251
 +    // Before "str w8, [x19, #0xac]" (the trophy index): w25 = course index of the first race of the Grand Prix, w8 = the trophy index.
 +    // Off unless KARTRECOMP_CTGP_TROPHIES=1: with the DLC trophy forced the rest of the ceremony scene (its other parts still follow the
 +    // course record's cup) showed the game's own emblem over ours and recovered from null calls; the cups keep the game's trophy.
-+    static const bool wanted = [] { const char* v = std::getenv("KARTRECOMP_CTGP_TROPHIES"); return v && *v == '1'; }();
++    static const bool wanted = MoreCtgp();
 +    std::string icon;
 +    if (!wanted) {
 +        // nothing: the game's own trophy
-+    } else if (const Course* c = CtgpCourseByIndex(static_cast<u32>(ctx.x[25])); c && !c->folder.empty()) {
-+        if (const Cup* cup = CupById(c->cup); cup && HostFileExists("Trophy/CTGP/" + cup->icon + ".szs")) icon = cup->icon;
++    } else {
++        // the cup of the Grand Prix just played (its first course is this one: a plugin cup's tracks may be the game's own courses, used
++        // in place of them), else the cup a CTGP course belongs to
++        const int first = static_cast<int>(static_cast<u32>(ctx.x[25])) + 1;
++        const Cup* cup = CupById(g_gp_cup.load());
++        if (!cup || cup->courses.empty() || cup->courses[0] != first) {
++            const Course* c = CtgpCourseByIndex(static_cast<u32>(ctx.x[25]));
++            cup = c && !c->folder.empty() ? CupById(c->cup) : nullptr;
++        }
++        if (cup && !cup->icon.empty() && AnyModFileExists("Trophy/CTGP/" + cup->icon + ".szs")) icon = cup->icon;
++        LOG_INFO(Core_ARM, "CTGP: ceremony, first course {}, cup {}", first, cup ? cup->id : -1);
 +    }
 +    {
 +        std::scoped_lock lk{g_state_lock};
@@ -4198,6 +4238,7 @@ index 0000000000..aa68dc3251
 +    }
 +    return false;
 +}
++
 +
 +bool H_SceneCourse(RecompHooks::HookContext& ctx, const Site&) {
 +    // Course scene set-up, instead of "ldr w9, [cup record + slot]": the scene's own course index (saved at [sp + 0x18]), as the
@@ -4271,10 +4312,18 @@ index 0000000000..aa68dc3251
 +    // End of the course load: the track's SpeedMultiplier (default 1).
 +    g_speed_multiplier = 1.0f;
 +    const int index = CurrentIndex(ctx.system);
-+    if (const Course* c = index >= 0 ? CtgpCourseByIndex(static_cast<u32>(index)) : nullptr) {
-+        g_speed_multiplier = ByamlRootFloat((std::filesystem::path(g_mod_root) / "Course" / c->folder / "course_muunt.byaml").string(),
-+                                            "SpeedMultiplier", 1.0f);
-+        if (g_speed_multiplier != 1.0f) LOG_INFO(Core_ARM, "CTGP: {} speed multiplier {}", c->folder, g_speed_multiplier);
++    // CTGP's tracks, the More than CTGP plugin's extra tracks (their own folder) and, with the plugin, a game course replaced by a track
++    // mod: the course map as the game loads it (mods layered)
++    const Course* c = index >= 0 ? CourseById(index + 1) : nullptr;
++    if (c && !c->folder.empty() && (c->id >= kFirstCtgpId || MoreCtgp())) {
++        const std::string folder = c->plugin && !c->files.empty() ? c->files : c->folder;
++        std::vector<u8> map;
++        {
++            std::scoped_lock lk{g_reader_lock};
++            if (g_romfs_reader) map = g_romfs_reader("Course/" + folder + "/course_muunt.byaml");
++        }
++        g_speed_multiplier = ByamlRootFloat(map, "SpeedMultiplier", 1.0f);
++        if (g_speed_multiplier != 1.0f) LOG_INFO(Core_ARM, "CTGP: {} speed multiplier {}", folder, g_speed_multiplier);
 +    }
 +    return false;
 +}
@@ -5193,7 +5242,7 @@ index 0000000000..aa68dc3251
 +    }, done);
 +}
 +
-+/// Player 1's music-switch press: L or R (nn::hid button bits 6, 7), or one stick pressed in (bits 4, 5), from the controller the game
++/// Player 1's music-switch press: L or R (nn::hid button bits 6, 7), or with More than CTGP one stick pressed in (bits 4, 5), from the controller the game
 +/// reads. Both sticks together are the in-game menu's shortcut and do not count.
 +bool PlayerLR(Core::System& system) {
 +    auto& hid = system.HIDCore();
@@ -5201,7 +5250,7 @@ index 0000000000..aa68dc3251
 +        const auto* c = hid.GetEmulatedController(id);
 +        if (!c || !c->IsConnected()) continue;
 +        const u64 raw = static_cast<u64>(c->GetNpadButtons().raw);
-+        const u64 sticks = raw & 0x30;
++        const u64 sticks = MoreCtgp() ? raw & 0x30 : 0; // the stick press is More than CTGP's; CTGP DX itself uses L / R
 +        if ((raw & 0xc0) || (sticks && sticks != 0x30)) return true;
 +    }
 +    return false;
@@ -5575,6 +5624,11 @@ index 0000000000..aa68dc3251
 +    (void)system;
 +}
 +
++void SetRomfsReader(std::function<std::vector<u8>(const std::string& path)> reader) {
++    std::scoped_lock lk{g_reader_lock};
++    g_romfs_reader = std::move(reader);
++}
++
 +std::string RedirectRomfsPath(const std::string& path) {
 +    // The ceremony's trophy: the DLC trophy's file stands for the cup's own (see H_AwardTrophy).
 +    if (path != "Trophy/C1_1/C1_1.szs") return {};
@@ -5603,10 +5657,10 @@ index 0000000000..aa68dc3251
 +} // namespace Core::CtgpDx
 diff --git a/src/core/arm/recomp/ctgp_dx.h b/src/core/arm/recomp/ctgp_dx.h
 new file mode 100644
-index 0000000000..fde778ce0b
+index 0000000000..af79d72353
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.h
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,89 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: CTGP Deluxe recreated for the 64-bit game builds (3.0.4, 4.0.1).
 +//
@@ -5688,6 +5742,8 @@ index 0000000000..fde778ce0b
 +
 +/// A game file path (relative to the RomFS) the CTGP port serves from another file ("" = no change).
 +std::string RedirectRomfsPath(const std::string& path);
++/// The file layer gives CTGP DX a reader of the game's RomFS as the game sees it (mods layered), for files the hooks read themselves.
++void SetRomfsReader(std::function<std::vector<u8>(const std::string& path)> reader);
 +
 +/// While a plugin's extra track is raced, the files it brings stand for the original course's ("Course/Cnsw_34/x" ->
 +/// "Course/MT_00/x", "MapObj/A/b" -> "Course/MT_00/MapObj/A/b", its music). `exists` checks a candidate. "" = no change.
@@ -6278,10 +6334,10 @@ index 0000000000..889d0ee64f
 +} // namespace Core::RecompHooks
 diff --git a/src/core/arm/recomp/kart_hook_trace.cpp b/src/core/arm/recomp/kart_hook_trace.cpp
 new file mode 100644
-index 0000000000..2335967bdb
+index 0000000000..8f92763fce
 --- /dev/null
 +++ b/src/core/arm/recomp/kart_hook_trace.cpp
-@@ -0,0 +1,293 @@
+@@ -0,0 +1,295 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_data_path.h"
 +#include "core/arm/recomp/kart_hook_trace.h"
@@ -6522,7 +6578,9 @@ index 0000000000..2335967bdb
 +            if (hits->fetch_add(1) >= cap) return false; // the first few entries of each block are enough
 +            std::scoped_lock lock{g_lock};
 +            char row[160];
-+            std::snprintf(row, sizeof row, "%llx lr=%llx", static_cast<unsigned long long>(off),
++            static const auto t0 = std::chrono::steady_clock::now();
++            std::snprintf(row, sizeof row, "t=%.3f %llx lr=%llx",
++                          std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(), static_cast<unsigned long long>(off),
 +                          static_cast<unsigned long long>(ctx.x[30] - load_base));
 +            g_out << row;
 +            auto& mem = ctx.system.ApplicationMemory();
@@ -6629,10 +6687,10 @@ index 0000000000..5530fbab86
 +} // namespace Core::KartHookTrace
 diff --git a/src/core/arm/recomp/native_fs.cpp b/src/core/arm/recomp/native_fs.cpp
 new file mode 100644
-index 0000000000..7d315b92bf
+index 0000000000..773946188d
 --- /dev/null
 +++ b/src/core/arm/recomp/native_fs.cpp
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,280 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/native_fs.h"
 +
@@ -6666,7 +6724,12 @@ index 0000000000..7d315b92bf
 +/// The game's RomFS as a NativeFs tree.
 +class RomTree final : public NativeFs::Tree {
 +public:
-+    explicit RomTree(FileSys::VirtualDir root_) : root{std::move(root_)} {}
++    explicit RomTree(FileSys::VirtualDir root_) : root{std::move(root_)} {
++        CtgpDx::SetRomfsReader([r = root](const std::string& path) {
++            const FileSys::VirtualFile f = r->GetFileRelative(path);
++            return f ? f->ReadAllBytes() : std::vector<u8>{};
++        });
++    }
 +
 +    int64_t OpenFile(const std::string& path) override {
 +        FileSys::VirtualFile f;

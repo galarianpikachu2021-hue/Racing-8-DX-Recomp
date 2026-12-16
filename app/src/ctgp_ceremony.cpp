@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ctgp_ceremony.h"
 
+#include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -484,12 +485,6 @@ QList<CupInfo> ReadCups(const QString& mod_dir) {
     return out;
 }
 
-/// The DLC trophy with the cup's emblem is off by default (it showed two emblems over each other in the game): KARTRECOMP_CTGP_TROPHIES=1.
-bool TrophiesWanted() {
-    static const bool on = qEnvironmentVariable("KARTRECOMP_CTGP_TROPHIES") == QLatin1String("1");
-    return on;
-}
-
 QString TrophyPath(const QString& mod_dir, const QString& icon) { return QDir(mod_dir).filePath(QStringLiteral("romfs/Trophy/CTGP/%1.szs").arg(icon)); }
 QString BgPath(const QString& mod_dir, const QString& folder) {
     return QDir(mod_dir).filePath(QStringLiteral("romfs/UI/cmn/ending/ym_AwardBG_%1_00^o.bntx").arg(folder));
@@ -724,7 +719,8 @@ QByteArray MakeTrophy(const QByteArray& trophy_szs, const QByteArray& icon_bntx,
     }
     const qint64 base = fres.indexOf("BNTX");
     const QList<Tex> tex = ParseBntx(fres, base);
-    static const QRegularExpression metal(QStringLiteral("^DL_C1_1_Metal_Alb\\.[0-9]$"));
+    // the emblem is in the colour (Alb) and the specular (Spm) textures of each metal (.1 gold, .2 silver, .3 bronze): the game draws both
+    static const QRegularExpression metal(QStringLiteral("^DL_C1_1_Metal_(Alb|Spm)\\.[0-9]$"));
     int patched = 0;
     QString decode_error;
     const QList<Tex> icon_tex = ParseBntx(icon_bntx, 0);
@@ -735,7 +731,11 @@ QByteArray MakeTrophy(const QByteArray& trophy_szs, const QByteArray& icon_bntx,
     }
     const Overlay overlay = EmblemOverlay(icon);
     for (const Tex& t : tex) {
-        if (!metal.match(t.name).hasMatch() || (t.fmt >> 8) != 0x1a || t.w != 1024 || t.h != 1024) continue;
+        if (!metal.match(t.name).hasMatch() || t.w != 1024 || t.h != 1024) continue;
+        if ((t.fmt >> 8) != 0x1a) {
+            qWarning() << "trophy texture" << t.name << "has format" << Qt::hex << t.fmt << "(not patched)";
+            continue;
+        }
         PatchTexture(fres, t, overlay);
         ++patched;
     }
@@ -780,41 +780,45 @@ QByteArray MakeAwardBg(const QByteArray& pict, QString* error) {
     return out;
 }
 
-bool HasVanillaInputs(const QString& vanilla_dir) { return TrophiesWanted() && QFileInfo::exists(VanillaTrophy(vanilla_dir)); }
+bool HasVanillaInputs(const QString& vanilla_dir) { return QFileInfo::exists(VanillaTrophy(vanilla_dir)); }
 
-bool UpToDate(const QString& mod_dir) {
-    const QList<CupInfo> cups = ReadCups(mod_dir);
-    for (const CupInfo& c : cups) {
-        if (QFileInfo::exists(PicturePath(mod_dir, c.first_folder)) && !QFileInfo::exists(BgPath(mod_dir, c.first_folder))) return false;
-        if (TrophiesWanted() && !QFileInfo::exists(TrophyPath(mod_dir, c.icon))) return false;
-    }
-    return true;
+void RemoveFromCtgpMod(const QString& ctgp_mod_dir) {
+    QDir(QDir(ctgp_mod_dir).filePath(QStringLiteral("romfs/Trophy/CTGP"))).removeRecursively();
+    QDir(QDir(ctgp_mod_dir).filePath(QStringLiteral("romfs/Trophy"))).rmdir(QStringLiteral("."));
+    const QDir ending(QDir(ctgp_mod_dir).filePath(QStringLiteral("romfs/UI/cmn/ending")));
+    for (const QString& f : ending.entryList({QStringLiteral("ym_AwardBG_*_00^o.bntx")}, QDir::Files)) QFile::remove(ending.filePath(f));
+    ending.rmdir(QStringLiteral("."));
 }
 
-bool Build(const QString& mod_dir, const QString& vanilla_dir, QString* error, const Progress& progress) {
-    const QList<CupInfo> cups = ReadCups(mod_dir);
+bool Build(const QString& ctgp_mod_dir, const QString& out_dir, const QString& vanilla_dir, const QList<ExtraCup>& extra, QString* error,
+           const Progress& progress) {
+    struct Job {
+        QString icon, icon_bntx, first_folder;
+    };
+    QList<Job> jobs;
+    for (const CupInfo& c : ReadCups(ctgp_mod_dir)) jobs << Job{c.icon, IconPath(ctgp_mod_dir, vanilla_dir, c.icon), c.first_folder};
+    for (const ExtraCup& c : extra) jobs << Job{c.icon, c.icon_bntx, c.first_folder};
     QByteArray trophy;
     const bool have_trophy = HasVanillaInputs(vanilla_dir) && ReadFile(VanillaTrophy(vanilla_dir), &trophy).isEmpty();
     int done = 0;
-    for (const CupInfo& c : cups) {
-        if (progress && !progress(done++, static_cast<int>(cups.size()), QStringLiteral("ceremony of %1").arg(c.first_folder))) {
+    for (const Job& c : jobs) {
+        if (progress && !progress(done++, static_cast<int>(jobs.size()), QStringLiteral("ceremony of %1").arg(c.icon))) {
             if (error) *error = QStringLiteral("Cancelled");
             return false;
         }
         QString why;
-        // Background: the picture of the first track.
-        const QString bg = BgPath(mod_dir, c.first_folder);
+        // Background: the picture of the first track (only CTGP's tracks lack one; the game has its own for its courses).
+        const QString bg = BgPath(out_dir, c.first_folder);
         QByteArray pict;
-        if (!QFileInfo::exists(bg) && ReadFile(PicturePath(mod_dir, c.first_folder), &pict).isEmpty()) {
+        if (!QFileInfo::exists(bg) && ReadFile(PicturePath(ctgp_mod_dir, c.first_folder), &pict).isEmpty()) {
             const QByteArray made = MakeAwardBg(pict, &why);
             if (!made.isEmpty()) WriteFile(bg, made, &why); // a cup whose background cannot be made keeps the game's default sky
         }
         // Trophy: the DLC's with the cup's emblem.
-        const QString out = TrophyPath(mod_dir, c.icon);
+        const QString out = TrophyPath(out_dir, c.icon);
         if (have_trophy && !QFileInfo::exists(out)) {
             QByteArray icon;
-            const QString icon_path = IconPath(mod_dir, vanilla_dir, c.icon);
-            if (icon_path.isEmpty() || !ReadFile(icon_path, &icon).isEmpty()) continue; // no emblem to paint: the cup shows the game's trophy
+            if (c.icon_bntx.isEmpty() || !ReadFile(c.icon_bntx, &icon).isEmpty()) continue; // no emblem to paint: the cup shows the game's trophy
             const QByteArray made = MakeTrophy(trophy, icon, &why);
             if (!made.isEmpty()) WriteFile(out, made, &why); // a cup whose trophy cannot be made keeps the game's own
         }

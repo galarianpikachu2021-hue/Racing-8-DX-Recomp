@@ -18728,10 +18728,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..870ac5cce0
+index 0000000000..c9dfdcfabe
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,12083 @@
+@@ -0,0 +1,12084 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#ifdef _MSC_VER
 +#pragma warning(disable : 4458) // locals named like members (e.g. `bound`) are fine here
@@ -29720,16 +29720,17 @@ index 0000000000..870ac5cce0
 +            const char* v = std::getenv("KARTRECOMP_NATIVE_SHOTS");
 +            return v ? std::strtoull(v, nullptr, 10) : 0ull;
 +        }();
-+        // KARTRECOMP_NATIVE_SHOTS_RANGE=a,b: every presented frame from a to b, at 480x270.
-+        static const std::pair<u64, u64> shots_range = [] {
++        // KARTRECOMP_NATIVE_SHOTS_RANGE=a,b[,step]: every presented frame (or every step-th) from a to b, at 480x270.
++        static const std::array<u64, 3> shots_range = [] {
 +            const char* v = std::getenv("KARTRECOMP_NATIVE_SHOTS_RANGE");
-+            u64 a = 1, b = 0;
++            u64 a = 1, b = 0, step = 1;
 +            if (v) {
 +                char* end = nullptr;
 +                a = std::strtoull(v, &end, 10);
-+                b = (end && *end == ',') ? std::strtoull(end + 1, nullptr, 10) : a;
++                b = (end && *end == ',') ? std::strtoull(end + 1, &end, 10) : a;
++                if (end && *end == ',') step = std::max<u64>(1, std::strtoull(end + 1, nullptr, 10));
 +            }
-+            return std::pair<u64, u64>{a, b};
++            return std::array<u64, 3>{a, b, step};
 +        }();
 +        if (!dump_frame && shots_every && frames % shots_every == 0) {
 +            if (Image* w = GetImage(frame.present, false)) {
@@ -29743,7 +29744,7 @@ index 0000000000..870ac5cce0
 +                ReadbackImage(w, fmt::format("shot_{:06}", frames), shot_max.first, shot_max.second);
 +                LOG_INFO(Frontend, "NATIVE SHOT {}", frames);
 +            }
-+        } else if (!dump_frame && frames >= shots_range.first && frames <= shots_range.second) {
++        } else if (!dump_frame && frames >= shots_range[0] && frames <= shots_range[1] && (frames - shots_range[0]) % shots_range[2] == 0) {
 +            if (Image* w = GetImage(frame.present, false)) {
 +                dump_dir_name = "shots";
 +                ReadbackImage(w, fmt::format("shot_{:06}", frames), 480, 270);

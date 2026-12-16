@@ -64,11 +64,28 @@ Made by the launcher at each Play (`MainWindow::syncMorePlugin`), only when some
     playable Custom GP (`Bntx::AddCopies`: string table, name dictionary, records, data and relocation table written again; BC3 instead of the
     original BC7, same size) and one frame each (`Flan::AddPatternFrames`, frames 40…).
 
+## The plugin's extras on top of CTGP DX
+
+CTGP DX on its own behaves like CTGP DX in an emulator: its cups, tracks, music switch (L / R), speedometer, timer and per-track speed, nothing
+more. Everything this project added beyond that belongs to More than CTGP and is on only while the plugin is enabled (the launcher sets
+`KARTRECOMP_MORE_CTGP=1` for the engine; the old test switch `KARTRECOMP_CTGP_TROPHIES=1` does the same):
+
+* **Ceremony trophy with the cup's emblem**, for CTGP's cups and every Custom GP: the Booster Course Pass trophy (`Trophy/C1_1`, needs the DLC)
+  with the emblem painted into its gold, silver and bronze textures (`DL_C1_1_Metal_Alb.1-3` colour and `DL_C1_1_Metal_Spm.1-3`, which also
+  carry the emblem: painting only the first set left the DLC's golden mushroom on the trophy). Files `romfs/Trophy/CTGP/<icon>.szs` in the mod
+  `!More GP icons` (`CtgpCeremony::Build`, at each Play; a cup's trophy is made again when its icon changes). The engine (`H_AwardTrophy`) takes
+  the cup of the Grand Prix just played (set at its first race), so a Custom GP whose first track is a replaced game course works too.
+* **Ceremony background** for CTGP's cups: the picture of the cup's first track (`ym_AwardBG_CT_xx_00^o.bntx`), same mod.
+* **Music switch on a single stick press** (L3 or R3) besides CTGP's own L / R.
+* Custom tracks take the music records (switch, now-playing banner) of the course they were made for.
+
+An older launcher wrote the ceremony files into `CTGP DX Cups` itself; `CtgpCeremony::RemoveFromCtgpMod` deletes them at the next Play.
+
 ## Status
 
 * Done: the plugin zip, its manifest, the tab (checked by the launcher's own validator in `tests/test_plugin.cpp`).
 * Done (2026-12-16): track mods as extra tracks or replacements; Custom GP 1-8 with own names and blue icons on the cup screen (verified in the
   game: "Custom Cup 1" with its 4 tracks on CTGP's cup line).
 * Known: with an odd number of new cups the cup screen repeats the last one to fill its column. An extra track shows the original course's name.
-* Not done yet: the sliding menu (new cups are reached by paging the CTGP cup lines with L/R), trophy colour and emblem at the end of a Grand Prix,
-  the cc picker stars and trophies, results of Custom GPs in a separate save file (never the game's save).
+* Done (2026-12-16): ceremony trophy with the Custom GP's emblem (verified: log `ceremony trophy with the emblem of MC01`, run ti-gp41).
+* Not done yet: the sliding menu (new cups are reached by paging the CTGP cup lines with L/R), the cc picker stars and trophies, results of Custom GPs in a separate save file (never the game's save).

@@ -181,3 +181,10 @@ Known limits / next:
 - The DLC trophy with the cup's emblem (H_AwardTrophy, `Trophy/CTGP/<icon>.szs`) is **off by default** (`KARTRECOMP_CTGP_TROPHIES=1` turns the engine hook and the launcher's file making on): the user saw the game's own emblem over ours, and the log had 8 "call to null" recoveries when the ceremony scene was built, so other parts of the scene still follow the course record's cup (Mushroom for CTGP courses). The ceremony background (first track's picture) stays. To finish the trophy: find every read of the cup in the ceremony scene (0xc80 loads at 0x501a00 / 0x502274, the 2D trophy panes `L_Trophy_*`) and make them agree, or patch the Kinoko trophy's emblem instead of switching to the DLC one.
 - Music glitch on the second race: a 3-race CTGP Grand Prix audio dump (`KARTRECOMP_AUDIO_DUMP=au.raw`, `tools/audio-peaks.py`) shows no clip, burst or dropout at the start of race 2 (levels match race 1); not reproduced in the signal.
 - DLC page: R / L / d-pad paging reaches the CTGP cups in a scripted run (Boo, Blooper, Bell ...); the report could not be reproduced.
+
+## 2026-12-16: CTGP DX alone = as on a console; extras moved to More than CTGP
+- The import and "Update CTGP DX data" no longer write ceremony files into `CTGP DX Cups`; the single stick press for the music switch and the
+  ceremony trophy hook are on only with `KARTRECOMP_MORE_CTGP=1` (set by the launcher when the More than CTGP plugin is enabled). Details in
+  docs/MORE_THAN_CTGP.md, "The plugin's extras on top of CTGP DX".
+- Ceremony trophy: the DLC trophy also has the emblem in `DL_C1_1_Metal_Spm.1-3` (seen in game: the silver trophy showed the Golden Dash
+  Cup's mushroom although `Metal_Alb` was painted); both sets are painted now.

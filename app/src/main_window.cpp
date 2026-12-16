@@ -72,6 +72,7 @@
 #include <QVBoxLayout>
 
 namespace {
+bool DumpVanillaTrophy(const QString& exe, const QString& workDir, const QStringList& args, QProcessEnvironment env, const QString& dir, QString* error);
 
 // Values are suyu's enum indices (src/common/settings_enums.h), in enum order.
 // The picture sizes the emulated GPU's multipliers stand for (1x = 1080p docked), listed as pixels instead of multiples.
@@ -761,6 +762,7 @@ QProcessEnvironment MainWindow::launchEnvironment() const {
         const QString id = QStringLiteral("more-than-ctgp");
         const bool on = moreCtgpEnabled();
         if (on) {
+            env.insert(QStringLiteral("KARTRECOMP_MORE_CTGP"), QStringLiteral("1")); // the engine's More than CTGP extras (ceremony trophy, stick music)
             const QJsonObject plugin_settings = Plugin::LoadSettings(config_dir, id);
             const QString tracks_dir = QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/tracks"));
             QFile tf(QDir(Plugin::PluginsDir(root)).filePath(QStringLiteral("CTGP DX Cups/ctgp_tables.txt")));
@@ -840,7 +842,7 @@ void MainWindow::syncMorePlugin() {
     QDir(QDir(mods).filePath(QStringLiteral("More GP icons"))).removeRecursively(); // its name until 2026-12-16
     const QString icons_mod = QDir(mods).filePath(QStringLiteral("!More GP icons"));
     const QList<int> playable = on ? MoreCups::PlayableCups(MoreCups::Place(settings, TrackMod::List(tracks))) : QList<int>();
-    if (playable.isEmpty()) QDir(icons_mod).removeRecursively();
+    if (!on) QDir(icons_mod).removeRecursively();
     const QString race_out = QDir(icons_mod).filePath(QStringLiteral("romfs/UI/cmn/race"));
     const QString ctgp_race = QDir(mods).filePath(QStringLiteral("CTGP DX Cups/romfs/UI/cmn/race"));
     const QJsonObject cups = settings.value(QStringLiteral("cups")).toObject();
@@ -851,6 +853,7 @@ void MainWindow::syncMorePlugin() {
             for (const QString& f : QDir(race_out).entryList({QStringLiteral("ym_CupIcon%1_*").arg(name)}, QDir::Files))
                 QFile::remove(QDir(race_out).filePath(f));
             QFile::remove(stamp_path);
+            QFile::remove(QDir(icons_mod).filePath(QStringLiteral("romfs/Trophy/CTGP/%1.szs").arg(name)));
             continue;
         }
         const QJsonObject row = cups.value(QStringLiteral("gp%1").arg(gp, 2, 10, QLatin1Char('0'))).toObject();
@@ -861,6 +864,7 @@ void MainWindow::syncMorePlugin() {
         QFile sf(stamp_path);
         if (sf.open(QIODevice::ReadOnly) && sf.readAll() == stamp) continue;
         sf.close();
+        QFile::remove(QDir(icons_mod).filePath(QStringLiteral("romfs/Trophy/CTGP/%1.szs").arg(name))); // made again from the new icon below
         if (!CupIcon::Make(ctgp_race, race_out, name, QColor(colour), ei.exists() ? QImage(emblem) : QImage(), &error)) {
             QMessageBox::warning(this, tr("Grand Prix icons"), error);
             continue;
@@ -907,6 +911,28 @@ void MainWindow::syncMorePlugin() {
     if (!MoreCups::WriteNamesMod(QDir(mods).filePath(QStringLiteral("CTGP DX Cups")), QDir(mods).filePath(QStringLiteral("More GP names")),
                                  on ? MoreCups::CupNames(settings) : QMap<int, QString>(), &error))
         QMessageBox::warning(this, tr("Grand Prix names"), error);
+    // the Grand Prix ceremony (More than CTGP's extra; CTGP DX alone keeps the game's sky and Mushroom trophy, as on a console):
+    // the first track's picture as background for CTGP's cups, and the DLC trophy with each cup's emblem (CTGP's and the custom GPs)
+    const QString ctgp_mod = QDir(mods).filePath(QStringLiteral("CTGP DX Cups"));
+    CtgpCeremony::RemoveFromCtgpMod(ctgp_mod); // an older launcher wrote them into CTGP DX itself
+    if (on && QFileInfo::exists(QDir(ctgp_mod).filePath(QStringLiteral("ctgp_tables.txt")))) {
+        const QString vanilla = ModAddon::VanillaUiDir(root);
+        if (!CtgpCeremony::HasVanillaInputs(vanilla))
+            DumpVanillaTrophy(package.executable(), package.workingDirectory(), package.launchArguments(false), package.launchEnvironment(), vanilla, &error);
+        QList<CtgpCeremony::ExtraCup> extra;
+        const auto placed = MoreCups::Place(settings, TrackMod::List(tracks));
+        const QList<TrackMod::Imported> imported = TrackMod::List(tracks);
+        for (int gp : playable) {
+            QString first;
+            for (const auto& p : placed)
+                if (p.gp == gp && p.slot == 1)
+                    for (const auto& t : imported)
+                        if (t.slug == p.slug) first = t.folder;
+            extra << CtgpCeremony::ExtraCup{MoreCups::IconName(gp),
+                                            QDir(race_out).filePath(QStringLiteral("ym_CupIcon%1_130x130^h.bntx").arg(MoreCups::IconName(gp))), first};
+        }
+        if (!CtgpCeremony::Build(ctgp_mod, icons_mod, vanilla, extra, &error)) qWarning() << "ceremony:" << error;
+    }
     // the folders made above belong to the plugin: the Mods list leaves them out, and they are always on while it is (an older launcher's
     // "CTGP needs every other mod off" question switched them off with the user's own mods)
     const QStringList enabled_dirs = ModAddon::EnabledModDirs(root);
@@ -1766,7 +1792,7 @@ void MainWindow::refreshMods() {
     // An older import has no music sets, cup icons or ceremony files in its data: offered only then.
     const QString ctgp_dir = QDir(root).filePath(QStringLiteral("mods/%1/CTGP DX Cups").arg(QLatin1String(ModAddon::kMk8dTitleId)));
     mod_data_button->setVisible(row <= 0 && ctgp != ModAddon::State::NotImported && have_root &&
-                                (!CtgpConvert::TablesCurrent(ctgp_dir) || !CtgpCeremony::UpToDate(ctgp_dir)));
+                                !CtgpConvert::TablesCurrent(ctgp_dir));
     mod_data_button->setEnabled(idle);
     mod_recomp_button->setEnabled(row <= 0 && ctgp != ModAddon::State::NotImported);
     mod_recomp_button->setToolTip(tr("Shows why the pack's code cannot be recompiled into this build yet."));
@@ -1943,16 +1969,7 @@ void MainWindow::updateCtgpData() {
         return;
     }
     appendLog(tr("CTGP DX data updated from %1\n").arg(QFileInfo(zip).fileName()));
-    // The ceremony files (background of the first track, trophy with the cup's emblem) are made from the game's own files.
-    const QStringList args = package.launchArguments(false);
-    const auto env = package.launchEnvironment();
-    const QString exe = package.executable(), workDir = package.workingDirectory();
-    runImport([root, out, args, env, exe, workDir](QString* err, const std::function<bool(int, int, const QString&)>& progress) {
-        const QString tmp = ModAddon::VanillaUiDir(root);
-        if (!QFileInfo::exists(QDir(tmp).filePath(QStringLiteral("UI/cmn/menu.sarc"))) && !DumpVanillaMenus(exe, workDir, args, env, tmp, err)) return false;
-        if (qEnvironmentVariable("KARTRECOMP_CTGP_TROPHIES") == QLatin1String("1") && !QFileInfo::exists(QDir(tmp).filePath(QStringLiteral("Trophy/C1_1/C1_1.szs"))) && !DumpVanillaTrophy(exe, workDir, args, env, tmp, err)) return false;
-        return CtgpCeremony::Build(out, tmp, err, progress);
-    });
+    refreshMods();
 }
 
 void MainWindow::importCtgp() {
@@ -1985,10 +2002,8 @@ void MainWindow::importCtgp() {
         options.baseline_path = MenuBaseline();
         QString old_error;
         ModAddon::SetModEnabled(root, QStringLiteral("CTGP DX (tracks)"), false, &old_error); // the old slot-replacing conversion must not stay on
-        if (!CtgpConvert::Convert(zip, tmp, out, options, error, progress)) return false;
-        // The Grand Prix ceremony of the cups: the first track's picture as background, the DLC trophy with the cup's emblem.
-        if (qEnvironmentVariable("KARTRECOMP_CTGP_TROPHIES") == QLatin1String("1") && !QFileInfo::exists(QDir(tmp).filePath(QStringLiteral("Trophy/C1_1/C1_1.szs"))) && !DumpVanillaTrophy(exe, workDir, args, env, tmp, error)) return false;
-        return CtgpCeremony::Build(out, tmp, error);
+        // CTGP DX only, as on a console: the ceremony extras (background, trophy with the cup's emblem) are the More than CTGP plugin's
+        return CtgpConvert::Convert(zip, tmp, out, options, error, progress);
     });
 }
 

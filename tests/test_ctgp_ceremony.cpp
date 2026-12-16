@@ -38,9 +38,10 @@ private slots:
                 QVERIFY(QFile::copy(QDir(mod).filePath(QString("romfs/") + sub + "/" + f), work.filePath(QString("romfs/") + sub + "/" + f)));
         }
         QString error;
-        QVERIFY2(CtgpCeremony::Build(work.path(), vanilla, &error), qPrintable(error));
-        QVERIFY(CtgpCeremony::UpToDate(work.path()));
-        qInfo() << QDir(work.filePath("romfs/Trophy/CTGP")).entryList(QDir::Files).size() << "trophies in" << work.path();
+        const QString out = work.filePath("out");
+        QVERIFY2(CtgpCeremony::Build(work.path(), out, vanilla, {}, &error), qPrintable(error));
+        QVERIFY(!QDir(work.filePath("romfs/Trophy")).exists()); // nothing written into the CTGP folder
+        qInfo() << QDir(QDir(out).filePath("romfs/Trophy/CTGP")).entryList(QDir::Files).size() << "trophies in" << out;
     }
     void ceremonyFilesFromRealInputs() {
         const QString in = qEnvironmentVariable("KARTRECOMP_TEST_CEREMONY");

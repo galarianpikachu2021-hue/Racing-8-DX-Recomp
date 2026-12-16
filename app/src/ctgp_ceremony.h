@@ -8,10 +8,12 @@
 //  - the trophy of a cup is the Booster Course Pass trophy (Trophy/C1_1) with the emblem of the cup (ym_CupIcon<name>_130x130^h.bntx)
 //    painted over its emblem; the engine serves Trophy/CTGP/<icon>.szs for the DLC trophy's path during that cup's ceremony
 //    (core/arm/recomp/ctgp_dx.cpp, H_AwardTrophy).
-// Nothing from the game is kept except these derived files in the CTGP mod folder.
+// These are extras of the More than CTGP plugin (CTGP DX on its own shows the game's default sky and the Mushroom trophy, as on a console);
+// the files go into the plugin's own mod folder.
 #pragma once
 
 #include <QByteArray>
+#include <QList>
 #include <QString>
 #include <functional>
 
@@ -19,15 +21,24 @@ namespace CtgpCeremony {
 
 using Progress = std::function<bool(int done, int total, const QString& what)>;
 
-/// Writes <mod_dir>/romfs/Trophy/CTGP/<icon>.szs and <mod_dir>/romfs/UI/cmn/ending/ym_AwardBG_CT_xx_00^o.bntx for the cups in
-/// <mod_dir>/ctgp_tables.txt. `vanilla_dir` is the folder the game's own files were dumped into (UI/cmn/race/ym_CupIcon*, Trophy/C1_1/C1_1.szs).
-/// A cup whose inputs are missing is skipped; an error is returned only when nothing could be done for a reason worth telling.
-bool Build(const QString& mod_dir, const QString& vanilla_dir, QString* error, const Progress& progress = {});
+/// One more cup to make a ceremony for (the More than CTGP plugin's own Grand Prix cups).
+struct ExtraCup {
+    QString icon;         ///< "MC01"
+    QString icon_bntx;    ///< its 130x130 cup icon file
+    QString first_folder; ///< folder of its first course (the background; the game has its own for its courses)
+};
+
+/// The ceremony files of the More than CTGP plugin, written into `out_dir` (a mod folder): romfs/Trophy/CTGP/<icon>.szs and
+/// romfs/UI/cmn/ending/ym_AwardBG_<folder>_00^o.bntx for CTGP's cups (read from `ctgp_mod_dir`: ctgp_tables.txt, its course pictures and
+/// cup icons) and for `extra`. `vanilla_dir` is the folder the game's own files were dumped into (Trophy/C1_1/C1_1.szs). Files that exist
+/// are kept (delete one to have it made again). A cup whose inputs are missing is skipped.
+bool Build(const QString& ctgp_mod_dir, const QString& out_dir, const QString& vanilla_dir, const QList<ExtraCup>& extra, QString* error,
+           const Progress& progress = {});
 
 /// True when the dumped files Build needs from the game are present in `vanilla_dir`.
 bool HasVanillaInputs(const QString& vanilla_dir);
-/// True when Build has nothing left to do for the cups of the mod (its outputs exist).
-bool UpToDate(const QString& mod_dir);
+/// Deletes ceremony files an older launcher wrote into the CTGP DX mod itself (CTGP DX on its own has none, like on a console).
+void RemoveFromCtgpMod(const QString& ctgp_mod_dir);
 
 // Exposed for tests.
 QByteArray Yaz0Decode(const QByteArray& data);
