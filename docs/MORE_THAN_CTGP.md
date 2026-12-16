@@ -1,7 +1,7 @@
 # More than CTGP (plugin)
 
 The first plugin built on the plugin system (`docs/PLUGINS.md`). It lives in `plugins/more-than-ctgp/`; `bash plugins/more-than-ctgp/build-zip.sh`
-makes `more-than-ctgp.zip`, which goes in with **Mods → Add plugin…**.
+makes `more-than-ctgp.zip`, which goes in with **Plugins → Add plugin…**.
 
 ## What it is for
 

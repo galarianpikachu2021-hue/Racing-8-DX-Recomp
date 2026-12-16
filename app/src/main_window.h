@@ -51,6 +51,7 @@ private:
     QWidget* buildGraphicsTab();
     void createConfigWidgets(QWidget* parent);
     QWidget* buildModsTab();
+    QWidget* buildPluginsTab();
     QWidget* buildControllersTab();
     QWidget* buildMiiTab();
     QWidget* buildDlcBox();
@@ -119,6 +120,7 @@ private:
     class SetupPage* setup_page = nullptr;
     class MultiplayerPage* multiplayer_page = nullptr;
     class AchievementsPage* achievements_page = nullptr;
+    class PluginsPage* plugins_page = nullptr;
     void refreshAchievements(bool announce);
     class StoragePage* storage_page = nullptr;
     QPlainTextEdit* log_view = nullptr;
@@ -166,7 +168,6 @@ private:
     QPushButton* mod_import_button = nullptr;
     QPushButton* mod_add_folder_button = nullptr;
     QPushButton* mod_add_zip_button = nullptr;
-    QPushButton* mod_add_plugin_button = nullptr;
     QList<ModAddon::ModEntry> mod_entries;
     QPushButton* mod_toggle_button = nullptr;
     QPushButton* mod_remove_button = nullptr;

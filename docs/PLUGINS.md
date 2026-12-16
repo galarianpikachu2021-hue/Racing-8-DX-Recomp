@@ -4,8 +4,10 @@ A plugin is a zip that changes how the game plays or adds to this launcher. Beca
 **data, not code**: it can carry game files (like a Mario Kart 8 Deluxe mod), launcher tabs written in JSON, and settings for
 features the engine already has. Nothing in a plugin is ever run as a program, and the launcher refuses zips that carry code.
 
-Add one in the launcher: **Mods → Add plugin…**. Only real plugin zips are accepted (see "What is refused"). Plugins appear in the
-Mods list like any mod (tick it to switch it on or off); their tabs appear next to the built-in ones.
+Add one in the launcher: **Plugins → Add plugin…**. Only real plugin zips are accepted (see "What is refused"). The Plugins tab lists
+them with an on/off box; the side panel shows the chosen one's picture (`icon.png` from the zip, square, 256 px is plenty; a puzzle-piece
+filler when there is none), name, version, author, description and the tabs it adds. A plugin's tabs appear next to the built-in ones
+while it is on. Plugins and the mod folders they make (marked with a `.made-by-plugin` file) are not shown in the Mods list.
 
 ## The zip
 

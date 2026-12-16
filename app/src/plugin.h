@@ -58,6 +58,10 @@ bool Install(const QString& zip_path, const QString& root, QString* error, const
 QList<Manifest> Installed(const QString& root);
 bool Remove(const QString& root, const QString& id, QString* error);
 QString FolderOf(const QString& root, const QString& id);
+/// A mod folder that is a plugin, or that a plugin made (it holds the marker file written by MarkMade): shown on the Plugins tab, not as a mod.
+bool IsPluginMade(const QString& mod_dir);
+constexpr const char* kMadeMarker = ".made-by-plugin";
+void MarkMade(const QString& mod_dir, const QString& id);
 
 /// <config dir>/plugins/<id>.json: what the user chose on the plugin's tabs. The engine and other parts read it from there.
 QString SettingsPath(const QString& config_dir, const QString& id);

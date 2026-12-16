@@ -20,6 +20,8 @@ qt_add_executable(kartrecomp
     src/main.cpp
     src/plugin_tab.cpp
     src/cup_icon.cpp
+    src/plugins_page.cpp
+    src/plugins_page.h
     src/cup_icon.h
     src/achievements_page.cpp
     src/achievements_page.h

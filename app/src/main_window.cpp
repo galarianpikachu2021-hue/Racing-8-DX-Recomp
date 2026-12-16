@@ -4,6 +4,7 @@
 #define KARTRECOMP_DISCORD_APP_ID ""
 #endif
 #include "achievements_page.h"
+#include "plugins_page.h"
 #include "game_status.h"
 #include "plugin.h"
 #include "more_cups.h"
@@ -152,6 +153,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     tabs->addTab(scrolled(buildGraphicsTab()), tr("Graphics"));
     tabs->addTab(scrolled(buildControllersTab()), tr("Controllers"));
     tabs->addTab(scrolled(buildModsTab()), tr("Mods"));
+    tabs->addTab(buildPluginsTab(), tr("Plugins"));
     tabs->addTab(buildMiiTab(), tr("Miis"));
     tabs->addTab(scrolled(multiplayer_page = new MultiplayerPage), tr("Online play"));
     tabs->addTab(achievements_page = new AchievementsPage, tr("Achievements"));
@@ -905,6 +907,10 @@ void MainWindow::syncMorePlugin() {
     if (!MoreCups::WriteNamesMod(QDir(mods).filePath(QStringLiteral("CTGP DX Cups")), QDir(mods).filePath(QStringLiteral("More GP names")),
                                  on ? MoreCups::CupNames(settings) : QMap<int, QString>(), &error))
         QMessageBox::warning(this, tr("Grand Prix names"), error);
+    // the folders made above belong to the plugin: the Mods list leaves them out
+    for (const QString& name : QDir(mods).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        if (name.startsWith(QLatin1String("More track - ")) || name == QLatin1String("More GP names") || name == QFileInfo(icons_mod).fileName())
+            Plugin::MarkMade(QDir(mods).filePath(name), QStringLiteral("more-than-ctgp"));
 }
 
 void MainWindow::launch() {
@@ -1428,6 +1434,39 @@ void MainWindow::saveOverlay() {
     }
 }
 
+QWidget* MainWindow::buildPluginsTab() {
+    plugins_page = new PluginsPage;
+    connect(plugins_page, &PluginsPage::addRequested, this, [this] {
+        const QString zip = QFileDialog::getOpenFileName(this, tr("Select a plugin zip"), {}, tr("Zip files (*.zip)"));
+        if (zip.isEmpty()) return;
+        const auto report = Plugin::InspectZip(zip);
+        if (!report.valid) {
+            QMessageBox::warning(this, tr("Add plugin"), tr("This zip is not a usable plugin:\n%1").arg(report.error));
+            return;
+        }
+        const QString root = package.root();
+        runImport([zip, root](QString* error, const std::function<bool(int, int, const QString&)>& progress) {
+            return Plugin::Install(zip, root, error, progress);
+        });
+    });
+    connect(plugins_page, &PluginsPage::enableRequested, this, [this](const QString& id, bool on) {
+        QString error;
+        if (!ModAddon::SetModEnabled(package.root(), id, on, &error)) QMessageBox::warning(this, tr("Plugins"), error);
+        refreshMods();
+        if (id == QLatin1String("more-than-ctgp")) syncMorePlugin(); // its made folders follow the switch
+        syncTextMerge();
+    });
+    connect(plugins_page, &PluginsPage::removeRequested, this, [this](const QString& id) {
+        if (QMessageBox::question(this, tr("Remove plugin"), tr("Remove the plugin %1? Your settings for it are kept.").arg(id)) != QMessageBox::Yes) return;
+        QString error;
+        if (!Plugin::Remove(package.root(), id, &error)) QMessageBox::warning(this, tr("Plugins"), error);
+        refreshMods();
+        if (id == QLatin1String("more-than-ctgp")) syncMorePlugin();
+        syncTextMerge();
+    });
+    return plugins_page;
+}
+
 QWidget* MainWindow::buildModsTab() {
     auto* page = new QWidget;
     auto* layout = new QVBoxLayout(page);
@@ -1446,9 +1485,6 @@ QWidget* MainWindow::buildModsTab() {
     mod_import_button = new QPushButton(tr("Convert CTGP DX zip…"));
     mod_add_folder_button = new QPushButton(tr("Add mod folder…"));
     mod_add_zip_button = new QPushButton(tr("Add mod zip…"));
-    mod_add_plugin_button = new QPushButton(tr("Add plugin…"));
-    mod_add_plugin_button->setToolTip(tr("A plugin zip changes the game or this launcher (see docs/PLUGINS.md). Only real plugin zips are accepted; "
-                                         "ordinary mod zips go in with \"Add mod zip\"."));
     mod_toggle_button = new QPushButton(tr("Disable"));
     mod_remove_button = new QPushButton(tr("Remove"));
     mod_recomp_button = new QPushButton(tr("About this conversion"));
@@ -1517,19 +1553,6 @@ QWidget* MainWindow::buildModsTab() {
             return any;
         });
     });
-    connect(mod_add_plugin_button, &QPushButton::clicked, this, [this] {
-        const QString zip = QFileDialog::getOpenFileName(this, tr("Select a plugin zip"), {}, tr("Zip files (*.zip)"));
-        if (zip.isEmpty()) return;
-        const auto report = Plugin::InspectZip(zip);
-        if (!report.valid) {
-            QMessageBox::warning(this, tr("Add plugin"), tr("This zip is not a usable plugin:\n%1").arg(report.error));
-            return;
-        }
-        const QString root = package.root();
-        runImport([zip, root](QString* error, const std::function<bool(int, int, const QString&)>& progress) {
-            return Plugin::Install(zip, root, error, progress);
-        });
-    });
     connect(mod_toggle_button, &QPushButton::clicked, this, [this] {
         QString error;
         const int row = mods_list->currentRow();
@@ -1578,7 +1601,6 @@ QWidget* MainWindow::buildModsTab() {
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(mod_add_folder_button);
     buttons->addWidget(mod_add_zip_button);
-    buttons->addWidget(mod_add_plugin_button);
     buttons->addWidget(mod_import_button);
     buttons->addStretch();
     auto* buttons2 = new QHBoxLayout;
@@ -1671,6 +1693,10 @@ void MainWindow::refreshMods() {
                                                   : tr("CTGP DX  (off)"),
              ctgp != ModAddon::State::NotImported, ctgp == ModAddon::State::Enabled);
     mod_entries = have_root ? ModAddon::ListMods(root) : QList<ModAddon::ModEntry>{};
+    // plugins and the folders they make are on the Plugins tab, not here
+    mod_entries.erase(std::remove_if(mod_entries.begin(), mod_entries.end(), [](const ModAddon::ModEntry& m) { return Plugin::IsPluginMade(m.path); }),
+                      mod_entries.end());
+    if (plugins_page) plugins_page->refresh(root, have_root ? ModAddon::EnabledModDirs(root) : QStringList(), !idle);
     for (const auto& m : mod_entries) {
         add_item(m.name + (m.has_exefs ? tr("  [has code patches]") : QString{}), true, m.enabled);
     }

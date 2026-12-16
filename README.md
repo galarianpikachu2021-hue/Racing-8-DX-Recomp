@@ -75,7 +75,7 @@ The full recipe, including memory and time costs, is in [docs/PIPELINE.md](docs/
 
 Plugins are zips that change how the game plays or add tabs to the launcher: game files (like a Mario Kart 8 Deluxe mod), launcher
 tabs described in JSON, and settings for features the engine has (extra cups, trophy emblems and colours, and more). Because the game is
-a recompilation a plugin is data, never code, and only real plugin zips are accepted. Add one with **Mods → Add plugin…** in the
+a recompilation a plugin is data, never code, and only real plugin zips are accepted. Add one with **Plugins → Add plugin…** in the
 launcher. How to make one: [docs/PLUGINS.md](docs/PLUGINS.md).
 
 ## Building the launcher

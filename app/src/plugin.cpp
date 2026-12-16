@@ -279,4 +279,16 @@ QString ValidateTab(const QJsonObject& tab) {
     return {};
 }
 
+bool IsPluginMade(const QString& mod_dir) {
+    const QDir d(mod_dir);
+    return QFileInfo::exists(d.filePath(QStringLiteral("plugin.json"))) || QFileInfo::exists(d.filePath(QLatin1String(kMadeMarker)));
+}
+
+void MarkMade(const QString& mod_dir, const QString& id) {
+    if (!QFileInfo(mod_dir).isDir()) return;
+    QFile f(QDir(mod_dir).filePath(QLatin1String(kMadeMarker)));
+    if (f.exists()) return;
+    if (f.open(QIODevice::WriteOnly)) f.write(id.toUtf8() + '\n');
+}
+
 } // namespace Plugin
