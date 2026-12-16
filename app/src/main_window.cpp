@@ -7,6 +7,7 @@
 #include "game_status.h"
 #include "plugin.h"
 #include "more_cups.h"
+#include "cup_icon.h"
 #include "track_mod.h"
 #include <QSaveFile>
 #include "setup_validate.h"
@@ -832,8 +833,77 @@ void MainWindow::syncMorePlugin() {
     const QString tracks = on ? QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/tracks")) : QString();
     if (!TrackMod::SyncMods(tracks, mods, settings, &error))
         QMessageBox::warning(this, tr("Track mods"), error);
+    // the custom Grand Prix cups' icons (blue by default, the emblem from the tab or the default one); made again only when changed
+    // (the folder sorts before "CTGP DX Cups", so its menu.sarc wins; the menu merge and the ultrawide UI take it as a mod like any other)
+    QDir(QDir(mods).filePath(QStringLiteral("More GP icons"))).removeRecursively(); // its name until 2026-12-16
+    const QString icons_mod = QDir(mods).filePath(QStringLiteral("!More GP icons"));
+    const QList<int> playable = on ? MoreCups::PlayableCups(MoreCups::Place(settings, TrackMod::List(tracks))) : QList<int>();
+    if (playable.isEmpty()) QDir(icons_mod).removeRecursively();
+    const QString race_out = QDir(icons_mod).filePath(QStringLiteral("romfs/UI/cmn/race"));
+    const QString ctgp_race = QDir(mods).filePath(QStringLiteral("CTGP DX Cups/romfs/UI/cmn/race"));
+    const QJsonObject cups = settings.value(QStringLiteral("cups")).toObject();
+    for (int gp = 1; gp <= MoreCups::kCustomCups; ++gp) {
+        const QString name = MoreCups::IconName(gp);
+        const QString stamp_path = QDir(icons_mod).filePath(name + QStringLiteral(".stamp")); // outside romfs: the game sees no stamps
+        if (!playable.contains(gp)) {
+            for (const QString& f : QDir(race_out).entryList({QStringLiteral("ym_CupIcon%1_*").arg(name)}, QDir::Files))
+                QFile::remove(QDir(race_out).filePath(f));
+            QFile::remove(stamp_path);
+            continue;
+        }
+        const QJsonObject row = cups.value(QStringLiteral("gp%1").arg(gp, 2, 10, QLatin1Char('0'))).toObject();
+        const QString colour = row.value(QStringLiteral("colour")).toString(QStringLiteral("#2a6cff"));
+        const QString emblem = row.value(QStringLiteral("emblem")).toString();
+        const QFileInfo ei(emblem);
+        const QByteArray stamp = QStringLiteral("2|%1|%2|%3|%4").arg(colour, emblem).arg(ei.exists() ? ei.size() : -1).arg(ei.exists() ? ei.lastModified().toSecsSinceEpoch() : 0).toUtf8();
+        QFile sf(stamp_path);
+        if (sf.open(QIODevice::ReadOnly) && sf.readAll() == stamp) continue;
+        sf.close();
+        if (!CupIcon::Make(ctgp_race, race_out, name, QColor(colour), ei.exists() ? QImage(emblem) : QImage(), &error)) {
+            QMessageBox::warning(this, tr("Grand Prix icons"), error);
+            continue;
+        }
+        if (sf.open(QIODevice::WriteOnly)) sf.write(stamp);
+    }
+    // the cup screen's icons: the menu archive the game would load without this mod, with one more icon per playable cup
+    const QString menu_out = QDir(icons_mod).filePath(QStringLiteral("romfs/UI/cmn/menu.sarc"));
+    QString menu_src;
+    for (const QString& dir : ModAddon::EnabledModDirs(root)) {
+        const QString cand = QDir(dir).filePath(QStringLiteral("romfs/UI/cmn/menu.sarc"));
+        if (QFileInfo(dir).fileName() != QFileInfo(icons_mod).fileName() && QFileInfo::exists(cand)) {
+            menu_src = cand;
+            break;
+        }
+    }
+    if (playable.isEmpty() || menu_src.isEmpty()) {
+        QFile::remove(menu_out);
+        QFile::remove(QDir(icons_mod).filePath(QStringLiteral("menu.stamp")));
+    } else {
+        QList<CupIcon::MenuCup> menu_cups;
+        const QFileInfo si(menu_src);
+        QString stamp = QStringLiteral("1|%1|%2|%3").arg(menu_src).arg(si.size()).arg(si.lastModified().toSecsSinceEpoch());
+        for (int gp : playable) {
+            const QJsonObject row = cups.value(QStringLiteral("gp%1").arg(gp, 2, 10, QLatin1Char('0'))).toObject();
+            const QString colour = row.value(QStringLiteral("colour")).toString(QStringLiteral("#2a6cff"));
+            const QString emblem = row.value(QStringLiteral("emblem")).toString();
+            const QFileInfo ei(emblem);
+            menu_cups << CupIcon::MenuCup{MoreCups::IconName(gp), QColor(colour), ei.exists() ? QImage(emblem) : QImage()};
+            stamp += QStringLiteral("|%1:%2:%3:%4").arg(gp).arg(colour, emblem).arg(ei.exists() ? ei.lastModified().toSecsSinceEpoch() : 0);
+        }
+        QFile sf(QDir(icons_mod).filePath(QStringLiteral("menu.stamp")));
+        const bool fresh = QFileInfo::exists(menu_out) && sf.open(QIODevice::ReadOnly) && sf.readAll() == stamp.toUtf8();
+        sf.close();
+        if (!fresh) {
+            if (CupIcon::MakeMenu(menu_src, menu_out, menu_cups, &error)) {
+                if (sf.open(QIODevice::WriteOnly)) sf.write(stamp.toUtf8());
+            } else {
+                QFile::remove(menu_out);
+                QMessageBox::warning(this, tr("Grand Prix icons"), error);
+            }
+        }
+    }
     if (!MoreCups::WriteNamesMod(QDir(mods).filePath(QStringLiteral("CTGP DX Cups")), QDir(mods).filePath(QStringLiteral("More GP names")),
-                                 MoreCups::CupNames(settings), &error))
+                                 on ? MoreCups::CupNames(settings) : QMap<int, QString>(), &error))
         QMessageBox::warning(this, tr("Grand Prix names"), error);
 }
 

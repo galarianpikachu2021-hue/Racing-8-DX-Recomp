@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 namespace CtgpCeremony {
@@ -310,8 +311,8 @@ Image DecodeLevel(const QByteArray& buf, const Tex& t, int level, QString* error
             }
         return img;
     }
-    const int bpb = family == 0x1a ? 8 : 16;
-    if (family != 0x1a && family != 0x1c && family != 0x1b && family != 0x20) {
+    const int bpb = family == 0x1a || family == 0x1d ? 8 : 16;
+    if (family != 0x1a && family != 0x1c && family != 0x1b && family != 0x20 && family != 0x1d) {
         if (error) *error = QStringLiteral("texture format 0x%1 is not handled").arg(t.fmt, 0, 16);
         return {};
     }
@@ -324,7 +325,11 @@ Image DecodeLevel(const QByteArray& buf, const Tex& t, int level, QString* error
             std::array<Rgb, 16> px;
             std::array<int, 16> alpha;
             alpha.fill(255);
-            if (family == 0x20) {
+            if (family == 0x1d) { // BC4: one channel, shown as grey
+                std::array<int, 16> v;
+                DecodeBc3Alpha(s, v);
+                for (size_t i = 0; i < 16; ++i) px[i] = {v[i], v[i], v[i]};
+            } else if (family == 0x20) {
                 std::array<std::array<int, 4>, 16> c7;
                 DecodeBc7(s, c7);
                 for (size_t i = 0; i < 16; ++i) px[i] = {c7[i][0], c7[i][1], c7[i][2]}, alpha[i] = c7[i][3];
@@ -600,6 +605,103 @@ QByteArray Yaz0Encode(const QByteArray& in, const QByteArray& tail) {
     }
     return out;
 }
+
+
+/// A BC3 alpha / BC4 block from 16 values: the 8-value mode between the block's min and max.
+void EncodeBc3Alpha(const std::array<int, 16>& a, uchar* out) {
+    int lo = 255, hi = 0;
+    for (int v : a) lo = std::min(lo, v), hi = std::max(hi, v);
+    out[0] = static_cast<uchar>(hi), out[1] = static_cast<uchar>(lo);
+    quint64 bits = 0;
+    if (hi != lo) {
+        std::array<int, 8> pal{hi, lo, 0, 0, 0, 0, 0, 0};
+        for (int i = 1; i <= 6; ++i) pal[static_cast<size_t>(i + 1)] = ((7 - i) * hi + i * lo) / 7;
+        for (int i = 0; i < 16; ++i) {
+            int best = 0, best_d = 1 << 30;
+            for (int k = 0; k < 8; ++k) {
+                const int d = std::abs(a[static_cast<size_t>(i)] - pal[static_cast<size_t>(k)]);
+                if (d < best_d) best_d = d, best = k;
+            }
+            bits |= static_cast<quint64>(best) << (3 * i);
+        }
+    }
+    for (int i = 0; i < 6; ++i) out[2 + i] = static_cast<uchar>((bits >> (8 * i)) & 255);
+}
+
+
+Rgba DecodeTexture(const QByteArray& bntx, QString* error, const QString& texture) {
+    const QList<Tex> tex = ParseBntx(bntx, 0);
+    if (tex.isEmpty()) {
+        if (error) *error = QStringLiteral("not a texture file");
+        return {};
+    }
+    const Tex* pick = &tex.first();
+    for (const Tex& c : tex)
+        if (!texture.isEmpty() && c.name == texture) pick = &c;
+    if (!texture.isEmpty() && pick->name != texture) {
+        if (error) *error = QStringLiteral("texture %1 not found").arg(texture);
+        return {};
+    }
+    const Image img = DecodeLevel(bntx, *pick, 0, error);
+    if (img.isNull()) return {};
+    return {img.w, img.h, QByteArray(reinterpret_cast<const char*>(img.px.data()), static_cast<qsizetype>(img.px.size()))};
+}
+
+bool EncodeTexture(QByteArray& bntx, const Rgba& img, QString* error, const QString& texture) {
+    const QList<Tex> tex = ParseBntx(bntx, 0);
+    if (tex.isEmpty()) {
+        if (error) *error = QStringLiteral("not a texture file");
+        return false;
+    }
+    const Tex* pick = &tex.first();
+    for (const Tex& c : tex)
+        if (!texture.isEmpty() && c.name == texture) pick = &c;
+    if (!texture.isEmpty() && pick->name != texture) {
+        if (error) *error = QStringLiteral("texture %1 not found").arg(texture);
+        return false;
+    }
+    const Tex& t = *pick;
+    if (img.w != t.w || img.h != t.h || img.px.size() < qsizetype(t.w) * t.h * 4) {
+        if (error) *error = QStringLiteral("picture size %1x%2, texture %3x%4").arg(img.w).arg(img.h).arg(t.w).arg(t.h);
+        return false;
+    }
+    const int family = static_cast<int>(t.fmt >> 8), w = t.w, h = t.h;
+    const qint64 start = t.mip_off.value(0, -1);
+    const auto px = [&](int x, int y) { return reinterpret_cast<const uchar*>(img.px.constData()) + (static_cast<qsizetype>(std::min(y, h - 1)) * w + std::min(x, w - 1)) * 4; };
+    if (family == 0x0b) {
+        const int pitch = (w * 4 + 63) / 64, bl = BlockHeightLog2(t.blk_log2, h);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const qint64 p = start + BlockPos(x, y, 4, pitch, bl);
+                if (p + 4 > bntx.size()) return false;
+                std::memcpy(bntx.data() + p, px(x, y), 4);
+            }
+    } else if (family == 0x1c || family == 0x1d) {
+        const int bpb = family == 0x1d ? 8 : 16;
+        const int wb = (w + 3) / 4, hb = (h + 3) / 4, pitch = (wb * bpb + 63) / 64, bl = BlockHeightLog2(t.blk_log2, hb);
+        for (int by = 0; by < hb; ++by)
+            for (int bx = 0; bx < wb; ++bx) {
+                const qint64 p = start + BlockPos(bx, by, bpb, pitch, bl);
+                if (p + bpb > bntx.size()) return false;
+                std::array<Rgb, 16> c;
+                std::array<int, 16> a;
+                for (int i = 0; i < 16; ++i) {
+                    const uchar* q = px(bx * 4 + (i & 3), by * 4 + (i >> 2));
+                    c[static_cast<size_t>(i)] = {q[0], q[1], q[2]};
+                    a[static_cast<size_t>(i)] = family == 0x1d ? q[0] : q[3];
+                }
+                uchar* o = reinterpret_cast<uchar*>(bntx.data() + p);
+                EncodeBc3Alpha(a, o);
+                if (family == 0x1c) EncodeBc1(c, o + 8);
+            }
+    } else {
+        if (error) *error = QStringLiteral("texture format 0x%1 cannot be written").arg(t.fmt, 0, 16);
+        return false;
+    }
+    if (t.mips > 1 && error) *error = QStringLiteral("only the first level was written");
+    return true;
+}
+
 
 QByteArray DecodeFirstTexture(const QByteArray& bntx, int* width, int* height, QString* error) {
     const QList<Tex> tex = ParseBntx(bntx, 0);

@@ -38,5 +38,15 @@ QByteArray MakeTrophy(const QByteArray& trophy_szs, const QByteArray& icon_bntx,
 QByteArray MakeAwardBg(const QByteArray& course_picture_bntx, QString* error);
 /// Decodes the first texture of a bntx (BC1 / BC3 / uncompressed) to RGBA8 bytes (rows top to bottom); empty on failure.
 QByteArray DecodeFirstTexture(const QByteArray& bntx, int* width, int* height, QString* error);
+/// A picture as RGBA8 bytes, rows top to bottom.
+struct Rgba {
+    int w = 0, h = 0;
+    QByteArray px;
+    bool isNull() const { return w <= 0 || h <= 0; }
+};
+/// The first texture of a BNTX file as a picture (RGBA8, BC1/BC3/BC4/BC7, R5G6B5; BC4 is shown grey).
+Rgba DecodeTexture(const QByteArray& bntx, QString* error, const QString& texture = {}); ///< the first texture, or the one named
+/// Writes `image` (the texture's own size) into the first level of the BNTX's first texture, in place. Formats RGBA8, BC3, BC4 (red channel).
+bool EncodeTexture(QByteArray& bntx, const Rgba& image, QString* error, const QString& texture = {});
 
 } // namespace CtgpCeremony

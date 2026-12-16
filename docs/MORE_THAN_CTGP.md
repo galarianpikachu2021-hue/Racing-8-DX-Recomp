@@ -5,26 +5,23 @@ makes `more-than-ctgp.zip`, which goes in with **Mods → Add plugin…**.
 
 ## What it is for
 
-CTGP DX adds 16 cups of custom tracks, but character mods and track replacements you add yourself have nowhere to go in its menus. This plugin:
+CTGP DX adds 16 cups of custom tracks, but track mods you add yourself have nowhere to go in its menus. This plugin:
 
-* shows extra cups in a **sliding** cup menu (it slides in from the side, it does not fill the screen),
-* puts your track replacements into **placeholder Grand Prix cups**, the way CTGP adds its own. A placeholder cup needs four tracks before it can
-  be raced as a Grand Prix; with fewer it is only used for single races and custom battles,
-* lets you pick a **trophy colour** per cup and an **emblem picture** that replaces the game's emblem everywhere it appears, including on the trophy
-  at the end of a Grand Prix (custom tracks cannot play the normal GP-end emblem animation, so the emblem is put on the trophy instead),
-* shows the stars and trophies on the cc picker again, with the real Grand Prix logo in place of the generic trophy.
+* adds your track mods as **extra tracks** (default; the original course stays) or, if you choose, as the replacement of the course they were made
+  for. It never lets you move or edit the game's or CTGP's own tracks,
+* puts the extra tracks into up to 8 **Custom Grand Prix** cups of 4 tracks each, shown as additional cups on CTGP's cup lines with their own name
+  (default "Custom Cup n"), colour (default blue, so they differ from CTGP's purple and the game's gold) and emblem (default a "+"),
+* later: a **sliding** cup menu, the trophy colour and emblem at the end of a Grand Prix, the stars and trophies on the cc picker.
 
 ## The launcher tab "More"
 
-Declared in `tabs/more.json`, so it needs no launcher code:
+Declared in `tabs/more.json`; the track mod list is a launcher-made widget:
 
 | setting | key | meaning |
 |---|---|---|
-| sliding menu | `slide_menu` | use the sliding cup menu |
-| track mods | `track_mods` → `MT_<nn>` → `on`, `mode`, `cup` | your own track mod zips: extra track (default) or replace the original, and their Grand Prix |
-| track table | `tracks` → `<trackNN>` → `on`, `cup` | whether the replacement is used and which placeholder Grand Prix it joins |
-| cup table | `cups` → `<gpNN>` → `colour` | trophy colour of each Grand Prix |
-| emblem | `emblem` | PNG saved at `<config folder>/plugins/more-than-ctgp/emblem.png` |
+| sliding menu | `slide_menu` | use the sliding cup menu (not built yet) |
+| track mods | `track_mods` → `MT_<nn>` → `on`, `mode`, `cup`, `slot` | your track mod zips: extra track or replacement, and which GP / which of its 4 places |
+| cup table | `cups` → `gp01`..`gp08` → `name`, `colour`, `emblem` | each Custom GP's name (empty = "Custom Cup n"), colour (default `#2a6cff`) and emblem picture |
 
 All of it is stored in `<config folder>/plugins/more-than-ctgp.json`.
 
@@ -44,15 +41,32 @@ At each launch the launcher makes one mod folder per enabled track mod, `mods/<t
   renamed folder load but race with no road, no minimap and a lap count of 0 (tested 2026-12-16).
 * **Replace the original**: the files go in as they are and overwrite the game's course, like any data mod.
 
-Extra tracks join the Grand Prix chosen on the tab (default: placeholder GP 17, 18, … four at a time). GP 1-16 are CTGP's own 16 cups: moving a
-CTGP track to another GP rewrites that cup (`cupset <id> courses=...`) when it still has exactly four tracks; GP 17-24 are new cups (`cup+`).
-A GP with any other number of tracks is left out. The launcher writes the file to `<config folder>/plugins/more-than-ctgp.extra-tables.txt` and
-passes it as `KARTRECOMP_CTGP_EXTRA_TABLES` (`app/src/more_cups.*`, engine `LoadExtraTables` in `ctgp_dx.cpp`). Needs CTGP DX imported (its course table).
+Extra tracks fill the Custom GPs (`app/src/more_cups.*`, `MoreCups::Place`): first the tracks with a GP and place chosen on the tab, then those
+with only a GP (its first free place), then the rest in order. A Custom GP with exactly four tracks becomes a cup (`cup+ label=700100+n-1
+icon=MCnn courses=...`); a GP with fewer tracks is left out. The launcher writes the file to `<config folder>/plugins/more-than-ctgp.extra-tables.txt`
+and passes it as `KARTRECOMP_CTGP_EXTRA_TABLES` (engine `LoadExtraTables` in `ctgp_dx.cpp`; new cups get the ids 40, 41, … in that order).
+Needs CTGP DX imported (its course table).
+
+## Names and icons of the Custom GPs
+
+Made by the launcher at each Play (`MainWindow::syncMorePlugin`), only when something changed:
+
+* **Names**: mod `More GP names` = CTGP's `UI/<lang>/message.sarc` with the labels 700100-700107 added to `CTGPText.msbt`
+  (`MoreCups::WriteNamesMod`; the text merge carries added labels).
+* **Icons**: mod `!More GP icons` (sorts before "CTGP DX Cups", so its files win; the menu merge and the ultrawide UI take it like any mod):
+  * race and results screens: `romfs/UI/cmn/race/ym_CupIconMCnn_{130x130^h, Line128x128^s, Line^s, Nml^l}.bntx`, made from CTGP's Coin icon
+    (`app/src/cup_icon.*`): the emblem area (the pixels that differ between CTGP's Coin and Boo icons) is cleared, the purple frame recoloured,
+    and the emblem drawn in (outline for the line icons, raised shape for the normal map).
+  * cup screen: the layout `mn_L_CupSlctBtn_00` in `menu.sarc` draws cup n with frame n of a texture-pattern animation over the 40 icons in its
+    own texture archive. `CupIcon::MakeMenu` copies the menu archive the game would load otherwise (normally CTGP's), adds one 200x200 icon per
+    playable Custom GP (`Bntx::AddCopies`: string table, name dictionary, records, data and relocation table written again; BC3 instead of the
+    original BC7, same size) and one frame each (`Flan::AddPatternFrames`, frames 40…).
 
 ## Status
 
 * Done: the plugin zip, its manifest, the tab (checked by the launcher's own validator in `tests/test_plugin.cpp`).
-* Done (2026-12-16): track mods as extra tracks or replacements, placeholder GPs 17-24 as new cups, moving CTGP tracks between its cups.
-  New cups reuse CTGP's cup names and icons for now (no own name, icon or trophy yet).
-* Not done yet: the sliding menu (new cups are reached by paging the CTGP cup lines with L/R), the emblem and trophy colour on the results screen, the cc picker stars and trophies. The track rows are generic
-  ("Track 1…64") until the launcher can fill them from the user's own CTGP conversion.
+* Done (2026-12-16): track mods as extra tracks or replacements; Custom GP 1-8 with own names and blue icons on the cup screen (verified in the
+  game: "Custom Cup 1" with its 4 tracks on CTGP's cup line).
+* Known: with an odd number of new cups the cup screen repeats the last one to fill its column. An extra track shows the original course's name.
+* Not done yet: the sliding menu (new cups are reached by paging the CTGP cup lines with L/R), trophy colour and emblem at the end of a Grand Prix,
+  the cc picker stars and trophies, results of Custom GPs in a separate save file (never the game's save).

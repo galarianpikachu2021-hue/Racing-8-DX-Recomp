@@ -5,38 +5,85 @@
 #include <QtTest>
 
 #include "more_cups.h"
+#include "bntx_edit.h"
+#include "menu_merge.h"
 #include "track_mod.h"
+
+namespace {
+const QString kTables = "course 0 Gu_A Gu_A_00 base=0 name=1\ncourse 1 Ggc_SherbetLand Ggc_SherbetLand_00 index=37 base=37 name=1449 platform=1467 slot=1 author=600001 bgm=37\n";
+QList<TrackMod::Imported> Four() {
+    QList<TrackMod::Imported> list;
+    for (int i = 0; i < 4; ++i) list.append({QString("MT_0%1").arg(i), "x", "Ggc_SherbetLand"});
+    return list;
+}
+} // namespace
 
 class TestMoreCups : public QObject {
     Q_OBJECT
 private slots:
-    void defaultsAddNothing() { QVERIFY(MoreCups::BuildExtraTables({}).isEmpty()); }
-    void importedTracksMakeNewGps() {
-        const QString tables = "course 0 Gu_A Gu_A_00 base=0 name=1\ncourse 38 Ggc_SherbetLand Ggc_SherbetLand_00 index=37 base=37 name=1449 platform=1467 slot=1 author=600001 bgm=37\n";
-        QList<TrackMod::Imported> list;
-        for (int i = 0; i < 4; ++i) list.append({QString("MT_0%1").arg(i), "x", "Ggc_SherbetLand"});
-        const QString t = MoreCups::BuildExtraTables({}, list, tables);
+    void nothingImportedAddsNothing() { QVERIFY(MoreCups::BuildExtraTables({}, {}, kTables).isEmpty()); }
+    void fourTracksMakeACup() {
+        const QString t = MoreCups::BuildExtraTables({}, Four(), kTables);
         QVERIFY(t.contains("course+ Ggc_SherbetLand Ggc_SherbetLand_00 base=37 name=1449 platform=1467 author=600001 bgm=37 files=MT_00"));
-        QVERIFY(t.contains("cup+ label=700000 icon=Boo courses=188,189,190,191"));
+        QVERIFY(t.contains("cup+ label=700100 icon=MC01 courses=2,3,4,5")); // ids follow the two courses of kTables
+    }
+    void replacedTrackLeavesThree() {
         QJsonObject mods;
         mods.insert("MT_01", QJsonObject{{"mode", "replace"}});
-        QVERIFY(!MoreCups::BuildExtraTables(QJsonObject{{"track_mods", mods}}, list, tables).contains("cup+")); // 3 tracks only
+        const QString t = MoreCups::BuildExtraTables(QJsonObject{{"track_mods", mods}}, Four(), kTables);
+        QVERIFY(!t.contains("cup+"));
+        QCOMPARE(t.count("course+"), 3);
     }
-    void disabledTrackMakesGpUnplayable() {
-        QJsonObject tracks;
-        tracks.insert("track01", QJsonObject{{"on", false}});
-        const QString t = MoreCups::BuildExtraTables(QJsonObject{{"tracks", tracks}});
-        QVERIFY(!t.contains("cupset 24 ")); // 3 tracks: stays as it is
+    void chosenPlaces() {
+        QJsonObject mods;
+        mods.insert("MT_03", QJsonObject{{"cup", "Custom GP 2"}, {"slot", 3}});
+        const auto placed = MoreCups::Place(QJsonObject{{"track_mods", mods}}, Four());
+        QCOMPARE(placed.size(), 4);
+        for (const auto& p : placed) {
+            if (p.slug == "MT_03") QVERIFY(p.gp == 2 && p.slot == 3);
+            else QCOMPARE(p.gp, 1);
+        }
+        QVERIFY(MoreCups::PlayableCups(placed).isEmpty()); // GP 1 has three, GP 2 one
+        mods.insert("MT_02", QJsonObject{{"cup", "Custom GP 2"}, {"slot", 3}}); // same place: the earlier mod keeps it, the later one
+        for (const auto& p : MoreCups::Place(QJsonObject{{"track_mods", mods}}, Four())) {   // gets the GP's first free place
+            if (p.slug == "MT_02") QVERIFY(p.gp == 2 && p.slot == 3);
+            if (p.slug == "MT_03") QVERIFY(p.gp == 2 && p.slot == 1);
+        }
     }
-    void cupNames() {
+    void names() {
         QJsonObject cups;
         cups.insert("gp02", QJsonObject{{"name", "Retro Cup"}});
-        cups.insert("gp17", QJsonObject{{"name", "  "}});
-        const QJsonObject settings{{"cups", cups}};
-        const auto names = MoreCups::CupNames(settings);
-        QCOMPARE(names.size(), 1);
-        QCOMPARE(names.value(MoreCups::kNameLabel + 1), QString("Retro Cup"));
-        QVERIFY(MoreCups::BuildExtraTables(settings).contains("cupset 25 label=700101\n"));
+        const auto n = MoreCups::CupNames(QJsonObject{{"cups", cups}});
+        QCOMPARE(n.size(), 8);
+        QCOMPARE(n.value(MoreCups::kNameLabel), QString("Custom Cup 1"));
+        QCOMPARE(n.value(MoreCups::kNameLabel + 1), QString("Retro Cup"));
+        QCOMPARE(MoreCups::IconName(3), QString("MC03"));
+    }
+    void cupScreenIcons() { // opt-in: KARTRECOMP_TEST_CTGP_MENU=<CTGP DX Cups/romfs/UI/cmn/menu.sarc>
+        const QString path = qEnvironmentVariable("KARTRECOMP_TEST_CTGP_MENU");
+        if (path.isEmpty()) QSKIP("KARTRECOMP_TEST_CTGP_MENU not set");
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        MenuMerge::Archive menu, layout;
+        QVERIFY(menu.read(f.readAll()));
+        const int li = menu.find("mn_L_CupSlctBtn_00.szs");
+        QVERIFY(li >= 0 && layout.read(MenuMerge::Yaz0Decode(menu.members[li].data)));
+        for (auto& m : layout.members) {
+            if (m.data.startsWith("BNTX")) {
+                const QStringList before = Bntx::Names(m.data);
+                QString error;
+                const QByteArray out = Bntx::AddCopies(m.data, "ym_CupIconCoin^h", {"ym_CupIconMC01^h", "ym_CupIconMC02^h"}, 0x1c06, &error);
+                QVERIFY2(!out.isEmpty(), qPrintable(error));
+                QCOMPARE(Bntx::Names(out), (before + QStringList{"ym_CupIconMC01^h", "ym_CupIconMC02^h"}));
+                for (const QString& n : Bntx::Names(out)) QVERIFY2(Bntx::DictFinds(out, n), qPrintable(n));
+                QVERIFY(!Bntx::DictFinds(out, "ym_CupIconNone^h"));
+            } else if (m.data.startsWith("FLAN") && m.data.contains("ym_CupIconCoin^h")) {
+                QByteArray flan = m.data;
+                QString error;
+                QCOMPARE(Flan::AddPatternFrames(flan, "ym_CupIconCoin^h", {"ym_CupIconMC01^h"}, &error), 1);
+                QCOMPARE(flan.size(), m.data.size() + 8 + 20); // one key + the name (17 bytes + 4 for its offset, padded)
+            }
+        }
     }
     void trackModPaths() {
         QCOMPARE(TrackMod::RomfsPath("Mod/romfs/Course/Cnsw_31/course_model.szs"), QString("Course/Cnsw_31/course_model.szs"));
@@ -73,12 +120,6 @@ private slots:
         QVERIFY(o.open(QIODevice::WriteOnly));
         o.write(text.toUtf8());
         qInfo().noquote() << text;
-    }
-    void movedTrackJoinsOtherGp() {
-        QJsonObject tracks;
-        tracks.insert("track00", QJsonObject{{"cup", "Placeholder GP 2"}});
-        const QString t = MoreCups::BuildExtraTables(QJsonObject{{"tracks", tracks}});
-        QVERIFY(!t.contains("cupset 24 ") && !t.contains("cupset 25 ")); // GP 1 has three, GP 2 five
     }
 };
 QTEST_MAIN(TestMoreCups)

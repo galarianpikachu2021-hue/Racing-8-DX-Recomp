@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <algorithm>
 #include <QSaveFile>
 
 #include "ctgp_convert.h"
@@ -40,60 +41,81 @@ QHash<QString, BaseCourse> ReadCourses(const QString& tables, int* count) {
 }
 } // namespace
 
-QString BuildExtraTables(const QJsonObject& settings, const QList<TrackMod::Imported>& imported, const QString& ctgp_tables, int track_count,
-                         int first_course) {
-    const QJsonObject tracks = settings.value(QStringLiteral("tracks")).toObject();
+QString IconName(int gp) { return QStringLiteral("MC%1").arg(gp, 2, 10, QLatin1Char('0')); }
+
+QList<Placed> Place(const QJsonObject& settings, const QList<TrackMod::Imported>& imported) {
     const QJsonObject mods = settings.value(QStringLiteral("track_mods")).toObject();
-    int course_count = first_course + track_count;
-    const QHash<QString, BaseCourse> base = ReadCourses(ctgp_tables, &course_count);
-    if (course_count < first_course + track_count) course_count = first_course + track_count;
-    QStringList lines;
-    std::map<int, std::vector<int>> gps; // GP number -> course ids
-    std::map<int, int> default_gp;       // course id -> its default GP (for the "changed" test)
-    for (int i = 0; i < track_count; ++i) {
-        const QJsonObject row = tracks.value(QStringLiteral("track%1").arg(i, 2, 10, QLatin1Char('0'))).toObject();
-        const int id = first_course + i;
-        int gp = i / 4 + 1;
-        default_gp[id] = gp;
-        if (row.contains(QStringLiteral("on")) && !row.value(QStringLiteral("on")).toBool()) continue;
-        const QString text = row.value(QStringLiteral("cup")).toString();
-        if (text.startsWith(QStringLiteral("Placeholder GP "))) gp = text.mid(15).toInt();
-        if (gp >= 1 && gp <= 24) gps[gp].push_back(id);
-    }
-    int next = course_count, k = 0;
+    QString taken[kCustomCups][4];
+    struct Want { QString slug; int gp, slot; };
+    QList<Want> wants;
     for (const TrackMod::Imported& t : imported) {
         const QJsonObject c = mods.value(t.slug).toObject();
         if (!c.value(QStringLiteral("on")).toBool(true) || c.value(QStringLiteral("mode")).toString() == QLatin1String("replace")) continue;
-        const auto it = base.constFind(t.folder);
-        if (it == base.constEnd()) continue;
-        const int id = next++;
-        lines << QStringLiteral("course+ %1 %2 %3 files=%4").arg(t.folder, it->picture, it->fields.join(QLatin1Char(' ')), t.slug);
-        int gp = 17 + k++ / 4;
-        const QString text = c.value(QStringLiteral("cup")).toString();
-        if (text.startsWith(QStringLiteral("Placeholder GP "))) gp = text.mid(15).toInt();
-        if (gp >= 1 && gp <= 24) gps[gp].push_back(id);
+        const QString cup = c.value(QStringLiteral("cup")).toString();
+        int gp = cup.startsWith(QLatin1String("Custom GP ")) ? cup.mid(10).toInt() : 0;
+        if (gp < 1 || gp > kCustomCups) gp = 0;
+        const int slot = std::clamp(c.value(QStringLiteral("slot")).toInt(0), 0, 4);
+        wants.append({t.slug, gp, gp ? slot : 0});
     }
-    static const char* const icons[] = {"Boo", "Blooper", "Penguin", "Packun", "CloudFlower", "SuperCrown", "GrandStar", "MultiMoon",
-                                         "SuperLeaf", "Squid", "Heart", "ShineSprite", "ExtraMushroom", "IceFlower", "PranksterComet", "Coin"};
-    const QJsonObject cups = settings.value(QStringLiteral("cups")).toObject();
-    const auto named = [&](int gp) { return !cups.value(QStringLiteral("gp%1").arg(gp, 2, 10, QLatin1Char('0'))).toObject().value(QStringLiteral("name")).toString().trimmed().isEmpty(); };
-    for (int gp = 1; gp <= 24; ++gp) {
-        const auto it = gps.find(gp);
-        const bool four = it != gps.end() && it->second.size() == 4;
-        QStringList c;
-        if (four)
-            for (int id : it->second) c << QString::number(id);
-        const QString label = named(gp) ? QStringLiteral(" label=%1").arg(kNameLabel + gp - 1) : QString();
-        if (gp <= 16) {
-            bool same = true;
-            for (int j = 0; four && j < 4; ++j) same = same && it->second[static_cast<size_t>(j)] == first_course + (gp - 1) * 4 + j;
-            const QString courses = four && !same ? QStringLiteral(" courses=") + c.join(QLatin1Char(',')) : QString();
-            if (!label.isEmpty() || !courses.isEmpty()) lines << QStringLiteral("cupset %1%2%3").arg(24 + gp - 1).arg(label, courses);
-        } else if (four) {
-            lines << QStringLiteral("cup+ label=%1 icon=%2 courses=%3")
-                         .arg(named(gp) ? kNameLabel + gp - 1 : 700000 + (gp - 1) % 16)
-                         .arg(QLatin1String(icons[(gp - 1) % 16]), c.join(QLatin1Char(',')));
-        }
+    QList<Placed> out;
+    const auto put = [&](const Want& w, int gp, int slot) {
+        taken[gp - 1][slot - 1] = w.slug;
+        out.append({w.slug, gp, slot});
+    };
+    QList<Want> rest;
+    for (const Want& w : wants) { // fixed places first (a place already taken -> the GP's first free place)
+        if (w.gp && w.slot && taken[w.gp - 1][w.slot - 1].isEmpty()) put(w, w.gp, w.slot);
+        else rest.append(w);
+    }
+    QList<Want> autos;
+    for (const Want& w : rest) {
+        bool done = false;
+        for (int s = 1; w.gp && s <= 4 && !done; ++s)
+            if (taken[w.gp - 1][s - 1].isEmpty()) put(w, w.gp, s), done = true;
+        if (!done) autos.append(w);
+    }
+    for (const Want& w : autos) {
+        bool done = false;
+        for (int g = 1; g <= kCustomCups && !done; ++g)
+            for (int s = 1; s <= 4 && !done; ++s)
+                if (taken[g - 1][s - 1].isEmpty()) put(w, g, s), done = true;
+    }
+    return out;
+}
+
+QList<int> PlayableCups(const QList<Placed>& placed) {
+    int count[kCustomCups] = {};
+    for (const Placed& p : placed) ++count[p.gp - 1];
+    QList<int> out;
+    for (int g = 1; g <= kCustomCups; ++g)
+        if (count[g - 1] == 4) out << g;
+    return out;
+}
+
+QString BuildExtraTables(const QJsonObject& settings, const QList<TrackMod::Imported>& imported, const QString& ctgp_tables) {
+    int course_count = 0;
+    const QHash<QString, BaseCourse> base = ReadCourses(ctgp_tables, &course_count);
+    QStringList lines;
+    int next = course_count;
+    int ids[kCustomCups][4] = {};
+    for (const Placed& p : Place(settings, imported)) {
+        const TrackMod::Imported* t = nullptr;
+        for (const TrackMod::Imported& i : imported)
+            if (i.slug == p.slug) t = &i;
+        const auto it = t ? base.constFind(t->folder) : base.constEnd();
+        if (it == base.constEnd()) continue;
+        lines << QStringLiteral("course+ %1 %2 %3 files=%4").arg(t->folder, it->picture, it->fields.join(QLatin1Char(' ')), t->slug);
+        ids[p.gp - 1][p.slot - 1] = next++;
+    }
+    for (int g = 1; g <= kCustomCups; ++g) {
+        if (!ids[g - 1][0] || !ids[g - 1][1] || !ids[g - 1][2] || !ids[g - 1][3]) continue;
+        lines << QStringLiteral("cup+ label=%1 icon=%2 courses=%3,%4,%5,%6")
+                     .arg(kNameLabel + g - 1)
+                     .arg(IconName(g))
+                     .arg(ids[g - 1][0])
+                     .arg(ids[g - 1][1])
+                     .arg(ids[g - 1][2])
+                     .arg(ids[g - 1][3]);
     }
     return lines.join(QLatin1Char('\n')) + (lines.isEmpty() ? QString() : QStringLiteral("\n"));
 }
@@ -105,9 +127,9 @@ namespace MoreCups {
 QMap<int, QString> CupNames(const QJsonObject& settings) {
     QMap<int, QString> names;
     const QJsonObject cups = settings.value(QStringLiteral("cups")).toObject();
-    for (int gp = 1; gp <= 24; ++gp) {
+    for (int gp = 1; gp <= kCustomCups; ++gp) {
         const QString n = cups.value(QStringLiteral("gp%1").arg(gp, 2, 10, QLatin1Char('0'))).toObject().value(QStringLiteral("name")).toString().trimmed();
-        if (!n.isEmpty()) names.insert(kNameLabel + gp - 1, n);
+        names.insert(kNameLabel + gp - 1, n.isEmpty() ? QStringLiteral("Custom Cup %1").arg(gp) : n);
     }
     return names;
 }

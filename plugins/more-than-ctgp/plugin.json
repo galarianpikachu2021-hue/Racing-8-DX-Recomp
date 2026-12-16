@@ -3,9 +3,17 @@
   "format_version": 1,
   "id": "more-than-ctgp",
   "name": "More than CTGP",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Racing 8 DX Recomp",
-  "description": "Adds your character mods and track replacements to CTGP DX through a sliding cup menu and placeholder Grand Prix cups, with custom emblems and trophy colours.",
-  "features": ["cups", "trophy", "emblem", "characters", "launcher-tabs"],
-  "game_updates": ["4.0.1"]
+  "description": "Your track mods as extra tracks (or replacing the course they were made for) in your own Grand Prix cups after CTGP DX's, with their own names, colours and emblems.",
+  "features": [
+    "cups",
+    "trophy",
+    "emblem",
+    "characters",
+    "launcher-tabs"
+  ],
+  "game_updates": [
+    "4.0.1"
+  ]
 }

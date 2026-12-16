@@ -20,7 +20,10 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
+#include <QIcon>
+#include <QMenu>
 #include <QMessageBox>
+#include <QPixmap>
 #include <QProgressDialog>
 #include <QApplication>
 
@@ -195,6 +198,37 @@ QWidget* PluginTab::cellEditor(const QString& table_key, const QString& row_id, 
         });
         return b;
     }
+    if (type == QLatin1String("image")) { // a picture per row: <config>/plugins/<id>/<table>_<row>_<column>.png
+        auto* b = new QPushButton;
+        b->setIconSize(QSize(32, 32));
+        const QString stored = QDir(QFileInfo(Plugin::SettingsPath(config, id)).absolutePath()).filePath(QStringLiteral("%1/%2_%3_%4.png").arg(id, table_key, row_id, ckey));
+        const auto show = [b, stored] {
+            const QImage img(stored);
+            b->setIcon(img.isNull() ? QIcon() : QIcon(QPixmap::fromImage(img)));
+            b->setText(img.isNull() ? tr("Default") : QString());
+        };
+        show();
+        connect(b, &QPushButton::clicked, this, [this, b, stored, store, show] {
+            QMenu menu;
+            QAction* pick = menu.addAction(tr("Choose picture…"));
+            QAction* clear = menu.addAction(tr("Use the default"));
+            clear->setEnabled(QFileInfo::exists(stored));
+            QAction* chosen = menu.exec(b->mapToGlobal(QPoint(0, b->height())));
+            if (chosen == pick) {
+                const QString file = QFileDialog::getOpenFileName(this, tr("Choose a picture"), {}, tr("Images (*.png *.jpg *.jpeg *.bmp *.webp)"));
+                const QImage img(file);
+                if (file.isEmpty() || img.isNull()) return;
+                QDir().mkpath(QFileInfo(stored).absolutePath());
+                img.scaled(256, 256, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(stored, "PNG");
+                store(stored);
+            } else if (chosen == clear) {
+                QFile::remove(stored);
+                store(QString());
+            }
+            show();
+        });
+        return b;
+    }
     auto* e = new QLineEdit(current().toString());
     connect(e, &QLineEdit::editingFinished, this, [e, store] { store(e->text()); });
     return e;
@@ -234,11 +268,12 @@ QWidget* PluginTab::buildTrackMods() {
     auto* l = new QVBoxLayout(box);
     l->setContentsMargins(0, 0, 0, 0);
     l->addWidget(new QLabel(tr("Track mods: zips that change one of the game's courses. By default a mod is ADDED as an extra track (the original course stays); "
-                               "choose \"Replace the original\" to use it in place of the game's own course. Extra tracks join the Grand Prix you choose; "
-                               "a Grand Prix needs exactly four tracks to be playable.")));
+                               "choose \"Replace the original\" to use it in place of the course it was made for. Extra tracks fill your own Grand Prix cups "
+                               "(shown after CTGP's) four at a time; pick a Grand Prix and a place to move one. A Grand Prix needs four tracks to be playable; "
+                               "the game's and CTGP's own tracks are never changed.")));
     static_cast<QLabel*>(l->itemAt(0)->widget())->setWordWrap(true);
-    track_table = new QTableWidget(0, 5);
-    track_table->setHorizontalHeaderLabels({tr("Track mod"), tr("Course"), tr("On"), tr("Use as"), tr("Grand Prix")});
+    track_table = new QTableWidget(0, 6);
+    track_table->setHorizontalHeaderLabels({tr("Track mod"), tr("Course"), tr("On"), tr("Use as"), tr("Grand Prix"), tr("Place")});
     track_table->verticalHeader()->hide();
     track_table->horizontalHeader()->setStretchLastSection(true);
     track_table->setMinimumHeight(180);
@@ -289,8 +324,8 @@ void PluginTab::fillTrackMods() {
     if (tracks_dir.isEmpty()) return;
     const QList<TrackMod::Imported> list = TrackMod::List(tracks_dir);
     track_table->setRowCount(static_cast<int>(list.size()));
-    QStringList gps;
-    for (int i = 1; i <= 24; ++i) gps << QStringLiteral("Placeholder GP %1").arg(i);
+    QStringList gps{tr("Auto")};
+    for (int i = 1; i <= 8; ++i) gps << QStringLiteral("Custom GP %1").arg(i);
     int k = 0;
     for (const TrackMod::Imported& t : list) {
         const int r = k++;
@@ -321,9 +356,14 @@ void PluginTab::fillTrackMods() {
         auto* gp = new QComboBox;
         gp->addItems(gps);
         const QString cur = current().value(QStringLiteral("cup")).toString();
-        gp->setCurrentIndex(cur.isEmpty() ? 16 + r / 4 : std::max(0, static_cast<int>(gps.indexOf(cur))));
-        connect(gp, &QComboBox::currentTextChanged, this, [store](const QString& v) { store(QStringLiteral("cup"), v); });
+        gp->setCurrentIndex(std::max(0, static_cast<int>(gps.indexOf(cur))));
+        connect(gp, &QComboBox::currentIndexChanged, this, [store, gp](int i) { store(QStringLiteral("cup"), i == 0 ? QString() : gp->itemText(i)); });
         track_table->setCellWidget(r, 4, gp);
+        auto* slot = new QComboBox;
+        slot->addItems({tr("Auto"), tr("Track 1"), tr("Track 2"), tr("Track 3"), tr("Track 4")});
+        slot->setCurrentIndex(std::clamp(current().value(QStringLiteral("slot")).toInt(0), 0, 4));
+        connect(slot, &QComboBox::currentIndexChanged, this, [store](int i) { store(QStringLiteral("slot"), i); });
+        track_table->setCellWidget(r, 5, slot);
     }
     track_table->resizeColumnsToContents();
 }

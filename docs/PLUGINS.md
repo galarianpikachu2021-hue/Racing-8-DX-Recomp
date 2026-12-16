@@ -58,18 +58,21 @@ Installing a zip with the id of an installed plugin replaces it (the user's sett
     { "type": "table", "key": "tracks", "row_title": "Track", "rows_from": "data/tracks.json",
       "columns": [ { "key": "on", "title": "On", "type": "check", "default": true },
                    { "key": "cup", "title": "Cup", "type": "combo", "items": ["Mushroom", "Flower"] },
-                   { "key": "colour", "title": "Trophy colour", "type": "color" } ] }
+                   { "key": "colour", "title": "Trophy colour", "type": "color" },
+                   { "key": "logo", "title": "Logo", "type": "image" } ] }
   ]
 }
 ```
 
 `rows` (inline) or `rows_from` (a JSON file inside the plugin) is an array of `{ "id": "...", "label": "..." }`. Everything the user
 chooses is saved at once to `<config folder>/plugins/<id>.json` as `{ key: value }` (a table is `{ rowId: { columnKey: value } }`,
-a picture is saved as a PNG at `<config folder>/plugins/<id>/<key>.png` and the setting is its path).
+a picture is saved as a PNG at `<config folder>/plugins/<id>/<key>.png` and the setting is its path; a picture in a table cell is saved at
+`<config folder>/plugins/<id>/<table>_<row>_<column>.png`, 256 px).
 
 `{ "type": "track_mods", "key": "..." }` is a launcher-made widget for track mods (zips that change one of the game's courses): a list with
-**Add track mod (zip)…** / **Remove selected** and, per mod, *On*, *Use as* (Extra track / Replace the original) and *Grand Prix*. Choices are
-saved under `track_mods` → `MT_<nn>` → `on`, `mode` (`extra` or `replace`), `cup`. Only the More than CTGP plugin uses it so far
+**Add track mod (zip)…** / **Remove selected** and, per mod, *On*, *Use as* (Extra track / Replace the original), *Grand Prix* (Auto, Custom GP 1-8)
+and *Place* (Auto, Track 1-4). Choices are saved under `track_mods` → `MT_<nn>` → `on`, `mode` (`extra` or `replace`), `cup` (the GP's text, empty
+= Auto), `slot` (1-4, 0 = Auto). Only the More than CTGP plugin uses it so far
 (`docs/MORE_THAN_CTGP.md`).
 
 ## Features

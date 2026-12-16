@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <QJsonObject>
 #include <QList>
@@ -6,19 +7,30 @@
 
 #include "track_mod.h"
 
-/// "More than CTGP" plugin -> engine: the extra-tables text (docs/MORE_THAN_CTGP.md) from the plugin's saved settings.
-/// Track rows: CTGP's 64 tracks are track<NN> (course id first_course + NN); imported track mods follow with the next ids. A
-/// track's "cup" is "Placeholder GP <n>" (1..16 = CTGP's own 16 cups, 17.. = new ones; unset = where it is by default), "on"
-/// (unset = true). Imported mods set to "replace" are not tracks (they overwrite the game's course instead).
-/// Output lines: "course+ ..." for each imported extra track, "cupset <id> [label=..] [courses=..]" when a CTGP cup has its own name
-/// or holds another four tracks than by default, "cup+ ..." for each new GP with four tracks. GPs without exactly four tracks are left out.
+/// "More than CTGP" plugin -> engine (docs/MORE_THAN_CTGP.md). Only the user's own track mods are placed; the game's and CTGP's tracks and
+/// cups are never changed. Extra tracks fill the custom Grand Prix 1..8 (cups after CTGP's): a track mod's "cup" ("Custom GP <n>", empty =
+/// auto) and "slot" (1..4, 0 = auto) pick its place; auto fills the first free place. A Grand Prix with four tracks becomes a cup.
 namespace MoreCups {
-constexpr int kNameLabel = 700100; ///< text label of GP n's own name = kNameLabel + n - 1 (CTGPText.msbt; CTGP's own end at 700015)
-QString BuildExtraTables(const QJsonObject& settings, const QList<TrackMod::Imported>& imported = {}, const QString& ctgp_tables = {},
-                         int track_count = 64, int first_course = 124);
-/// The names typed on the tab: text label -> name.
+constexpr int kCustomCups = 8;
+constexpr int kNameLabel = 700100; ///< text label of custom GP n's name = kNameLabel + n - 1 (CTGPText.msbt; CTGP's own end at 700015)
+
+struct Placed {
+    QString slug;
+    int gp = 0, slot = 0; ///< 1-based
+};
+/// Where each enabled extra-track mod goes (mods set to "replace" or off are not placed).
+QList<Placed> Place(const QJsonObject& settings, const QList<TrackMod::Imported>& imported);
+/// The cups that have four tracks (1-based numbers).
+QList<int> PlayableCups(const QList<Placed>& placed);
+/// Icon name of custom GP n ("MC01"): four characters, see CupIcon.
+QString IconName(int gp);
+
+/// The extra-tables text: "course+ <original folder> <picture> ... files=MT_<nn>" per placed track, "cup+ label= icon= courses=" per
+/// playable custom GP. `ctgp_tables` = CTGP DX's ctgp_tables.txt (course ids and the originals' fields).
+QString BuildExtraTables(const QJsonObject& settings, const QList<TrackMod::Imported>& imported, const QString& ctgp_tables);
+/// Every custom GP's name: text label -> name (typed on the tab, else "Custom Cup n").
 QMap<int, QString> CupNames(const QJsonObject& settings);
 /// Writes <out_dir>/romfs/UI/<lang>/message.sarc for every language CTGP DX has: CTGP's file with the names added as new labels (the
 /// launcher's text merge then combines it with CTGP's). No names = the folder is removed.
 bool WriteNamesMod(const QString& ctgp_mod_dir, const QString& out_dir, const QMap<int, QString>& names, QString* error);
-}
+} // namespace MoreCups
