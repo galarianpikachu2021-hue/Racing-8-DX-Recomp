@@ -1661,7 +1661,16 @@ void MainWindow::refreshPluginTabs() {
                 if (tf.open(QIODevice::ReadOnly))
                     for (const QByteArray& line : tf.readAll().split('\n'))
                         if (line.startsWith("course ")) folders << QString::fromUtf8(line.split(' ').value(2));
-                page->setTrackModSource(QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/tracks")), folders);
+                // course names for "Made for: ...": the game's own texts (cached by the text merge) and CTGP's
+                QList<QByteArray> messages;
+                for (const QString& p : {QDir(ModAddon::VanillaUiDir(root)).filePath(QStringLiteral("UI/USen/message.sarc")),
+                                         QDir(Plugin::PluginsDir(root)).filePath(QStringLiteral("CTGP DX Cups/romfs/UI/USen/message.sarc"))}) {
+                    QFile mf(p);
+                    if (mf.open(QIODevice::ReadOnly)) messages << mf.readAll();
+                }
+                tf.seek(0);
+                const QMap<QString, QString> names = MoreCups::CourseNames(QString::fromUtf8(tf.readAll()), messages);
+                page->setTrackModSource(QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/tracks")), folders, names);
             }
             page->setLocked(game.state() != QProcess::NotRunning);
             plugin_tabs << scrolled(page);

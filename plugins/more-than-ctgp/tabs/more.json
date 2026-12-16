@@ -1,76 +1,70 @@
 {
- "title": "More",
- "widgets": [
-  {
-   "type": "text",
-   "text": "Your own Grand Prix cups, shown after CTGP's on the cup screen. Each needs four tracks; your track mods fill them. The game's and CTGP's own tracks and cups are never changed."
-  },
-  {
-   "type": "check",
-   "key": "slide_menu",
-   "text": "Use the sliding cup menu (does not fill the screen)",
-   "default": true
-  },
-  {
-   "type": "track_mods",
-   "key": "track_mods_ui"
-  },
-  {
-   "type": "table",
-   "key": "cups",
-   "row_title": "Grand Prix",
-   "rows": [
+  "title": "More",
+  "widgets": [
     {
-     "id": "gp01",
-     "label": "Custom GP 1"
+      "type": "track_mods",
+      "key": "track_mods_ui"
     },
     {
-     "id": "gp02",
-     "label": "Custom GP 2"
+      "type": "text",
+      "text": "Your Grand Prix cups. They appear after CTGP's cups on the cup screen once they have 4 tracks. Name (empty = Custom Cup n), colour and emblem of each:"
     },
     {
-     "id": "gp03",
-     "label": "Custom GP 3"
-    },
-    {
-     "id": "gp04",
-     "label": "Custom GP 4"
-    },
-    {
-     "id": "gp05",
-     "label": "Custom GP 5"
-    },
-    {
-     "id": "gp06",
-     "label": "Custom GP 6"
-    },
-    {
-     "id": "gp07",
-     "label": "Custom GP 7"
-    },
-    {
-     "id": "gp08",
-     "label": "Custom GP 8"
+      "type": "table",
+      "key": "cups",
+      "row_title": "Grand Prix",
+      "rows": [
+        {
+          "id": "gp01",
+          "label": "Custom GP 1"
+        },
+        {
+          "id": "gp02",
+          "label": "Custom GP 2"
+        },
+        {
+          "id": "gp03",
+          "label": "Custom GP 3"
+        },
+        {
+          "id": "gp04",
+          "label": "Custom GP 4"
+        },
+        {
+          "id": "gp05",
+          "label": "Custom GP 5"
+        },
+        {
+          "id": "gp06",
+          "label": "Custom GP 6"
+        },
+        {
+          "id": "gp07",
+          "label": "Custom GP 7"
+        },
+        {
+          "id": "gp08",
+          "label": "Custom GP 8"
+        }
+      ],
+      "columns": [
+        {
+          "key": "name",
+          "title": "Name (empty = Custom Cup n)",
+          "type": "text"
+        },
+        {
+          "key": "colour",
+          "title": "Colour",
+          "type": "color",
+          "default": "#2a6cff"
+        },
+        {
+          "key": "emblem",
+          "title": "Emblem",
+          "type": "image"
+        }
+      ]
     }
-   ],
-   "columns": [
-    {
-     "key": "name",
-     "title": "Name (empty = Custom Cup n)",
-     "type": "text"
-    },
-    {
-     "key": "colour",
-     "title": "Colour",
-     "type": "color",
-     "default": "#2a6cff"
-    },
-    {
-     "key": "emblem",
-     "title": "Emblem",
-     "type": "image"
-    }
-   ]
-  }
- ]
+  ]
 }

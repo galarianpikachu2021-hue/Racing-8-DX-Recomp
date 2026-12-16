@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <QByteArray>
 #include <QJsonObject>
 #include <QList>
 #include <QMap>
@@ -33,4 +34,11 @@ QMap<int, QString> CupNames(const QJsonObject& settings);
 /// Writes <out_dir>/romfs/UI/<lang>/message.sarc for every language CTGP DX has: CTGP's file with the names added as new labels (the
 /// launcher's text merge then combines it with CTGP's). No names = the folder is removed.
 bool WriteNamesMod(const QString& ctgp_mod_dir, const QString& out_dir, const QMap<int, QString>& names, QString* error);
+/// Course folder -> its English name, for the More tab ("Cnsw_31" -> "Vanilla Lake"): the name label of each `course` line of
+/// `ctgp_tables` looked up in the message archives given (the game's own UI/USen/message.sarc, CTGP's). Unknown labels are left out.
+QMap<QString, QString> CourseNames(const QString& ctgp_tables, const QList<QByteArray>& message_sarcs);
+
+/// A track mod's zip name made readable: "3ds_rock_rock_mountain_-_bcp_reforged" -> "3DS Rock Rock Mountain - BCP Reforged".
+QString PrettyName(const QString& raw);
+
 } // namespace MoreCups

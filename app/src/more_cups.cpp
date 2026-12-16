@@ -171,4 +171,64 @@ bool WriteNamesMod(const QString& ctgp_mod_dir, const QString& out_dir, const QM
     return written > 0;
 }
 
+QMap<QString, QString> CourseNames(const QString& ctgp_tables, const QList<QByteArray>& message_sarcs) {
+    // label -> text from every MSBT of the archives (control tags dropped)
+    QHash<QString, QString> text;
+    for (const QByteArray& raw : message_sarcs) {
+        CtgpConvert::Sarc sarc;
+        if (!sarc.read(raw)) continue;
+        for (auto it = sarc.files.cbegin(); it != sarc.files.cend(); ++it) {
+            if (!it.key().endsWith(QLatin1String(".msbt"))) continue;
+            CtgpConvert::Msbt m;
+            if (!m.read(it.value())) continue;
+            for (auto l = m.labels.cbegin(); l != m.labels.cend(); ++l) {
+                if (text.contains(l.key()) || l.value() >= quint32(m.strings.size())) continue;
+                const QByteArray& b = m.strings[int(l.value())];
+                QString out;
+                for (qsizetype o = 0; o + 1 < b.size();) {
+                    const quint16 c = quint16(uchar(b[o]) | (uchar(b[o + 1]) << 8));
+                    o += 2;
+                    if (c == 0) break;
+                    if (c == 0x0e) { // tag: group, type, size in bytes, data
+                        if (o + 6 > b.size()) break;
+                        o += 6 + (uchar(b[o + 4]) | (uchar(b[o + 5]) << 8));
+                    } else if (c == 0x0f) {
+                        o += 4;
+                    } else {
+                        out += QChar(c);
+                    }
+                }
+                text.insert(l.key(), out.simplified());
+            }
+        }
+    }
+    QMap<QString, QString> names;
+    for (const QString& line : ctgp_tables.split(QLatin1Char('\n'))) {
+        if (!line.startsWith(QLatin1String("course "))) continue;
+        const QStringList f = line.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        for (const QString& t : f)
+            if (t.startsWith(QLatin1String("name="))) {
+                const QString n = text.value(t.mid(5));
+                if (!n.isEmpty() && !names.contains(f.value(2))) names.insert(f.value(2), n);
+            }
+    }
+    return names;
+}
+
+QString PrettyName(const QString& raw) {
+    static const QStringList kUpper{QStringLiteral("3ds"), QStringLiteral("ds"), QStringLiteral("gcn"), QStringLiteral("n64"), QStringLiteral("snes"),
+                                    QStringLiteral("gba"), QStringLiteral("bcp"), QStringLiteral("mkw"), QStringLiteral("wii"), QStringLiteral("dlc"),
+                                    QStringLiteral("gp"), QStringLiteral("dx"), QStringLiteral("ctgp"), QStringLiteral("mk8"), QStringLiteral("mk8dx"),
+                                    QStringLiteral("sfc"), QStringLiteral("rmx"), QStringLiteral("tour")};
+    QString s = raw;
+    s.replace(QLatin1Char('_'), QLatin1Char(' '));
+    QStringList words = s.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    for (QString& w : words) {
+        const QString low = w.toLower();
+        if (kUpper.contains(low)) w = low == QLatin1String("tour") ? QStringLiteral("Tour") : low.toUpper();
+        else if (!w.isEmpty() && w[0].isLower()) w[0] = w[0].toUpper();
+    }
+    return words.join(QLatin1Char(' '));
+}
+
 } // namespace MoreCups

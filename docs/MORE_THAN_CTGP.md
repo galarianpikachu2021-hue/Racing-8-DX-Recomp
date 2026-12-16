@@ -15,11 +15,14 @@ CTGP DX adds 16 cups of custom tracks, but track mods you add yourself have nowh
 
 ## The launcher tab "More"
 
-Declared in `tabs/more.json`; the track mod list is a launcher-made widget:
+Declared in `tabs/more.json`. The **Custom tracks** box is a launcher-made widget laid out like the Mods tab: the track mods added here
+(only here; they are not in the Mods list) with on/off boxes and a status line ("extra track in Custom GP 1, track 2", "replaces Vanilla Lake",
+"waiting: that Grand Prix has 3 of 4 tracks"), and beside the list the chosen track's name, the course it was made for (name from the game's
+and CTGP's texts, `MoreCups::CourseNames`), *Use as*, *Grand Prix* and *Place*. **Add track…** takes one or more zips. Below it, the Grand Prix
+table:
 
 | setting | key | meaning |
 |---|---|---|
-| sliding menu | `slide_menu` | use the sliding cup menu (not built yet) |
 | track mods | `track_mods` → `MT_<nn>` → `on`, `mode`, `cup`, `slot` | your track mod zips: extra track or replacement, and which GP / which of its 4 places |
 | cup table | `cups` → `gp01`..`gp08` → `name`, `colour`, `emblem` | each Custom GP's name (empty = "Custom Cup n"), colour (default `#2a6cff`) and emblem picture |
 
