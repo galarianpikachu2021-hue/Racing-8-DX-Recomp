@@ -72,6 +72,8 @@ private:
     void refreshPluginTabs();
     QList<QWidget*> plugin_tabs;
     void syncTextMerge();
+    bool moreCtgpEnabled() const;
+    void syncMorePlugin();
     /// The aspect the UI layouts are made for: the Aspect ratio row's ultrawide choice (width / height), 0 for 16:9 and the stretched ones.
     double wantedUiAspect() const;
     void importCtgp();

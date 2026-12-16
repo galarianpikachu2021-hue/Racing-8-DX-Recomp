@@ -67,6 +67,11 @@ Installing a zip with the id of an installed plugin replaces it (the user's sett
 chooses is saved at once to `<config folder>/plugins/<id>.json` as `{ key: value }` (a table is `{ rowId: { columnKey: value } }`,
 a picture is saved as a PNG at `<config folder>/plugins/<id>/<key>.png` and the setting is its path).
 
+`{ "type": "track_mods", "key": "..." }` is a launcher-made widget for track mods (zips that change one of the game's courses): a list with
+**Add track mod (zip)…** / **Remove selected** and, per mod, *On*, *Use as* (Extra track / Replace the original) and *Grand Prix*. Choices are
+saved under `track_mods` → `MT_<nn>` → `on`, `mode` (`extra` or `replace`), `cup`. Only the More than CTGP plugin uses it so far
+(`docs/MORE_THAN_CTGP.md`).
+
 ## Features
 
 Features are the part of the engine a plugin can drive. A feature reads the plugin's settings file and its romfs/data files.

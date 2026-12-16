@@ -6,6 +6,9 @@
 #include "achievements_page.h"
 #include "game_status.h"
 #include "plugin.h"
+#include "more_cups.h"
+#include "track_mod.h"
+#include <QSaveFile>
 #include "setup_validate.h"
 
 #include <algorithm>
@@ -749,6 +752,26 @@ QProcessEnvironment MainWindow::launchEnvironment() const {
 #endif
     if (audio_combo && audio_combo->currentIndex() == 1) env.insert(QStringLiteral("KARTRECOMP_AUDIO_CHANNELS"), QStringLiteral("6"));
     if (multiplayer_page) multiplayer_page->apply(env);
+    {   // "More than CTGP" plugin: its Grand Prix choices -> the engine's extra tables (docs/MORE_THAN_CTGP.md)
+        const QString root = package.root();
+        const QString config_dir = QFileInfo(package.configFile()).absolutePath();
+        const QString id = QStringLiteral("more-than-ctgp");
+        const bool on = moreCtgpEnabled();
+        if (on) {
+            const QJsonObject plugin_settings = Plugin::LoadSettings(config_dir, id);
+            const QString tracks_dir = QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/tracks"));
+            QFile tf(QDir(Plugin::PluginsDir(root)).filePath(QStringLiteral("CTGP DX Cups/ctgp_tables.txt")));
+            const QString tables = tf.open(QIODevice::ReadOnly) ? QString::fromUtf8(tf.readAll()) : QString();
+            const QString text = MoreCups::BuildExtraTables(plugin_settings, TrackMod::List(tracks_dir), tables);
+            const QString path = QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp.extra-tables.txt"));
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            QSaveFile f(path);
+            if (f.open(QIODevice::WriteOnly)) {
+                f.write(text.toUtf8());
+                if (f.commit() && !text.isEmpty()) env.insert(QStringLiteral("KARTRECOMP_CTGP_EXTRA_TABLES"), path);
+            }
+        }
+    }
     env.insert(QStringLiteral("KARTRECOMP_STATUS_FILE"), QDir(QFileInfo(package.configFile()).absolutePath()).filePath(QStringLiteral("status.json")));
     if (nvn_capture_check->isChecked()) {
         env.insert(QStringLiteral("KARTRECOMP_NVN_TRACE"), QStringLiteral("1"));
@@ -787,6 +810,33 @@ bool MainWindow::launchWithoutWindow() {
     return game.state() != QProcess::NotRunning || start_after_merge;
 }
 
+bool MainWindow::moreCtgpEnabled() const {
+    const QString root = package.root();
+    if (root.isEmpty()) return false;
+    const QString id = QStringLiteral("more-than-ctgp");
+    const QStringList enabled = ModAddon::EnabledModDirs(root);
+    for (const Plugin::Manifest& m : Plugin::Installed(root))
+        if (m.id == id && enabled.contains(Plugin::FolderOf(root, id))) return true;
+    return false;
+}
+
+void MainWindow::syncMorePlugin() {
+    // "More than CTGP": the track mods' folders (extra track or replacement) and the Grand Prix names, before the text merge check
+    const QString root = package.root();
+    const QString config_dir = QFileInfo(package.configFile()).absolutePath();
+    const QString mods = Plugin::PluginsDir(root);
+    const bool on = moreCtgpEnabled();
+    const QJsonObject settings = on ? Plugin::LoadSettings(config_dir, QStringLiteral("more-than-ctgp")) : QJsonObject();
+    QString error;
+    // plugin off: no tracks dir, so every "More track" folder is removed
+    const QString tracks = on ? QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/tracks")) : QString();
+    if (!TrackMod::SyncMods(tracks, mods, settings, &error))
+        QMessageBox::warning(this, tr("Track mods"), error);
+    if (!MoreCups::WriteNamesMod(QDir(mods).filePath(QStringLiteral("CTGP DX Cups")), QDir(mods).filePath(QStringLiteral("More GP names")),
+                                 MoreCups::CupNames(settings), &error))
+        QMessageBox::warning(this, tr("Grand Prix names"), error);
+}
+
 void MainWindow::launch() {
     const QString problems = package.problems();
     if (!problems.isEmpty()) {
@@ -819,6 +869,7 @@ void MainWindow::launch() {
         status_label->setText(tr("Preparing your mods… the game starts when it is done."));
         return;
     }
+    if (!package.root().isEmpty() && !importing) syncMorePlugin();
     // The ultrawide UI layouts are made when the Aspect ratio row changes; a start without the window (--play) or an old config may
     // not have them yet: they are made first as well.
     const double ui_aspect = wantedUiAspect();
@@ -1512,6 +1563,14 @@ void MainWindow::refreshPluginTabs() {
             const QJsonObject tab = QJsonDocument::fromJson(f.readAll()).object();
             if (!Plugin::ValidateTab(tab).isEmpty()) continue;
             auto* page = new PluginTab(m.id, folder, config_dir, tab);
+            if (m.id == QLatin1String("more-than-ctgp")) {
+                QStringList folders;
+                QFile tf(QDir(Plugin::PluginsDir(root)).filePath(QStringLiteral("CTGP DX Cups/ctgp_tables.txt")));
+                if (tf.open(QIODevice::ReadOnly))
+                    for (const QByteArray& line : tf.readAll().split('\n'))
+                        if (line.startsWith("course ")) folders << QString::fromUtf8(line.split(' ').value(2));
+                page->setTrackModSource(QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/tracks")), folders);
+            }
             page->setLocked(game.state() != QProcess::NotRunning);
             plugin_tabs << scrolled(page);
             tabs->addTab(plugin_tabs.last(), page->title());
