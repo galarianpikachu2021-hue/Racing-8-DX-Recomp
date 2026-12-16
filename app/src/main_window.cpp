@@ -3,6 +3,7 @@
 #ifndef KARTRECOMP_DISCORD_APP_ID
 #define KARTRECOMP_DISCORD_APP_ID ""
 #endif
+#include "achievements_page.h"
 #include "game_status.h"
 #include "plugin.h"
 #include "setup_validate.h"
@@ -149,6 +150,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     tabs->addTab(scrolled(buildModsTab()), tr("Mods"));
     tabs->addTab(buildMiiTab(), tr("Miis"));
     tabs->addTab(scrolled(multiplayer_page = new MultiplayerPage), tr("Online play"));
+    tabs->addTab(achievements_page = new AchievementsPage, tr("Achievements"));
+    connect(tabs, &QTabWidget::currentChanged, this, [this](int i) {
+        if (tabs->widget(i) == achievements_page) refreshAchievements(false);
+    });
     connect(setup_page, &SetupPage::buildingChanged, storage_page, [this](bool building) { storage_page->setLocked(building || game.state() != QProcess::NotRunning); });
     storage_page->setBusyCheck([this] { return importing || setup_page->isBuilding() || game.state() != QProcess::NotRunning; });
     connect(storage_page, &StoragePage::importedFiles, this, [this](bool game_files, bool mods) {
@@ -231,6 +236,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             refreshControllers();
             loadSettings();
             loadOverlay();
+            refreshAchievements(true);
         }
     });
     connect(&game, &QProcess::finished, this, [this](int code, QProcess::ExitStatus) {
@@ -1471,6 +1477,20 @@ QWidget* MainWindow::buildModsTab() {
 }
 
 // Tabs the enabled plugins add (their tabs/*.json), after the built-in ones.
+void MainWindow::refreshAchievements(bool announce) {
+    // the save is only read; the launcher's own record lives beside its config
+    const QString save = QDir(package.savesDir()).filePath(QStringLiteral("userdata.dat"));
+    const QString store = QDir(QFileInfo(package.configFile()).absolutePath()).filePath(QStringLiteral("achievements.json"));
+    const QStringList fresh = achievements_page->refresh(save, store);
+    if (announce && !fresh.isEmpty()) {
+        QString text = fresh.size() == 1 ? tr("New achievement: %1").arg(fresh.first()) : tr("New achievements:\n%1").arg(fresh.join(QLatin1Char('\n')));
+        auto* box = new QMessageBox(QMessageBox::Information, tr("Achievement unlocked"), text, QMessageBox::Ok, this);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setModal(false);
+        box->show();
+    }
+}
+
 void MainWindow::refreshPluginTabs() {
     for (QWidget* w : std::as_const(plugin_tabs)) {
         const int i = tabs->indexOf(w);
