@@ -438,7 +438,17 @@ QString ControllerMapper::describe(const QString& binding, const QString& dev) c
     const QString engine = p.value(QStringLiteral("engine"));
     if (engine == QLatin1String("keyboard")) return SdlKeyName(p.value(QStringLiteral("code")).toInt());
     if (engine == QLatin1String("mouse")) return MouseButtonName(p.value(QStringLiteral("button")).toInt());
-    if (engine == QLatin1String("analog_from_button")) return tr("Keys");
+    if (engine == QLatin1String("analog_from_button")) {
+        // The four keys (up, down, left, right), e.g. "W S A D".
+        QStringList names;
+        for (const char* dir : {"up", "down", "left", "right"}) {
+            QString v = p.value(QString::fromLatin1(dir));
+            v.replace(QStringLiteral("$0"), QStringLiteral(":")).replace(QStringLiteral("$1"), QStringLiteral(",")).replace(QStringLiteral("$2"), QStringLiteral("$"));
+            const int code = Params(v).value(QStringLiteral("code")).toInt();
+            if (code) names << SdlKeyName(code);
+        }
+        return names.size() == 4 ? names.join(QLatin1Char(' ')) : tr("Keys");
+    }
     const QString key = profileKey(dev);
     if (p.contains(QStringLiteral("axis_x"))) {
         const auto d = defaults.value(key);
@@ -798,7 +808,35 @@ void ControllerMapper::capture(const QString& setting) {
     const QString label = tr(in->label);
     if (Engine(dev) == QLatin1String("keyboard")) {
         if (in->stick) {
-            status->setText(tr("A stick on the keyboard is four keys; Standard layout gives W/A/S/D and the arrow keys."));
+            // A stick on the keyboard is four keys (#62: "I cannot rebind the left stick to A and D"): ask for each direction in turn,
+            // keep the slow-walk modifier key the layout already had.
+            const char* const names[4] = {QT_TR_NOOP("up"), QT_TR_NOOP("down"), QT_TR_NOOP("left"), QT_TR_NOOP("right")};
+            const auto esc = [](QString v) { return v.replace(QLatin1Char('$'), QStringLiteral("$2")).replace(QLatin1Char(','), QStringLiteral("$1")).replace(QLatin1Char(':'), QStringLiteral("$0")); };
+            const auto old = Params(playerBindings(p).value(setting));
+            QString spec = QStringLiteral("engine:analog_from_button");
+            const char* const keys[4] = {"up", "down", "left", "right"};
+            QStringList used;
+            for (int i = 0; i < 4; ++i) {
+                PressDialog dialog(this, tr("Press the key for in-game %1, %2 (%3 of 4)").arg(label, tr(names[i])).arg(i + 1), true);
+                if (dialog.exec() != QDialog::Accepted || !dialog.key) return;
+                const int code = SdlScancode(dialog.key);
+                if (!code) {
+                    status->setText(tr("That key can't be used (F10 and F11 are the game's menu and fullscreen keys)."));
+                    return;
+                }
+                if (used.contains(QString::number(code))) {
+                    status->setText(tr("%1 is already one of the four directions: the stick is unchanged.").arg(SdlKeyName(code)));
+                    return;
+                }
+                used << QString::number(code);
+                spec += QStringLiteral(",%1:%2").arg(QLatin1String(keys[i]), esc(QStringLiteral("engine:keyboard,code:%1,toggle:0").arg(code)));
+            }
+            if (old.contains(QStringLiteral("modifier"))) spec += QStringLiteral(",modifier:%1").arg(old.value(QStringLiteral("modifier")));
+            spec += QStringLiteral(",modifier_scale:%1").arg(old.value(QStringLiteral("modifier_scale"), QStringLiteral("0.500000")));
+            if (writePlayer(p, {{setting, spec}})) {
+                rememberProfile(p);
+                status->setText(tr("in-game %1 is now the keys %2.").arg(label, used.join(QStringLiteral(", "))));
+            }
             return;
         }
         PressDialog dialog(this, tr("Press the key for in-game %1\n(or click a mouse button here)").arg(label), true);

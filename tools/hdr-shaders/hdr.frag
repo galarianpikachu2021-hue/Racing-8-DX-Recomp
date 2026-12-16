@@ -26,6 +26,7 @@ layout(push_constant) uniform P {
     float lut_offset; // the table coordinate of a black scene (half a texel of the table)
 } p;
 layout(location = 0) in vec2 uv;
+layout(location = 1) flat in float fade; // a white fade over the whole picture (see hdr.vert)
 layout(location = 0) out vec4 out_color;
 
 const float kSceneColour = 0.3; // how much of the scene's own colour a fully lifted highlight gets back
@@ -90,7 +91,7 @@ void main() {
             vec3 d = abs(c - k);
             ui = smoothstep(0.02, 0.06, max(d.r, max(d.g, d.b)));
         }
-        gain = mix(1.0, gain, p.expand * (1.0 - max(drawn_over, ui)));
+        gain = mix(1.0, gain, p.expand * (1.0 - max(drawn_over, ui)) * (1.0 - smoothstep(0.03, 0.2, fade)));
         // The table bleaches bright colours (neon, flames, coloured lamps) to near white on its way to its end. Brightening that
         // white alone looks washed out, so a lifted pixel also gets part of the scene's own colour back, at the same luminance.
         const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
