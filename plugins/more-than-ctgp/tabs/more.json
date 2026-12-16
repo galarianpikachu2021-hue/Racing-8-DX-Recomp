@@ -1,0 +1,140 @@
+{
+ "title": "More",
+ "widgets": [
+  {
+   "type": "text",
+   "text": "Pick which track replacements are used, which placeholder Grand Prix they join, and how each Grand Prix looks. A Grand Prix with fewer than four tracks is only used for single races and custom battles."
+  },
+  {
+   "type": "check",
+   "key": "slide_menu",
+   "text": "Use the sliding cup menu (does not fill the screen)",
+   "default": true
+  },
+  {
+   "type": "table",
+   "key": "tracks",
+   "row_title": "Track replacement",
+   "rows_from": "data/tracks.json",
+   "columns": [
+    {
+     "key": "on",
+     "title": "On",
+     "type": "check",
+     "default": true
+    },
+    {
+     "key": "cup",
+     "title": "Grand Prix",
+     "type": "combo",
+     "items": [
+      "Placeholder GP 1",
+      "Placeholder GP 2",
+      "Placeholder GP 3",
+      "Placeholder GP 4",
+      "Placeholder GP 5",
+      "Placeholder GP 6",
+      "Placeholder GP 7",
+      "Placeholder GP 8",
+      "Placeholder GP 9",
+      "Placeholder GP 10",
+      "Placeholder GP 11",
+      "Placeholder GP 12",
+      "Placeholder GP 13",
+      "Placeholder GP 14",
+      "Placeholder GP 15",
+      "Placeholder GP 16"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "table",
+   "key": "cups",
+   "row_title": "Grand Prix",
+   "rows": [
+    {
+     "id": "gp01",
+     "label": "Placeholder GP 1"
+    },
+    {
+     "id": "gp02",
+     "label": "Placeholder GP 2"
+    },
+    {
+     "id": "gp03",
+     "label": "Placeholder GP 3"
+    },
+    {
+     "id": "gp04",
+     "label": "Placeholder GP 4"
+    },
+    {
+     "id": "gp05",
+     "label": "Placeholder GP 5"
+    },
+    {
+     "id": "gp06",
+     "label": "Placeholder GP 6"
+    },
+    {
+     "id": "gp07",
+     "label": "Placeholder GP 7"
+    },
+    {
+     "id": "gp08",
+     "label": "Placeholder GP 8"
+    },
+    {
+     "id": "gp09",
+     "label": "Placeholder GP 9"
+    },
+    {
+     "id": "gp10",
+     "label": "Placeholder GP 10"
+    },
+    {
+     "id": "gp11",
+     "label": "Placeholder GP 11"
+    },
+    {
+     "id": "gp12",
+     "label": "Placeholder GP 12"
+    },
+    {
+     "id": "gp13",
+     "label": "Placeholder GP 13"
+    },
+    {
+     "id": "gp14",
+     "label": "Placeholder GP 14"
+    },
+    {
+     "id": "gp15",
+     "label": "Placeholder GP 15"
+    },
+    {
+     "id": "gp16",
+     "label": "Placeholder GP 16"
+    }
+   ],
+   "columns": [
+    {
+     "key": "colour",
+     "title": "Trophy colour",
+     "type": "color",
+     "default": "#ffcc00"
+    }
+   ]
+  },
+  {
+   "type": "image",
+   "key": "emblem",
+   "label": "Emblem for every screen that shows it",
+   "size": [
+    256,
+    256
+   ]
+  }
+ ]
+}

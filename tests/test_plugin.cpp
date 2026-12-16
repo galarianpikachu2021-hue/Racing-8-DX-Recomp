@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Plugin zips: only real plugin zips are accepted, with the reason when not; installing replaces an older version.
 #include <QtTest>
+#include <QDirIterator>
 #include <zlib.h>
 
 #include "plugin.h"
@@ -92,6 +93,27 @@ private slots:
         QVERIFY(Plugin::Remove(root, "demo-plugin", &err));
         QCOMPARE(Plugin::Installed(root).size(), 0);
         QVERIFY(!Plugin::Remove(root, "demo-plugin", &err));
+    }
+    void shippedMoreThanCtgp() {
+        // the plugin in plugins/more-than-ctgp must pass the launcher's own checks
+        QTemporaryDir d;
+        const QString src = QStringLiteral(KARTRECOMP_SOURCE_DIR "/plugins/more-than-ctgp");
+        QList<QPair<QString, QByteArray>> files;
+        QDirIterator it(src, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString f = it.next();
+            const QString rel = QDir(src).relativeFilePath(f);
+            if (rel.endsWith(".zip") || rel.endsWith(".sh")) continue;
+            QFile in(f);
+            QVERIFY(in.open(QIODevice::ReadOnly));
+            files.append({rel, in.readAll()});
+        }
+        QVERIFY(!files.isEmpty());
+        const auto rep = Plugin::InspectZip(MakeZip(d.filePath("m.zip"), files));
+        QVERIFY2(rep.valid, qPrintable(rep.error));
+        QVERIFY(!rep.tabs.isEmpty());
+        for (const auto& f : files)
+            if (f.first.startsWith("tabs/")) QVERIFY2(Plugin::ValidateTab(QJsonDocument::fromJson(f.second).object()).isEmpty(), qPrintable(f.first));
     }
     void tabs() {
         const auto doc = [](const char* j) { return QJsonDocument::fromJson(j).object(); };

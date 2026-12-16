@@ -1,0 +1,11 @@
+{
+  "format": "kartrecomp-plugin",
+  "format_version": 1,
+  "id": "more-than-ctgp",
+  "name": "More than CTGP",
+  "version": "0.1.0",
+  "author": "Racing 8 DX Recomp",
+  "description": "Adds your character mods and track replacements to CTGP DX through a sliding cup menu and placeholder Grand Prix cups, with custom emblems and trophy colours.",
+  "features": ["cups", "trophy", "emblem", "characters", "launcher-tabs"],
+  "game_updates": ["4.0.1"]
+}

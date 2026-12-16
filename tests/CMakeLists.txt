@@ -25,6 +25,7 @@ kart_test(update_logic)
 kart_test(emu_import)
 kart_test(settings_storage)
 kart_test(plugin)
+target_compile_definitions(test_plugin PRIVATE KARTRECOMP_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 # The launcher's Online play tab (a widget: built from its source with Qt Widgets).
 add_executable(test_multiplayer_page test_multiplayer_page.cpp ../app/src/multiplayer_page.cpp ../app/src/multiplayer_page.h)
 target_include_directories(test_multiplayer_page PRIVATE ../app/src)
