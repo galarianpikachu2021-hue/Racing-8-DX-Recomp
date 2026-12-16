@@ -1442,6 +1442,50 @@ index 0000000000..bb30652f7a
 +}
 +
 +} // namespace KartShortcuts
+diff --git a/src/common/kart_status.h b/src/common/kart_status.h
+new file mode 100644
+index 0000000000..b38eaf113e
+--- /dev/null
++++ b/src/common/kart_status.h
+@@ -0,0 +1,38 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart-recomp: what the game is doing right now, for the launcher (Discord presence, achievements). With KARTRECOMP_STATUS_FILE=<path>
++// set, the engine keeps a small JSON file there: {"seq":N,"course":"Gu_FirstCircuit","since":<unix seconds>}. `course` is the romfs
++// folder of the course the game loaded last ("" in the menus). The launcher polls it; the file is replaced atomically.
++#pragma once
++
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++#include <filesystem>
++#include <mutex>
++#include <string>
++#include <system_error>
++
++namespace KartStatus {
++
++/// The game opened the file of a course model: `folder` is the course's folder under Course/ ("Gu_Menu" is the menu background).
++inline void CourseLoaded(const std::string& folder) {
++    static const char* const path = std::getenv("KARTRECOMP_STATUS_FILE");
++    if (!path || !*path) return;
++    static std::mutex lock;
++    static std::string last = "?";
++    static unsigned seq = 0;
++    const std::string course = folder == "Gu_Menu" ? std::string{} : folder;
++    std::scoped_lock lk{lock};
++    if (course == last) return;
++    last = course;
++    const auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
++    const std::string tmp = std::string{path} + ".tmp";
++    if (std::FILE* f = std::fopen(tmp.c_str(), "wb")) {
++        std::fprintf(f, "{\"seq\":%u,\"course\":\"%s\",\"since\":%lld}\n", ++seq, course.c_str(), static_cast<long long>(now));
++        std::fclose(f);
++        std::error_code ec;
++        std::filesystem::rename(tmp, path, ec);
++    }
++}
++
++} // namespace KartStatus
 diff --git a/src/common/kart_tune_sites.h b/src/common/kart_tune_sites.h
 new file mode 100644
 index 0000000000..7ac7c09f34
@@ -6467,10 +6511,10 @@ index 0000000000..5530fbab86
 +} // namespace Core::KartHookTrace
 diff --git a/src/core/arm/recomp/native_fs.cpp b/src/core/arm/recomp/native_fs.cpp
 new file mode 100644
-index 0000000000..083756d7dd
+index 0000000000..b3308a1500
 --- /dev/null
 +++ b/src/core/arm/recomp/native_fs.cpp
-@@ -0,0 +1,268 @@
+@@ -0,0 +1,271 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/native_fs.h"
 +
@@ -6492,6 +6536,7 @@ index 0000000000..083756d7dd
 +#include "core/hle/service/filesystem/filesystem.h"
 +#include "core/hle/service/filesystem/romfs_controller.h"
 +#include "core/memory.h"
++#include "common/kart_status.h"
 +#include "kart_runtime/native_fs.h"
 +
 +namespace Core::NativeFs {
@@ -6515,6 +6560,8 @@ index 0000000000..083756d7dd
 +        static const char* watch = std::getenv("KARTRECOMP_FS_LOG");
 +        if (watch && *watch && path.find(watch) != std::string::npos)
 +            LOG_INFO(Core_ARM, "native fs: open {} -> {}", path, f ? "found" : "missing");
++        if (f && path.size() > 24 && path.compare(0, 7, "Course/") == 0 && path.compare(path.size() - 17, 17, "/course_model.szs") == 0)
++            KartStatus::CourseLoaded(path.substr(7, path.size() - 7 - 17)); // for the launcher (Discord presence)
 +        if (!f) return -1;
 +        std::scoped_lock lk{lock};
 +        open[next] = std::move(f);

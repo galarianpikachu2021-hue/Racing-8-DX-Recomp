@@ -4,6 +4,7 @@
 #include <QMainWindow>
 #include <QProcess>
 
+#include "discord_presence.h"
 #include "game_package.h"
 #include <atomic>
 #include <functional>
@@ -96,6 +97,14 @@ private:
     QComboBox* native_res_combo = nullptr;
     QComboBox* pin_combo = nullptr;
     QComboBox* audio_combo = nullptr;
+    QCheckBox* discord_check = nullptr;
+    QLineEdit* discord_id_edit = nullptr;
+    DiscordPresence* discord = nullptr;
+    QTimer* status_timer = nullptr;
+    QString status_file;
+    int status_seq = -1;
+    qint64 game_started = 0;
+    void pollGameStatus();
     QComboBox* language_combo = nullptr;
     QPushButton* play_button = nullptr;
     QPushButton* stop_button = nullptr;

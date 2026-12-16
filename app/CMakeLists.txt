@@ -11,13 +11,15 @@ qt_standard_project_setup()
 add_library(kartrecomp_build STATIC src/unit_split.cpp src/unit_split.h src/build_runner.cpp src/build_runner.h
     src/nsp_info.cpp src/nsp_info.h src/keys_check.cpp src/keys_check.h src/setup_validate.cpp src/setup_validate.h src/setup_paths.cpp src/setup_paths.h src/storage.cpp src/storage.h src/zip_archive.cpp src/zip_archive.h src/verify_build.cpp src/verify_build.h src/game_package.cpp src/game_package.h src/ini_file.cpp src/ini_file.h src/setup_pipeline.cpp src/setup_pipeline.h src/mii_db.cpp src/mii_db.h src/menu_merge.cpp src/menu_merge.h src/aspect_ui.cpp src/aspect_ui.h src/update_logic.cpp src/update_logic.h src/emu_import.cpp src/emu_import.h src/settings_storage.cpp src/settings_storage.h
     src/mod_addon.cpp src/mod_addon.h src/text_merge.cpp src/text_merge.h src/ctgp_convert.cpp src/ctgp_convert.h
-    src/ctgp_tables.cpp src/ctgp_tables.h src/ctgp_ceremony.cpp src/ctgp_ceremony.h)
+    src/ctgp_tables.cpp src/ctgp_tables.h src/ctgp_ceremony.cpp src/ctgp_ceremony.h src/game_status.cpp src/game_status.h)
 find_package(ZLIB REQUIRED)
 target_link_libraries(kartrecomp_build PUBLIC Qt6::Core ZLIB::ZLIB)
 target_include_directories(kartrecomp_build PUBLIC src)
 
 qt_add_executable(kartrecomp
     src/main.cpp
+    src/discord_presence.cpp
+    src/discord_presence.h
     src/ini_file.h
     src/game_package.h
     src/main_window.cpp
@@ -65,7 +67,7 @@ endif()
 qt_add_resources(kartrecomp "kartrecomp_icon" PREFIX "/" BASE "${CMAKE_CURRENT_SOURCE_DIR}/../packaging" FILES "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/kartrecomp.png")
 # The launcher's own release tag, for the updater's order (a beta build says "BETA-0.2.5-7"; a release "v0.2.5").
 set(KARTRECOMP_RELEASE_TAG "v0.2.8" CACHE STRING "Release tag this build belongs to (v0.2.8, BETA-0.2.8-1; the updater compares it with the release tags)")
-target_compile_definitions(kartrecomp PRIVATE PROJECT_VERSION_STRING="${PROJECT_VERSION}" PROJECT_RELEASE_TAG="${KARTRECOMP_RELEASE_TAG}")
+target_compile_definitions(kartrecomp PRIVATE PROJECT_VERSION_STRING="${PROJECT_VERSION}" PROJECT_RELEASE_TAG="${KARTRECOMP_RELEASE_TAG}" KARTRECOMP_DISCORD_APP_ID="${KARTRECOMP_DISCORD_APP_ID}")
 set_target_properties(kartrecomp PROPERTIES WIN32_EXECUTABLE ON)
 if (WIN32)
     target_sources(kartrecomp PRIVATE kartrecomp.rc) # the .exe icon

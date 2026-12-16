@@ -47,3 +47,8 @@ target_compile_definitions(test_hdr_settings PRIVATE PROJECT_VERSION_STRING="${P
 target_link_libraries(test_hdr_settings PRIVATE Qt6::Widgets Qt6::Network Qt6::Test kartrecomp_build)
 add_test(NAME hdr_settings COMMAND test_hdr_settings)
 set_tests_properties(hdr_settings PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+# Discord Rich Presence (needs Qt Network for the local socket).
+add_executable(test_discord test_discord.cpp ../app/src/discord_presence.cpp ../app/src/discord_presence.h)
+target_include_directories(test_discord PRIVATE ../app/src)
+target_link_libraries(test_discord PRIVATE kartrecomp_build Qt6::Network Qt6::Test)
+add_test(NAME discord COMMAND test_discord)

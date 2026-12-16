@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "main_window.h"
+#ifndef KARTRECOMP_DISCORD_APP_ID
+#define KARTRECOMP_DISCORD_APP_ID ""
+#endif
+#include "game_status.h"
 #include "setup_validate.h"
 
 #include <algorithm>
@@ -38,6 +42,7 @@
 #include <QFormLayout>
 #include <QInputDialog>
 #include <QHBoxLayout>
+#include <QDateTime>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
@@ -219,6 +224,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         storage_page->setLocked(running || setup_page->isBuilding());
         refreshMods();
         if (!running) {
+            status_timer->stop();
+            discord->clear();
+            QFile::remove(status_file);
             refreshControllers();
             loadSettings();
             loadOverlay();
@@ -239,6 +247,19 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         appendLog(summary + QLatin1Char('\n'));
         status_label->setText(summary);
     });
+}
+
+// The engine's status file (the course being raced) -> Discord presence.
+void MainWindow::pollGameStatus() {
+    if (game.state() == QProcess::NotRunning) return;
+    GameStatus::State state;
+    if (QFile f(status_file); f.open(QIODevice::ReadOnly)) state = GameStatus::Parse(f.readAll());
+    if (!discord_check->isChecked()) return;
+    discord->setApplicationId(discord_id_edit->text());
+    if (state.valid && state.seq == status_seq && discord->connected()) return; // nothing new
+    if (state.valid) status_seq = state.seq;
+    else state.valid = true; // no file yet: the title screen / menus
+    discord->update(state, game_started);
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
@@ -319,6 +340,29 @@ QWidget* MainWindow::buildPlayTab() {
     audio_combo->setCurrentIndex(QSettings().value(QStringLiteral("audio_surround"), false).toBool() ? 1 : 0);
     connect(audio_combo, &QComboBox::currentIndexChanged, this, [](int index) { QSettings().setValue(QStringLiteral("audio_surround"), index == 1); });
     form->addRow(tr("Audio:"), audio_combo);
+
+    // Discord Rich Presence: shows the course being raced. It talks only to the Discord app on this computer.
+    discord = new DiscordPresence(this);
+    discord_check = new QCheckBox(tr("Show what I'm playing on Discord"));
+    discord_check->setToolTip(tr("Discord Rich Presence: your Discord status shows the course you race on and for how long. The launcher talks "
+                                 "only to the Discord app running on this computer."));
+    discord_check->setChecked(QSettings().value(QStringLiteral("discord_presence"), false).toBool());
+    discord_id_edit = new QLineEdit(QSettings().value(QStringLiteral("discord_app_id"), QStringLiteral(KARTRECOMP_DISCORD_APP_ID)).toString());
+    discord_id_edit->setPlaceholderText(tr("Discord application ID (from discord.com/developers)"));
+    discord_id_edit->setToolTip(tr("The application whose name Discord shows (\"Playing ...\"). Create one at discord.com/developers/applications, "
+                                   "upload a picture named kartrecomp under Rich Presence > Art Assets, and paste its Application ID here."));
+    discord_id_edit->setVisible(discord_check->isChecked());
+    connect(discord_check, &QCheckBox::toggled, this, [this](bool on) {
+        QSettings().setValue(QStringLiteral("discord_presence"), on);
+        discord_id_edit->setVisible(on);
+        if (!on) discord->clear();
+    });
+    connect(discord_id_edit, &QLineEdit::editingFinished, this, [this] { QSettings().setValue(QStringLiteral("discord_app_id"), discord_id_edit->text().trimmed()); });
+    form->addRow(discord_check);
+    form->addRow(tr("Discord ID:"), discord_id_edit);
+    status_timer = new QTimer(this);
+    status_timer->setInterval(2000);
+    connect(status_timer, &QTimer::timeout, this, &MainWindow::pollGameStatus);
 
     auto* ingame_note = new QLabel(tr("In game, F10 (or L3 + R3 on a controller) opens the settings menu; it shares its settings with "
                                       "this launcher."));
@@ -698,6 +742,7 @@ QProcessEnvironment MainWindow::launchEnvironment() const {
 #endif
     if (audio_combo && audio_combo->currentIndex() == 1) env.insert(QStringLiteral("KARTRECOMP_AUDIO_CHANNELS"), QStringLiteral("6"));
     if (multiplayer_page) multiplayer_page->apply(env);
+    env.insert(QStringLiteral("KARTRECOMP_STATUS_FILE"), QDir(QFileInfo(package.configFile()).absolutePath()).filePath(QStringLiteral("status.json")));
     if (nvn_capture_check->isChecked()) {
         env.insert(QStringLiteral("KARTRECOMP_NVN_TRACE"), QStringLiteral("1"));
         env.insert(QStringLiteral("KARTRECOMP_NVN_CAPTURE"), QStringLiteral("every=1800,frames=2"));
@@ -787,8 +832,14 @@ void MainWindow::launch() {
     auto env = launchEnvironment();
     game.setProcessEnvironment(env);
     game.setProcessChannelMode(QProcess::MergedChannels);
+    status_file = env.value(QStringLiteral("KARTRECOMP_STATUS_FILE"));
+    QFile::remove(status_file);
+    status_seq = -1;
+    game_started = QDateTime::currentSecsSinceEpoch();
     game.start(package.executable(), package.launchArguments(force_fullscreen || (window_combo && window_combo->currentIndex() > 0)));
     status_label->setText(tr("Running…"));
+    status_timer->start();
+    QTimer::singleShot(0, this, &MainWindow::pollGameStatus);
 }
 
 
