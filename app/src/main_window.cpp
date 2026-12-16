@@ -907,10 +907,14 @@ void MainWindow::syncMorePlugin() {
     if (!MoreCups::WriteNamesMod(QDir(mods).filePath(QStringLiteral("CTGP DX Cups")), QDir(mods).filePath(QStringLiteral("More GP names")),
                                  on ? MoreCups::CupNames(settings) : QMap<int, QString>(), &error))
         QMessageBox::warning(this, tr("Grand Prix names"), error);
-    // the folders made above belong to the plugin: the Mods list leaves them out
+    // the folders made above belong to the plugin: the Mods list leaves them out, and they are always on while it is (an older launcher's
+    // "CTGP needs every other mod off" question switched them off with the user's own mods)
+    const QStringList enabled_dirs = ModAddon::EnabledModDirs(root);
     for (const QString& name : QDir(mods).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
-        if (name.startsWith(QLatin1String("More track - ")) || name == QLatin1String("More GP names") || name == QFileInfo(icons_mod).fileName())
+        if (name.startsWith(QLatin1String("More track - ")) || name == QLatin1String("More GP names") || name == QFileInfo(icons_mod).fileName()) {
             Plugin::MarkMade(QDir(mods).filePath(name), QStringLiteral("more-than-ctgp"));
+            if (on && !enabled_dirs.contains(QDir(mods).filePath(name))) ModAddon::SetModEnabled(root, name, true, nullptr);
+        }
 }
 
 void MainWindow::launch() {
@@ -1671,6 +1675,13 @@ void MainWindow::refreshPluginTabs() {
                 tf.seek(0);
                 const QMap<QString, QString> names = MoreCups::CourseNames(QString::fromUtf8(tf.readAll()), messages);
                 page->setTrackModSource(QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/tracks")), folders, names);
+                const auto ctgp = ModAddon::CtgpState(root);
+                page->setNotice(ctgp == ModAddon::State::Enabled ? QString()
+                                : ctgp == ModAddon::State::NotImported
+                                    ? tr("CTGP DX is not added (Mods tab → Convert CTGP DX zip…). Your Grand Prix cups and extra tracks are added onto "
+                                         "CTGP DX's cup lines, so they need it.")
+                                    : tr("CTGP DX is turned off (Mods tab). Your Grand Prix cups and extra tracks are added onto CTGP DX's cup lines, "
+                                         "so they only appear with CTGP DX on. Tracks set to \"Replace the original\" work either way."));
             }
             page->setLocked(game.state() != QProcess::NotRunning);
             plugin_tabs << scrolled(page);
@@ -1899,7 +1910,8 @@ bool MainWindow::resolveCtgpConflict(bool ctgp_wanted, bool other_wanted) {
     QStringList others;
     for (const auto& m : ModAddon::ListMods(root)) {
         // The high-resolution models only replace character and kart models: nothing CTGP's cups rely on.
-        if (m.enabled && !IsHiResMod(m.name)) others << m.name;
+        // Plugins and the folders they make (More than CTGP's tracks, names, icons) are built for CTGP: never turned off here.
+        if (m.enabled && !IsHiResMod(m.name) && !Plugin::IsPluginMade(m.path)) others << m.name;
     }
     if (!ctgp_on || (others.isEmpty() && !other_wanted)) return true;
     if (ctgp_wanted) {

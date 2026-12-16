@@ -62,6 +62,11 @@ PluginTab::PluginTab(const QString& plugin_id, const QString& plugin_dir, const 
     : QWidget(parent), id(plugin_id), dir(plugin_dir), config(config_dir), tab_title(tab.value(QLatin1String("title")).toString()) {
     settings = Plugin::LoadSettings(config, id);
     auto* layout = new QVBoxLayout(this);
+    notice = new QLabel;
+    notice->setWordWrap(true);
+    notice->setStyleSheet(QStringLiteral("QLabel { background: #fff3cd; color: #5a4300; border: 1px solid #e0c060; border-radius: 4px; padding: 8px; }"));
+    notice->hide();
+    layout->addWidget(notice);
     body = new QWidget;
     auto* form = new QFormLayout(body);
     for (const QJsonValue& v : tab.value(QLatin1String("widgets")).toArray()) {
@@ -77,6 +82,11 @@ PluginTab::PluginTab(const QString& plugin_id, const QString& plugin_dir, const 
 }
 
 void PluginTab::setLocked(bool locked) { body->setEnabled(!locked); }
+
+void PluginTab::setNotice(const QString& text) {
+    notice->setText(text);
+    notice->setVisible(!text.isEmpty());
+}
 
 void PluginTab::set(const QString& key, const QJsonValue& value) {
     settings.insert(key, value);

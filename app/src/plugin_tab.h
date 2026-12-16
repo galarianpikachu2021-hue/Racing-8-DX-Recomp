@@ -16,6 +16,8 @@ public:
     /// `course_names`: folder -> name shown to the player ("Cnsw_31" -> "Vanilla Lake"), from MoreCups::CourseNames.
     void setTrackModSource(const QString& tracks_dir, const QStringList& course_folders, const QMap<QString, QString>& course_names = {});
     QString title() const { return tab_title; }
+    /// A warning shown at the top of the tab (empty = none), e.g. that a mod the plugin needs is off.
+    void setNotice(const QString& text);
     void setLocked(bool locked);
     /// The current settings (also saved at every change).
     QJsonObject values() const { return settings; }
@@ -37,6 +39,7 @@ private:
     QString tab_title;
     QJsonObject settings;
     QWidget* body = nullptr;
+    class QLabel* notice = nullptr;
     class QTableWidget* track_table = nullptr;
     class QLabel* track_empty = nullptr;
     QMap<QString, QString> course_names;
