@@ -268,7 +268,11 @@ void PluginTab::setTrackModSource(const QString& dir_, const QStringList& folder
     fillTrackMods();
 }
 
-// The track mods, like the Mods tab: a list with on/off boxes, and the chosen track's settings beside it.
+// The track mods: one row each, name on the left, its settings on the right (all visible at once).
+namespace {
+enum TrackColumn { kTrackName, kTrackCourse, kTrackMode, kTrackGp, kTrackSlot, kTrackColumns };
+}
+
 QWidget* PluginTab::buildTrackMods() {
     auto* box = new QGroupBox(tr("Custom tracks"));
     auto* l = new QVBoxLayout(box);
@@ -276,37 +280,25 @@ QWidget* PluginTab::buildTrackMods() {
                                "every four extra tracks make one of your Grand Prix cups below. The game's and CTGP's own tracks are never changed."));
     note->setWordWrap(true);
     l->addWidget(note);
-    track_list = new QListWidget;
-    track_list->setMinimumHeight(220);
-    track_list->setSpacing(2);
-    track_panel = new QWidget;
-    track_panel->setMinimumWidth(300);
-    auto* side = new QVBoxLayout(track_panel);
-    track_title = new QLabel;
-    track_title->setWordWrap(true);
-    track_title->setTextFormat(Qt::RichText);
-    track_info = new QLabel;
-    track_info->setWordWrap(true);
-    track_info->setTextFormat(Qt::RichText);
-    track_mode = new QComboBox;
-    track_mode->addItems({tr("Extra track (keep the original)"), tr("Replace the original course")});
-    track_gp = new QComboBox;
-    track_gp->addItem(tr("Auto"));
-    for (int i = 1; i <= MoreCups::kCustomCups; ++i) track_gp->addItem(QStringLiteral("Custom GP %1").arg(i));
-    track_slot = new QComboBox;
-    track_slot->addItems({tr("Auto"), tr("Track 1"), tr("Track 2"), tr("Track 3"), tr("Track 4")});
-    auto* form = new QFormLayout;
-    form->addRow(tr("Use as"), track_mode);
-    form->addRow(tr("Grand Prix"), track_gp);
-    form->addRow(tr("Place"), track_slot);
-    side->addWidget(track_title);
-    side->addWidget(track_info);
-    side->addLayout(form);
-    side->addStretch();
-    auto* middle = new QHBoxLayout;
-    middle->addWidget(track_list, 3);
-    middle->addWidget(track_panel, 2);
-    l->addLayout(middle);
+    track_table = new QTableWidget(0, kTrackColumns);
+    track_table->setHorizontalHeaderLabels({tr("Track"), tr("Made for"), tr("Use as"), tr("Grand Prix"), tr("Place")});
+    track_table->verticalHeader()->hide();
+    track_table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    track_table->setSelectionMode(QAbstractItemView::SingleSelection);
+    track_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    track_table->setMinimumHeight(220);
+    auto* header = track_table->horizontalHeader();
+    header->setSectionResizeMode(kTrackName, QHeaderView::Stretch);
+    header->setSectionResizeMode(kTrackCourse, QHeaderView::ResizeToContents);
+    for (int c : {kTrackMode, kTrackGp, kTrackSlot}) header->setSectionResizeMode(c, QHeaderView::Fixed);
+    header->resizeSection(kTrackMode, 210);
+    header->resizeSection(kTrackGp, 150);
+    header->resizeSection(kTrackSlot, 130);
+    track_table->verticalHeader()->setDefaultSectionSize(34);
+    track_empty = new QLabel;
+    track_empty->setWordWrap(true);
+    l->addWidget(track_table);
+    l->addWidget(track_empty);
     auto* row = new QHBoxLayout;
     auto* add = new QPushButton(tr("Add track…"));
     add->setToolTip(tr("Choose one or more track mod zips (mods that change one course)."));
@@ -315,18 +307,10 @@ QWidget* PluginTab::buildTrackMods() {
     row->addStretch();
     row->addWidget(remove);
     l->addLayout(row);
-    connect(track_list, &QListWidget::currentRowChanged, this, [this] { showTrack(); });
-    connect(track_list, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) {
-        const QString slug = item->data(Qt::UserRole).toString();
-        const bool on = item->checkState() == Qt::Checked;
-        if (settings.value(QStringLiteral("track_mods")).toObject().value(slug).toObject().value(QStringLiteral("on")).toBool(true) != on)
-            storeTrack(QStringLiteral("on"), on);
+    connect(track_table, &QTableWidget::itemChanged, this, [this](QTableWidgetItem* item) {
+        if (item->column() != kTrackName) return;
+        storeTrack(item->data(Qt::UserRole).toString(), QStringLiteral("on"), item->checkState() == Qt::Checked);
     });
-    connect(track_mode, &QComboBox::currentIndexChanged, this,
-            [this](int i) { storeTrack(QStringLiteral("mode"), i == 1 ? QStringLiteral("replace") : QStringLiteral("extra")); });
-    connect(track_gp, &QComboBox::currentIndexChanged, this,
-            [this](int i) { storeTrack(QStringLiteral("cup"), i == 0 ? QString() : track_gp->itemText(i)); });
-    connect(track_slot, &QComboBox::currentIndexChanged, this, [this](int i) { storeTrack(QStringLiteral("slot"), i); });
     connect(add, &QPushButton::clicked, this, [this] {
         if (tracks_dir.isEmpty()) {
             QMessageBox::information(this, tr("Custom tracks"), tr("Add CTGP DX first (Mods tab): the custom tracks are built on its course table."));
@@ -348,11 +332,11 @@ QWidget* PluginTab::buildTrackMods() {
         emit changed();
     });
     connect(remove, &QPushButton::clicked, this, [this] {
-        QListWidgetItem* item = track_list->currentItem();
+        const int r = track_table->currentRow();
+        QTableWidgetItem* item = r < 0 ? nullptr : track_table->item(r, kTrackName);
         if (!item) return;
         const QString slug = item->data(Qt::UserRole).toString();
-        if (QMessageBox::question(this, tr("Remove track"), tr("Remove %1 from your custom tracks?").arg(item->text().section(QLatin1Char('\n'), 0, 0))) != QMessageBox::Yes)
-            return;
+        if (QMessageBox::question(this, tr("Remove track"), tr("Remove %1 from your custom tracks?").arg(item->text())) != QMessageBox::Yes) return;
         TrackMod::Remove(tracks_dir, slug);
         QJsonObject mods = settings.value(QStringLiteral("track_mods")).toObject();
         mods.remove(slug);
@@ -362,91 +346,83 @@ QWidget* PluginTab::buildTrackMods() {
     return box;
 }
 
-QString PluginTab::trackStatus(const QString& slug) const {
-    const QJsonObject o = settings.value(QStringLiteral("track_mods")).toObject().value(slug).toObject();
-    if (!o.value(QStringLiteral("on")).toBool(true)) return tr("off");
-    const QList<TrackMod::Imported> list = TrackMod::List(tracks_dir);
-    if (o.value(QStringLiteral("mode")).toString() == QLatin1String("replace")) {
-        for (const auto& t : list)
-            if (t.slug == slug) return tr("replaces %1").arg(course_names.value(t.folder, t.folder));
-    }
-    const auto placed = MoreCups::Place(settings, list);
-    const QList<int> playable = MoreCups::PlayableCups(placed);
-    for (const auto& p : placed) {
-        if (p.slug != slug) continue;
-        if (p.gp <= 0) return tr("extra track, no free place (all 8 Grand Prix are full)");
-        const QString where = tr("Custom GP %1, track %2").arg(p.gp).arg(p.slot);
-        if (playable.contains(p.gp)) return tr("extra track in %1").arg(where);
-        const auto in_gp = std::count_if(placed.begin(), placed.end(), [&](const auto& q) { return q.gp == p.gp; });
-        return tr("extra track in %1 (waiting: that Grand Prix has %2 of 4 tracks)").arg(where).arg(in_gp);
-    }
-    return tr("extra track");
-}
-
-void PluginTab::storeTrack(const QString& key, const QJsonValue& v) {
-    QListWidgetItem* item = track_list ? track_list->currentItem() : nullptr;
-    if (!item) return;
-    const QString slug = item->data(Qt::UserRole).toString();
+void PluginTab::storeTrack(const QString& slug, const QString& key, const QJsonValue& v) {
     QJsonObject mods = settings.value(QStringLiteral("track_mods")).toObject();
     QJsonObject o = mods.value(slug).toObject();
-    if (o.value(key) == v) return;
+    if (o.contains(key) && o.value(key) == v) return;
     o.insert(key, v);
     mods.insert(slug, o);
     set(QStringLiteral("track_mods"), mods);
-    // every track's line can change (Auto places move)
-    const QSignalBlocker block(track_list);
-    for (int i = 0; i < track_list->count(); ++i) {
-        QListWidgetItem* it = track_list->item(i);
-        it->setText(it->text().section(QLatin1Char('\n'), 0, 0) + QStringLiteral("\n    ") + trackStatus(it->data(Qt::UserRole).toString()));
-    }
-    showTrack();
+    updateAutoTexts();
 }
 
-void PluginTab::showTrack() {
-    if (!track_list) return;
-    QListWidgetItem* item = track_list->currentItem();
-    track_panel->setEnabled(item != nullptr);
-    const QSignalBlocker b1(track_mode), b2(track_gp), b3(track_slot);
-    if (!item) {
-        track_title->setText(QStringLiteral("<b>%1</b>").arg(tracks_dir.isEmpty() ? tr("Add CTGP DX first") : tr("No custom tracks yet")));
-        track_info->setText(tracks_dir.isEmpty() ? tr("The custom tracks are built on CTGP DX's course table: add CTGP DX on the Mods tab.")
-                                                 : tr("Press <b>Add track…</b> and choose track mod zips (mods that change one course)."));
-        return;
+// "Auto" says where the track went ("Auto (GP 1)", "Auto (track 2)"); GP and place mean nothing for a replacement or a track that is off.
+void PluginTab::updateAutoTexts() {
+    if (!track_table) return;
+    const auto placed = MoreCups::Place(settings, TrackMod::List(tracks_dir));
+    const QList<int> playable = MoreCups::PlayableCups(placed);
+    for (int r = 0; r < track_table->rowCount(); ++r) {
+        const QString slug = track_table->item(r, kTrackName)->data(Qt::UserRole).toString();
+        const QJsonObject o = settings.value(QStringLiteral("track_mods")).toObject().value(slug).toObject();
+        const bool extra = o.value(QStringLiteral("mode")).toString() != QLatin1String("replace") && o.value(QStringLiteral("on")).toBool(true);
+        int gp = 0, slot = 0;
+        for (const auto& p : placed)
+            if (p.slug == slug) gp = p.gp, slot = p.slot;
+        auto* gp_box = qobject_cast<QComboBox*>(track_table->cellWidget(r, kTrackGp));
+        auto* slot_box = qobject_cast<QComboBox*>(track_table->cellWidget(r, kTrackSlot));
+        if (!gp_box || !slot_box) continue;
+        gp_box->setEnabled(extra);
+        slot_box->setEnabled(extra);
+        gp_box->setItemText(0, extra && gp > 0 ? tr("Auto (GP %1)").arg(gp) : tr("Auto"));
+        slot_box->setItemText(0, extra && slot > 0 ? tr("Auto (track %1)").arg(slot) : tr("Auto"));
+        const QString tip = !extra ? QString()
+                            : gp <= 0 ? tr("No free place: all 8 Grand Prix cups are full.")
+                            : playable.contains(gp) ? tr("Raced in Custom GP %1, track %2.").arg(gp).arg(slot)
+                                                    : tr("Custom GP %1 needs 4 tracks before it can be raced.").arg(gp);
+        gp_box->setToolTip(tip);
+        slot_box->setToolTip(tip);
     }
-    const QString slug = item->data(Qt::UserRole).toString();
-    const QJsonObject o = settings.value(QStringLiteral("track_mods")).toObject().value(slug).toObject();
-    QString folder;
-    for (const auto& t : TrackMod::List(tracks_dir))
-        if (t.slug == slug) folder = t.folder;
-    track_title->setText(QStringLiteral("<span style='font-size:large'><b>%1</b></span>").arg(item->text().section(QLatin1Char('\n'), 0, 0).toHtmlEscaped()));
-    const QString course = course_names.value(folder);
-    track_info->setText(tr("Made for: <b>%1</b>").arg((course.isEmpty() ? folder : tr("%1 (%2)").arg(course, folder)).toHtmlEscaped()) + QStringLiteral("<br>") +
-                        tr("Now: %1").arg(trackStatus(slug).toHtmlEscaped()));
-    const bool replace = o.value(QStringLiteral("mode")).toString() == QLatin1String("replace");
-    track_mode->setCurrentIndex(replace ? 1 : 0);
-    track_gp->setCurrentIndex(std::max(0, static_cast<int>(track_gp->findText(o.value(QStringLiteral("cup")).toString()))));
-    track_slot->setCurrentIndex(std::clamp(o.value(QStringLiteral("slot")).toInt(0), 0, 4));
-    track_gp->setEnabled(!replace);
-    track_slot->setEnabled(!replace);
 }
 
 void PluginTab::fillTrackMods() {
-    if (!track_list) return;
-    const QString keep = track_list->currentItem() ? track_list->currentItem()->data(Qt::UserRole).toString() : QString();
-    {
-        const QSignalBlocker block(track_list);
-        track_list->clear();
-        if (!tracks_dir.isEmpty()) {
-            for (const TrackMod::Imported& t : TrackMod::List(tracks_dir)) {
-                auto* item = new QListWidgetItem(MoreCups::PrettyName(t.name) + QStringLiteral("\n    ") + trackStatus(t.slug));
-                item->setData(Qt::UserRole, t.slug);
-                item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-                item->setCheckState(settings.value(QStringLiteral("track_mods")).toObject().value(t.slug).toObject().value(QStringLiteral("on")).toBool(true)
-                                        ? Qt::Checked : Qt::Unchecked);
-                track_list->addItem(item);
-                if (t.slug == keep || track_list->count() == 1) track_list->setCurrentItem(item);
-            }
-        }
+    if (!track_table) return;
+    const QSignalBlocker block(track_table);
+    track_table->setRowCount(0);
+    const QList<TrackMod::Imported> list = tracks_dir.isEmpty() ? QList<TrackMod::Imported>() : TrackMod::List(tracks_dir);
+    track_empty->setVisible(list.isEmpty());
+    track_empty->setText(tracks_dir.isEmpty() ? tr("Add CTGP DX first (Mods tab): the custom tracks are built on its course table.")
+                                              : tr("No custom tracks yet: press <b>Add track…</b> and choose track mod zips."));
+    track_table->setRowCount(static_cast<int>(list.size()));
+    int r = 0;
+    for (const TrackMod::Imported& t : list) {
+        const QString slug = t.slug;
+        const QJsonObject o = settings.value(QStringLiteral("track_mods")).toObject().value(slug).toObject();
+        auto* name = new QTableWidgetItem(MoreCups::PrettyName(t.name));
+        name->setData(Qt::UserRole, slug);
+        name->setFlags((name->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsEditable);
+        name->setCheckState(o.value(QStringLiteral("on")).toBool(true) ? Qt::Checked : Qt::Unchecked);
+        track_table->setItem(r, kTrackName, name);
+        auto* course = new QTableWidgetItem(course_names.value(t.folder, t.folder));
+        course->setToolTip(t.folder);
+        track_table->setItem(r, kTrackCourse, course);
+        auto* mode = new QComboBox;
+        mode->addItems({tr("Extra track"), tr("Replace the original")});
+        mode->setCurrentIndex(o.value(QStringLiteral("mode")).toString() == QLatin1String("replace") ? 1 : 0);
+        connect(mode, &QComboBox::currentIndexChanged, this,
+                [this, slug](int i) { storeTrack(slug, QStringLiteral("mode"), i == 1 ? QStringLiteral("replace") : QStringLiteral("extra")); });
+        track_table->setCellWidget(r, kTrackMode, mode);
+        auto* gp = new QComboBox;
+        gp->addItem(tr("Auto"));
+        for (int i = 1; i <= MoreCups::kCustomCups; ++i) gp->addItem(QStringLiteral("Custom GP %1").arg(i));
+        gp->setCurrentIndex(std::max(0, static_cast<int>(gp->findText(o.value(QStringLiteral("cup")).toString()))));
+        connect(gp, &QComboBox::currentIndexChanged, this, [this, slug, gp](int i) { storeTrack(slug, QStringLiteral("cup"), i == 0 ? QString() : gp->itemText(i)); });
+        track_table->setCellWidget(r, kTrackGp, gp);
+        auto* slot = new QComboBox;
+        slot->addItems({tr("Auto"), tr("Track 1"), tr("Track 2"), tr("Track 3"), tr("Track 4")});
+        slot->setCurrentIndex(std::clamp(o.value(QStringLiteral("slot")).toInt(0), 0, 4));
+        connect(slot, &QComboBox::currentIndexChanged, this, [this, slug](int i) { storeTrack(slug, QStringLiteral("slot"), i); });
+        track_table->setCellWidget(r, kTrackSlot, slot);
+        ++r;
     }
-    showTrack();
+    updateAutoTexts();
 }

@@ -29,22 +29,16 @@ private:
     QWidget* buildTable(const QJsonObject& w);
     QWidget* buildTrackMods();
     void fillTrackMods();
-    void showTrack();
-    void storeTrack(const QString& key, const QJsonValue& value);
-    QString trackStatus(const QString& slug) const;
+    void storeTrack(const QString& slug, const QString& key, const QJsonValue& value);
+    void updateAutoTexts();
     QWidget* cellEditor(const QString& table_key, const QString& row_id, const QJsonObject& column);
 
     QString id, dir, config;
     QString tab_title;
     QJsonObject settings;
     QWidget* body = nullptr;
-    class QListWidget* track_list = nullptr;
-    class QLabel* track_title = nullptr;
-    class QLabel* track_info = nullptr;
-    class QComboBox* track_mode = nullptr;
-    class QComboBox* track_gp = nullptr;
-    class QComboBox* track_slot = nullptr;
-    QWidget* track_panel = nullptr;
+    class QTableWidget* track_table = nullptr;
+    class QLabel* track_empty = nullptr;
     QMap<QString, QString> course_names;
     QString tracks_dir;
     QStringList course_folders;
