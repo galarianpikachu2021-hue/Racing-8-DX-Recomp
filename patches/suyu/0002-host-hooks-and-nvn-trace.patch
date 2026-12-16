@@ -3559,10 +3559,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..65249fe26e
+index 0000000000..aa68dc3251
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,1927 @@
+@@ -0,0 +1,2038 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/ctgp_dx.h"
 +
@@ -3678,6 +3678,91 @@ index 0000000000..65249fe26e
 +    return true;
 +}
 +
++/// Extra cups from a plugin (KARTRECOMP_CTGP_EXTRA_TABLES, written by the launcher, see docs/MORE_THAN_CTGP.md): lines
++/// "cup+ label=<n> icon=<name> courses=<id>,..." append a cup (id = next free, placed on the cup screen's two rows in turn), and
++/// "course+ <folder> <picture> key=value..." append a course (id = next free). Existing tables are never changed.
++int LoadExtraTables(const std::string& path) {
++    std::ifstream in(path);
++    if (!in || g_courses.empty()) return 0;
++    int added = 0;
++    for (std::string line; std::getline(in, line);) {
++        if (line.empty() || line[0] == '#') continue;
++        std::istringstream ls(line);
++        std::string kind;
++        ls >> kind;
++        if (kind == "course+") {
++            Course c;
++            c.id = static_cast<int>(g_courses.size());
++            ls >> c.folder >> c.picture;
++            for (std::string t; ls >> t;) {
++                c.index = IntField(t, "index", c.index);
++                c.base = IntField(t, "base", c.base);
++                c.name = IntField(t, "name", c.name);
++                c.platform = IntField(t, "platform", c.platform);
++                c.slot = IntField(t, "slot", c.slot);
++                c.author = IntField(t, "author", c.author);
++                c.bgm = IntField(t, "bgm", c.bgm);
++                c.flag = IntField(t, "flag", c.flag);
++                if (t.rfind("files=", 0) == 0) c.files = t.substr(6);
++            }
++            if (c.index < 0) c.index = c.id - 1;
++            c.plugin = true;
++            g_courses.push_back(std::move(c));
++        } else if (kind == "cupset") {
++            // "cupset <id> [label=<n>] [courses=<id>,<id>,<id>,<id>]": an existing cup gets its own name and/or other tracks (four, all known)
++            int id = -1, label = -1;
++            ls >> id;
++            std::vector<int> ids;
++            for (std::string t; ls >> t;) {
++                if (t.rfind("label=", 0) == 0) label = std::atoi(t.c_str() + 6);
++                else if (t.rfind("courses=", 0) == 0) {
++                    std::istringstream cs(t.substr(8));
++                    for (std::string v; std::getline(cs, v, ',');) ids.push_back(std::atoi(v.c_str()));
++                }
++            }
++            bool ok = ids.size() == 4;
++            for (int v : ids) ok = ok && v >= 0 && v < static_cast<int>(g_courses.size());
++            for (Cup& c : g_cups) {
++                if (c.id != id) continue;
++                if (label > 0) c.label = label;
++                if (ok) {
++                    c.courses = ids;
++                    for (size_t i = 0; i < 4; ++i) {
++                        g_courses[static_cast<size_t>(ids[i])].cup = id;
++                        g_courses[static_cast<size_t>(ids[i])].slot = static_cast<int>(i);
++                    }
++                }
++            }
++        } else if (kind == "cup+") {
++            Cup c;
++            int next = 0;
++            for (const Cup& e : g_cups) next = std::max(next, e.id + 1);
++            c.id = next;
++            for (std::string t; ls >> t;) {
++                if (t.rfind("label=", 0) == 0) c.label = std::atoi(t.c_str() + 6);
++                else if (t.rfind("icon=", 0) == 0) c.icon = t.substr(5);
++                else if (t.rfind("courses=", 0) == 0) {
++                    std::istringstream cs(t.substr(8));
++                    for (std::string id; std::getline(cs, id, ',');) {
++                        const int v = std::atoi(id.c_str());
++                        if (v >= 0 && v < static_cast<int>(g_courses.size())) c.courses.push_back(v);
++                    }
++                }
++            }
++            if (c.courses.size() != 4) continue; // a Grand Prix needs four tracks
++            for (size_t i = 0; i < 4; ++i) {
++                g_courses[static_cast<size_t>(c.courses[i])].cup = c.id;
++                g_courses[static_cast<size_t>(c.courses[i])].slot = static_cast<int>(i);
++            }
++            (g_row_top.size() <= g_row_bottom.size() ? g_row_top : g_row_bottom).push_back(c.id);
++            g_cups.push_back(std::move(c));
++            ++added;
++        }
++    }
++    if (g_row_top.size() > g_row_bottom.size() && !g_row_top.empty()) g_row_bottom.push_back(g_row_top.back()); // the rows must match in length
++    return added;
++}
++
 +/// Guest memory for strings and tables the game reads (course names, the extended name table): pages mapped into the game
 +/// process once, then a bump allocator. Never freed (lives as long as the game).
 +struct GuestArena {
@@ -3790,6 +3875,7 @@ index 0000000000..65249fe26e
 +
 +std::mutex g_state_lock;
 +std::map<std::string, u64> g_strings; ///< guest copies of names (built once each)
++Core::System* g_install_system = nullptr; ///< for the file layer (PluginTrackPath)
 +u64 g_singleton = 0;                  ///< race-info object ([+0x1a0] = current course index), seen by the hooks
 +u64 g_saved = 0;                      ///< pointer kept by a Save site
 +float g_speed_multiplier = 1.0f;      ///< per-course "SpeedMultiplier" of the running CTGP track
@@ -5390,6 +5476,7 @@ index 0000000000..65249fe26e
 +}
 +
 +void Install(Core::System& system, u64 main_base, u64 build_id) {
++    g_install_system = &system;
 +    // KARTRECOMP_TEST_COURSE=<course index> (debug, no CTGP needed): every race of a Grand Prix is that course (the index the game
 +    // uses, 0-95+; e.g. 87 Sydney Sprint, 115 Squeaky Clean Sprint). The cup's own names stay.
 +    if (const char* test = std::getenv("KARTRECOMP_TEST_COURSE"); test && *test) {
@@ -5421,6 +5508,12 @@ index 0000000000..65249fe26e
 +                                            "CTGP DX Cups" / "ctgp_tables.txt");
 +    }
 +    g_enabled = LoadTables(path);
++    if (g_enabled) {
++        if (const char* extra = std::getenv("KARTRECOMP_CTGP_EXTRA_TABLES"); extra && *extra) {
++            const int n = LoadExtraTables(extra);
++            LOG_INFO(Core_ARM, "CTGP: {} plugin cups added from {}", n, extra);
++        }
++    }
 +    if (!g_enabled) {
 +        LOG_INFO(Core_ARM, "CTGP: no tables at {} (CTGP DX not installed)", path);
 +        return;
@@ -5489,13 +5582,31 @@ index 0000000000..65249fe26e
 +    return g_award_icon.empty() ? std::string{} : "Trophy/CTGP/" + g_award_icon + ".szs";
 +}
 +
++std::string PluginTrackPath(const std::string& path, const std::function<bool(const std::string&)>& exists) {
++    if (!g_enabled || !g_install_system) return {};
++    const int index = CurrentIndex(*g_install_system);
++    const Course* c = index >= 0 ? CtgpCourseByIndex(static_cast<u32>(index)) : nullptr;
++    if (!c || !c->plugin || c->files.empty()) return {};
++    std::string cand;
++    const std::string own = "Course/" + c->folder + "/";
++    if (path.compare(0, own.size(), own) == 0) cand = "Course/" + c->files + "/" + path.substr(own.size());
++    else if (path.compare(0, 7, "MapObj/") == 0) cand = "Course/" + c->files + "/" + path;
++    else if (path.compare(0, 27, "Audio/Resource/Stream/pBGM_") == 0) {
++        for (const char* suffix : {"_N.bfstm", "_F.bfstm", "_LAP2.bfstm"}) {
++            const size_t n = std::strlen(suffix);
++            if (path.size() > n && path.compare(path.size() - n, n, suffix) == 0) cand = "Audio/Resource/Stream/pBGM_" + c->files + suffix;
++        }
++    }
++    return !cand.empty() && exists(cand) ? cand : std::string{};
++}
++
 +} // namespace Core::CtgpDx
 diff --git a/src/core/arm/recomp/ctgp_dx.h b/src/core/arm/recomp/ctgp_dx.h
 new file mode 100644
-index 0000000000..ed151e0b3e
+index 0000000000..fde778ce0b
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.h
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,87 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: CTGP Deluxe recreated for the 64-bit game builds (3.0.4, 4.0.1).
 +//
@@ -5507,6 +5618,7 @@ index 0000000000..ed151e0b3e
 +
 +#include <array>
 +#include <cstdint>
++#include <functional>
 +#include <string>
 +#include <vector>
 +
@@ -5546,6 +5658,8 @@ index 0000000000..ed151e0b3e
 +    int bgm = -1;        ///< course index whose music settings are used
 +    int cup = -1;        ///< cup id (0..39)
 +    int flag = -1;
++    bool plugin = false;  ///< added by a plugin (course+ line)
++    std::string files;    ///< plugin track: folder under Course/ with its own files, served for `folder` while it is raced
 +    std::vector<MusicSet> music; ///< its music sets (0 CTGPDX OST, 1 Author's Pick), when it has its own
 +};
 +
@@ -5574,6 +5688,10 @@ index 0000000000..ed151e0b3e
 +
 +/// A game file path (relative to the RomFS) the CTGP port serves from another file ("" = no change).
 +std::string RedirectRomfsPath(const std::string& path);
++
++/// While a plugin's extra track is raced, the files it brings stand for the original course's ("Course/Cnsw_34/x" ->
++/// "Course/MT_00/x", "MapObj/A/b" -> "Course/MT_00/MapObj/A/b", its music). `exists` checks a candidate. "" = no change.
++std::string PluginTrackPath(const std::string& path, const std::function<bool(const std::string&)>& exists);
 +
 +} // namespace Core::CtgpDx
 diff --git a/src/core/arm/recomp/ctgp_sites.inc b/src/core/arm/recomp/ctgp_sites.inc
@@ -6511,10 +6629,10 @@ index 0000000000..5530fbab86
 +} // namespace Core::KartHookTrace
 diff --git a/src/core/arm/recomp/native_fs.cpp b/src/core/arm/recomp/native_fs.cpp
 new file mode 100644
-index 0000000000..b3308a1500
+index 0000000000..7d315b92bf
 --- /dev/null
 +++ b/src/core/arm/recomp/native_fs.cpp
-@@ -0,0 +1,271 @@
+@@ -0,0 +1,275 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/native_fs.h"
 +
@@ -6554,6 +6672,10 @@ index 0000000000..b3308a1500
 +        FileSys::VirtualFile f;
 +        if (!path.empty() && path.front() == 'T') { // CTGP's ceremony trophy (the file the game asks for stands for another)
 +            if (const std::string other = CtgpDx::RedirectRomfsPath(path); !other.empty()) f = root->GetFileRelative(other);
++        }
++        if (!f && !path.empty()) { // a plugin's extra track is raced: its own files stand for the original course's
++            const std::string other = CtgpDx::PluginTrackPath(path, [&](const std::string& p) { return root->GetFileRelative(p) != nullptr; });
++            if (!other.empty()) f = root->GetFileRelative(other);
 +        }
 +        if (!f) f = path.empty() ? nullptr : root->GetFileRelative(path);
 +        // KARTRECOMP_FS_LOG=<text>: log every open whose path contains <text> (e.g. "Course/CT_") and whether it was found.
