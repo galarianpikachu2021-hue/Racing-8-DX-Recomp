@@ -3559,10 +3559,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..9f2ac78226
+index 0000000000..24682e63f2
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,2092 @@
+@@ -0,0 +1,2151 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/ctgp_dx.h"
 +
@@ -3884,6 +3884,7 @@ index 0000000000..9f2ac78226
 +Core::System* g_install_system = nullptr; ///< for the file layer (PluginTrackPath)
 +u64 g_singleton = 0;                  ///< race-info object ([+0x1a0] = current course index), seen by the hooks
 +u64 g_saved = 0;                      ///< pointer kept by a Save site
++u64 g_main_base = 0; ///< load address of main (for log lines)
 +std::mutex g_reader_lock;
 +std::function<std::vector<u8>(const std::string&)> g_romfs_reader; ///< the game's RomFS with mods (from the file layer)
 +float g_speed_multiplier = 1.0f;      ///< per-course "SpeedMultiplier" of the running CTGP track
@@ -4128,6 +4129,10 @@ index 0000000000..9f2ac78226
 +bool H_NameGetter(RecompHooks::HookContext& ctx, const Site&) {
 +    // Function entry, w0 = course id: CTGP's ids answer their folder name; the game's ids run the game's function.
 +    const int id = static_cast<int>(ctx.x[0]);
++    // KARTRECOMP_CTGP_NAME_LOG=1: who asks for which course's folder (debug: callers by return address in main)
++    static const bool log = [] { const char* v = std::getenv("KARTRECOMP_CTGP_NAME_LOG"); return v && *v == '1'; }();
++    if (log) LOG_INFO(Core_ARM, "CTGP: folder of course id {} asked from main+{:#x} (caller's caller main+{:#x})", id, ctx.x[30] - g_main_base,
++                      ctx.system.ApplicationMemory().Read64(ctx.x[29] + 8) - g_main_base);
 +    const Course* c = id >= kFirstCtgpId ? CourseById(id) : nullptr;
 +    if (!c) return false;
 +    ctx.x[0] = Str(ctx.system, c->folder);
@@ -5518,6 +5523,10 @@ index 0000000000..9f2ac78226
 +int CourseCount() {
 +    return static_cast<int>(g_courses.size());
 +}
++u32 ReplayCourseLimit() {
++    if (!MoreCtgp() || CourseCount() <= kFirstCtgpId) return 0x7b;
++    return static_cast<u32>(CourseCount() - 1);
++}
 +int BaseIndex(int course_index) {
 +    const int id = course_index + 1;
 +    if (id <= 0 || id >= static_cast<int>(g_courses.size())) return course_index;
@@ -5526,6 +5535,56 @@ index 0000000000..9f2ac78226
 +
 +void Install(Core::System& system, u64 main_base, u64 build_id) {
 +    g_install_system = &system;
++    g_main_base = main_base;
++    // KARTRECOMP_PROBE=<main offsets, hex, comma separated>: log the registers each time the game reaches them (debug, main log)
++    if (const char* probe = std::getenv("KARTRECOMP_PROBE"); probe && *probe) {
++        std::istringstream list{probe};
++        for (std::string item; std::getline(list, item, ',');) {
++            const u64 off = std::strtoull(item.c_str(), nullptr, 16);
++            RecompHooks::Install(main_base + off, [off, main_base, n = std::make_shared<std::atomic<int>>(0)](RecompHooks::HookContext& ctx) {
++                if (n->fetch_add(1) >= 400) return false; // the first calls of each place are enough
++                auto& mem = ctx.system.ApplicationMemory();
++                const u64 x19 = ctx.x[19];
++                LOG_INFO(Core_ARM, "probe {:#x}: x0={:#x} x1={:#x} x8={:#x} x19={:#x} x20={:#x} x24={:#x} lr=main+{:#x} [x19+0x1a0]={} [x1+0x1a0]={}", off,
++                         ctx.x[0], ctx.x[1], ctx.x[8], x19, ctx.x[20], ctx.x[24], ctx.x[30] - main_base,
++                         mem.IsValidVirtualAddressRange(x19 + 0x1a0, 4) ? static_cast<s64>(mem.Read32(x19 + 0x1a0)) : -1,
++                         mem.IsValidVirtualAddressRange(ctx.x[1] + 0x1a0, 4) ? static_cast<s64>(static_cast<s32>(mem.Read32(ctx.x[1] + 0x1a0))) : -1);
++                LOG_INFO(Core_ARM, "probe {:#x}: x2={:#x} x21={:#x} x22={:#x} [x24+0x1438]={}", off, ctx.x[2], ctx.x[21], ctx.x[22],
++                         mem.IsValidVirtualAddressRange(ctx.x[24] + 0x1438, 4) ? static_cast<s64>(static_cast<s32>(mem.Read32(ctx.x[24] + 0x1438))) : -1);
++                if (off == 0x8a5bd0) { // replay load: x1 = {s32 slot, u8 list type @4}
++                    const s32 slot = static_cast<s32>(mem.Read32(ctx.x[1]));
++                    const u8 type = mem.Read8(ctx.x[1] + 4);
++                    const u64 ent = ctx.x[0] + static_cast<u64>(static_cast<s64>(slot)) * 0x308 + (type ? 0xc9d30 : 0xcaf60);
++                    std::string nm;
++                    const u64 np = mem.Read64(ent + 0x1f8);
++                    for (int i = 0; i < 48 && np; ++i) { const char c = static_cast<char>(mem.Read8(np + i)); if (!c) break; nm += c; }
++                    LOG_INFO(Core_ARM, "probe replay load slot {} type {} [6]={} course {} name '{}'", slot, type, mem.Read8(ctx.x[1] + 6),
++                             static_cast<s32>(mem.Read32(ent + 0x1a0)), nm);
++                }
++                if (off == 0x8ab60c) { // the replay ring {entries*, cap, head, count}
++                    const u64 q = ctx.x[0];
++                    const u64 e = mem.Read64(q);
++                    const s32 cap = static_cast<s32>(mem.Read32(q + 8)), head = static_cast<s32>(mem.Read32(q + 0xc)), cnt = static_cast<s32>(mem.Read32(q + 0x10));
++                    std::string r;
++                    for (int i = 0; i < cnt && i < 18 && cap > 0; ++i) {
++                        const u64 a = e + static_cast<u64>((head + i) % cap) * 12;
++                        r += fmt::format(" [{} s{} f{}]", mem.Read32(a), mem.Read32(a + 4), mem.Read8(a + 8));
++                    }
++                    LOG_INFO(Core_ARM, "probe ring cap {} head {} count {}:{}", cap, head, cnt, r);
++                }
++                return false;
++            });
++        }
++    }
++    // KARTRECOMP_TEST_CEREMONY_PICK=<0-3> (debug, 4.0.1): the race the Grand Prix ceremony replays, counted from the last (0 = the last race);
++    // the game picks it at random (w22 at main 0x53b250).
++    if (const char* pick = std::getenv("KARTRECOMP_TEST_CEREMONY_PICK"); pick && *pick && KartHookTrace::BuildIs401(build_id)) {
++        const u64 v = std::strtoull(pick, nullptr, 10);
++        RecompHooks::Install(main_base + 0x53b250, [v](RecompHooks::HookContext& ctx) {
++            ctx.x[22] = v;
++            return false;
++        });
++    }
 +    // KARTRECOMP_TEST_COURSE=<course index> (debug, no CTGP needed): every race of a Grand Prix is that course (the index the game
 +    // uses, 0-95+; e.g. 87 Sydney Sprint, 115 Squeaky Clean Sprint). The cup's own names stay.
 +    if (const char* test = std::getenv("KARTRECOMP_TEST_COURSE"); test && *test) {
@@ -5657,10 +5716,10 @@ index 0000000000..9f2ac78226
 +} // namespace Core::CtgpDx
 diff --git a/src/core/arm/recomp/ctgp_dx.h b/src/core/arm/recomp/ctgp_dx.h
 new file mode 100644
-index 0000000000..af79d72353
+index 0000000000..3d499707f2
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.h
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,93 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: CTGP Deluxe recreated for the 64-bit game builds (3.0.4, 4.0.1).
 +//
@@ -5730,6 +5789,10 @@ index 0000000000..af79d72353
 +const std::vector<Cup>& Cups();
 +/// Number of course ids in the extended table (188 with CTGP's 64 tracks).
 +int CourseCount();
++/// Course indexes past the game's own (0x7b) that may be raced: 0x7b unless the More than CTGP plugin is on and CTGP's tables are
++/// loaded, then the extended table's size. Used by the native replay name (a custom course is named by its base course there, since
++/// the game deletes replays whose name holds a course of 0x7b or more).
++u32 ReplayCourseLimit();
 +/// Base course index for a course index (identity for the game's own courses).
 +int BaseIndex(int course_index);
 +
@@ -7006,17 +7069,19 @@ index 0000000000..276599a0bb
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..abe1742fdf
+index 0000000000..e90ceddf84
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,1308 @@
+@@ -0,0 +1,1379 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
 +#include "core/arm/recomp/native_game_fns.h"
 +
 +#include <array>
++#include <algorithm>
 +#include <atomic>
++#include <cstdio>
 +#include <bit>
 +#include <cmath>
 +#include <cstdlib>
@@ -7035,6 +7100,7 @@ index 0000000000..abe1742fdf
 +#include <intrin.h>
 +#endif
 +#include "common/kart_native_fns.h"
++#include "core/arm/recomp/ctgp_dx.h"
 +#include "core/arm/recomp/host_hooks.h"
 +#include "core/core.h"
 +#include "core/memory.h"
@@ -8223,11 +8289,79 @@ index 0000000000..abe1742fdf
 +    LOG_INFO(Core_ARM, "native game functions ({}):{}", verify ? "verify" : "on", names.empty() ? " none found" : names);
 +}
 +
++
++// ---------------------------------------------------------------------------------------------------------------------------
++// Replay file name (4.0.1 main 0x89fef0, a whole function, always native). The game saves each race's replay as
++//   "rp" flag slot course(2) a b c d e 3 f hash(8) <char> "0000.dat"   (every field one hex digit unless noted)
++// and when it lists its replays it reads the course back from the name and deletes any file whose course is 0x7b or more. Custom
++// courses (CTGP DX, More than CTGP) are past that, so their replays were deleted and the Grand Prix ceremony, which replays a random race
++// of the cup, showed a default course. The name is all that check sees; the replay data keeps the real course. So with the More than CTGP
++// plugin on, a custom course is written in the name as its base course (the game's own course it is built on); everything else is the
++// game's name, byte for byte.
++//   x0 = string object {vtable, char* buffer @8, s32 capacity @0x10}, x1 = race settings, w2 = slot, w3 = name character value, w4 = flag
++constexpr std::array<u32, 8> kReplayNameHead = {0xd10143ff, 0xa9034ff4, 0xa9047bfd, 0x910103fd, 0xb941a029, 0x71003c5f, 0x2a0403e8, 0x2a0303f4};
++
++std::optional<size_t> FindReplayName(std::span<const u8> image) {
++    std::optional<size_t> found;
++    for (size_t at = 0; at + 0x108 <= image.size(); at += 4) {
++        if (std::memcmp(image.data() + at, kReplayNameHead.data(), sizeof(kReplayNameHead)) != 0) continue;
++        if (found) return std::nullopt;
++        found = at;
++    }
++    return found;
++}
++
++void InstallReplayName(Core::System& system, std::span<const u8> image, u64 load_base) {
++    const auto at = FindReplayName(image);
++    if (!at) {
++        LOG_INFO(Core_ARM, "native replay name: function not found; the game's code runs");
++        return;
++    }
++    Core::System* sys = &system;
++    RecompHooks::Install(load_base + *at, [sys](RecompHooks::HookContext& ctx) {
++        auto& mem = sys->ApplicationMemory();
++        u64* x = ctx.x;
++        const u64 obj = x[0], rs = x[1];
++        const u32 w2 = static_cast<u32>(x[2]);
++        const u32 flag = static_cast<u32>(x[4]) & 1;
++        const u32 slot = w2 > 0xf ? 0 : w2;
++        const u32 raw = mem.Read32(rs + 0x1a0);
++        u32 course = raw == 0xffffffffu ? 0 : raw & 0xff;
++        if (raw != 0xffffffffu && raw >= 0x7b && raw < 0x1000 && Core::CtgpDx::ReplayCourseLimit() > 0x7b) {
++            const int base = Core::CtgpDx::BaseIndex(static_cast<int>(raw));
++            course = base >= 0 && base < 0x7b ? static_cast<u32>(base) : 0;
++        }
++        const u32 a = mem.Read32(rs) & 0xff, b = mem.Read32(rs + 8) & 0xff, c = mem.Read32(rs + 0xc) & 0xff;
++        const u32 d = mem.Read32(rs + 0x10) & 0xff, f = mem.Read32(rs + 0x18) & 0xff;
++        const u32 e = (mem.Read8(rs + 0x26) | (mem.Read8(rs + 0x28) != 0 ? 2u : 0u)) & 0xff;
++        const u32 hash = (mem.Read16(rs + 0x24) & 0x40) == 0 ? mem.Read32(rs + 0x2c) : 0xb21508e7u;
++        u32 v = static_cast<u32>(x[3]) & 0xff;
++        if (v >= 0x23) v = 0x23;
++        const char ch = static_cast<char>(v < 10 ? 0x30 + v : 0x57 + v);
++        char name[96];
++        const int len = std::snprintf(name, sizeof(name), "rp%01x%01x%02x%01x%01x%01x%01x%01x%01x%01x%08x%c0000.dat", flag, slot, course, a,
++                                      b, c, d, e, 3u, f, hash, ch);
++        static const bool log = std::getenv("KARTRECOMP_REPLAY_LOG") != nullptr; // debug: each name built
++        if (log) LOG_INFO(Core_ARM, "replay name {} (course {:#x}, lr main+{:#x})", name, raw, x[30]);
++        const u64 buf = mem.Read64(obj + 8);
++        const s32 cap = static_cast<s32>(mem.Read32(obj + 0x10));
++        if (cap > 0 && len >= 0) {
++            const size_t n = std::min<size_t>(static_cast<size_t>(len), static_cast<size_t>(cap - 1));
++            mem.WriteBlock(buf, name, n);
++            mem.Write8(buf + n, 0);
++        }
++        ctx.pc = x[30];
++        return true;
++    });
++    LOG_INFO(Core_ARM, "native replay name at {:#x}", *at);
++}
++
 +} // namespace
 +
 +void NoteModule(Core::System& system, std::span<const u8> image, u64 load_base, std::string_view name) {
 +    if (name != "main" || GetMode() == Mode::Off) return;
 +    InstallWhole(image, load_base);
++    InstallReplayName(system, image, load_base);
 +    const std::vector<size_t> hits = KartNativeFns::Find(image.data(), image.size());
 +    if (hits.size() != 1) {
 +        LOG_INFO(Core_ARM, "native game functions: sphere-from-bones not found; the game's code runs");
@@ -118613,10 +118747,10 @@ index 0000000000..cf1db4d43e
 +} // namespace KartRuntime::Services
 diff --git a/src/kart_runtime/services/filesystem.h b/src/kart_runtime/services/filesystem.h
 new file mode 100644
-index 0000000000..204e3c4ac4
+index 0000000000..42e6288b0d
 --- /dev/null
 +++ b/src/kart_runtime/services/filesystem.h
-@@ -0,0 +1,248 @@
+@@ -0,0 +1,262 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp runtime: the file system service ("fsp-srv") for what the game opens through it after its content moved to the
 +// native file system: save data (IFileSystem / IFile / IDirectory) and system archives (IStorage: fonts, Mii resources)
@@ -118628,6 +118762,8 @@ index 0000000000..204e3c4ac4
 +
 +#include <array>
 +#include <cstring>
++#include <cstdio>
++#include <cstdlib>
 +#include <memory>
 +#include <string>
 +#include <vector>
@@ -118740,18 +118876,27 @@ index 0000000000..204e3c4ac4
 +        return std::string(reinterpret_cast<const char*>(raw.data()), strnlen(reinterpret_cast<const char*>(raw.data()), raw.size()));
 +    }
 +
++    // KARTRECOMP_SAVEFS_LOG=1 (debug): print each create/delete/rename/open/entry-type path and its result to stderr.
++    static void FsLog(const char* what, const std::string& path, uint32_t r) {
++        static const bool on = std::getenv("KARTRECOMP_SAVEFS_LOG") != nullptr;
++        if (on) std::fprintf(stderr, "savefs: %s %s -> 0x%x\n", what, path.c_str(), r);
++    }
++
 +    std::shared_ptr<Service> FileSystem(std::shared_ptr<FsFileSystem> fs) {
 +        auto s = std::make_shared<Service>("IFileSystem");
 +        s->On(0, [fs](Context& c) { // CreateFile(option, size)
 +            c.Pop<int32_t>();
 +            const auto size = c.Pop<int64_t>();
-+            c.SetResult(fs->CreateFile(Path(c), size));
++            const auto p = Path(c);
++            const uint32_t r = fs->CreateFile(p, size);
++            FsLog("create", p, r);
++            c.SetResult(r);
 +        });
-+        s->On(1, [fs](Context& c) { c.SetResult(fs->DeleteFile(Path(c))); });
++        s->On(1, [fs](Context& c) { const auto p = Path(c); const uint32_t r = fs->DeleteFile(p); FsLog("delete", p, r); c.SetResult(r); });
 +        s->On(2, [fs](Context& c) { c.SetResult(fs->CreateDirectory(Path(c))); });
 +        s->On(3, [fs](Context& c) { c.SetResult(fs->DeleteDirectory(Path(c))); });
 +        s->On(4, [fs](Context& c) { c.SetResult(fs->DeleteDirectoryRecursively(Path(c))); });
-+        s->On(5, [fs](Context& c) { c.SetResult(fs->RenameFile(Path(c, 0), Path(c, 1))); });
++        s->On(5, [fs](Context& c) { const auto a = Path(c, 0), b = Path(c, 1); const uint32_t r = fs->RenameFile(a, b); FsLog("rename", a + " => " + b, r); c.SetResult(r); });
 +        s->On(7, [fs](Context& c) { // GetEntryType
 +            uint32_t type = 0;
 +            if (const uint32_t r = fs->GetEntryType(Path(c), &type); r != 0) return c.SetResult(r);
@@ -118760,7 +118905,10 @@ index 0000000000..204e3c4ac4
 +        s->On(8, [fs](Context& c) { // OpenFile(mode)
 +            const auto mode = c.Pop<uint32_t>();
 +            std::shared_ptr<FsFile> f;
-+            if (const uint32_t r = fs->OpenFile(Path(c), mode, &f); r != 0) return c.SetResult(r);
++            const auto p = Path(c);
++            const uint32_t r = fs->OpenFile(p, mode, &f);
++            FsLog(mode & 2 ? "open-w" : "open", p, r);
++            if (r != 0) return c.SetResult(r);
 +            c.PushInterface(File(f));
 +        });
 +        s->On(9, [fs](Context& c) { // OpenDirectory(mode)

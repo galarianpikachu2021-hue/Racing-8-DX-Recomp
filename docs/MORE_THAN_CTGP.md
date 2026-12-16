@@ -78,6 +78,14 @@ more. Everything this project added beyond that belongs to More than CTGP and is
 * **Ceremony background** for CTGP's cups: the picture of the cup's first track (`ym_AwardBG_CT_xx_00^o.bntx`), same mod.
 * **Music switch on a single stick press** (L3 or R3) besides CTGP's own L / R.
 * Custom tracks take the music records (switch, now-playing banner) of the course they were made for.
+* **The ceremony replays a race of the custom cup.** The game saves each race's replay as `rp<list><slot><course, 2 hex digits>...dat` and,
+  when it lists its replays, deletes every file whose name holds a course of 0x7b or more. So custom races' replays were deleted right after
+  being saved, the ceremony found no replay and showed a default scene (`Gu_Menu`, or a game course). The function that builds the name
+  (4.0.1 main 0x89fef0) is native in the engine (`native_game_fns.cpp`, `InstallReplayName`, always on, the game's name byte for byte); with
+  the plugin on, a custom course is written in the name as its base course. The replay data keeps the real course, so the ceremony loads
+  the custom track. The list check itself sits in the middle of two very large functions (0x8a91e4, 0x8db7e8), where the static build
+  cannot be hooked without a new game build. Debug: `KARTRECOMP_REPLAY_LOG=1` (each name), `KARTRECOMP_SAVEFS_LOG=1` (save file
+  create/delete/open on stderr), `KARTRECOMP_PROBE` (register log, also the replay ring and replay loads).
 
 An older launcher wrote the ceremony files into `CTGP DX Cups` itself; `CtgpCeremony::RemoveFromCtgpMod` deletes them at the next Play.
 
