@@ -165,5 +165,8 @@ An older launcher wrote the ceremony files into `CTGP DX Cups` itself; `CtgpCere
   (`ResetRacerBuffers`, `ForgetPartCaches`). Racer list index = player index for players (checked: player 1 = racer 0).
   Verified: chars/swaptas.py (each hovered slot/game character shows its own model), chars/racetas.py (Jesse slot + a computer
   as the Rosalina slot, racer 9 only), vanilla race unchanged (KARTRECOMP_NO_MODS=1).
-  Still shared: the part caches are found by key only, so a base and its slot in the same race can still get each other's
-  cached parts; next step = the caches native, keyed by (key, identity).
+  Driver-model cache native too (kart_runtime/part_cache.h: main+0x88e59c + find 0x88e6f4 + fill 0x3dd1d4): each entry has an owner
+  tag (slot number + 1, 0 = the game's files; the racer's tag comes from the loader, `t_load_tag`), found only by its owner. When the
+  racers' identities change, entries of slots no racer uses any more are given back (`PartCacheOwners::Shrink`): the cache holds one
+  entry per (character, slot) in use and shrinks after each change. The 12 entries stay (12 racers at most use 12 models).
+  Still found by key only: the other 7 part caches (+0x59f8 .. +0x90b8), forgotten wholesale on a change (`ForgetPartCaches`).
