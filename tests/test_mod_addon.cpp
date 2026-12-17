@@ -16,6 +16,22 @@ void Write(const QString& path, const QByteArray& data) {
 class TestModAddon : public QObject {
     Q_OBJECT
 private slots:
+    void generatedIconsNeverFeedBackIntoCupSource() {
+        QTemporaryDir root;
+        const QString mods = root.filePath("mods/0100152000022000/");
+        const QString menu = "/romfs/UI/cmn/menu.sarc";
+        const QString original = mods + "CTGP DX Cups" + menu;
+        Write(original, "original");
+        QCOMPARE(ModAddon::IconSource(root.path(), "menu.sarc"), original);
+        Write(mods + "!More GP icons" + menu, "cups");
+        Write(mods + "!More Char icons" + menu, "cups and characters");
+        Write(mods + "!Merged menus" + menu, "merged");
+        QCOMPARE(ModAddon::IconSource(root.path(), "menu.sarc"), original);
+        QCOMPARE(ModAddon::EnabledModDirs(root.path()).size(), 3);
+        QVERIFY(QFile::remove(original));
+        QVERIFY(ModAddon::IconSource(root.path(), "menu.sarc").isEmpty());
+    }
+
     // Opt-in: KARTRECOMP_TEST_HIRES_ZIP=<the user's High Resolution Models zip>: it imports as one mod with a romfs and no code.
     void highResolutionModelsZipImports() {
         const QString zip = qEnvironmentVariable("KARTRECOMP_TEST_HIRES_ZIP");

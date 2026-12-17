@@ -53,9 +53,11 @@ Names and icons work for any standard character mod, read from its own files (no
   changes (e.g. 1004 "Yoshi" and the colour names 1037-1044) is added as a new label `MC_<nn>_<label>` in every language (the mod's
   own language file, else its English one). While the slot is under the cursor or chosen, the engine points the base's labels at these
   texts in the loaded message archive (`CtgpDx::NoteMessageArchive`); otherwise the base keeps its own.
-- **Icons** (`CharMod::MakeSlotIcons`, mod `!More Char icons`): every icon of the base that the mod changes, in menu.sarc
+- **Icons** (`CharMod::MakeSlotIcons`, mod `!More Char icons`): every icon the mod changes for any of its drivers, in menu.sarc
   (`mn_L_CharaIcon_00`: grid and colour styles) and common.sarc (`cm_L_CharaIcon_00`: race map, results), is copied as
   `tc_<kind>Chara_MC_<nn>[style]^l` with the mod's picture; the names made are listed in `romfs/CharSlot/MC_<nn>/icons_<menu|common>.txt`.
+  A secondary driver retains its name after the slot ID, for example `tc_Chara_MC_00_LinkBotw^l`. The primary driver keeps
+  the original slot name for the grid. The engine restores each driver's own texture key including any numbered style.
   The engine adds them to the game's texture lists when the character screen opens and lets the base's icons show the slot's pictures
   while it is on screen (styles) or chosen (race). A mod without its own icon shows the base character's icon.
 
@@ -132,3 +134,16 @@ An older launcher wrote the ceremony files into `CTGP DX Cups` itself; `CtgpCere
 * Known: with an odd number of new cups the cup screen repeats the last one to fill its column. An extra track shows the original course's name.
 * Done (2026-12-16): ceremony trophy with the Custom GP's emblem (verified: log `ceremony trophy with the emblem of MC01`, run ti-gp41).
 * Not done yet: the sliding menu (new cups are reached by paging the CTGP cup lines with L/R), the cc picker stars and trophies, results of Custom GPs in a separate save file (never the game's save).
+
+### Which files a character slot serves (2026-12-17)
+
+- The slot on screen and each player's chosen slot serve every file of their mod, exactly like the mod in replace mode.
+- A slot that a computer racer races as serves only its own character's files: `Driver/<base>.szs` (+ `Suit`),
+  `DriverTex/<base>_*`, `Audio/.../*_<base>.bars`, and kart parts carrying the character's code (`BodyB_Std_Ysi00_Alb.szs` = Yoshi;
+  table `KartCode` in ctgp_dx.cpp, from the game's own file names). Shared files a mod also changes (colour-variant kart textures such as
+  `BodyB_Mgp_C_Alb.szs`, other characters' emblems) would otherwise show on every racer, including the player's own pick.
+- Nothing of a slot is served before the character grid (an earlier preload made the "?" cells pick up a slot's model).
+- The empty "?" cells of a slot page cannot be chosen: `button+0x3cb` (the game's own "can be chosen" byte, 0 for locked cells) is set
+  from the page; page 1 gets the game's values back.
+- Known limit: a mod whose second driver shares the first one's name entry (both Link outfits use Common.msbt 1034) shows the
+  first driver's name for both, in replace mode too.

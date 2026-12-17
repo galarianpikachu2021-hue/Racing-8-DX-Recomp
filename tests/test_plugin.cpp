@@ -5,6 +5,9 @@
 #include <zlib.h>
 
 #include "plugin.h"
+#include "plugin_tab.h"
+#include <QPushButton>
+#include <QTabWidget>
 
 namespace {
 
@@ -39,6 +42,42 @@ const char* kManifest = R"({"format":"kartrecomp-plugin","format_version":1,"id"
 class TestPlugin : public QObject {
     Q_OBJECT
 private slots:
+    void builtInUpdate() {
+        QTemporaryDir d;
+        const QString root = d.path();
+        QVERIFY(Plugin::UpdateBuiltIn(root).isEmpty()); // not installed: left alone
+        const QString folder = Plugin::FolderOf(root, "more-than-ctgp");
+        QDir().mkpath(folder + "/tabs");
+        QFile old(folder + "/plugin.json");
+        QVERIFY(old.open(QIODevice::WriteOnly));
+        old.write(R"({"format":"kartrecomp-plugin","format_version":1,"id":"more-than-ctgp","name":"More than CTGP","version":"0.2.0","features":["cups"]})");
+        old.close();
+        QFile tab(folder + "/tabs/more.json");
+        QVERIFY(tab.open(QIODevice::WriteOnly));
+        tab.write(R"({"title":"More","widgets":[]})");
+        tab.close();
+        QCOMPARE(Plugin::UpdateBuiltIn(root), QStringList{"more-than-ctgp"});
+        QCOMPARE(Plugin::Installed(root).value(0).version, QStringLiteral("0.3.0"));
+        QFile now(folder + "/tabs/more.json");
+        QVERIFY(now.open(QIODevice::ReadOnly));
+        const auto definition = QJsonDocument::fromJson(now.readAll()).object();
+        QVERIFY(Plugin::ValidateTab(definition).isEmpty());
+        PluginTab page("more-than-ctgp", folder, root, definition);
+        auto* tabs = page.findChild<QTabWidget*>();
+        QVERIFY(tabs);
+        int characters = -1;
+        for (int i = 0; i < tabs->count(); ++i)
+            if (tabs->tabText(i) == "Characters") characters = i;
+        QVERIFY(characters >= 0);
+        tabs->setCurrentIndex(characters);
+        page.show();
+        bool canAdd = false;
+        for (auto* button : tabs->currentWidget()->findChildren<QPushButton*>())
+            if (button->text() == "Add character…" && button->isVisible() && button->isEnabled())
+                canAdd = true;
+        QVERIFY(canAdd);
+        QVERIFY(Plugin::UpdateBuiltIn(root).isEmpty()); // current: nothing to do
+    }
     void versions() {
         QVERIFY(Plugin::NewerVersion("0.3.0", "0.2.0"));
         QVERIFY(Plugin::NewerVersion("0.10", "0.9.9"));

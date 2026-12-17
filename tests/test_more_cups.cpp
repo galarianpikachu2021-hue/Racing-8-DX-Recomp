@@ -5,6 +5,9 @@
 #include <QtTest>
 
 #include "more_cups.h"
+#include "cup_icon.h"
+#include "char_mod.h"
+#include "mod_addon.h"
 #include "bntx_edit.h"
 #include "menu_merge.h"
 #include "track_mod.h"
@@ -83,6 +86,40 @@ private slots:
                 QCOMPARE(Flan::AddPatternFrames(flan, "ym_CupIconCoin^h", {"ym_CupIconMC01^h"}, &error), 1);
                 QCOMPARE(flan.size(), m.data.size() + 8 + 20); // one key + the name (17 bytes + 4 for its offset, padded)
             }
+        }
+    }
+    void cupAndCharacterIconsAcrossLaunches() {
+        const QString menu = qEnvironmentVariable("KARTRECOMP_TEST_CTGP_MENU");
+        const QString chars = qEnvironmentVariable("KARTRECOMP_TEST_CHARACTERS");
+        if (menu.isEmpty() || chars.isEmpty()) QSKIP("set KARTRECOMP_TEST_CTGP_MENU and KARTRECOMP_TEST_CHARACTERS");
+        QTemporaryDir root;
+        const QString mods = root.filePath("mods/0100152000022000/");
+        const QString suffix = "/romfs/UI/cmn/menu.sarc";
+        const QString original = mods + "CTGP DX Cups" + suffix;
+        const QString gp = mods + "!More GP icons" + suffix;
+        const QString combined = mods + "!More Char icons" + suffix;
+        QVERIFY(QDir().mkpath(QFileInfo(original).absolutePath()));
+        QVERIFY(QFile::copy(menu, original));
+        QString error;
+        const auto imported = CharMod::List(chars);
+        for (const auto colour : {Qt::red, Qt::blue}) {
+            const QString source = ModAddon::IconSource(root.path(), "menu.sarc");
+            QCOMPARE(source, original);
+            QVERIFY2(CupIcon::MakeMenu(source, gp, {{"MC01", QColor(colour), {}}}, &error), qPrintable(error));
+            QVERIFY2(CharMod::MakeSlotIcons(gp, combined, "mn_L_CharaIcon_00.szs", chars, imported, &error) > 0, qPrintable(error));
+            QFile f(combined);
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            MenuMerge::Archive archive, layout;
+            QVERIFY(archive.read(f.readAll()));
+            const int index = archive.find("mn_L_CupSlctBtn_00.szs");
+            QVERIFY(index >= 0 && layout.read(MenuMerge::Yaz0Decode(archive.members[index].data)));
+            int count = 0;
+            for (const auto& m : layout.members) {
+                if (!m.data.startsWith("BNTX")) continue;
+                count += Bntx::Names(m.data).count("ym_CupIconMC01^h");
+                for (const auto& name : Bntx::Names(m.data)) QVERIFY2(Bntx::DictFinds(m.data, name), qPrintable(name));
+            }
+            QCOMPARE(count, 1);
         }
     }
     void trackModPaths() {

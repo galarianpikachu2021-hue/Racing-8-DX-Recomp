@@ -347,6 +347,16 @@ QStringList EnabledModDirs(const QString& root) {
     return out + hires;
 }
 
+QString IconSource(const QString& root, const QString& file) {
+    for (const QString& dir : EnabledModDirs(root)) {
+        const QString name = QFileInfo(dir).fileName();
+        if (name == QLatin1String(kGpIcons) || name == QLatin1String(kCharIcons)) continue;
+        const QString path = QDir(dir).filePath(QStringLiteral("romfs/UI/cmn/") + file);
+        if (QFileInfo(path).isFile()) return path;
+    }
+    return {};
+}
+
 namespace {
 
 // Which game update the package uses (content/update-3.0.4.nsp holds whichever supported update was installed: 3.0.4 or 4.0.1). The
@@ -423,7 +433,7 @@ QString MenuSignature(const QString& root) {
     for (const auto& mod : EnabledModDirs(root)) {
         const QDir cmn(QDir(mod).filePath(QStringLiteral("romfs/UI/cmn")));
         for (const auto& f : cmn.entryInfoList({QStringLiteral("*.sarc")}, QDir::Files, QDir::Name))
-            sig += QStringLiteral("%1/%2:%3:%4\n").arg(QFileInfo(mod).fileName(), f.fileName()).arg(f.size()).arg(f.lastModified().toSecsSinceEpoch());
+            sig += QStringLiteral("%1/%2:%3:%4\n").arg(QFileInfo(mod).fileName(), f.fileName()).arg(f.size()).arg(f.lastModified().toMSecsSinceEpoch());
     }
     return sig;
 }
@@ -483,7 +493,7 @@ QString AspectSignature(const QString& root, double aspect) {
         QStringList lines;
         while (it.hasNext()) {
             const QFileInfo f(it.next());
-            lines << QStringLiteral("%1/%2:%3:%4").arg(QFileInfo(mod).fileName(), f.fileName()).arg(f.size()).arg(f.lastModified().toSecsSinceEpoch());
+            lines << QStringLiteral("%1/%2:%3:%4").arg(QFileInfo(mod).fileName(), f.fileName()).arg(f.size()).arg(f.lastModified().toMSecsSinceEpoch());
         }
         lines.sort();
         sig += lines.join(QLatin1Char('\n')) + QLatin1Char('\n');

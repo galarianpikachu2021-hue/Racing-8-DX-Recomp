@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <tuple>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -77,6 +78,59 @@ private slots:
         QVERIFY(CharMod::SyncMods(tmp.path() + "/chars", tmp.path() + "/mods", off, nullptr));
         QVERIFY(!QFileInfo::exists(tmp.path() + "/mods/More character - MC_00"));
     }
+    void multiDriverIcons() {
+        const QString chars = qEnvironmentVariable("KARTRECOMP_TEST_CHARACTERS");
+        const QString cmn = qEnvironmentVariable("KARTRECOMP_TEST_VANILLA_CMN");
+        if (chars.isEmpty() || cmn.isEmpty()) QSKIP("set KARTRECOMP_TEST_CHARACTERS and KARTRECOMP_TEST_VANILLA_CMN");
+        const auto imports = CharMod::List(chars);
+        QTemporaryDir out;
+        QString error;
+        const auto textures = [](const QString& path, const QString& member) -> QByteArray {
+            QFile f(path);
+            if (!f.open(QIODevice::ReadOnly)) return {};
+            MenuMerge::Archive menu, layout;
+            if (!menu.read(f.readAll())) return {};
+            const int index = menu.find(member);
+            if (index < 0 || !layout.read(MenuMerge::Yaz0Decode(menu.members[index].data))) return {};
+            for (const auto& m : layout.members)
+                if (m.data.startsWith("BNTX")) return m.data;
+            return {};
+        };
+        int secondary = 0;
+        for (bool menu : {true, false}) {
+            const QString file = menu ? "menu.sarc" : "common.sarc";
+            const QString member = menu ? "mn_L_CharaIcon_00.szs" : "cm_L_CharaIcon_00.szs";
+            const QString source = QDir(cmn).filePath(file);
+            QHash<QString, QStringList> made;
+            QVERIFY2(CharMod::MakeSlotIcons(source, out.filePath(file), member, chars, imports, &error, &made) > 0, qPrintable(error));
+            const auto original = textures(source, member);
+            const auto result = textures(out.filePath(file), member);
+            QVERIFY(!original.isEmpty() && !result.isEmpty());
+            for (const auto& c : imports) {
+                if (c.characters.size() < 2) continue;
+                const auto mod = textures(chars + "/" + c.slug + "/romfs/UI/cmn/" + file, member);
+                if (mod.isEmpty()) continue;
+                for (const QString& driver : c.characters) {
+                    for (const QString& texture : Bntx::Names(mod)) {
+                        const QString id = driver == c.characters.first() ? c.slug : c.slug + "_" + driver;
+                        const QString name = CharMod::SlotTextureName(texture, driver, id);
+                        if (name.isEmpty() || !Bntx::DictFinds(original, texture)) continue;
+                        const auto picture = CtgpCeremony::DecodeTexture(mod, &error, texture);
+                        if (picture.isNull() || picture.px == CtgpCeremony::DecodeTexture(original, &error, texture).px) continue;
+                        QCOMPARE(made.value(c.slug).count(name), 1);
+                        QVERIFY2(Bntx::DictFinds(result, name), qPrintable(name));
+                        const auto decoded = CtgpCeremony::DecodeTexture(result, &error, name);
+                        QVERIFY2(!decoded.isNull(), qPrintable(error));
+                        QCOMPARE(decoded.w, picture.w);
+                        QCOMPARE(decoded.h, picture.h);
+                        if (driver != c.characters.first()) ++secondary;
+                    }
+                }
+            }
+        }
+        if (!secondary) QSKIP("no changed secondary driver pictures in this library");
+        qInfo() << "Secondary driver icons verified:" << secondary;
+    }
     // opt-in: KARTRECOMP_TEST_CHAR_ROMFS = a character mod's romfs folder, KARTRECOMP_TEST_MENU = the menu.sarc it is added onto,
     // KARTRECOMP_TEST_CHAR_BASE = the character it replaces, KARTRECOMP_TEST_OUT = where the new menu.sarc goes
     void realModIcons() {
@@ -145,6 +199,45 @@ private slots:
         QString error;
         QVERIFY2(CharMod::WriteNamesMod(tmp.path() + "/chars", list, vanilla, out, &error), qPrintable(error));
         QVERIFY(QFileInfo::exists(out + "/romfs/UI/USen/message.sarc"));
+    }
+    // opt-in: the menu merge (mods that replace menu archives, "!Merged menus") keeps the slots' icons.
+    // KARTRECOMP_TEST_ICON_MOD = a mod folder with romfs/UI/cmn/{menu,common}.sarc made by MakeSlotIcons, KARTRECOMP_TEST_OTHER_MODS =
+    // more mod folders (':'-separated, loading after it), KARTRECOMP_TEST_VANILLA_CMN = the game's UI/cmn
+    void realMerge() {
+        const QString icons = qEnvironmentVariable("KARTRECOMP_TEST_ICON_MOD"), cmn = qEnvironmentVariable("KARTRECOMP_TEST_VANILLA_CMN");
+        if (icons.isEmpty() || cmn.isEmpty()) QSKIP("no icon mod given");
+        QStringList dirs{icons};
+        dirs += qEnvironmentVariable("KARTRECOMP_TEST_OTHER_MODS").split(QLatin1Char(':'), Qt::SkipEmptyParts);
+        MenuMerge::Baseline base;
+        QVERIFY(base.load(QString::fromUtf8(KARTRECOMP_SOURCE_DIR "/data/mk8d-3.0.4/ui_cmn_hashes.txt")));
+        QTemporaryDir out;
+        QString error;
+        QStringList report;
+        QVERIFY2(MenuMerge::Merge(dirs, cmn, base, out.path(), &error, &report) > 0, qPrintable(error));
+        for (const QString& l : report) if (l.contains("CharaIcon")) qInfo() << l;
+        const auto bntx_of = [](const QString& path, const QString& member) {
+            QFile f(path);
+            if (!f.open(QIODevice::ReadOnly)) return QByteArray();
+            QByteArray raw = f.readAll();
+            if (raw.startsWith("Yaz0")) raw = MenuMerge::Yaz0Decode(raw);
+            MenuMerge::Archive a, inner;
+            if (!a.read(raw) || a.find(member) < 0) return QByteArray();
+            QByteArray d = a.members[a.find(member)].data;
+            if (!inner.read(d.startsWith("Yaz0") ? MenuMerge::Yaz0Decode(d) : d)) return QByteArray();
+            for (const auto& m : inner.members)
+                if (m.data.startsWith("BNTX")) return m.data;
+            return QByteArray();
+        };
+        for (const auto& [file, member, name] : {std::tuple{QStringLiteral("menu.sarc"), QStringLiteral("mn_L_CharaIcon_00.szs"), QStringLiteral("tc_Chara_MC_0000^l")},
+                                                 std::tuple{QStringLiteral("common.sarc"), QStringLiteral("cm_L_CharaIcon_00.szs"), QStringLiteral("tc_MapChara_MC_0000^l")}}) {
+            const QByteArray merged = bntx_of(out.path() + "/romfs/UI/cmn/" + file, member);
+            const QByteArray ours = bntx_of(icons + "/romfs/UI/cmn/" + file, member);
+            QVERIFY2(!merged.isEmpty(), qPrintable(file));
+            QVERIFY2(Bntx::DictFinds(merged, name), qPrintable(name));
+            QString e;
+            const auto a = CtgpCeremony::DecodeTexture(merged, &e, name), b = CtgpCeremony::DecodeTexture(ours, &e, name);
+            QVERIFY2(!a.isNull() && a.px == b.px, qPrintable(file + ": the slot's icon changed in the merge"));
+        }
     }
     void tabWithPages() {
         const QJsonObject w{{"type", "char_mods"}, {"key", "c"}};

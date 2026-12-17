@@ -380,7 +380,7 @@ int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const Q
         return -1;
     }
     QByteArray bntx = target.layout.members[target.bntx].data;
-    const QStringList have = Bntx::Names(bntx);
+    QStringList have = Bntx::Names(bntx);
     const QString file = QFileInfo(archive_in).fileName();
     int added = 0;
     for (const Imported& c : slot_list) {
@@ -390,9 +390,15 @@ int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const Q
         if (c.characters.isEmpty() || !QFileInfo::exists(mod_path) || !mod_arc.read(ReadMaybeYaz0(mod_path)) || !FindIcons(mod_arc, member, mod))
             continue; // the base's icons
         const QByteArray& mod_bntx = mod.layout.members[mod.bntx].data;
-        const QString base = c.characters.first();
         for (const QString& like : Bntx::Names(mod_bntx)) {
-            const QString name = SlotTextureName(like, base, c.slug);
+            QString name;
+            for (const QString& driver : c.characters) {
+                // Keep the original grid name for the primary driver. Secondary drivers
+                // need their own names so the engine can restore the correct texture key.
+                const QString id = driver == c.characters.first() ? c.slug : c.slug + QLatin1Char('_') + driver;
+                name = SlotTextureName(like, driver, id);
+                if (!name.isEmpty()) break;
+            }
             if (name.isEmpty() || !have.contains(like) || have.contains(name)) continue;
             QString e;
             const CtgpCeremony::Rgba pic = CtgpCeremony::DecodeTexture(mod_bntx, &e, like);
@@ -405,6 +411,7 @@ int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const Q
                 if (next.isEmpty() || !CtgpCeremony::EncodeTexture(next, pic, &e, name)) continue;
             }
             bntx = next;
+            have << name;
             ++added;
             if (made) (*made)[c.slug] << name;
         }

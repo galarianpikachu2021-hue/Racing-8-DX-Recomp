@@ -3595,10 +3595,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..726f8c734b
+index 0000000000..8bf1cde13b
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,2840 @@
+@@ -0,0 +1,2918 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
 +#include "core/arm/recomp/ctgp_dx.h"
@@ -5594,7 +5594,10 @@ index 0000000000..726f8c734b
 +    /// The base's name of one of its icons ("tc_MapChara_MC_0003^l" -> "tc_MapChara_Yoshi03^l").
 +    std::string BaseIcon(const std::string& n) const {
 +        const size_t at = n.find("Chara_" + slug);
-+        return at == std::string::npos ? std::string{} : n.substr(0, at + 6) + base + n.substr(at + 6 + slug.size());
++        if (at == std::string::npos) return {};
++        const auto tail = n.substr(at + 6 + slug.size());
++        // Secondary drivers keep their full name and style after the slot separator.
++        return n.substr(0, at + 6) + (tail.starts_with('_') ? tail.substr(1) : base + tail);
 +    }
 +};
 +
@@ -5606,10 +5609,12 @@ index 0000000000..726f8c734b
 +std::array<s32, 48> g_char_vanilla{};
 +bool g_char_have_vanilla = false;
 +std::array<u8, 48> g_char_badges{};  ///< the game's "new character" badges of page 1 (bit 0 of [[button+0x3d8]+0x58])
++std::array<u8, 48> g_char_pickable{}; ///< page 1's "can be chosen" bytes (button+0x3cb; the grid fill main+0x4b5910 writes 0 for locked cells)
 +bool g_char_have_badges = false;
 +
 +/// "!" new-character badges: main+0x43b060(button, on) = bit 0 of byte +0x58 of the badge pane [button+0x3d8]. Page 1 keeps the game's;
 +/// slot pages show none. Caller holds g_char_lock.
++const CharSlot* CharSlotAt(int index);
 +void SetCharBadges(Core::Memory::Memory& m, const std::function<u64(int)>& button) {
 +    for (int i = 0; i < 48; ++i) {
 +        const u64 b = button(i);
@@ -5620,6 +5625,16 @@ index 0000000000..726f8c734b
 +            if (g_char_have_badges) m.Write8(pane + 0x58, static_cast<u8>((v & ~1u) | (g_char_badges[i] & 1u)));
 +        } else {
 +            m.Write8(pane + 0x58, static_cast<u8>(v & ~1u));
++        }
++    }
++    // the empty cells of a slot page ("?") cannot be chosen, like the game's own locked cells; page 1 gets its own values back
++    for (int i = 0; i < 48; ++i) {
++        const u64 b = button(i);
++        if (!b) continue;
++        if (g_char_page == 0) {
++            if (g_char_have_badges) m.Write8(b + 0x3cb, g_char_pickable[i]);
++        } else {
++            m.Write8(b + 0x3cb, CharSlotAt(i) ? 1 : 0);
 +        }
 +    }
 +}
@@ -5855,7 +5870,6 @@ index 0000000000..726f8c734b
 +            ApplySlotIcons(mem, arc, {});
 +            g_icon_pairs[arc].clear();
 +        }
-+        if (entries.size() > 56) entries.resize(56);
 +        if (entries.empty()) return false;
 +        const u64 sp = ctx.x[31];
 +        const u64 scratch = (sp - 0x2000) & ~u64{0xf};
@@ -5870,9 +5884,17 @@ index 0000000000..726f8c734b
 +        };
 +        put_string(arcs[0], "mn_L_CharaIcon_00");
 +        put_string(arcs[1], "cm_L_CharaIcon_00");
++        // The slot list is fixed after LoadCharSlots. Keep the string pairs in guest memory
++        // across screen visits so a large icon set never exceeds the fixed stack scratch area.
++        static u64 icon_strings = 0;
++        if (!icon_strings) icon_strings = g_arena.Alloc(ctx.system, 128 * entries.size());
++        if (!icon_strings) {
++            LOG_ERROR(Core_ARM, "character slots: cannot allocate names for {} icons", entries.size());
++            return false;
++        }
 +        std::vector<std::array<u64, 2>> objs; // own name, base name
 +        for (size_t i = 0; i < entries.size(); ++i) {
-+            const u64 o = scratch + 0xc0 + 2 * 64 * i;
++            const u64 o = icon_strings + 128 * i;
 +            put_string(o, entries[i].name);
 +            put_string(o + 64, entries[i].base);
 +            objs.push_back({o, o + 64});
@@ -6117,6 +6139,7 @@ index 0000000000..726f8c734b
 +            for (int i = 0; i < 48; ++i) {
 +                const u64 pane = button(i) ? mem.Read64(button(i) + 0x3d8) : 0;
 +                g_char_badges[i] = pane ? mem.Read8(pane + 0x58) & 1 : 0;
++                g_char_pickable[i] = button(i) ? mem.Read8(button(i) + 0x3cb) : 0;
 +            }
 +            g_char_have_badges = true;
 +        }
@@ -6422,19 +6445,74 @@ index 0000000000..726f8c734b
 +    g_name_active.clear();
 +}
 +
++/// The code a character's kart files carry ("BodyB_Std_Ysi00_Alb.szs" = Yoshi), from the game's own romfs names; "" = none known.
++static std::string_view KartCode(std::string_view driver) {
++    static const std::pair<std::string_view, std::string_view> codes[] = {
++        {"Mario", "Mro"}, {"Luigi", "Lig"}, {"Peach", "Pch"}, {"Daisy", "Dsy"}, {"Yoshi", "Ysi"}, {"Kinopio", "Kno"},
++        {"Kinopico", "Knc"}, {"Nokonoko", "Nok"}, {"Koopa", "Kop"}, {"DK", "Dkg"}, {"Wario", "Wro"}, {"Waluigi", "Wlg"},
++        {"Rosetta", "Rst"}, {"MetalMario", "MroM"}, {"PGoldPeach", "PchG"}, {"Jugemu", "Jgm"}, {"Heyho", "Hyh"},
++        {"BbMario", "MroB"}, {"BbLuigi", "LigB"}, {"BbPeach", "PchB"}, {"BbDaisy", "DsyB"}, {"BbRosetta", "RstB"},
++        {"Larry", "Lry"}, {"Lemmy", "Lmy"}, {"Wendy", "Wdy"}, {"Ludwig", "Ldw"}, {"Iggy", "Igy"}, {"Roy", "Roy"},
++        {"Morton", "Mtn"}, {"TanukiMario", "MroT"}, {"Link", "Lnk"}, {"AnimalBoyA", "Mrb"}, {"AnimalGirlA", "Mrg"},
++        {"Shizue", "Shz"}, {"CatPeach", "PchC"}, {"HoneKoopa", "KopB"}, {"GoldMario", "MroG"}, {"KoopaJr", "KopJ"},
++        {"KingTeresa", "Ktr"}, {"SplatoonGirl", "Spg"}, {"SplatoonBoy", "Spb"}, {"LinkBotw", "LnkB"},
++        {"Catherine", "Dch01"}, {"Kameck", "Dch02"}, {"BossPakkun", "Dch03"}, {"Hanachan", "Dch04"}, {"DiddyKong", "Dch05"},
++        {"FK", "Dch06"}, {"Kinopeach", "Dch07"}, {"Pauline", "Dch08"}};
++    for (const auto& [name, code] : codes)
++        if (name == driver) return code;
++    return {};
++}
++
++/// Whether a file belongs to one character: its model/textures/voice (Driver/Yoshi.szs, DriverTex/Yoshi_Tex06.szs,
++/// Audio/Driver/Driver_Yoshi.bars) or its kart parts (Kart/BodyTex/BodyB_Std_Ysi00_Alb.szs). Shared files (colour variants
++/// like BodyB_Mgp_C_Alb, other characters' files) do not.
++static bool CharacterFile(const std::string& path, const std::string& driver) {
++    const std::string stem = path.substr(path.rfind('/') + 1, path.rfind('.') == std::string::npos ? std::string::npos
++                                                                                             : path.rfind('.') - path.rfind('/') - 1);
++    if (path.compare(0, 7, "Driver/") == 0) return stem == driver || stem == driver + "Suit";
++    if (path.compare(0, 10, "DriverTex/") == 0) return stem.compare(0, driver.size() + 1, driver + "_") == 0;
++    if (path.compare(0, 6, "Audio/") == 0) return stem.size() > driver.size() && stem.compare(stem.size() - driver.size() - 1, std::string::npos, "_" + driver) == 0;
++    if (path.compare(0, 5, "Kart/") == 0) {
++        const std::string_view code = KartCode(driver);
++        if (code.empty()) return false;
++        size_t at = 0;
++        while (at <= stem.size()) {
++            const size_t end = std::min(stem.find('_', at), stem.size());
++            std::string_view token{stem.data() + at, end - at};
++            if (token.starts_with(code)) { // Ysi00, Dch0103: the code + a style number
++                const std::string_view rest = token.substr(code.size());
++                if (std::all_of(rest.begin(), rest.end(), [](char ch) { return ch >= '0' && ch <= '9'; })) return true;
++            }
++            at = end + 1;
++        }
++        return false;
++    }
++    return false;
++}
++
 +std::string CharSlotPath(const std::string& path, const std::function<bool(const std::string&)>& exists) {
 +    if (path.compare(0, 3, "UI/") == 0 || path.compare(0, 9, "CharSlot/") == 0) return {}; // menus are shared by every character
 +    std::scoped_lock lk{g_char_lock};
 +    LoadCharSlots();
 +    if (g_char_slots.empty()) return {};
++    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
 +    const auto serve = [&](const std::string& slug) -> std::string {
 +        const std::string cand = "CharSlot/" + slug + "/" + path;
-+        return exists(cand) ? cand : std::string{};
++        if (!exists(cand)) return {};
++        if (log) LOG_INFO(Core_ARM, "character slot {} serves {}", slug, path);
++        return cand;
 +    };
++    // The slot on screen and the players' slots serve every file of their mod, like the mod in replace mode. Computer racers'
++    // slots serve only their own character's files: a shared file they change would show on every racer's kart.
 +    if (!g_char_preview.empty())
 +        if (std::string c = serve(g_char_preview); !c.empty()) return c;
-+    for (const std::string& slug : RacingSlots())
++    for (const std::string& slug : RacingSlots()) {
++        if (!g_char_chosen.contains(slug)) {
++            const auto it = std::find_if(g_char_slots.begin(), g_char_slots.end(), [&](const CharSlot& c) { return c.slug == slug; });
++            if (it == g_char_slots.end() || !CharacterFile(path, it->base)) continue;
++        }
 +        if (std::string c = serve(slug); !c.empty()) return c;
++    }
 +    return {};
 +}
 +

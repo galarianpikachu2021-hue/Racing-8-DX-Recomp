@@ -844,7 +844,7 @@ void MainWindow::syncMorePlugin() {
     // the custom Grand Prix cups' icons (blue by default, the emblem from the tab or the default one); made again only when changed
     // (the folder sorts before "CTGP DX Cups", so its menu.sarc wins; the menu merge and the ultrawide UI take it as a mod like any other)
     QDir(QDir(mods).filePath(QStringLiteral("More GP icons"))).removeRecursively(); // its name until 2026-12-16
-    const QString icons_mod = QDir(mods).filePath(QStringLiteral("!More GP icons"));
+    const QString icons_mod = QDir(mods).filePath(QLatin1String(ModAddon::kGpIcons));
     const QList<int> playable = on ? MoreCups::PlayableCups(MoreCups::Place(settings, TrackMod::List(tracks))) : QList<int>();
     if (!on) QDir(icons_mod).removeRecursively();
     const QString race_out = QDir(icons_mod).filePath(QStringLiteral("romfs/UI/cmn/race"));
@@ -877,28 +877,22 @@ void MainWindow::syncMorePlugin() {
     }
     // the cup screen's icons: the menu archive the game would load without this mod, with one more icon per playable cup
     const QString menu_out = QDir(icons_mod).filePath(QStringLiteral("romfs/UI/cmn/menu.sarc"));
-    QString menu_src;
-    for (const QString& dir : ModAddon::EnabledModDirs(root)) {
-        const QString cand = QDir(dir).filePath(QStringLiteral("romfs/UI/cmn/menu.sarc"));
-        if (QFileInfo(dir).fileName() != QFileInfo(icons_mod).fileName() && QFileInfo::exists(cand)) {
-            menu_src = cand;
-            break;
-        }
-    }
+    // Always start with the original menu. The character output already contains the previous cup icons.
+    const QString menu_src = ModAddon::IconSource(root, QStringLiteral("menu.sarc"));
     if (playable.isEmpty() || menu_src.isEmpty()) {
         QFile::remove(menu_out);
         QFile::remove(QDir(icons_mod).filePath(QStringLiteral("menu.stamp")));
     } else {
         QList<CupIcon::MenuCup> menu_cups;
         const QFileInfo si(menu_src);
-        QString stamp = QStringLiteral("1|%1|%2|%3").arg(menu_src).arg(si.size()).arg(si.lastModified().toSecsSinceEpoch());
+        QString stamp = QStringLiteral("2|%1|%2|%3").arg(menu_src).arg(si.size()).arg(si.lastModified().toMSecsSinceEpoch());
         for (int gp : playable) {
             const QJsonObject row = cups.value(QStringLiteral("gp%1").arg(gp, 2, 10, QLatin1Char('0'))).toObject();
             const QString colour = row.value(QStringLiteral("colour")).toString(QStringLiteral("#2a6cff"));
             const QString emblem = row.value(QStringLiteral("emblem")).toString();
             const QFileInfo ei(emblem);
             menu_cups << CupIcon::MenuCup{MoreCups::IconName(gp), QColor(colour), ei.exists() ? QImage(emblem) : QImage()};
-            stamp += QStringLiteral("|%1:%2:%3:%4").arg(gp).arg(colour, emblem).arg(ei.exists() ? ei.lastModified().toSecsSinceEpoch() : 0);
+            stamp += QStringLiteral("|%1:%2:%3:%4").arg(gp).arg(colour, emblem).arg(ei.exists() ? ei.lastModified().toMSecsSinceEpoch() : 0);
         }
         QFile sf(QDir(icons_mod).filePath(QStringLiteral("menu.stamp")));
         const bool fresh = QFileInfo::exists(menu_out) && sf.open(QIODevice::ReadOnly) && sf.readAll() == stamp.toUtf8();
@@ -916,7 +910,7 @@ void MainWindow::syncMorePlugin() {
     // that would win otherwise (for menu.sarc the cup icons' one, else a mod's, else the game's own) with one more icon per icon of
     // the base that the slot's mod changes (none: the engine shows the base character's icon)
     {
-        const QString chars_mod = QDir(mods).filePath(QStringLiteral("!More Char icons")); // sorts before "!More GP icons", so it wins
+        const QString chars_mod = QDir(mods).filePath(QLatin1String(ModAddon::kCharIcons)); // sorts before "!More GP icons", so it wins
         const QList<CharMod::Imported> slot_list = on ? CharMod::Slots(chars, settings) : QList<CharMod::Imported>();
         int archives = 0;
         for (const auto& [file, member] : {std::pair{QStringLiteral("menu.sarc"), QStringLiteral("mn_L_CharaIcon_00.szs")},
@@ -924,19 +918,12 @@ void MainWindow::syncMorePlugin() {
             const QString out = QDir(chars_mod).filePath(QStringLiteral("romfs/UI/cmn/") + file);
             QString src;
             if (file == QLatin1String("menu.sarc")) src = QFileInfo::exists(menu_out) ? menu_out : menu_src;
-            if (src.isEmpty())
-                for (const QString& dir : ModAddon::EnabledModDirs(root)) {
-                    const QString cand = QDir(dir).filePath(QStringLiteral("romfs/UI/cmn/") + file);
-                    if (QFileInfo(dir).fileName() != QFileInfo(chars_mod).fileName() && QFileInfo::exists(cand)) {
-                        src = cand;
-                        break;
-                    }
-                }
+            if (src.isEmpty() && file != QLatin1String("menu.sarc")) src = ModAddon::IconSource(root, file);
             if (src.isEmpty()) src = QDir(ModAddon::VanillaUiDir(root)).filePath(QStringLiteral("UI/cmn/") + file);
-            QString stamp = QStringLiteral("2|%1|%2|%3").arg(src).arg(QFileInfo(src).size()).arg(QFileInfo(src).lastModified().toSecsSinceEpoch());
+            QString stamp = QStringLiteral("4|%1|%2|%3").arg(src).arg(QFileInfo(src).size()).arg(QFileInfo(src).lastModified().toMSecsSinceEpoch());
             for (const CharMod::Imported& c : slot_list) {
                 const QFileInfo mi(QDir(chars).filePath(c.slug + QStringLiteral("/romfs/UI/cmn/") + file));
-                stamp += QStringLiteral("|%1:%2:%3").arg(c.slug).arg(mi.size()).arg(mi.exists() ? mi.lastModified().toSecsSinceEpoch() : 0);
+                stamp += QStringLiteral("|%1:%2:%3:%4").arg(c.slug, c.characters.join(QLatin1Char(','))).arg(mi.size()).arg(mi.exists() ? mi.lastModified().toMSecsSinceEpoch() : 0);
             }
             QFile sf(QDir(chars_mod).filePath(file + QStringLiteral(".stamp")));
             const bool fresh = QFileInfo::exists(out) && sf.open(QIODevice::ReadOnly) && sf.readAll() == stamp.toUtf8();
