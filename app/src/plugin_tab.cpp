@@ -20,6 +20,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -30,6 +31,7 @@
 #include <QProgressDialog>
 #include <QApplication>
 
+#include "char_mod.h"
 #include "more_cups.h"
 #include "plugin.h"
 #include "track_mod.h"
@@ -67,15 +69,32 @@ PluginTab::PluginTab(const QString& plugin_id, const QString& plugin_dir, const 
     notice->setStyleSheet(QStringLiteral("QLabel { background: #fff3cd; color: #5a4300; border: 1px solid #e0c060; border-radius: 4px; padding: 8px; }"));
     notice->hide();
     layout->addWidget(notice);
-    body = new QWidget;
-    auto* form = new QFormLayout(body);
-    for (const QJsonValue& v : tab.value(QLatin1String("widgets")).toArray()) {
-        const QJsonObject w = v.toObject();
-        const QString type = w.value(QLatin1String("type")).toString();
-        QWidget* ed = build(w);
-        if (!ed) continue;
-        if (type == QLatin1String("text") || type == QLatin1String("check") || type == QLatin1String("table") || type == QLatin1String("track_mods")) form->addRow(ed);
-        else form->addRow(w.value(QLatin1String("label")).toString(), ed);
+    // a tab is either one list of widgets or sub-pages ("pages": [{"title", "widgets"}]) shown as tabs inside it
+    const auto fill = [this](QWidget* page, const QJsonArray& widgets) {
+        auto* form = new QFormLayout(page);
+        for (const QJsonValue& v : widgets) {
+            const QJsonObject w = v.toObject();
+            const QString type = w.value(QLatin1String("type")).toString();
+            QWidget* ed = build(w);
+            if (!ed) continue;
+            if (type == QLatin1String("text") || type == QLatin1String("check") || type == QLatin1String("table") || type == QLatin1String("track_mods") ||
+                type == QLatin1String("char_mods"))
+                form->addRow(ed);
+            else form->addRow(w.value(QLatin1String("label")).toString(), ed);
+        }
+    };
+    const QJsonArray pages = tab.value(QLatin1String("pages")).toArray();
+    if (pages.isEmpty()) {
+        body = new QWidget;
+        fill(body, tab.value(QLatin1String("widgets")).toArray());
+    } else {
+        auto* sub = new QTabWidget;
+        for (const QJsonValue& v : pages) {
+            auto* page = new QWidget;
+            fill(page, v.toObject().value(QLatin1String("widgets")).toArray());
+            sub->addTab(page, v.toObject().value(QLatin1String("title")).toString());
+        }
+        body = sub;
     }
     layout->addWidget(body);
     layout->addStretch();
@@ -171,6 +190,7 @@ QWidget* PluginTab::build(const QJsonObject& w) {
     }
     if (type == QLatin1String("table")) return buildTable(w);
     if (type == QLatin1String("track_mods")) return buildTrackMods();
+    if (type == QLatin1String("char_mods")) return buildCharMods();
     return nullptr;
 }
 
@@ -435,4 +455,136 @@ void PluginTab::fillTrackMods() {
         ++r;
     }
     updateAutoTexts();
+}
+
+// ---- Characters (More than CTGP) ----
+
+void PluginTab::setCharModSource(const QString& dir_) {
+    chars_dir = dir_;
+    fillCharMods();
+}
+
+namespace {
+enum CharColumn { kCharName, kCharFor, kCharMode, kCharCpu, kCharColumns };
+}
+
+QWidget* PluginTab::buildCharMods() {
+    auto* box = new QGroupBox(tr("Custom characters"));
+    auto* l = new QVBoxLayout(box);
+    auto* note = new QLabel(tr("Character mods you add here are only listed here. Each one either replaces the character it was made for, or gets a "
+                               "new slot of its own on the character screen (scroll sideways past the last column) with that character's stats, "
+                               "voice and animations. The game's own characters stay as they are unless you choose Replace."));
+    note->setWordWrap(true);
+    l->addWidget(note);
+    char_table = new QTableWidget(0, kCharColumns);
+    char_table->setHorizontalHeaderLabels({tr("Character"), tr("Made for"), tr("Use as"), tr("Computer players")});
+    char_table->verticalHeader()->hide();
+    char_table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    char_table->setSelectionMode(QAbstractItemView::SingleSelection);
+    char_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    char_table->setMinimumHeight(220);
+    auto* header = char_table->horizontalHeader();
+    header->setSectionResizeMode(kCharName, QHeaderView::Stretch);
+    header->setSectionResizeMode(kCharFor, QHeaderView::ResizeToContents);
+    header->setSectionResizeMode(kCharMode, QHeaderView::Fixed);
+    header->setSectionResizeMode(kCharCpu, QHeaderView::Fixed);
+    header->resizeSection(kCharMode, 190);
+    header->resizeSection(kCharCpu, 170);
+    char_table->verticalHeader()->setDefaultSectionSize(34);
+    char_empty = new QLabel;
+    char_empty->setWordWrap(true);
+    l->addWidget(char_table);
+    l->addWidget(char_empty);
+    auto* row = new QHBoxLayout;
+    auto* add = new QPushButton(tr("Add character…"));
+    add->setToolTip(tr("Choose one or more character mod zips (mods that change a driver: Driver/<name>.szs)."));
+    auto* remove = new QPushButton(tr("Remove"));
+    row->addWidget(add);
+    row->addStretch();
+    row->addWidget(remove);
+    l->addLayout(row);
+    connect(char_table, &QTableWidget::itemChanged, this, [this](QTableWidgetItem* item) {
+        if (item->column() != kCharName) return;
+        storeChar(item->data(Qt::UserRole).toString(), QStringLiteral("on"), item->checkState() == Qt::Checked);
+    });
+    connect(add, &QPushButton::clicked, this, [this] {
+        if (chars_dir.isEmpty()) return;
+        const QStringList files = QFileDialog::getOpenFileNames(this, tr("Choose character mod zips"), {}, tr("Zip files (*.zip)"));
+        for (const QString& file : files) {
+            QString error;
+            QProgressDialog progress(tr("Adding %1…").arg(QFileInfo(file).fileName()), tr("Cancel"), 0, 100, this);
+            progress.setWindowModality(Qt::WindowModal);
+            const bool ok = CharMod::Import(file, chars_dir, nullptr, &error, [&](int done, int total) {
+                progress.setValue(total ? done * 100 / total : 0);
+                QApplication::processEvents();
+                return !progress.wasCanceled();
+            });
+            if (!ok && error != QLatin1String("Cancelled")) QMessageBox::warning(this, tr("Custom characters"), QFileInfo(file).fileName() + QStringLiteral(": ") + error);
+        }
+        fillCharMods();
+        emit changed();
+    });
+    connect(remove, &QPushButton::clicked, this, [this] {
+        const int r = char_table->currentRow();
+        QTableWidgetItem* item = r < 0 ? nullptr : char_table->item(r, kCharName);
+        if (!item) return;
+        const QString slug = item->data(Qt::UserRole).toString();
+        if (QMessageBox::question(this, tr("Remove character"), tr("Remove %1 from your custom characters?").arg(item->text())) != QMessageBox::Yes) return;
+        CharMod::Remove(chars_dir, slug);
+        QJsonObject mods = settings.value(QStringLiteral("char_mods")).toObject();
+        mods.remove(slug);
+        set(QStringLiteral("char_mods"), mods);
+        fillCharMods();
+    });
+    return box;
+}
+
+void PluginTab::storeChar(const QString& slug, const QString& key, const QJsonValue& v) {
+    QJsonObject mods = settings.value(QStringLiteral("char_mods")).toObject();
+    QJsonObject o = mods.value(slug).toObject();
+    if (o.contains(key) && o.value(key) == v) return;
+    o.insert(key, v);
+    mods.insert(slug, o);
+    set(QStringLiteral("char_mods"), mods);
+}
+
+void PluginTab::fillCharMods() {
+    if (!char_table) return;
+    const QSignalBlocker block(char_table);
+    char_table->setRowCount(0);
+    const QList<CharMod::Imported> list = CharMod::List(chars_dir);
+    char_empty->setVisible(list.isEmpty());
+    char_empty->setText(tr("No custom characters yet: press <b>Add character…</b> and choose character mod zips."));
+    char_table->setRowCount(static_cast<int>(list.size()));
+    int r = 0;
+    for (const CharMod::Imported& c : list) {
+        const QString slug = c.slug;
+        const QJsonObject o = settings.value(QStringLiteral("char_mods")).toObject().value(slug).toObject();
+        auto* name = new QTableWidgetItem(MoreCups::PrettyName(c.name));
+        name->setData(Qt::UserRole, slug);
+        name->setFlags((name->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsEditable);
+        name->setCheckState(o.value(QStringLiteral("on")).toBool(true) ? Qt::Checked : Qt::Unchecked);
+        char_table->setItem(r, kCharName, name);
+        QStringList shown;
+        for (const QString& d : c.characters) shown << CharMod::DisplayName(d);
+        auto* made_for = new QTableWidgetItem(shown.join(QStringLiteral(", ")));
+        made_for->setToolTip(c.characters.join(QStringLiteral(", ")));
+        char_table->setItem(r, kCharFor, made_for);
+        auto* mode = new QComboBox;
+        mode->addItems({tr("Replace the original"), tr("New slot")});
+        const bool slot = o.value(QStringLiteral("mode")).toString() == QLatin1String("slot");
+        mode->setCurrentIndex(slot ? 1 : 0);
+        char_table->setCellWidget(r, kCharMode, mode);
+        auto* cpu = new QCheckBox(tr("May pick it"));
+        cpu->setChecked(o.value(QStringLiteral("cpu")).toBool(true));
+        cpu->setEnabled(slot);
+        cpu->setToolTip(tr("New slots only: whether computer racers may choose this character."));
+        connect(cpu, &QCheckBox::toggled, this, [this, slug](bool on) { storeChar(slug, QStringLiteral("cpu"), on); });
+        connect(mode, &QComboBox::currentIndexChanged, this, [this, slug, cpu](int i) {
+            storeChar(slug, QStringLiteral("mode"), i == 1 ? QStringLiteral("slot") : QStringLiteral("replace"));
+            cpu->setEnabled(i == 1);
+        });
+        char_table->setCellWidget(r, kCharCpu, cpu);
+        ++r;
+    }
 }

@@ -256,10 +256,19 @@ bool SaveSettings(const QString& config_dir, const QString& id, const QJsonObjec
 }
 
 QString ValidateTab(const QJsonObject& tab) {
-    static const QStringList types{QStringLiteral("text"), QStringLiteral("check"), QStringLiteral("combo"), QStringLiteral("color"), QStringLiteral("track_mods"),
+    static const QStringList types{QStringLiteral("text"), QStringLiteral("check"), QStringLiteral("combo"), QStringLiteral("color"), QStringLiteral("track_mods"), QStringLiteral("char_mods"),
                                    QStringLiteral("image"), QStringLiteral("table")};
     if (tab.value(QLatin1String("title")).toString().trimmed().isEmpty()) return T("A tab needs a title.");
-    const QJsonArray widgets = tab.value(QLatin1String("widgets")).toArray();
+    // either "widgets" or "pages" (sub-tabs, each with a title and widgets); keys are unique across the whole tab
+    QJsonArray widgets = tab.value(QLatin1String("widgets")).toArray();
+    const QJsonArray pages = tab.value(QLatin1String("pages")).toArray();
+    if (!pages.isEmpty() && !widgets.isEmpty()) return T("A tab has either widgets or pages, not both.");
+    for (const QJsonValue& p : pages) {
+        if (p.toObject().value(QLatin1String("title")).toString().trimmed().isEmpty()) return T("A page needs a title.");
+        const QJsonArray pw = p.toObject().value(QLatin1String("widgets")).toArray();
+        if (pw.isEmpty()) return T("A page needs widgets.");
+        for (const QJsonValue& w : pw) widgets.append(w);
+    }
     if (widgets.isEmpty()) return T("A tab needs widgets.");
     QSet<QString> keys;
     for (const QJsonValue& v : widgets) {

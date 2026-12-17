@@ -9,6 +9,7 @@
 #include "plugin.h"
 #include "more_cups.h"
 #include "cup_icon.h"
+#include "char_mod.h"
 #include "track_mod.h"
 #include <QSaveFile>
 #include "setup_validate.h"
@@ -837,6 +838,9 @@ void MainWindow::syncMorePlugin() {
     const QString tracks = on ? QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/tracks")) : QString();
     if (!TrackMod::SyncMods(tracks, mods, settings, &error))
         QMessageBox::warning(this, tr("Track mods"), error);
+    // character mods (replace or new slot); plugin off: every "More character" folder is removed
+    const QString chars = on ? QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/characters")) : QString();
+    if (!CharMod::SyncMods(chars, mods, settings, &error)) QMessageBox::warning(this, tr("Character mods"), error);
     // the custom Grand Prix cups' icons (blue by default, the emblem from the tab or the default one); made again only when changed
     // (the folder sorts before "CTGP DX Cups", so its menu.sarc wins; the menu merge and the ultrawide UI take it as a mod like any other)
     QDir(QDir(mods).filePath(QStringLiteral("More GP icons"))).removeRecursively(); // its name until 2026-12-16
@@ -937,7 +941,7 @@ void MainWindow::syncMorePlugin() {
     // "CTGP needs every other mod off" question switched them off with the user's own mods)
     const QStringList enabled_dirs = ModAddon::EnabledModDirs(root);
     for (const QString& name : QDir(mods).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
-        if (name.startsWith(QLatin1String("More track - ")) || name == QLatin1String("More GP names") || name == QFileInfo(icons_mod).fileName()) {
+        if (name.startsWith(QLatin1String("More track - ")) || name.startsWith(QLatin1String("More character - ")) || name == QLatin1String("More GP names") || name == QFileInfo(icons_mod).fileName()) {
             Plugin::MarkMade(QDir(mods).filePath(name), QStringLiteral("more-than-ctgp"));
             if (on && !enabled_dirs.contains(QDir(mods).filePath(name))) ModAddon::SetModEnabled(root, name, true, nullptr);
         }
@@ -1701,6 +1705,7 @@ void MainWindow::refreshPluginTabs() {
                 tf.seek(0);
                 const QMap<QString, QString> names = MoreCups::CourseNames(QString::fromUtf8(tf.readAll()), messages);
                 page->setTrackModSource(QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/tracks")), folders, names);
+                page->setCharModSource(QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/characters")));
                 const auto ctgp = ModAddon::CtgpState(root);
                 page->setNotice(ctgp == ModAddon::State::Enabled ? QString()
                                 : ctgp == ModAddon::State::NotImported

@@ -27,6 +27,25 @@ not in the Mods list) with its on/off box and readable name, the course it was m
 
 All of it is stored in `<config folder>/plugins/more-than-ctgp.json`.
 
+The tab has two pages: **Tracks** (the above) and **Characters**:
+
+| setting | key | meaning |
+|---|---|---|
+| character mods | `char_mods` → `MC_<nn>` → `on`, `mode`, `cpu` | your character mod zips: replace the character or a new slot; whether computer racers may pick the slot |
+
+## Character mods (replace or new slot)
+
+**Add character…** imports zips into `<config folder>/plugins/more-than-ctgp/characters/MC_<nn>/romfs` (Driver, DriverTex, Kart, Audio, UI, Effect,
+Common files; `info.json` = name + the drivers it changes, `CharMod::DriverOf`: `Driver/<name>.szs`, `<name>Suit` counts as `<name>`, Mii outfits
+do not count). The first driver is the mod's **base**: a new slot uses its stats, voice and animations (user's decision 2026-12-16: nothing to set
+up in the launcher). At each launch `CharMod::SyncMods` makes `mods/<title id>/More character - MC_<nn>/`:
+
+- **Replace:** the files as they are (the character becomes the mod).
+- **New slot:** every file under `romfs/CharSlot/MC_<nn>/<path>` (the base character is untouched) plus `character_slot.txt`
+  (`base <driver>`, `cpu 0|1`) for the engine.
+
+In game (in progress): the character screen scrolls sideways past its last column to the extra slots, its look unchanged.
+
 ## Track mods (extra track or replace)
 
 Ordinary track mods change one of the game's courses (for example `romfs/Course/Cnsw_34/course_model.szs`, Rock Rock Mountain). **Add track

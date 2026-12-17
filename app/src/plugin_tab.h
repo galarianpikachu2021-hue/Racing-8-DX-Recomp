@@ -15,6 +15,8 @@ public:
     /// For the "track_mods" widget (More than CTGP): where imported track mods are kept and which game course folders a zip may change.
     /// `course_names`: folder -> name shown to the player ("Cnsw_31" -> "Vanilla Lake"), from MoreCups::CourseNames.
     void setTrackModSource(const QString& tracks_dir, const QStringList& course_folders, const QMap<QString, QString>& course_names = {});
+    /// For the "char_mods" widget (More than CTGP): where imported character mods are kept.
+    void setCharModSource(const QString& chars_dir);
     QString title() const { return tab_title; }
     /// A warning shown at the top of the tab (empty = none), e.g. that a mod the plugin needs is off.
     void setNotice(const QString& text);
@@ -33,6 +35,9 @@ private:
     void fillTrackMods();
     void storeTrack(const QString& slug, const QString& key, const QJsonValue& value);
     void updateAutoTexts();
+    QWidget* buildCharMods();
+    void fillCharMods();
+    void storeChar(const QString& slug, const QString& key, const QJsonValue& value);
     QWidget* cellEditor(const QString& table_key, const QString& row_id, const QJsonObject& column);
 
     QString id, dir, config;
@@ -45,4 +50,7 @@ private:
     QMap<QString, QString> course_names;
     QString tracks_dir;
     QStringList course_folders;
+    class QTableWidget* char_table = nullptr;
+    class QLabel* char_empty = nullptr;
+    QString chars_dir;
 };

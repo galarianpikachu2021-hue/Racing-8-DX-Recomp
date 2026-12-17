@@ -66,6 +66,9 @@ Installing a zip with the id of an installed plugin replaces it (the user's sett
 }
 ```
 
+Instead of `widgets`, a tab may have `pages`: `[{ "title": "Tracks", "widgets": [...] }, { "title": "Characters", "widgets": [...] }]`, shown as
+tabs inside the tab (not both; keys must be unique across all pages).
+
 `rows` (inline) or `rows_from` (a JSON file inside the plugin) is an array of `{ "id": "...", "label": "..." }`. Everything the user
 chooses is saved at once to `<config folder>/plugins/<id>.json` as `{ key: value }` (a table is `{ rowId: { columnKey: value } }`,
 a picture is saved as a PNG at `<config folder>/plugins/<id>/<key>.png` and the setting is its path; a picture in a table cell is saved at
@@ -76,6 +79,10 @@ a picture is saved as a PNG at `<config folder>/plugins/<id>/<key>.png` and the 
 and *Place* (Auto, Track 1-4). Choices are saved under `track_mods` → `MT_<nn>` → `on`, `mode` (`extra` or `replace`), `cup` (the GP's text, empty
 = Auto), `slot` (1-4, 0 = Auto). Only the More than CTGP plugin uses it so far
 (`docs/MORE_THAN_CTGP.md`).
+
+`{ "type": "char_mods", "key": "..." }` is the same for character mods (zips that change a driver, `Driver/<name>.szs`): per mod *On*, *Made for*
+(read from the zip), *Use as* (Replace the original / New slot) and *Computer players* (may pick a new slot). Saved under `char_mods` → `MC_<nn>` →
+`on`, `mode` (`replace` or `slot`), `cpu` (default true).
 
 ## Features
 
