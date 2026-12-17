@@ -172,3 +172,18 @@ An older launcher wrote the ceremony files into `CTGP DX Cups` itself; `CtgpCere
   Kart body + driver (+0x77f8, load 0x88f44c / find 0x88f5b4) and glider + driver (+0x8458, 0x890208 / 0x890374) are native the same
   way (`CacheLayout`; their fills 0x3dd478 / 0x3dd734 are still the game's, called from the native code). Still found by key only:
   +0x59f8, +0x62c0, +0x6b88, +0x71f0, +0x90b8 (no driver in their keys), forgotten wholesale on a change (`ForgetPartCaches`).
+
+### Releases by key and the character-screen freeze (2026-12-17)
+
+Four part caches (main+0x8ace44's object + 0x59f8, 0x62c0, 0x6b88, 0x71f0) are released by key: the holder's unload (vt+0x30: main+0x88f330,
+0x89013c, 0x88ef9c, 0x88fd44) searches for the valid entry with the holder's key and lowers its use count. On a character change the plugin
+forgets cache keys (so the next load reads the new character's files) and the racer's holder keys (so its next request loads again). The game's
+release then matched nothing, the entries were never freed, and after enough cursor moves the game froze on the character screen. These
+releases are native now (`kart_runtime/part_cache.h` `KeyedRelease`, always on): a holder whose key was forgotten finds its entry by the data
+pointer it got from it (entry heap+8), and an entry whose key was forgotten while in use is found by its old key (`PartCacheForgotten`) and that
+pointer. With nothing forgotten it is the game's own release. Checked with `local/exp/chars/stresstas.py` (random cursor moves, 3 seeds, ~290
+changes, no freeze; the old build froze twice). The freeze watchdog now also logs every game thread's pc/lr/frame chain (`STALL:` lines).
+
+Icons: the game names two drivers' icons differently from their files (Driver/Jugem.szs -> tc_Chara_Jugemu^l, MetalPeach -> PGoldPeach):
+`CharMod::IconDriverName` (launcher) and `CharSlot::BaseIcon` (engine) map them. The launcher's icon stamp version is now 5, so the archives are
+made again once.

@@ -78,6 +78,59 @@ private slots:
         QVERIFY(CharMod::SyncMods(tmp.path() + "/chars", tmp.path() + "/mods", off, nullptr));
         QVERIFY(!QFileInfo::exists(tmp.path() + "/mods/More character - MC_00"));
     }
+    void iconNamesOfDrivers() {
+        QCOMPARE(CharMod::IconDriverName("Jugem"), QString("Jugemu"));
+        QCOMPARE(CharMod::IconDriverName("MetalPeach"), QString("PGoldPeach"));
+        QCOMPARE(CharMod::IconDriverName("Yoshi"), QString("Yoshi"));
+        QCOMPARE(CharMod::SlotTextureName("tc_MapChara_Jugemu^l", CharMod::IconDriverName("Jugem"), "MC_06"), QString("tc_MapChara_MC_06^l"));
+    }
+    // opt-in: KARTRECOMP_TEST_CHARACTERS = imported characters, KARTRECOMP_TEST_ICON_MENU / _COMMON = the archives the slots' icons are
+    // added onto, KARTRECOMP_TEST_ICON_MOD = where the icon mod goes (as the launcher writes it: romfs/UI/cmn + romfs/CharSlot lists).
+    // Checks that slots built on drivers whose icons are named differently (Lakitu: Jugem / Jugemu) get their icons.
+    void aliasedDriverIcons() {
+        const QString chars = qEnvironmentVariable("KARTRECOMP_TEST_CHARACTERS"), mod = qEnvironmentVariable("KARTRECOMP_TEST_ICON_MOD");
+        const QString menu = qEnvironmentVariable("KARTRECOMP_TEST_ICON_MENU"), common = qEnvironmentVariable("KARTRECOMP_TEST_ICON_COMMON");
+        if (chars.isEmpty() || mod.isEmpty() || menu.isEmpty() || common.isEmpty()) QSKIP("set KARTRECOMP_TEST_CHARACTERS, _ICON_MOD, _ICON_MENU, _ICON_COMMON");
+        const auto imports = CharMod::List(chars);
+        int aliased = 0;
+        for (const auto& [src, file, member] : {std::tuple{menu, QString("menu.sarc"), QString("mn_L_CharaIcon_00.szs")},
+                                                std::tuple{common, QString("common.sarc"), QString("cm_L_CharaIcon_00.szs")}}) {
+            QString error;
+            QHash<QString, QStringList> made;
+            const QString out = mod + "/romfs/UI/cmn/" + file;
+            QVERIFY2(CharMod::MakeSlotIcons(src, out, member, chars, imports, &error, &made) >= 0, qPrintable(error));
+            const QString list = QString("icons_%1.txt").arg(QFileInfo(file).completeBaseName());
+            for (auto it = made.constBegin(); it != made.constEnd(); ++it) {
+                QDir().mkpath(mod + "/romfs/CharSlot/" + it.key());
+                QFile lf(mod + "/romfs/CharSlot/" + it.key() + "/" + list);
+                QVERIFY(lf.open(QIODevice::WriteOnly));
+                lf.write((it.value().join('\n') + '\n').toUtf8());
+            }
+            for (const auto& c : imports)
+                if (!c.characters.isEmpty() && CharMod::IconDriverName(c.characters.first()) != c.characters.first()) {
+                    qInfo() << file << c.slug << c.characters.first() << "->" << made.value(c.slug);
+                    if (!made.value(c.slug).isEmpty()) ++aliased;
+                }
+        }
+        // test rigs only: the launcher folds the icon archives into "!Merged menus" on Play; KARTRECOMP_TEST_PATCH_MERGED = that mod's
+        // folder gets just the two icon layouts copied in
+        if (const QString merged = qEnvironmentVariable("KARTRECOMP_TEST_PATCH_MERGED"); !merged.isEmpty()) {
+            for (const auto& [file, member] : {std::pair{QString("menu.sarc"), QString("mn_L_CharaIcon_00.szs")},
+                                               std::pair{QString("common.sarc"), QString("cm_L_CharaIcon_00.szs")}}) {
+                QFile fi(mod + "/romfs/UI/cmn/" + file), fm(merged + "/romfs/UI/cmn/" + file);
+                QVERIFY(fi.open(QIODevice::ReadOnly) && fm.open(QIODevice::ReadOnly));
+                MenuMerge::Archive icons, target;
+                QVERIFY(icons.read(fi.readAll()) && target.read(fm.readAll()));
+                fm.close();
+                const int from = icons.find(member), to = target.find(member);
+                QVERIFY(from >= 0 && to >= 0);
+                target.members[to].data = icons.members[from].data;
+                QVERIFY(fm.open(QIODevice::WriteOnly));
+                fm.write(target.write());
+            }
+        }
+        if (!aliased) QSKIP("no slot on Lakitu or Pink Gold Peach with own icons in this library");
+    }
     void multiDriverIcons() {
         const QString chars = qEnvironmentVariable("KARTRECOMP_TEST_CHARACTERS");
         const QString cmn = qEnvironmentVariable("KARTRECOMP_TEST_VANILLA_CMN");

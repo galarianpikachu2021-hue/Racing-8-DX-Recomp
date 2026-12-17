@@ -440,6 +440,14 @@ QString SlotTextureName(const QString& name, const QString& base, const QString&
     return m.hasMatch() ? m.captured(1) + slug + m.captured(2) : QString();
 }
 
+/// The name the game's icon textures use for a driver: two drivers' model files are named differently from their icons
+/// (Driver/Jugem.szs -> tc_Chara_Jugemu^l, Driver/MetalPeach.szs -> tc_Chara_PGoldPeach^l).
+QString IconDriverName(const QString& driver) {
+    if (driver == QLatin1String("Jugem")) return QStringLiteral("Jugemu");
+    if (driver == QLatin1String("MetalPeach")) return QStringLiteral("PGoldPeach");
+    return driver;
+}
+
 int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const QString& member, const QString& chars_dir,
                   const QList<Imported>& slot_list, QString* error, QHash<QString, QStringList>* made) {
     if (made) made->clear();
@@ -469,8 +477,9 @@ int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const Q
             for (const QString& driver : c.characters) {
                 // Keep the original grid name for the primary driver. Secondary drivers
                 // need their own names so the engine can restore the correct texture key.
-                const QString id = driver == c.characters.first() ? c.slug : c.slug + QLatin1Char('_') + driver;
-                name = SlotTextureName(like, driver, id);
+                const QString icon = IconDriverName(driver);
+                const QString id = driver == c.characters.first() ? c.slug : c.slug + QLatin1Char('_') + icon;
+                name = SlotTextureName(like, icon, id);
                 if (!name.isEmpty()) break;
             }
             if (name.isEmpty() || !have.contains(like) || have.contains(name)) continue;

@@ -72,6 +72,8 @@ QString SlotIconName(const QString& slug, int style);
 /// A slot's name for the base's texture `name` ("tc_MapChara_Yoshi03^l" -> "tc_MapChara_MC_0003^l"), or "" when it is not one of the base's
 /// character icons (tc_<kind>Chara_<base>[style]^x).
 QString SlotTextureName(const QString& name, const QString& base, const QString& slug);
+/// The name a driver's icon textures use: two differ from the model files ("Jugem" -> "Jugemu", "MetalPeach" -> "PGoldPeach").
+QString IconDriverName(const QString& driver);
 
 /// Adds the slots' own icons to the icon archive `member` (mn_L_CharaIcon_00.szs in menu.sarc: character screen; cm_L_CharaIcon_00.szs in
 /// common.sarc: race, results) of `archive_in`, written to `archive_out`: for every icon of the base that the slot's mod changes (in its

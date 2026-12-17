@@ -920,7 +920,7 @@ void MainWindow::syncMorePlugin() {
             if (file == QLatin1String("menu.sarc")) src = QFileInfo::exists(menu_out) ? menu_out : menu_src;
             if (src.isEmpty() && file != QLatin1String("menu.sarc")) src = ModAddon::IconSource(root, file);
             if (src.isEmpty()) src = QDir(ModAddon::VanillaUiDir(root)).filePath(QStringLiteral("UI/cmn/") + file);
-            QString stamp = QStringLiteral("4|%1|%2|%3").arg(src).arg(QFileInfo(src).size()).arg(QFileInfo(src).lastModified().toMSecsSinceEpoch());
+            QString stamp = QStringLiteral("5|%1|%2|%3").arg(src).arg(QFileInfo(src).size()).arg(QFileInfo(src).lastModified().toMSecsSinceEpoch());
             for (const CharMod::Imported& c : slot_list) {
                 const QFileInfo mi(QDir(chars).filePath(c.slug + QStringLiteral("/romfs/UI/cmn/") + file));
                 stamp += QStringLiteral("|%1:%2:%3:%4").arg(c.slug, c.characters.join(QLatin1Char(','))).arg(mi.size()).arg(mi.exists() ? mi.lastModified().toMSecsSinceEpoch() : 0);

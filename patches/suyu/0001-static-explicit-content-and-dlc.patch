@@ -18728,10 +18728,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..7c1df4766e
+index 0000000000..5f5733e64f
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,12193 @@
+@@ -0,0 +1,12195 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#ifdef _MSC_VER
 +#pragma warning(disable : 4458) // locals named like members (e.g. `bound`) are fine here
@@ -18800,6 +18800,7 @@ index 0000000000..7c1df4766e
 +#include "common/logging/log.h"
 +#include "common/kart_shot_trigger.h"
 +#include "common/kart_award_state.h"
++#include "core/hle/kernel/native_game.h"
 +#include "core/nvn_host/shader_translate.h"
 +#include "shader_recompiler/backend/spirv/emit_spirv.h"
 +#include "video_core/memory_manager.h"
@@ -18846,6 +18847,7 @@ index 0000000000..7c1df4766e
 +        LOG_WARNING(Frontend, "WATCHDOG: thread {} '{}' state {} cpu {}+{} ticks, wchan {}, syscall {}", e.path().filename().string(), comm,
 +                    state, utime, stime, ReadSmall(e.path() / "wchan"), sc);
 +    }
++    Kernel::NativeGame::ReportThreads(); // where each game thread is in game code (its last system call)
 +}
 +void StartStallWatchdog() {
 +    static std::once_flag once;

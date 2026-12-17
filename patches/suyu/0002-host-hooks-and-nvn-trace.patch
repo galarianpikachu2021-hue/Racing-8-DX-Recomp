@@ -3597,10 +3597,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..30b0c5e65a
+index 0000000000..00782b86f5
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3175 @@
+@@ -0,0 +1,3192 @@
 +#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
@@ -5627,7 +5627,9 @@ index 0000000000..30b0c5e65a
 +        if (at == std::string::npos) return {};
 +        const auto tail = n.substr(at + 6 + slug.size());
 +        // Secondary drivers keep their full name and style after the slot separator.
-+        return n.substr(0, at + 6) + (tail.starts_with('_') ? tail.substr(1) : base + tail);
++        // The icons spell two drivers differently from their model files (Jugem -> Jugemu, MetalPeach -> PGoldPeach).
++        const std::string icon = base == "Jugem" ? "Jugemu" : base == "MetalPeach" ? "PGoldPeach" : base;
++        return n.substr(0, at + 6) + (tail.starts_with('_') ? tail.substr(1) : icon + tail);
 +    }
 +};
 +
@@ -5844,8 +5846,11 @@ index 0000000000..30b0c5e65a
 +/// A slot and its base produce the same keys, so all three levels hand back whichever of the two was loaded first.
 +std::atomic<u64> g_driver_loader{0};
 +constexpr u64 kHolders[] = {0x8, 0x2c0, 0x360, 0x3f0, 0x4d0, 0x7a0, 0x880, 0xb50};
-+constexpr std::pair<u64, u64> kPartCaches[] = {{0x5060, 0xc0}, {0x59f8, 0xb0}, {0x62c0, 0xb0}, {0x6b88, 0x88},
-+                                               {0x71f0, 0x80}, {0x77f8, 0xc8}, {0x8458, 0xc8}, {0x90b8, 0xc0}};
++struct PartCacheInfo {
++    u64 off, stride, count; ///< count = the entry's use count (checked by the cache's find: <= 0 = free to reuse)
++};
++constexpr PartCacheInfo kPartCaches[] = {{0x5060, 0xc0, 0x30}, {0x59f8, 0xb0, 0x20}, {0x62c0, 0xb0, 0x20}, {0x6b88, 0x88, 0x28},
++                                         {0x71f0, 0x80, 0x20}, {0x77f8, 0xc8, 0x38}, {0x8458, 0xc8, 0x38}, {0x90b8, 0xc0, 0x30}};
 +constexpr u32 kNoKey = 0xfffffffeu; ///< a key no request makes (-1 is the game's own "none")
 +
 +/// main+0x8ace44's object, read the way the game reaches it (0x7e73d8 -> 0x8aba80 -> +0x808); 0 when not there yet.
@@ -5859,23 +5864,35 @@ index 0000000000..30b0c5e65a
 +
 +/// The per-part caches: an entry in use stays alive (its use count protects it), it just is never found again for a request.
 +/// (Until the caches are native and know whose files an entry holds.)
++/// The caches below hold no driver in their keys, so after a racer's character changes their entries are forgotten (the next load of the
++/// key reads the files again, as the new character's). Entries still in use keep working: the caches released by key (0x59f8, 0x62c0,
++/// 0x6b88, 0x71f0) get their old key noted for the native release (kart_runtime/part_cache.h KeyedRelease), else the entry would never
++/// be released (2026-12-17 freeze: after many cursor moves every entry was in use under a forgotten key and the loader waited for ever);
++/// 0x90b8 releases by index.
 +void ForgetPartCaches(Core::Memory::Memory& m) {
 +    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
 +    std::string keys;
++    int busy = 0;
 +    const u64 caches = PartCaches(m);
 +    if (!caches) return;
-+    for (const auto& [off, stride] : kPartCaches) {
++    auto& forgotten = KartRuntime::PartCacheForgotten();
++    for (const auto& c : kPartCaches) {
 +        // native caches know whose files each entry holds (kart_runtime/part_cache.h): model, kart body + driver, glider + driver
-+        if (off == 0x5060 || off == 0x77f8 || off == 0x8458) continue;
++        if (c.off == 0x5060 || c.off == 0x77f8 || c.off == 0x8458) continue;
 +        for (u64 e = 0; e < 12; ++e) {
-+            const u64 entry = caches + off + stride * e;
-+            if (m.IsValidVirtualAddressRange(entry, 0x10) && m.Read32(entry + 8) != 0xffffffffu) {
-+                keys += fmt::format(" {:x}", off);
-+                m.Write32(entry + 8, kNoKey);
++            const u64 entry = caches + c.off + c.stride * e;
++            if (!m.IsValidVirtualAddressRange(entry, c.stride)) continue;
++            const u32 key = m.Read32(entry + 8);
++            if (key == 0xffffffffu || key == kNoKey) continue;
++            if (c.off != 0x90b8 && static_cast<s32>(m.Read32(entry + c.count)) > 0) {
++                forgotten.Note(entry, key, m.Read32(entry + 0xc), m.Read8(entry + 0x10));
++                ++busy;
 +            }
++            keys += fmt::format(" {:x}", c.off);
++            m.Write32(entry + 8, kNoKey);
 +        }
 +    }
-+    if (log) LOG_INFO(Core_ARM, "character slots: part caches {:#x} forgotten:{}", caches, keys);
++    if (log) LOG_INFO(Core_ARM, "character slots: part caches {:#x} forgotten:{} ({} in use, noted)", caches, keys, busy);
 +}
 +
 +/// Racer i's buffers (both model buffers and the third one) hold no driver any more: its next request loads again. Each holder keeps
@@ -8272,10 +8289,10 @@ index 0000000000..276599a0bb
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..cf35ecdbd4
+index 0000000000..f0ec56a949
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,1510 @@
+@@ -0,0 +1,1549 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -9681,7 +9698,46 @@ index 0000000000..cf35ecdbd4
 +        });
 +        names += fmt::format(" {}@{:#x}", c.name, c.load);
 +    }
-+    LOG_INFO(Core_ARM, "native part caches:{}", names.empty() ? " none" : names);
++    // releases by key (the holders' vt+0x30): KeyedRelease also finds entries whose key a plugin forgot while they were in use
++    struct NativeRelease {
++        const char* name;
++        size_t fn;
++        std::array<u32, 8> head;
++        std::array<std::pair<size_t, u64>, 3> calls;
++        std::pair<size_t, u32> offset_word; ///< the `mov w8, #<cache offset + valid>` of the search
++        KartRuntime::ReleaseLayout layout;
++    };
++    const NativeRelease releases[] = {
++        {"release_59f8", 0x88f330, {0xf81c0ff7, 0xa90157f6, 0xa9024ff4, 0xa9037bfd, 0x9100c3fd, 0xaa0003f3, 0xf9403a69, 0x9101a268},
++         {{{0x88f36c, 0x895d40}, {0x88f388, 0x898440}, {0x88f39c, addrs.get_caches}}}, {0x88f3a4, 0x528b4388}, KartRuntime::Release59f8()},
++        {"release_62c0", 0x89013c, {0xf81e0ff3, 0xa9017bfd, 0x910043fd, 0xaa0003f3, 0x9400210b, 0xf9405268, 0xb4000328, 0x39409a68},
++         {{{0x89014c, 0x898578}, {0x890160, addrs.get_caches}, {0, 0}}}, {0x890168, 0x528c5c88}, KartRuntime::Release62c0()},
++        {"release_6b88", 0x88ef9c, {0xf81e0ff3, 0xa9017bfd, 0x910043fd, 0xaa0003f3, 0xf9402e68, 0xb4000368, 0x940077a4, 0x29412e6a},
++         {{{0x88efb4, addrs.get_caches}, {0, 0}, {0, 0}}}, {0x88efc0, 0x528d7689}, KartRuntime::Release6b88()},
++        {"release_71f0", 0x88fd44, {0xf81e0ff3, 0xa9017bfd, 0x910043fd, 0xaa0003f3, 0xf9402a68, 0xb4000368, 0x39409a68, 0x35000328},
++         {{{0x88fd64, addrs.get_caches}, {0, 0}, {0, 0}}}, {0x88fd6c, 0x528e4288}, KartRuntime::Release71f0()},
++    };
++    std::string rel;
++    for (const NativeRelease& r : releases) {
++        if (skip.find(r.name) != std::string_view::npos || skip.find("part_releases") != std::string_view::npos) continue;
++        bool ok = r.fn + 0x100 <= image.size() && std::memcmp(image.data() + r.fn, r.head.data(), sizeof(r.head)) == 0;
++        for (const auto& [at, want] : r.calls) ok = ok && (!at || DecodeCall(image, at) == want);
++        u32 w = 0;
++        if (ok) std::memcpy(&w, image.data() + r.offset_word.first, 4);
++        if (!ok || w != r.offset_word.second) {
++            LOG_INFO(Core_ARM, "native {}: the code at main+{:#x} is not the expected one; the game's code runs", r.name, r.fn);
++            continue;
++        }
++        const KartRuntime::ReleaseLayout layout = r.layout;
++        RecompHooks::Install(load_base + r.fn, [sys, addrs, layout](RecompHooks::HookContext& ctx) {
++            const u64 holder = ctx.x[0];
++            return GuestTasks::Run(ctx, 0x40, [&](u64) {
++                return KartRuntime::KeyedRelease(GuestTasks::Memory(*sys), addrs, layout, holder, KartRuntime::PartCacheForgotten());
++            });
++        });
++        rel += fmt::format(" {}@{:#x}", r.name, r.fn);
++    }
++    LOG_INFO(Core_ARM, "native part caches:{}{}", names.empty() ? " none" : names, rel);
 +}
 +
 +} // namespace
@@ -30264,10 +30320,10 @@ index 0000000000..b5a824350a
 +} // namespace Kernel::NativeServices
 diff --git a/src/core/hle/kernel/native_game.cpp b/src/core/hle/kernel/native_game.cpp
 new file mode 100644
-index 0000000000..1d09f82142
+index 0000000000..5f9f3e0298
 --- /dev/null
 +++ b/src/core/hle/kernel/native_game.cpp
-@@ -0,0 +1,436 @@
+@@ -0,0 +1,455 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/hle/kernel/native_game.h"
 +
@@ -30503,6 +30559,25 @@ index 0000000000..1d09f82142
 +KartRuntime::AddressSpace* Memory() {
 +    return g_state ? g_state->memory.get() : nullptr;
 +}
++void ReportThreads() {
++    if (!g_state || !g_state->kernel || !g_system) return;
++    auto& m = g_system->ApplicationMemory();
++    g_state->kernel->ForEachThread([&](KartRuntime::GuestThread& t) {
++        if (!t.started || t.ended) return;
++        std::string chain;
++        u64 fp = t.ctx.x[29];
++        for (int i = 0; i < 24 && fp && (fp & 0xf) == 0 && m.IsValidVirtualAddressRange(fp, 16); ++i) {
++            const u64 lr = m.Read64(fp + 8);
++            if (!lr) break;
++            chain += fmt::format(" {:#x}", lr);
++            const u64 next = m.Read64(fp);
++            if (next <= fp) break;
++            fp = next;
++        }
++        LOG_WARNING(Kernel, "STALL: game thread {:#x} prio {} wait_depth {} pc {:#x} lr {:#x} sp {:#x} x0 {:#x} x1 {:#x} x2 {:#x} | frames{}", t.id,
++                    t.priority, t.wait_depth, t.ctx.pc, t.ctx.x[30], t.ctx.sp, t.ctx.x[0], t.ctx.x[1], t.ctx.x[2], chain);
++    });
++}
 +bool OnGameThread() {
 +    return g_state && KartRuntime::GameKernel::Current() != nullptr;
 +}
@@ -30706,10 +30781,10 @@ index 0000000000..1d09f82142
 +} // namespace Kernel::NativeGame
 diff --git a/src/core/hle/kernel/native_game.h b/src/core/hle/kernel/native_game.h
 new file mode 100644
-index 0000000000..eaece43c41
+index 0000000000..a1a3e69cb4
 --- /dev/null
 +++ b/src/core/hle/kernel/native_game.h
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,61 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: the game's process on the runtime's kernel (docs/NATIVE_KERNEL.md) - the suyu-side adapter of
 +// kart_runtime/game_kernel.h. With KARTRECOMP_NATIVE_KERNEL=1 the game's threads are runtime threads (no KThread), its system
@@ -30757,6 +30832,8 @@ index 0000000000..eaece43c41
 +KartRuntime::AddressSpace* Memory();
 +/// True on a game thread of the runtime kernel.
 +bool OnGameThread();
++/// Logs every game thread's registers at its last system call (pc, lr, sp, frame chain): for a stall report.
++void ReportThreads();
 +/// The game's process (the loaded process object).
 +KProcess* Process();
 +
@@ -117321,10 +117398,10 @@ index 0000000000..c4cda730d4
 +} // namespace KartRuntime
 diff --git a/src/kart_runtime/game_kernel.h b/src/kart_runtime/game_kernel.h
 new file mode 100644
-index 0000000000..1555c08363
+index 0000000000..bc70bb43da
 --- /dev/null
 +++ b/src/kart_runtime/game_kernel.h
-@@ -0,0 +1,610 @@
+@@ -0,0 +1,616 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp runtime: the kernel for the game's process (docs/NATIVE_KERNEL.md, stages 3-4).
 +//
@@ -117484,6 +117561,12 @@ index 0000000000..1555c08363
 +            if (h.joinable()) h.join();
 +    }
 +
++    /// Calls f(thread) for every thread, under the thread list's lock (diagnostics: a stall report).
++    template <class F>
++    void ForEachThread(F&& f) {
++        std::scoped_lock lk{threads_lock};
++        for (auto& t : threads) f(*t);
++    }
 +    size_t LiveThreads() {
 +        std::scoped_lock lk{threads_lock};
 +        size_t n = 0;
@@ -119221,10 +119304,10 @@ index 0000000000..43f996ab22
 +} // namespace KartRuntime
 diff --git a/src/kart_runtime/part_cache.h b/src/kart_runtime/part_cache.h
 new file mode 100644
-index 0000000000..714897ed77
+index 0000000000..d73a18f153
 --- /dev/null
 +++ b/src/kart_runtime/part_cache.h
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,392 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: the game's driver-model cache (MK8D 4.0.1), rewritten as native code, with an owner per entry.
 +//
@@ -119241,6 +119324,7 @@ index 0000000000..714897ed77
 +// forgotten first, so the game's fill loads it again. With every tag 0 (no plugin) all of it is the game's own behaviour.
 +#pragma once
 +
++#include <array>
 +#include <cstdint>
 +#include <mutex>
 +#include <set>
@@ -119488,6 +119572,131 @@ index 0000000000..714897ed77
 +    }
 +    const std::uint64_t d = m.U64(holder + l.h_data);
 +    co_return d ? m.U64(d + 8) : 0;
++}
++
++// ---- releases by key (holder unload, the holder's vt+0x30) ---------------------------------------------------------------------------
++// Four more caches (main+0x8ace44's object + 0x59f8, 0x62c0, 0x6b88, 0x71f0) are released by key: the holder's unload looks for the
++// valid entry whose key equals the holder's and lowers its use count. A plugin that forgets the key of an entry in use (so that the next
++// load of that key does not get a character slot's files) would leak the entry: its count never drops, and once all 12 are in use the
++// cache's find returns nothing and the game's loader waits for ever. So the plugin notes the keys it forgets (ForgottenKeys), and the
++// native release also finds such an entry: by its old key AND the data pointer the holder got from it (entry heap+8). With nothing
++// forgotten this is the game's own release.
++
++/// Keys forgotten while their entries were in use (entry address -> old key words), until the entry is free or filled again.
++class ForgottenKeys {
++public:
++    void Note(std::uint64_t entry, std::uint32_t k0, std::uint32_t k1, std::uint32_t kb) {
++        std::scoped_lock lk{lock_};
++        keys_[entry] = {k0, k1, kb};
++    }
++    bool Empty() {
++        std::scoped_lock lk{lock_};
++        return keys_.empty();
++    }
++    bool Get(std::uint64_t entry, std::uint32_t (&out)[3]) {
++        std::scoped_lock lk{lock_};
++        const auto it = keys_.find(entry);
++        if (it == keys_.end()) return false;
++        for (int i = 0; i < 3; ++i) out[i] = it->second[i];
++        return true;
++    }
++    void Drop(std::uint64_t entry) {
++        std::scoped_lock lk{lock_};
++        keys_.erase(entry);
++    }
++
++private:
++    std::mutex lock_;
++    std::unordered_map<std::uint64_t, std::array<std::uint32_t, 3>> keys_;
++};
++inline ForgottenKeys& PartCacheForgotten() {
++    static ForgottenKeys keys;
++    return keys;
++}
++
++struct ReleaseLayout {
++    std::uint64_t cache = 0x59f8, stride = 0xb0, heap = 0x10, valid = 0x24, count = 0x20;
++    int key_words = 2;       ///< 1 or 2 u32 at +8
++    bool key_byte = false;   ///< and a u8 at +0x10 (holder and entry)
++    std::uint64_t h_data = 0xa0;
++    std::uint64_t h_flag = 0x26; ///< a holder byte that, when set, skips the release (0 = none)
++    int prefix = 0;          ///< 1: children (main+0x895d40 each) + main+0x898440; 2: main+0x898578; 0: none
++    std::uint64_t child_unload = 0x895d40, prefix_a = 0x898440, prefix_b = 0x898578;
++};
++/// main+0x88f330 (cache 0x59f8), 0x89013c (0x62c0), 0x88ef9c (0x6b88), 0x88fd44 (0x71f0).
++inline ReleaseLayout Release59f8() {
++    ReleaseLayout l;
++    l.prefix = 1;
++    return l;
++}
++inline ReleaseLayout Release62c0() {
++    ReleaseLayout l;
++    l.cache = 0x62c0, l.prefix = 2;
++    return l;
++}
++inline ReleaseLayout Release6b88() {
++    ReleaseLayout l;
++    l.cache = 0x6b88, l.stride = 0x88, l.heap = 0x18, l.valid = 0x2c, l.count = 0x28, l.key_byte = true, l.h_data = 0x58, l.h_flag = 0;
++    return l;
++}
++inline ReleaseLayout Release71f0() {
++    ReleaseLayout l;
++    l.cache = 0x71f0, l.stride = 0x80, l.key_words = 1, l.h_data = 0x50;
++    return l;
++}
++
++inline GuestTask KeyedRelease(GuestMemory& m, PartCacheAddrs a, ReleaseLayout l, std::uint64_t holder, ForgottenKeys& forgotten) {
++    using PartCacheDetail::Call;
++    const std::uint64_t M = a.main;
++    if (l.prefix == 1) {
++        const std::uint64_t head = holder + 0x68;
++        const std::uint64_t first = m.U64(holder + 0x70);
++        if (first != head) {
++            const std::int64_t off = m.S32(holder + 0x7c);
++            std::uint64_t obj = first - static_cast<std::uint64_t>(off);
++            do {
++                co_await Call(M + l.child_unload, obj);
++                obj = m.U64(obj + static_cast<std::uint64_t>(off) + 8) - static_cast<std::uint64_t>(off);
++            } while (obj != head - static_cast<std::uint64_t>(off));
++        }
++        co_await Call(M + l.prefix_a, holder);
++    } else if (l.prefix == 2) {
++        co_await Call(M + l.prefix_b, holder);
++    }
++    const std::uint64_t data = m.U64(holder + l.h_data);
++    if (data == 0) co_return 0;
++    if (l.h_flag && m.U8(holder + l.h_flag)) co_return 0;
++    const std::uint64_t cache = (co_await Call(M + a.get_caches)) + l.cache;
++    const std::uint32_t k0 = m.U32(holder + 8), k1 = l.key_words > 1 ? m.U32(holder + 0xc) : 0, kb = l.key_byte ? m.U8(holder + 0x10) : 0;
++    const auto same = [&](std::uint32_t e0, std::uint32_t e1, std::uint32_t eb) {
++        return e0 == k0 && (l.key_words < 2 || e1 == k1) && (!l.key_byte || eb == kb);
++    };
++    const auto live = [&](std::uint64_t e) { return m.U64(e + l.heap) != 0 && m.U8(e + l.valid) != 0; };
++    std::uint64_t pick = 0;
++    if (k0 == PartCacheOwners::kNoKey) { // a plugin forgot the holder's key (to make its next request load again): its entry by data
++        for (std::uint64_t i = 0; i < 12 && !pick; ++i) {
++            const std::uint64_t e = cache + l.stride * i;
++            if (live(e) && m.U64(e + l.heap + 8) == data) pick = e;
++        }
++    }
++    if (!pick && !forgotten.Empty()) { // an entry whose key a plugin forgot while this holder used it
++        for (std::uint64_t i = 0; i < 12 && !pick; ++i) {
++            const std::uint64_t e = cache + l.stride * i;
++            std::uint32_t old[3];
++            if (live(e) && forgotten.Get(e, old) && same(old[0], old[1], old[2]) && m.U64(e + l.heap + 8) == data) pick = e;
++        }
++    }
++    for (std::uint64_t i = 0; i < 12 && !pick && k0 != PartCacheOwners::kNoKey; ++i) { // the game's own search
++        const std::uint64_t e = cache + l.stride * i;
++        if (live(e) && same(m.U32(e + 8), m.U32(e + 0xc), m.U8(e + 0x10))) pick = e;
++    }
++    if (pick) {
++        const std::int32_t c = m.S32(pick + l.count) - 1;
++        if (c >= 0) m.Set<std::int32_t>(pick + l.count, c);
++        if (c <= 0) forgotten.Drop(pick);
++    }
++    m.Set<std::uint64_t>(holder + l.h_data, 0);
++    co_return 0;
 +}
 +
 +} // namespace KartRuntime
@@ -123813,10 +124022,10 @@ index 0000000000..d10bf1aba3
 +}
 diff --git a/src/kart_runtime/tests/test_part_cache.cpp b/src/kart_runtime/tests/test_part_cache.cpp
 new file mode 100644
-index 0000000000..c0b6398ac6
+index 0000000000..1819d50f19
 --- /dev/null
 +++ b/src/kart_runtime/tests/test_part_cache.cpp
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,184 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// HolderLoad (model cache layout) against a stand-in cache: the game's find/fill order with every owner 0, and separate entries per owner.
 +#include <cstdio>
@@ -123945,6 +124154,58 @@ index 0000000000..c0b6398ac6
 +        Check(load(4, 0) == 0 && fills == 1, "body: first load fills entry 0");
 +        Check(load(4, 0) == 0 && fills == 1, "body: same owner finds it");
 +        Check(load(4, 9) == 1 && fills == 2, "body: a slot gets its own entry");
++    }
++    { // KeyedRelease (cache 0x59f8 layout): the game's release by key; an entry whose key was forgotten in use is still released
++        SparseMemory m;
++        PartCacheAddrs a;
++        a.main = kMain;
++        const ReleaseLayout l = Release59f8();
++        ForgottenKeys forgotten;
++        const auto entry = [&](int i) { return kObj + l.cache + l.stride * static_cast<std::uint64_t>(i); };
++        for (int i = 0; i < 12; ++i) {
++            m.Set<std::uint64_t>(entry(i) + l.heap, 0x40000000 + static_cast<std::uint64_t>(i));
++            m.Set<std::uint64_t>(entry(i) + l.heap + 8, 0x60000000 + static_cast<std::uint64_t>(i)); // data
++            m.Set<std::uint8_t>(entry(i) + l.valid, 1);
++            m.Set<std::uint32_t>(entry(i) + 8, 100 + static_cast<std::uint32_t>(i));
++            m.Set<std::uint32_t>(entry(i) + 0xc, 7);
++            m.Set<std::int32_t>(entry(i) + l.count, 1);
++        }
++        int children = 0, prefix = 0;
++        const auto release = [&](std::uint32_t k0, std::uint64_t data) {
++            m.Set<std::uint32_t>(kHolder + 8, k0);
++            m.Set<std::uint32_t>(kHolder + 0xc, 7);
++            m.Set<std::uint64_t>(kHolder + l.h_data, data);
++            m.Set<std::uint64_t>(kHolder + 0x70, kHolder + 0x68); // no children
++            GuestTask t = KeyedRelease(m, a, l, kHolder, forgotten);
++            std::uint64_t r = 0;
++            for (auto c = t.Step(); c; c = t.Step(r)) {
++                r = 0;
++                if (c->fn == kMain + a.get_caches) r = kObj;
++                if (c->fn == kMain + l.child_unload) ++children;
++                if (c->fn == kMain + l.prefix_a) ++prefix;
++            }
++            if (!m.U8(kHolder + l.h_flag)) Check(m.U64(kHolder + l.h_data) == 0, "release: holder's data cleared");
++            else Check(m.U64(kHolder + l.h_data) == data, "release: flag set: the game returns before clearing");
++        };
++        release(103, 0x60000003);
++        Check(m.S32(entry(3) + l.count) == 0 && prefix == 1 && children == 0, "release: by key, count lowered, prefix called");
++        release(103, 0x60000003);
++        Check(m.S32(entry(3) + l.count) == 0, "release: count never below 0");
++        // entry 5's key forgotten while in use; a new entry 6 got the same key
++        forgotten.Note(entry(5), 105, 7, 0);
++        m.Set<std::uint32_t>(entry(5) + 8, PartCacheOwners::kNoKey);
++        m.Set<std::uint32_t>(entry(6) + 8, 105);
++        release(105, 0x60000005);
++        Check(m.S32(entry(5) + l.count) == 0 && m.S32(entry(6) + l.count) == 1, "release: the forgotten entry the holder used");
++        Check(forgotten.Empty(), "release: a free forgotten entry is dropped from the notes");
++        release(105, 0x60000006);
++        Check(m.S32(entry(6) + l.count) == 0, "release: then the new entry by key");
++        m.Set<std::int32_t>(entry(8) + l.count, 2);
++        release(PartCacheOwners::kNoKey, 0x60000008);
++        Check(m.S32(entry(8) + l.count) == 1, "release: a holder whose key was forgotten finds its entry by data");
++        m.Set<std::uint8_t>(kHolder + l.h_flag, 1);
++        release(107, 0x60000007);
++        Check(m.S32(entry(7) + l.count) == 1, "release: holder flag skips it");
 +    }
 +    if (failures == 0) std::printf("test_part_cache: ok\n");
 +    return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
