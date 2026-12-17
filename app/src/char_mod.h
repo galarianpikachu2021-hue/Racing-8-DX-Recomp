@@ -8,6 +8,7 @@
 
 #include <QJsonObject>
 #include <QList>
+#include <QHash>
 #include <QString>
 #include <QStringList>
 #include <functional>
@@ -39,5 +40,35 @@ bool Remove(const QString& chars_dir, const QString& slug);
 /// computer players may pick the new slot)}}}. A new slot's folder also gets romfs/CharSlot/<slug>/slot.txt ("base <driver>", "cpu 0|1"),
 /// which the engine reads through the game's file layer. Folders of characters that are off or removed are deleted. Returns false and fills `error` when a folder cannot be written.
 bool SyncMods(const QString& chars_dir, const QString& mods_dir, const QJsonObject& settings, QString* error);
+
+/// The new slots of `settings` (enabled, mode "slot"), in slug order.
+QList<Imported> Slots(const QString& chars_dir, const QJsonObject& settings);
+
+/// Labels of the game's Common.msbt (driver and style names, e.g. 1004 "Yoshi") whose text the slot's mod changes (its English file,
+/// else any language it has), in order.
+QStringList NameLabels(const QString& chars_dir, const Imported& slot, const QString& vanilla_ui_dir);
+
+/// The slots' own names: for every language of the game (`vanilla_ui_dir`/UI/<lang>/message.sarc) a copy of the game's file whose
+/// Common.msbt has one more label "<slug>_<label>" per label of NameLabels(), with the mod's text in that language (its English, else
+/// any language it has, when it lacks one). Written to <out_dir>/romfs/UI/<lang>/message.sarc; out_dir is removed when no slot has
+/// names. The engine shows these texts in place of the base's while the slot is on screen or chosen.
+bool WriteNamesMod(const QString& chars_dir, const QList<Imported>& slot_list, const QString& vanilla_ui_dir, const QString& out_dir,
+                   QString* error);
+
+
+/// Name of a slot's character-screen icon for style `style` ("tc_Chara_MC_00" + "03" + "^l"); the engine shows it on the slot's button.
+QString SlotIconName(const QString& slug, int style);
+
+/// A slot's name for the base's texture `name` ("tc_MapChara_Yoshi03^l" -> "tc_MapChara_MC_0003^l"), or "" when it is not one of the base's
+/// character icons (tc_<kind>Chara_<base>[style]^x).
+QString SlotTextureName(const QString& name, const QString& base, const QString& slug);
+
+/// Adds the slots' own icons to the icon archive `member` (mn_L_CharaIcon_00.szs in menu.sarc: character screen; cm_L_CharaIcon_00.szs in
+/// common.sarc: race, results) of `archive_in`, written to `archive_out`: for every icon of the base that the slot's mod changes (in its
+/// own copy of that archive), a copy named SlotTextureName() with the mod's picture. Icons the mod does not change get no copy: the
+/// engine then keeps the base's. Returns the number of icons added (0 = nothing written), or -1 with `error`. `made` gets the names
+/// added per slot (the launcher lists them for the engine in CharSlot/<slot>/icons_<menu|common>.txt).
+int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const QString& member, const QString& chars_dir,
+                  const QList<Imported>& slot_list, QString* error, QHash<QString, QStringList>* made = nullptr);
 
 } // namespace CharMod

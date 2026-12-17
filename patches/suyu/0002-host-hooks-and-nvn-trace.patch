@@ -3595,10 +3595,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..492672b09b
+index 0000000000..1e4497491c
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,2308 @@
+@@ -0,0 +1,2748 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
 +#include "core/arm/recomp/ctgp_dx.h"
@@ -5482,15 +5482,21 @@ index 0000000000..492672b09b
 +    {"award_trophy", H_AwardTrophy}, {"slot_course", H_SlotCourse}, {"slot_platform", H_SlotPlatform}, {"slot_name", H_SlotName},
 +};
 +
-+bool RunSite(RecompHooks::HookContext& ctx, const Site& site, bool is304, Handler handler) {
++/// True when the hook at ctx.pc is being passed again on the way back from its own guest calls (the hook must not run again).
++bool Resuming(const RecompHooks::HookContext& ctx) {
 +    if (t_resume_skips > 0) {
 +        if (t_resume_pc == ctx.pc) { // back from guest calls this hook made: let the instruction run
 +            if (--t_resume_skips == 0) t_resume_pc = 0;
-+            return false;
++            return true;
 +        }
 +        t_resume_skips = 0; // execution has moved on
 +        t_resume_pc = 0;
 +    }
++    return false;
++}
++
++bool RunSite(RecompHooks::HookContext& ctx, const Site& site, bool is304, Handler handler) {
++    if (Resuming(ctx)) return false;
 +    u64* x = ctx.x;
 +    switch (site.act) {
 +    case Act::Base: {
@@ -5576,6 +5582,19 @@ index 0000000000..492672b09b
 +    std::string base; ///< driver file name it was made for ("Yoshi")
 +    int base_id = -1;
 +    bool cpu = true;  ///< computer racers may pick it (their base while it is in use)
++    std::vector<std::string> menu_icons;   ///< its own icons in mn_L_CharaIcon_00 (tc_Chara_<slug>[NN]^l), listed by the launcher
++    std::vector<std::string> common_icons; ///< its own icons in cm_L_CharaIcon_00 (race map, results: tc_MapChara_/tc_edChara_<slug>[NN]^l)
++    /// The grid icon (style 0, or the only one), "" = none (the base's is shown).
++    std::string GridIcon() const {
++        for (const std::string& n : menu_icons)
++            if (n == "tc_Chara_" + slug + "00^l" || n == "tc_Chara_" + slug + "^l") return n;
++        return {};
++    }
++    /// The base's name of one of its icons ("tc_MapChara_MC_0003^l" -> "tc_MapChara_Yoshi03^l").
++    std::string BaseIcon(const std::string& n) const {
++        const size_t at = n.find("Chara_" + slug);
++        return at == std::string::npos ? std::string{} : n.substr(0, at + 6) + base + n.substr(at + 6 + slug.size());
++    }
 +};
 +
 +std::mutex g_char_lock;
@@ -5603,6 +5622,12 @@ index 0000000000..492672b09b
 +            if (key == "base") c.base = val;
 +            else if (key == "cpu") c.cpu = val != "0";
 +        }
++        for (auto [file, list] : {std::pair{"icons_menu.txt", &c.menu_icons}, std::pair{"icons_common.txt", &c.common_icons}}) {
++            const std::vector<u8> names = g_romfs_reader(std::string("CharSlot/") + slug + "/" + file);
++            std::istringstream lines{std::string(names.begin(), names.end())};
++            for (std::string n; std::getline(lines, n);)
++                if (!n.empty() && n.size() < 40) list->push_back(n);
++        }
 +        c.base_id = DriverId(c.base);
 +        if (c.base_id < 0) {
 +            LOG_WARNING(Core_ARM, "character slot {}: unknown base character '{}'", slug, c.base);
@@ -5622,9 +5647,353 @@ index 0000000000..492672b09b
 +    return k < g_char_slots.size() ? &g_char_slots[k] : nullptr;
 +}
 +
++// ---- slot names ------------------------------------------------------------------------------------------------------------
++// The launcher adds each slot's own names to the game's text archive as labels "<slug>_<label>" (label = the base's name text it
++// replaces, e.g. 1004 "Yoshi" -> MC_00_1004 "Kirby"). While a slot is on screen or chosen, the text offsets of the base's labels in the
++// loaded Common.msbt point at the slot's texts; they are put back when it is not.
++u64 g_msg_at = 0, g_msg_size = 0;                       ///< UI/<lang>/message.sarc in guest memory
++std::vector<std::pair<u64, u32>> g_name_swaps;           ///< text offset entries changed, with their original values
++std::string g_name_active;                               ///< slot whose names are in place
++
++/// Where the TXT2 offset entry of each label of Common.msbt is (guest address), from the archive in guest memory.
++std::map<std::string, u64> MessageEntries(Core::Memory::Memory& m, u64* txt2_body) {
++    std::map<std::string, u64> out;
++    if (!g_msg_at || g_msg_size < 0x40 || g_msg_size > (64u << 20)) return out;
++    std::vector<u8> a(g_msg_size);
++    m.ReadBlock(g_msg_at, a.data(), a.size());
++    const auto u16_at = [&](size_t o) { return o + 2 <= a.size() ? static_cast<u32>(a[o] | a[o + 1] << 8) : 0u; };
++    const auto u32_at = [&](size_t o) { return o + 4 <= a.size() ? static_cast<u32>(a[o] | a[o + 1] << 8 | a[o + 2] << 16 | a[o + 3] << 24) : 0u; };
++    if (std::memcmp(a.data(), "SARC", 4) != 0) return out;
++    const u32 data_off = u32_at(0x0c);
++    const size_t sfat = u16_at(4);
++    if (std::memcmp(a.data() + sfat, "SFAT", 4) != 0) return out;
++    const u32 count = u16_at(sfat + 6);
++    const size_t sfnt = sfat + 0xc + 16 * count;
++    const size_t names = sfnt + 8;
++    size_t msbt = 0, msbt_end = 0;
++    for (u32 i = 0; i < count; ++i) {
++        const size_t n = sfat + 0xc + 16 * i;
++        const u32 attr = u32_at(n + 4);
++        if ((attr >> 24) != 1) continue;
++        const size_t name_at = names + (attr & 0xffffff) * 4;
++        if (name_at + 12 > a.size() || std::strncmp(reinterpret_cast<const char*>(a.data() + name_at), "Common.msbt", 12) != 0) continue;
++        msbt = data_off + u32_at(n + 8);
++        msbt_end = data_off + u32_at(n + 12);
++    }
++    if (!msbt || msbt_end > a.size() || std::memcmp(a.data() + msbt, "MsgStdBn", 8) != 0) return out;
++    std::map<std::string, u32> index;
++    size_t txt2 = 0;
++    for (size_t p = msbt + 0x20; p + 16 <= msbt_end;) {
++        const u32 size = u32_at(p + 4);
++        const size_t body = p + 16;
++        if (std::memcmp(a.data() + p, "LBL1", 4) == 0) {
++            const u32 groups = u32_at(body);
++            for (u32 g = 0; g < groups; ++g) {
++                u32 n = u32_at(body + 4 + 8 * g);
++                size_t q = body + u32_at(body + 8 + 8 * g);
++                while (n-- && q < msbt_end) {
++                    const u8 len = a[q];
++                    index[std::string(reinterpret_cast<const char*>(a.data() + q + 1), len)] = u32_at(q + 1 + len);
++                    q += 1 + len + 4;
++                }
++            }
++        } else if (std::memcmp(a.data() + p, "TXT2", 4) == 0) {
++            txt2 = body;
++        }
++        p = body + ((size + 15) & ~size_t{15});
++    }
++    if (!txt2) return out;
++    if (txt2_body) *txt2_body = g_msg_at + txt2;
++    const u32 strings = u32_at(txt2);
++    for (const auto& [name, i] : index)
++        if (i < strings) out[name] = g_msg_at + txt2 + 4 + 4 * u64{i};
++    return out;
++}
++
++// ---- slot icons in races and results ------------------------------------------------------------------------------------------
++// The race map, standings and results find a racer's icon by the base character's name (tc_MapChara_Yoshi00^l ...) in the texture list.
++// While a slot is chosen, the base's texture holders take the slot's texture (descriptor slot + texture, holder +8/+0x10); put back after.
++/// Per archive (0 character screen, 1 race/results): slot -> (base's holder, slot's holder), from the screen start-up.
++std::array<std::map<std::string, std::vector<std::pair<u64, u64>>>, 2> g_icon_pairs;
++std::array<std::vector<std::pair<u64, std::array<u64, 2>>>, 2> g_icon_saved; ///< base holders changed, with their own values
++std::array<std::string, 2> g_icon_active;
++
++void ApplySlotIcons(Core::Memory::Memory& m, int arc, const std::string& want) {
++    if (want == g_icon_active[arc]) return;
++    auto& saved = g_icon_saved[arc];
++    for (auto it = saved.rbegin(); it != saved.rend(); ++it) {
++        m.Write64(it->first + 8, it->second[0]);
++        m.Write64(it->first + 0x10, it->second[1]);
++    }
++    saved.clear();
++    g_icon_active[arc] = want;
++    const auto pairs = g_icon_pairs[arc].find(want);
++    if (want.empty() || pairs == g_icon_pairs[arc].end()) return;
++    for (const auto& [base, own] : pairs->second) {
++        saved.push_back({base, {m.Read64(base + 8), m.Read64(base + 0x10)}});
++        m.Write64(base + 8, m.Read64(own + 8));
++        m.Write64(base + 0x10, m.Read64(own + 0x10));
++    }
++    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++    if (log) LOG_INFO(Core_ARM, "character slot {}: {} {} icons in place", want, saved.size(), arc ? "race" : "menu");
++}
++
++/// Puts the names and character-screen icons (styles) of the slot on screen (else the chosen one) in place; the base's own otherwise.
++/// Race icons follow the chosen slot only (one player). Caller holds g_char_lock.
++void ApplySlotNames(Core::Memory::Memory& m) {
++    const std::string chosen = g_char_chosen.size() == 1 ? *g_char_chosen.begin() : std::string{};
++    const std::string want = !g_char_preview.empty() ? g_char_preview : chosen;
++    ApplySlotIcons(m, 0, want);
++    ApplySlotIcons(m, 1, chosen);
++    if (want == g_name_active) return;
++    for (auto it = g_name_swaps.rbegin(); it != g_name_swaps.rend(); ++it) m.Write32(it->first, it->second);
++    g_name_swaps.clear();
++    g_name_active = want;
++    if (want.empty()) return;
++    const auto entries = MessageEntries(m, nullptr);
++    const std::string prefix = want + "_";
++    for (const auto& [name, at] : entries) {
++        if (name.compare(0, prefix.size(), prefix) != 0) continue;
++        const auto base = entries.find(name.substr(prefix.size()));
++        if (base == entries.end()) continue;
++        g_name_swaps.emplace_back(base->second, m.Read32(base->second));
++        m.Write32(base->second, m.Read32(at));
++    }
++    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++    if (log) LOG_INFO(Core_ARM, "character slot {}: {} names in place (text archive {:#x}, {} labels)", want, g_name_swaps.size(), g_msg_at, entries.size());
++}
++
 +void InstallCharSlots(u64 main_base) {
 +    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++    // the screen opens (page start-up, vtable): its grid is the game's again
++    RecompHooks::Install(main_base + 0x4b74a4, [main_base](RecompHooks::HookContext& ctx) {
++        if (Resuming(ctx)) return false;
++        std::scoped_lock lk{g_char_lock};
++        g_char_page = 0;
++        g_char_prev = -1;
++        g_char_have_vanilla = false;
++        g_char_preview.clear();
++        LoadCharSlots();
++        ApplySlotNames(ctx.system.ApplicationMemory());
++        // The slots' own icons (the launcher adds them to the icon archive mn_L_CharaIcon_00 as tc_Chara_<slug><style>^l): the game
++        // finds an icon only when its name is in the menu's texture list (main+0x414190 puts tc_Chara_<driver><style>^l.bntx of every
++        // character there at boot). The game's own entry function (main+0x8b63f8) takes its 24-byte holder from the current heap,
++        // which is the full root heap on this screen, so its steps run here with the holder from the engine's guest arena:
++        //   list   = [resources of kind 4 (main+0x8bf0b0(&4)) + 0x18]
++        //   scope  = main+0x8b56b8(scope, list, &string "mn_L_CharaIcon_00", 0) .. main+0x8b5820(scope); archive = [list+0x60]
++        //   known? = main+0x8b6714(list, &string name)                 (texture info, or null)
++        //   holder = {vtable [main+0x1308140]+0x10, -1, 0}; main+0x8b0c8c(holder, accessor [[archive+8]+0x98], name) finds the texture
++        //   array  [list+0x58][[list+0x50]++] = accessor (when below [list+0x54]); tree main+0x8b6844(list+0x30, &string name, &holder)
++        // The same for the race/results icons (archive cm_L_CharaIcon_00); for those the base's holder is noted too (ApplySlotIcons).
++        struct Entry {
++            int arc;           ///< 0 menu, 1 common
++            std::string name;  ///< "<texture>.bntx"
++            std::string base;  ///< the base's texture name
++            std::string slug;
++        };
++        std::vector<Entry> entries;
++        for (const CharSlot& c : g_char_slots)
++            for (const std::string& n : c.menu_icons) entries.push_back({0, n + ".bntx", c.BaseIcon(n) + ".bntx", c.slug});
++        for (const CharSlot& c : g_char_slots)
++            for (const std::string& n : c.common_icons) entries.push_back({1, n + ".bntx", c.BaseIcon(n) + ".bntx", c.slug});
++        auto& mem = ctx.system.ApplicationMemory();
++        for (int arc : {0, 1}) { // the base holders' own values while the lists are looked at
++            ApplySlotIcons(mem, arc, {});
++            g_icon_pairs[arc].clear();
++        }
++        if (entries.size() > 56) entries.resize(56);
++        if (entries.empty()) return false;
++        const u64 sp = ctx.x[31];
++        const u64 scratch = (sp - 0x2000) & ~u64{0xf};
++        const u64 vt = mem.Read64(main_base + 0x12f9e28) + 0x10;
++        const u64 kind_at = scratch, holder_at = scratch + 8, scope = scratch + 0x10;
++        const std::array<u64, 2> arcs{scratch + 0x40, scratch + 0x80};
++        mem.Write32(kind_at, 4);
++        const auto put_string = [&](u64 o, const std::string& text) { // {vtable, char*} then the text
++            mem.Write64(o, vt);
++            mem.Write64(o + 8, o + 16);
++            mem.WriteBlock(o + 16, text.c_str(), std::min<size_t>(text.size() + 1, 48));
++        };
++        put_string(arcs[0], "mn_L_CharaIcon_00");
++        put_string(arcs[1], "cm_L_CharaIcon_00");
++        std::vector<std::array<u64, 2>> objs; // own name, base name
++        for (size_t i = 0; i < entries.size(); ++i) {
++            const u64 o = scratch + 0xc0 + 2 * 64 * i;
++            put_string(o, entries[i].name);
++            put_string(o + 64, entries[i].base);
++            objs.push_back({o, o + 64});
++        }
++        struct Run {
++            // 0 resources, 1 list, 2 scope open, 3 next entry, 4 known?, 5 found in the archive?, 6 inserted, 10 registered,
++            // 12 base holder?, 13 noted, 11 scope closed
++            int step = 0, arc = -1, kind = 0;
++            std::array<u64, 2> lists{};
++            u64 list = 0, acc = 0, holder = 0, own = 0, old_callback = 0;
++            bool callback_set = false;
++            size_t k = 0;
++            int added = 0, swaps = 0;
++        };
++        auto run = std::make_shared<Run>();
++        Core::System* sys = &ctx.system;
++        ctx.x[31] = scratch;
++        static const char* const kArcNames[2] = {"mn_L_CharaIcon_00", "cm_L_CharaIcon_00"};
++        return CallGuestSeq(ctx, [run, objs, entries, sys, main_base, kind_at, holder_at, scope, arcs](u64 r, GuestCall& next) {
++            auto& m = sys->ApplicationMemory();
++            for (;;) {
++                switch (run->step) {
++                case 0:
++                    run->step = 1;
++                    next = {main_base + 0x8bf0b0, {kind_at}};
++                    return true;
++                case 1:
++                    run->lists[0] = r ? m.Read64(r + 0x18) : 0; // the menu's list (kind 4)
++                    run->step = 11;
++                    continue;
++                case 14: // the race/results icons are in another resource kind's list (boot: main+0x414190 per list): the one that
++                         // knows the base's icon (kinds 0..12, main+0x8bf0b0 clamps)
++                    if (run->kind > 12) {
++                        LOG_WARNING(Core_ARM, "character slots: no texture list holds {}", entries[run->k].base);
++                        while (run->k < entries.size() && entries[run->k].arc == 1) ++run->k;
++                        run->step = 11;
++                        continue;
++                    }
++                    m.Write32(kind_at, static_cast<u32>(run->kind));
++                    run->step = 15;
++                    next = {main_base + 0x8bf0b0, {kind_at}};
++                    return true;
++                case 15:
++                    run->list = r ? m.Read64(r + 0x18) : 0;
++                    if (!run->list) {
++                        ++run->kind;
++                        run->step = 14;
++                        continue;
++                    }
++                    run->step = 16;
++                    next = {main_base + 0x8b6714, {run->list, objs[run->k][1]}};
++                    return true;
++                case 16:
++                    if (!r) {
++                        ++run->kind;
++                        run->step = 14;
++                        continue;
++                    }
++                    if (std::getenv("KARTRECOMP_CHAR_LOG")) LOG_INFO(Core_ARM, "character slots: race icons are in the list of kind {}", run->kind);
++                    run->lists[1] = run->list;
++                    run->step = 11;
++                    continue;
++                case 2: { // scope open: the archive's texture accessor
++                    const u64 archive = m.Read64(run->list + 0x60);
++                    run->acc = archive ? m.Read64(m.Read64(archive + 8) + 0x98) : 0;
++                    if (!run->acc) {
++                        LOG_WARNING(Core_ARM, "character slots: icon archive {} not loaded", kArcNames[run->arc]);
++                        while (run->k < entries.size() && entries[run->k].arc == run->arc) ++run->k;
++                        run->step = 11;
++                        next = {main_base + 0x8b5820, {scope}};
++                        return true;
++                    }
++                    run->step = 3;
++                    continue;
++                }
++                case 3: // next entry: in this archive and known already (an earlier visit of the screen)?
++                    if (run->k >= entries.size() || entries[run->k].arc != run->arc) {
++                        if (run->callback_set) m.Write64(run->list + 0x90, run->old_callback);
++                        run->callback_set = false;
++                        run->step = 11;
++                        next = {main_base + 0x8b5820, {scope}};
++                        return true;
++                    }
++                    run->step = 4;
++                    next = {main_base + 0x8b6714, {run->list, objs[run->k][0]}};
++                    return true;
++                case 4: // r = texture holder when known
++                    if (r) {
++                        run->own = r;
++                        run->step = 12;
++                        continue;
++                    }
++                    run->holder = g_arena.Alloc(*sys, 0x18);
++                    if (!run->holder) return false;
++                    m.Write64(run->holder, m.Read64(main_base + 0x1308140) + 0x10);
++                    m.Write64(run->holder + 8, ~u64{0});
++                    m.Write64(run->holder + 0x10, 0);
++                    run->step = 5;
++                    next = {main_base + 0x8b0c8c, {run->holder, run->acc, m.Read64(objs[run->k][0] + 8)}};
++                    return true;
++                case 5: // r = found in the archive
++                    if (!(r & 1)) {
++                        LOG_WARNING(Core_ARM, "character slots: icon {} is not in {}", entries[run->k].name, kArcNames[run->arc]);
++                        ++run->k;
++                        run->step = 3;
++                        continue;
++                    }
++                    if (const u32 n = m.Read32(run->list + 0x50); n < m.Read32(run->list + 0x54)) {
++                        m.Write64(m.Read64(run->list + 0x58) + 8 * u64{n}, run->acc);
++                        m.Write32(run->list + 0x50, n + 1);
++                    }
++                    m.Write64(holder_at, run->holder);
++                    run->step = 6;
++                    next = {main_base + 0x8b6844, {run->list + 0x30, objs[run->k][0], holder_at}};
++                    return true;
++                case 6: // inserted: give the holder its descriptor slot the way the game's registering pass over the list does
++                        // (main+0x8b6af4(list, register function [main+0x1308208]) keeps the function in [list+0x90]; per entry
++                        // main+0x8b6b70(list, 0, holder): when holder.slot is -1, register(&holder.slot, holder view, 0))
++                    if (!run->callback_set) {
++                        run->old_callback = m.Read64(run->list + 0x90);
++                        m.Write64(run->list + 0x90, m.Read64(main_base + 0x1308208));
++                        run->callback_set = true;
++                    }
++                    run->step = 10;
++                    next = {main_base + 0x8b6b70, {run->list, 0, run->holder}};
++                    return true;
++                case 10:
++                    ++run->added;
++                    run->own = run->holder;
++                    run->step = 12;
++                    continue;
++                case 12: // the base's holder
++                    run->step = 13;
++                    next = {main_base + 0x8b6714, {run->list, objs[run->k][1]}};
++                    return true;
++                case 13:
++                    if (r && r != run->own) {
++                        std::scoped_lock lk{g_char_lock};
++                        g_icon_pairs[entries[run->k].arc][entries[run->k].slug].push_back({r, run->own});
++                        ++run->swaps;
++                    } else if (!r) {
++                        LOG_WARNING(Core_ARM, "character slots: the game's icon {} is not in its texture list", entries[run->k].base);
++                    }
++                    ++run->k;
++                    run->step = 3;
++                    continue;
++                case 11: // scope closed: the next archive, or done
++                    if (run->k < entries.size()) {
++                        run->arc = entries[run->k].arc;
++                        if (run->arc == 1 && !run->lists[1]) {
++                            run->step = 14;
++                            continue;
++                        }
++                        run->list = run->lists[run->arc];
++                        if (!run->list) return false;
++                        run->step = 2;
++                        next = {main_base + 0x8b56b8, {scope, run->list, arcs[run->arc], 0}};
++                        return true;
++                    }
++                    if (run->added || run->swaps)
++                        LOG_INFO(Core_ARM, "character slots: {} own icons added to the textures, {} stand in for the base's", run->added, run->swaps);
++                    {
++                        std::scoped_lock lk{g_char_lock};
++                        g_icon_active = {"-", "-"}; // applied again for the slot on screen / chosen
++                        ApplySlotNames(m);
++                    }
++                    return false;
++                default:
++                    return false;
++                }
++            }
++        }, [sp](RecompHooks::HookContext& r) { r.x[31] = sp; });
++    });
 +    RecompHooks::Install(main_base + 0x4bbd18, [main_base](RecompHooks::HookContext& ctx) {
++        if (Resuming(ctx)) return false;
 +        auto& mem = ctx.system.ApplicationMemory();
 +        const u64 page = ctx.x[0], ev = ctx.x[1];
 +        const s32 idx = static_cast<s32>(mem.Read32(ev + 8));
@@ -5637,7 +6006,16 @@ index 0000000000..492672b09b
 +        }
 +        std::scoped_lock lk{g_char_lock};
 +        LoadCharSlots();
-+        if (g_char_slots.empty() || idx < 0 || idx >= 48 || kind != 0 || phase != 0) return false;
++        if (g_char_slots.empty() || idx < 0 || idx >= 48 || kind != 0) return false;
++        if (phase == 2) { // a character was chosen: a slot's files stand in for its base from now on (races, results)
++            const CharSlot* c = CharSlotAt(idx);
++            g_char_chosen.clear(); // one player on this screen
++            if (c) g_char_chosen.insert(c->slug);
++            ApplySlotNames(mem);
++            LOG_INFO(Core_ARM, "character chosen: {}", c ? "slot " + c->slug + " (base " + c->base + ")" : std::string("a game character"));
++            return false;
++        }
++        if (phase != 0) return false;
 +        // a focus change: a wrap at the grid's left or right edge flips the page
 +        const int prev = g_char_prev;
 +        g_char_prev = idx;
@@ -5649,6 +6027,7 @@ index 0000000000..492672b09b
 +        if (flip == 0) {
 +            const CharSlot* c = CharSlotAt(idx);
 +            g_char_preview = c ? c->slug : std::string{};
++            ApplySlotNames(mem);
 +            return false;
 +        }
 +        if (!g_char_have_vanilla || g_char_page == 0) { // the game's own ids (its grid may hide locked characters)
@@ -5660,8 +6039,20 @@ index 0000000000..492672b09b
 +        // 4 = locked: the "?" icon, used for the empty cells of a slot page). The id/look pairs live on the guest stack below the
 +        // handler's frame (sp lowered for the calls, put back after).
 +        const u64 sp = ctx.x[31];
-+        const u64 scratch = (sp - 0x200) & ~u64{0xf};
-+        std::vector<GuestCall> calls;
++        const u64 scratch = (sp - 0x1000) & ~u64{0xf}; // 48 id/look pairs, the kind, then per button a string object + name (48 bytes)
++        // Steps: per button its setter; per slot button with an own icon the icon lookup and the pane's texture. The icon goes through
++        // the game's own path (main+0x4157b8): resource manager of kind 4 = main+0x8bf0b0(&kind), texture info by name =
++        // main+0x8b6714([manager+0x18], &string{vtable, char*}) (null when the archive has no such texture: the base's icon stays),
++        // then main+0x8ada44(picture pane = [button+0x3d0], info, 0).
++        struct Step {
++            int what; // 0 call as is, 1 manager, 2 lookup (string at arg), 3 set the found texture on pane arg
++            GuestCall call;
++            u64 arg = 0;
++        };
++        auto steps = std::make_shared<std::vector<Step>>();
++        const u64 kind_at = scratch + 0x180;
++        mem.Write32(kind_at, 4);
++        bool any_icon = false;
 +        for (int i = 0; i < 48; ++i) {
 +            const u64 b = button(i);
 +            if (!b) continue;
@@ -5671,13 +6062,54 @@ index 0000000000..492672b09b
 +            const u64 at = scratch + 8 * static_cast<u64>(i);
 +            mem.Write32(at, static_cast<u32>(id));
 +            mem.Write32(at + 4, empty ? 4u : 5u);
-+            calls.push_back(GuestCall{main_base + 0x43acf0, {b, at, 0, at + 4, 0, 0, 0, 0}});
++            steps->push_back({0, GuestCall{main_base + 0x43acf0, {b, at, 0, at + 4, 0, 0, 0, 0}}});
++            if (c && !c->GridIcon().empty()) {
++                if (!any_icon) steps->push_back({1, GuestCall{main_base + 0x8bf0b0, {kind_at, 0, 0, 0, 0, 0, 0, 0}}});
++                any_icon = true;
++                std::string name = c->GridIcon() + ".bntx";
++                const u64 obj = scratch + 0x190 + 48 * static_cast<u64>(i); // {vtable, char*} then the name
++                const u64 str = obj + 16;
++                mem.WriteBlock(str, name.c_str(), std::min<size_t>(name.size() + 1, 32));
++                mem.Write64(obj, mem.Read64(main_base + 0x12f9e28) + 0x10);
++                mem.Write64(obj + 8, str);
++                steps->push_back({2, GuestCall{main_base + 0x8b6714, {}}, obj});
++                steps->push_back({3, GuestCall{main_base + 0x8ada44, {}}, mem.Read64(b + 0x3d0)});
++            }
 +        }
 +        const CharSlot* c = CharSlotAt(idx);
 +        g_char_preview = c ? c->slug : std::string{};
++        ApplySlotNames(mem);
 +        LOG_INFO(Core_ARM, "character screen: page {} of {}", g_char_page + 1, CharPages());
 +        ctx.x[31] = scratch;
-+        return CallGuest(ctx, std::move(calls), [sp](RecompHooks::HookContext& r) { r.x[31] = sp; });
++        struct Run {
++            size_t k = 0;
++            u64 manager = 0;
++            int last = -1;
++        };
++        auto run = std::make_shared<Run>();
++        Core::System* sys = &ctx.system;
++        return CallGuestSeq(ctx, [steps, run, sys](u64 r, GuestCall& next) {
++            auto& m = sys->ApplicationMemory();
++            if (run->last == 1) run->manager = r;
++            u64 found = run->last == 2 ? r : 0;
++            if (log && (run->last == 1 || run->last == 2)) LOG_INFO(Core_ARM, "character icon: step {} result {:#x}", run->last, r);
++            while (run->k < steps->size()) {
++                Step& st = (*steps)[run->k++];
++                if (st.what == 2) {
++                    if (!run->manager) { ++run->k; continue; } // no manager: skip the lookup and its setter
++                    st.call.args[0] = m.Read64(run->manager + 0x18);
++                    st.call.args[1] = st.arg;
++                } else if (st.what == 3) {
++                    if (!found || !st.arg) continue; // texture not in the archive: the base's icon stays
++                    st.call.args[0] = st.arg;
++                    st.call.args[1] = found;
++                }
++                run->last = st.what;
++                next = st.call;
++                return true;
++            }
++            return false;
++        }, [sp](RecompHooks::HookContext& r) { r.x[31] = sp; });
 +    });
 +}
 +
@@ -5890,6 +6322,14 @@ index 0000000000..492672b09b
 +    return !cand.empty() && exists(cand) ? cand : std::string{};
 +}
 +
++void NoteMessageArchive(u64 at, u64 size) {
++    std::scoped_lock lk{g_char_lock};
++    g_msg_at = at;
++    g_msg_size = size;
++    g_name_swaps.clear(); // a fresh copy of the file: nothing of ours in it
++    g_name_active.clear();
++}
++
 +std::string CharSlotPath(const std::string& path, const std::function<bool(const std::string&)>& exists) {
 +    if (path.compare(0, 3, "UI/") == 0 || path.compare(0, 9, "CharSlot/") == 0) return {}; // menus are shared by every character
 +    std::scoped_lock lk{g_char_lock};
@@ -5909,10 +6349,10 @@ index 0000000000..492672b09b
 +} // namespace Core::CtgpDx
 diff --git a/src/core/arm/recomp/ctgp_dx.h b/src/core/arm/recomp/ctgp_dx.h
 new file mode 100644
-index 0000000000..7125e6337a
+index 0000000000..be2cb8f969
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.h
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,100 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: CTGP Deluxe recreated for the 64-bit game builds (3.0.4, 4.0.1).
 +//
@@ -6003,9 +6443,14 @@ index 0000000000..7125e6337a
 +
 +/// While a plugin's extra track is raced, the files it brings stand for the original course's ("Course/Cnsw_34/x" ->
 +/// "Course/MT_00/x", "MapObj/A/b" -> "Course/MT_00/MapObj/A/b", its music). `exists` checks a candidate. "" = no change.
++std::string PluginTrackPath(const std::string& path, const std::function<bool(const std::string&)>& exists);
++
 +/// More than CTGP character slots: the slot's own file for `path` while it is on the character screen or chosen (empty = none).
 +std::string CharSlotPath(const std::string& path, const std::function<bool(const std::string&)>& exists);
-+std::string PluginTrackPath(const std::string& path, const std::function<bool(const std::string&)>& exists);
++
++/// The game read its text archive (UI/<lang>/message.sarc, `size` bytes) to guest address `at`: a slot on screen or chosen shows its own
++/// names (labels "<slug>_<label>" the launcher added) in place of its base character's (the archive's text offsets are pointed there).
++void NoteMessageArchive(u64 at, u64 size);
 +
 +} // namespace Core::CtgpDx
 diff --git a/src/core/arm/recomp/ctgp_sites.inc b/src/core/arm/recomp/ctgp_sites.inc
@@ -6945,10 +7390,10 @@ index 0000000000..5530fbab86
 +} // namespace Core::KartHookTrace
 diff --git a/src/core/arm/recomp/native_fs.cpp b/src/core/arm/recomp/native_fs.cpp
 new file mode 100644
-index 0000000000..e2f5f66aec
+index 0000000000..a76d26eb34
 --- /dev/null
 +++ b/src/core/arm/recomp/native_fs.cpp
-@@ -0,0 +1,295 @@
+@@ -0,0 +1,310 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/native_fs.h"
 +#include "common/kart_shot_trigger.h"
@@ -6972,6 +7417,11 @@ index 0000000000..e2f5f66aec
 +#include "core/hle/service/filesystem/filesystem.h"
 +#include "core/hle/service/filesystem/romfs_controller.h"
 +#include "core/memory.h"
++
++namespace {
++std::mutex g_message_lock;
++u64 g_message_handle = ~u64{0}; ///< open handle of UI/<lang>/message.sarc
++} // namespace
 +#include "common/kart_status.h"
 +#include "kart_runtime/native_fs.h"
 +
@@ -7016,7 +7466,7 @@ index 0000000000..e2f5f66aec
 +        }();
 +        if (!shot_watch.empty() && path.find(shot_watch) != std::string::npos) KartShotTrigger::g_hits.fetch_add(1);
 +        static const bool char_log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr; // debug: driver files opened
-+        if (char_log && (path.rfind("Driver", 0) == 0 || path.rfind("Audio/Driver", 0) == 0)) LOG_INFO(Core_ARM, "char file: {}", path);
++        if (char_log && (path.rfind("Driver", 0) == 0 || path.rfind("Audio/Driver", 0) == 0 || path.rfind("UI/cmn/", 0) == 0)) LOG_INFO(Core_ARM, "char file: {} ({} bytes)", path, f ? f->GetSize() : 0);
 +        if (path == "UI/cmn/ending.sarc") KartAward::g_active.store(false, std::memory_order_relaxed); // the award coin is over
 +        if (f && path.size() > 24 && path.compare(0, 7, "Course/") == 0 && path.compare(path.size() - 17, 17, "/course_model.szs") == 0)
 +            KartStatus::CourseLoaded(path.substr(7, path.size() - 7 - 17)); // for the launcher (Discord presence)
@@ -7157,6 +7607,11 @@ index 0000000000..e2f5f66aec
 +        u64 handle = 0;
 +        const u32 r = Fs().OpenFile(path, static_cast<int>(ctx.x[2] & 0xFFFFFFFF), &handle);
 +        if (r == NativeFs::ResultSuccess) sys->ApplicationMemory().Write64(ctx.x[0], handle);
++        // the game's text archive (UI/<lang>/message.sarc): its place in memory is noted when it is read (character slot names)
++        if (r == NativeFs::ResultSuccess && path.size() >= 20 && path.compare(path.size() - 13, 13, "/message.sarc") == 0 && path.compare(path.size() - 20, 3, "UI/") == 0) {
++            std::scoped_lock lk{g_message_lock};
++            g_message_handle = handle;
++        }
 +        return Return(ctx, r);
 +    });
 +    hook("_ZN2nn2fs9CloseFileENS0_10FileHandleE", [](HookContext& ctx) {
@@ -7183,6 +7638,11 @@ index 0000000000..e2f5f66aec
 +        if (exact) got = size;
 +        if (got) mem.WriteBlock(buffer, temp.data(), got);
 +        if (out_read) *out_read = got;
++        {
++            std::scoped_lock lk{g_message_lock};
++            if (handle == g_message_handle && offset == 0 && got >= 0x20 && temp[0] == 'S' && temp[1] == 'A' && temp[2] == 'R' && temp[3] == 'C')
++                CtgpDx::NoteMessageArchive(buffer, got);
++        }
 +        return r;
 +    };
 +    // ReadFile(size_t* out, FileHandle, s64 offset, void* buffer, size_t size, const ReadOption&) and the form without option.

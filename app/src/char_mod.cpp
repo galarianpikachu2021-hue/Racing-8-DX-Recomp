@@ -9,6 +9,12 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 
+#include <QRegularExpression>
+
+#include "bntx_edit.h"
+#include "ctgp_convert.h"
+#include "ctgp_ceremony.h"
+#include "menu_merge.h"
 #include "zip_archive.h"
 
 namespace CharMod {
@@ -211,6 +217,208 @@ bool SyncMods(const QString& chars_dir, const QString& mods_dir, const QJsonObje
         }
     }
     return true;
+}
+
+QList<Imported> Slots(const QString& chars_dir, const QJsonObject& settings) {
+    QList<Imported> out;
+    const QJsonObject chosen = settings.value(QStringLiteral("char_mods")).toObject();
+    for (const Imported& c : List(chars_dir)) {
+        const QJsonObject o = chosen.value(c.slug).toObject();
+        if (o.value(QStringLiteral("on")).toBool(true) && o.value(QStringLiteral("mode")).toString() == QLatin1String("slot")) out << c;
+    }
+    return out;
+}
+
+QString SlotIconName(const QString& slug, int style) {
+    return QStringLiteral("tc_Chara_%1%2^l").arg(slug).arg(style, 2, 10, QLatin1Char('0'));
+}
+
+namespace {
+QByteArray ReadMaybeYaz0(const QString& path) {
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    const QByteArray d = f.readAll();
+    return d.startsWith("Yaz0") ? MenuMerge::Yaz0Decode(d) : d;
+}
+/// The character icon texture archive inside a menu archive: (index of mn_L_CharaIcon_00.szs, its archive, index of its BNTX).
+struct IconSpot {
+    int member = -1, bntx = -1;
+    MenuMerge::Archive layout;
+};
+bool FindIcons(const MenuMerge::Archive& menu, const QString& member, IconSpot& spot) {
+    spot.member = menu.find(member);
+    if (spot.member < 0) return false;
+    const QByteArray& raw = menu.members[spot.member].data;
+    if (!spot.layout.read(raw.startsWith("Yaz0") ? MenuMerge::Yaz0Decode(raw) : raw)) return false;
+    for (int i = 0; i < spot.layout.members.size(); ++i)
+        if (spot.layout.members[i].data.startsWith("BNTX")) spot.bntx = i;
+    return spot.bntx >= 0;
+}
+} // namespace
+
+namespace {
+QByteArray ReadMaybeYaz0(const QString& path);
+/// Common.msbt of a message archive file (empty Msbt when missing).
+bool CommonMsbt(const QString& sarc_path, CtgpConvert::Sarc* sarc_out, CtgpConvert::Msbt& msbt) {
+    CtgpConvert::Sarc sarc;
+    const QByteArray raw = ReadMaybeYaz0(sarc_path);
+    if (raw.isEmpty() || !sarc.read(raw) || !sarc.files.contains(QStringLiteral("Common.msbt"))) return false;
+    if (!msbt.read(sarc.files.value(QStringLiteral("Common.msbt")))) return false;
+    if (sarc_out) *sarc_out = sarc;
+    return true;
+}
+QByteArray RawText(const CtgpConvert::Msbt& m, const QString& label) {
+    const auto it = m.labels.constFind(label);
+    return it == m.labels.constEnd() || *it >= static_cast<quint32>(m.strings.size()) ? QByteArray() : m.strings.at(static_cast<int>(*it));
+}
+/// The slot mod's message archive for `lang`: its own, else English, else any it has.
+QString ModMessages(const QString& chars_dir, const Imported& c, const QString& lang) {
+    const QDir ui(QDir(chars_dir).filePath(c.slug + QStringLiteral("/romfs/UI")));
+    for (const QString& l : {lang, QStringLiteral("USen"), QStringLiteral("EUen")})
+        if (QFileInfo::exists(ui.filePath(l + QStringLiteral("/message.sarc")))) return ui.filePath(l + QStringLiteral("/message.sarc"));
+    for (const QString& l : ui.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
+        if (QFileInfo::exists(ui.filePath(l + QStringLiteral("/message.sarc")))) return ui.filePath(l + QStringLiteral("/message.sarc"));
+    return {};
+}
+QString AnyVanillaLang(const QString& vanilla_ui_dir) {
+    const QDir ui(QDir(vanilla_ui_dir).filePath(QStringLiteral("UI")));
+    for (const QString& l : {QStringLiteral("USen"), QStringLiteral("EUen")})
+        if (QFileInfo::exists(ui.filePath(l + QStringLiteral("/message.sarc")))) return l;
+    const QStringList all = ui.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    return all.isEmpty() ? QString() : all.first();
+}
+} // namespace
+
+QStringList NameLabels(const QString& chars_dir, const Imported& c, const QString& vanilla_ui_dir) {
+    QStringList out;
+    const QString lang = AnyVanillaLang(vanilla_ui_dir);
+    const QString mod_path = ModMessages(chars_dir, c, lang);
+    CtgpConvert::Msbt game, mod;
+    if (lang.isEmpty() || mod_path.isEmpty() || !CommonMsbt(QDir(vanilla_ui_dir).filePath(QStringLiteral("UI/%1/message.sarc").arg(lang)), nullptr, game) ||
+        !CommonMsbt(mod_path, nullptr, mod))
+        return out;
+    // the game's language may differ from the mod's file: compare against the game's file of the mod's own language when there is one
+    const QString mod_lang = QFileInfo(QFileInfo(mod_path).absolutePath()).fileName();
+    CtgpConvert::Msbt game_same;
+    const CtgpConvert::Msbt& ref =
+        CommonMsbt(QDir(vanilla_ui_dir).filePath(QStringLiteral("UI/%1/message.sarc").arg(mod_lang)), nullptr, game_same) ? game_same : game;
+    QList<int> numbers;
+    for (auto it = mod.labels.constBegin(); it != mod.labels.constEnd(); ++it) {
+        bool ok = false;
+        const int n = it.key().toInt(&ok);
+        if (!ok || !ref.labels.contains(it.key())) continue;
+        if (RawText(mod, it.key()) != RawText(ref, it.key())) numbers << n;
+    }
+    std::sort(numbers.begin(), numbers.end());
+    for (int n : numbers) out << QString::number(n);
+    return out;
+}
+
+bool WriteNamesMod(const QString& chars_dir, const QList<Imported>& slot_list, const QString& vanilla_ui_dir, const QString& out_dir,
+                   QString* error) {
+    QHash<QString, QStringList> labels;
+    for (const Imported& c : slot_list) {
+        const QStringList l = NameLabels(chars_dir, c, vanilla_ui_dir);
+        if (!l.isEmpty()) labels.insert(c.slug, l);
+    }
+    if (labels.isEmpty()) {
+        QDir(out_dir).removeRecursively();
+        return true;
+    }
+    const QDir ui(QDir(vanilla_ui_dir).filePath(QStringLiteral("UI")));
+    int written = 0;
+    for (const QString& lang : ui.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+        CtgpConvert::Sarc sarc;
+        CtgpConvert::Msbt msbt;
+        if (!CommonMsbt(ui.filePath(lang + QStringLiteral("/message.sarc")), &sarc, msbt)) continue;
+        for (const Imported& c : slot_list) {
+            if (!labels.contains(c.slug)) continue;
+            CtgpConvert::Msbt mod;
+            if (!CommonMsbt(ModMessages(chars_dir, c, lang), nullptr, mod)) continue;
+            for (const QString& l : labels.value(c.slug)) {
+                const QByteArray raw = RawText(mod, l);
+                const QString name = c.slug + QLatin1Char('_') + l;
+                if (!raw.isEmpty() && !msbt.labels.contains(name)) msbt.add_label_raw(name, raw);
+            }
+        }
+        sarc.files[QStringLiteral("Common.msbt")] = msbt.write();
+        const QString target = QDir(out_dir).filePath(QStringLiteral("romfs/UI/%1/message.sarc").arg(lang));
+        QDir().mkpath(QFileInfo(target).absolutePath());
+        const QByteArray data = sarc.write();
+        QFile old(target);
+        if (old.open(QIODevice::ReadOnly) && old.readAll() == data) { ++written; continue; } // unchanged: keep its date (no re-merge)
+        old.close();
+        QSaveFile out(target);
+        if (!out.open(QIODevice::WriteOnly) || out.write(data) < 0 || !out.commit()) {
+            if (error) *error = QStringLiteral("Cannot write ") + target;
+            return false;
+        }
+        ++written;
+    }
+    if (written == 0 && error) *error = QStringLiteral("the game's own message files were not found in %1").arg(vanilla_ui_dir);
+    return written > 0;
+}
+
+QString SlotTextureName(const QString& name, const QString& base, const QString& slug) {
+    // tc_<kind>Chara_<base><rest>, rest = a style number and/or the "^x" suffix
+    const QRegularExpression re(QStringLiteral("^(tc_[A-Za-z]*Chara_)%1([0-9]*\\^[a-z])$").arg(QRegularExpression::escape(base)));
+    const auto m = re.match(name);
+    return m.hasMatch() ? m.captured(1) + slug + m.captured(2) : QString();
+}
+
+int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const QString& member, const QString& chars_dir,
+                  const QList<Imported>& slot_list, QString* error, QHash<QString, QStringList>* made) {
+    if (made) made->clear();
+    MenuMerge::Archive arc;
+    if (!arc.read(ReadMaybeYaz0(archive_in))) {
+        if (error) *error = QStringLiteral("cannot read %1").arg(archive_in);
+        return -1;
+    }
+    IconSpot target;
+    if (!FindIcons(arc, member, target)) {
+        if (error) *error = QStringLiteral("no character icons in %1").arg(archive_in);
+        return -1;
+    }
+    QByteArray bntx = target.layout.members[target.bntx].data;
+    const QStringList have = Bntx::Names(bntx);
+    const QString file = QFileInfo(archive_in).fileName();
+    int added = 0;
+    for (const Imported& c : slot_list) {
+        MenuMerge::Archive mod_arc;
+        IconSpot mod;
+        const QString mod_path = QDir(chars_dir).filePath(c.slug + QStringLiteral("/romfs/UI/cmn/") + file);
+        if (c.characters.isEmpty() || !QFileInfo::exists(mod_path) || !mod_arc.read(ReadMaybeYaz0(mod_path)) || !FindIcons(mod_arc, member, mod))
+            continue; // the base's icons
+        const QByteArray& mod_bntx = mod.layout.members[mod.bntx].data;
+        const QString base = c.characters.first();
+        for (const QString& like : Bntx::Names(mod_bntx)) {
+            const QString name = SlotTextureName(like, base, c.slug);
+            if (name.isEmpty() || !have.contains(like) || have.contains(name)) continue;
+            QString e;
+            const CtgpCeremony::Rgba pic = CtgpCeremony::DecodeTexture(mod_bntx, &e, like);
+            const CtgpCeremony::Rgba own = CtgpCeremony::DecodeTexture(bntx, &e, like);
+            if (pic.isNull() || (pic.w == own.w && pic.h == own.h && pic.px == own.px)) continue; // the mod keeps the base's icon here
+            // same format as the base's icon when it can be written here, else BC3 (same block size as BC7)
+            QByteArray next = Bntx::AddCopies(bntx, like, {name}, 0, &e);
+            if (next.isEmpty() || !CtgpCeremony::EncodeTexture(next, pic, &e, name)) {
+                next = Bntx::AddCopies(bntx, like, {name}, 0x1c06, &e);
+                if (next.isEmpty() || !CtgpCeremony::EncodeTexture(next, pic, &e, name)) continue;
+            }
+            bntx = next;
+            ++added;
+            if (made) (*made)[c.slug] << name;
+        }
+    }
+    if (added == 0) return 0;
+    target.layout.members[target.bntx].data = bntx;
+    arc.members[target.member].data = MenuMerge::Yaz0Encode(target.layout.write());
+    QDir().mkpath(QFileInfo(archive_out).absolutePath());
+    QSaveFile f(archive_out);
+    if (!f.open(QIODevice::WriteOnly) || f.write(arc.write()) < 0 || !f.commit()) {
+        if (error) *error = QStringLiteral("cannot write %1").arg(archive_out);
+        return -1;
+    }
+    return added;
 }
 
 } // namespace CharMod

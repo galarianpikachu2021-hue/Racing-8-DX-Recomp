@@ -912,6 +912,69 @@ void MainWindow::syncMorePlugin() {
             }
         }
     }
+    // the new character slots' own icons: character screen (menu.sarc) and race/results (common.sarc). Each starts from the archive
+    // that would win otherwise (for menu.sarc the cup icons' one, else a mod's, else the game's own) with one more icon per icon of
+    // the base that the slot's mod changes (none: the engine shows the base character's icon)
+    {
+        const QString chars_mod = QDir(mods).filePath(QStringLiteral("!More Char icons")); // sorts before "!More GP icons", so it wins
+        const QList<CharMod::Imported> slot_list = on ? CharMod::Slots(chars, settings) : QList<CharMod::Imported>();
+        int archives = 0;
+        for (const auto& [file, member] : {std::pair{QStringLiteral("menu.sarc"), QStringLiteral("mn_L_CharaIcon_00.szs")},
+                                           std::pair{QStringLiteral("common.sarc"), QStringLiteral("cm_L_CharaIcon_00.szs")}}) {
+            const QString out = QDir(chars_mod).filePath(QStringLiteral("romfs/UI/cmn/") + file);
+            QString src;
+            if (file == QLatin1String("menu.sarc")) src = QFileInfo::exists(menu_out) ? menu_out : menu_src;
+            if (src.isEmpty())
+                for (const QString& dir : ModAddon::EnabledModDirs(root)) {
+                    const QString cand = QDir(dir).filePath(QStringLiteral("romfs/UI/cmn/") + file);
+                    if (QFileInfo(dir).fileName() != QFileInfo(chars_mod).fileName() && QFileInfo::exists(cand)) {
+                        src = cand;
+                        break;
+                    }
+                }
+            if (src.isEmpty()) src = QDir(ModAddon::VanillaUiDir(root)).filePath(QStringLiteral("UI/cmn/") + file);
+            QString stamp = QStringLiteral("2|%1|%2|%3").arg(src).arg(QFileInfo(src).size()).arg(QFileInfo(src).lastModified().toSecsSinceEpoch());
+            for (const CharMod::Imported& c : slot_list) {
+                const QFileInfo mi(QDir(chars).filePath(c.slug + QStringLiteral("/romfs/UI/cmn/") + file));
+                stamp += QStringLiteral("|%1:%2:%3").arg(c.slug).arg(mi.size()).arg(mi.exists() ? mi.lastModified().toSecsSinceEpoch() : 0);
+            }
+            QFile sf(QDir(chars_mod).filePath(file + QStringLiteral(".stamp")));
+            const bool fresh = QFileInfo::exists(out) && sf.open(QIODevice::ReadOnly) && sf.readAll() == stamp.toUtf8();
+            sf.close();
+            // the names made, per slot, for the engine: romfs/CharSlot/<slot>/icons_<menu|common>.txt (one per line)
+            const QString list_name = QStringLiteral("icons_%1.txt").arg(QFileInfo(file).completeBaseName());
+            if (slot_list.isEmpty() || !QFileInfo::exists(src)) {
+                QFile::remove(out);
+                QFile::remove(sf.fileName());
+                continue;
+            }
+            if (fresh) {
+                ++archives;
+                continue;
+            }
+            QFile::remove(out);
+            QDir slot_lists(QDir(chars_mod).filePath(QStringLiteral("romfs/CharSlot")));
+            for (const QString& d : slot_lists.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) QFile::remove(slot_lists.filePath(d + QLatin1Char('/') + list_name));
+            QHash<QString, QStringList> made;
+            const int n = CharMod::MakeSlotIcons(src, out, member, chars, slot_list, &error, &made);
+            if (n < 0) QMessageBox::warning(this, tr("Character icons"), error);
+            if (n > 0) ++archives;
+            for (auto it = made.constBegin(); it != made.constEnd(); ++it) {
+                QDir().mkpath(slot_lists.filePath(it.key()));
+                QSaveFile lf(slot_lists.filePath(it.key() + QLatin1Char('/') + list_name));
+                if (lf.open(QIODevice::WriteOnly)) {
+                    lf.write((it.value().join(QLatin1Char('\n')) + QLatin1Char('\n')).toUtf8());
+                    lf.commit();
+                }
+            }
+            if (n >= 0 && sf.open(QIODevice::WriteOnly)) sf.write(stamp.toUtf8());
+        }
+        if (archives == 0) QDir(chars_mod).removeRecursively();
+    }
+    // the new character slots' own names (the texts their mods change, as new labels "<slot>_<label>")
+    if (!CharMod::WriteNamesMod(chars, on ? CharMod::Slots(chars, settings) : QList<CharMod::Imported>(), ModAddon::VanillaUiDir(root),
+                                QDir(mods).filePath(QStringLiteral("More char names")), &error))
+        QMessageBox::warning(this, tr("Character names"), error);
     if (!MoreCups::WriteNamesMod(QDir(mods).filePath(QStringLiteral("CTGP DX Cups")), QDir(mods).filePath(QStringLiteral("More GP names")),
                                  on ? MoreCups::CupNames(settings) : QMap<int, QString>(), &error))
         QMessageBox::warning(this, tr("Grand Prix names"), error);
@@ -941,7 +1004,7 @@ void MainWindow::syncMorePlugin() {
     // "CTGP needs every other mod off" question switched them off with the user's own mods)
     const QStringList enabled_dirs = ModAddon::EnabledModDirs(root);
     for (const QString& name : QDir(mods).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
-        if (name.startsWith(QLatin1String("More track - ")) || name.startsWith(QLatin1String("More character - ")) || name == QLatin1String("More GP names") || name == QFileInfo(icons_mod).fileName()) {
+        if (name.startsWith(QLatin1String("More track - ")) || name.startsWith(QLatin1String("More character - ")) || name == QLatin1String("More GP names") || name == QLatin1String("More char names") || name == QFileInfo(icons_mod).fileName() || name == QLatin1String("!More Char icons")) {
             Plugin::MarkMade(QDir(mods).filePath(name), QStringLiteral("more-than-ctgp"));
             if (on && !enabled_dirs.contains(QDir(mods).filePath(name))) ModAddon::SetModEnabled(root, name, true, nullptr);
         }
