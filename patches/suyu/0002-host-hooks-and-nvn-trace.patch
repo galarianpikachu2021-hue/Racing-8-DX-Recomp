@@ -3595,10 +3595,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..8bf1cde13b
+index 0000000000..78875b2e2d
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,2918 @@
+@@ -0,0 +1,3058 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
 +#include "core/arm/recomp/ctgp_dx.h"
@@ -5801,12 +5801,89 @@ index 0000000000..8bf1cde13b
 +
 +/// Names and character-screen icons (styles) follow the slot on screen (else the racing ones); race/results icons follow the racing
 +/// slots. The base's own otherwise. Caller holds g_char_lock.
++/// The outfit (driver file) each slot showed last on the character screen ("LinkBotw"): a slot whose drivers share one name label
++/// (both Link outfits use Common.msbt 1034) gets the outfit's own name from the label "<slot>_<label>_<driver>" when the launcher wrote one.
++std::map<std::string, std::string> g_char_outfit;
++
++/// The driver model loader (main+0x882a1c's object): per racer i two model buffers at +0x160 + 0x20*i (+8), each holding the
++/// descriptor it was loaded for at +0xd40 (0x1c bytes; driver at +0xc). A request equal to a buffer's descriptor reuses that buffer.
++/// Below that, each buffer has part holders (driver model, textures, kart body/tire/wing...) at kHolders, each remembering the key it
++/// holds at +8 (+0xc..) and skipping a request with the same key; and the game keeps one cache per part kind (main+0x8ace44's object
++/// + kPartCaches, 12 entries each, key at entry+8, use count at +0x30) found by key ((driver model, colour), (body, driver, colour)...).
++/// A slot and its base produce the same keys, so all three levels hand back whichever of the two was loaded first.
++std::atomic<u64> g_driver_loader{0};
++constexpr u64 kHolders[] = {0x8, 0x2c0, 0x360, 0x3f0, 0x4d0, 0x7a0, 0x880, 0xb50};
++constexpr std::pair<u64, u64> kPartCaches[] = {{0x5060, 0xc0}, {0x59f8, 0xb0}, {0x62c0, 0xb0}, {0x6b88, 0x88},
++                                               {0x71f0, 0x80}, {0x77f8, 0xc8}, {0x8458, 0xc8}, {0x90b8, 0xc0}};
++constexpr u32 kNoKey = 0xfffffffeu; ///< a key no request makes (-1 is the game's own "none")
++std::string g_preview_identity = "-"; ///< the slot ("" = a game character) whose model the players' buffers may hold
++
++/// A slot and its base ask the loader for the same descriptor: when the character screen moves between them, the players'
++/// buffers are marked as holding no driver, so the next request loads the files again (served for the slot or the base).
++/// main+0x8ace44's object, read the way the game reaches it (0x7e73d8 -> 0x8aba80 -> +0x808); 0 when not there yet.
++u64 PartCaches(Core::Memory::Memory& m) {
++    if (!g_main_base) return 0;
++    const auto rd = [&](u64 a) { return a && m.IsValidVirtualAddressRange(a, 8) ? m.Read64(a) : 0; };
++    const u64 sys = rd(rd(rd(g_main_base + 0x12fb388)) + 0x28);
++    const u64 mgr = sys ? rd(sys + 0x190) : 0;
++    return mgr ? rd(mgr + 0x808) : 0;
++}
++
++void ForgetDriverModels(Core::Memory::Memory& m) {
++    if (g_preview_identity == g_char_preview) return;
++    g_preview_identity = g_char_preview;
++    const u64 mgr = g_driver_loader.load(std::memory_order_relaxed);
++    if (!mgr) return;
++    for (u64 racer = 0; racer < 4; ++racer)
++        for (u64 k = 0; k < 2; ++k) {
++            const u64 buf = m.Read64(mgr + 0x160 + 0x20 * racer + 8 * k);
++            if (!buf || !m.IsValidVirtualAddressRange(buf, 0xd60)) continue;
++            if (m.Read32(buf + 0xd4c) != 0xffffffffu) m.Write32(buf + 0xd4c, 0xffffffffu);
++            for (const u64 h : kHolders) // the holder keeps its data (released by the game on the next load), only its key is forgotten
++                if (m.Read32(buf + h + 8) != 0xffffffffu) m.Write32(buf + h + 8, kNoKey);
++        }
++    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++    std::string keys;
++    // the per-part caches: an entry in use stays alive (its use count protects it), it just is never found again for a request
++    if (const u64 caches = PartCaches(m); caches)
++        for (const auto& [off, stride] : kPartCaches)
++            for (u64 e = 0; e < 12; ++e) {
++                const u64 entry = caches + off + stride * e;
++                if (m.IsValidVirtualAddressRange(entry, 0x10) && m.Read32(entry + 8) != 0xffffffffu) {
++                    if (log && off == 0x5060) keys += fmt::format(" {:x}/{:x}", m.Read32(entry + 8), m.Read32(entry + 0xc));
++                    m.Write32(entry + 8, kNoKey);
++                }
++            }
++    if (log) LOG_INFO(Core_ARM, "forget driver models for '{}': caches {:#x}, model keys{}", g_char_preview, PartCaches(m), keys);
++}
++
++/// The outfit a player has chosen for Link's cell (the game's per-player value, written by the style window main+0x4b3ce8:
++/// 0 = Champion's Tunic "LinkBotw", 1 = "Link"), or -1 when not readable. Plain reads of the game's own objects (main+0x8bf0b0 kind 3).
++s32 LinkStyle(Core::Memory::Memory& m, u64 main_base, int player) {
++    if (player < 0 || player > 3) return -1;
++    const u64 got = m.Read64(main_base + 0x1306e70);
++    const u64 holder = got ? m.Read64(got) : 0;
++    const u64 mgr = holder ? m.Read64(holder + 8) : 0;
++    const u64 res = mgr ? m.Read64(mgr + 0x18 + 8 * 3) : 0;
++    const u64 data = res ? m.Read64(res + 0x30) : 0;
++    if (!data || !m.IsValidVirtualAddressRange(data + 0x2054, 16)) return -1;
++    return static_cast<s32>(m.Read32(data + 0x2054 + 4 * static_cast<u64>(player)));
++}
++
++/// Notes the Link outfit on screen for a slot made for Link (both outfits share one name label).
++void NoteLinkOutfit(const CharSlot* c, s32 style) {
++    if (!c || c->base != "Link" || style < 0) return;
++    g_char_outfit[c->slug] = style == 0 ? "LinkBotw" : "Link";
++}
++
 +void ApplySlotNames(Core::Memory::Memory& m) {
 +    const std::vector<std::string> racing = RacingSlots();
 +    const std::vector<std::string> want = !g_char_preview.empty() ? std::vector<std::string>{g_char_preview} : racing;
 +    ApplySlotIcons(m, 0, want);
 +    ApplySlotIcons(m, 1, racing);
-+    const std::string key = JoinSlots(want);
++    std::string key = JoinSlots(want);
++    for (const std::string& slug : want)
++        if (const auto o = g_char_outfit.find(slug); o != g_char_outfit.end()) key += "/" + o->second;
 +    if (key == g_name_active) return;
 +    for (auto it = g_name_swaps.rbegin(); it != g_name_swaps.rend(); ++it) m.Write32(it->first, it->second);
 +    g_name_swaps.clear();
@@ -5819,8 +5896,11 @@ index 0000000000..8bf1cde13b
 +            if (name.compare(0, prefix.size(), prefix) != 0) continue;
 +            const auto base = entries.find(name.substr(prefix.size()));
 +            if (base == entries.end()) continue;
++            u64 text = at;
++            if (const auto o = g_char_outfit.find(slug); o != g_char_outfit.end())
++                if (const auto own = entries.find(name + "_" + o->second); own != entries.end()) text = own->second;
 +            g_name_swaps.emplace_back(base->second, m.Read32(base->second));
-+            m.Write32(base->second, m.Read32(at));
++            m.Write32(base->second, m.Read32(text));
 +        }
 +    }
 +    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
@@ -6068,6 +6148,48 @@ index 0000000000..8bf1cde13b
 +            }
 +        }, [sp](RecompHooks::HookContext& r) { r.x[31] = sp; });
 +    });
++    // the driver model loader's object (see ForgetDriverModels)
++    RecompHooks::Install(main_base + 0x882a1c, [](RecompHooks::HookContext& ctx) {
++        if (Resuming(ctx)) return false;
++        g_driver_loader.store(ctx.x[0], std::memory_order_relaxed);
++        static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++        if (log) { // debug: racer 0's wanted descriptor and buffers
++            auto& m = ctx.system.ApplicationMemory();
++            const u64 mgr = ctx.x[0];
++            const auto d = [&](u64 a) { return a ? fmt::format("{:x}/{:x}", m.Read32(a + 0xc), m.Read16(a + 0x10)) : std::string("-"); };
++            const u64 b0 = m.Read64(mgr + 0x160), b1 = m.Read64(mgr + 0x168), f8 = m.Read64(mgr + 0xf8);
++            const std::string line = fmt::format("stage {} want {} f8 {} a {} b {} sel {}", ctx.x[1], d(mgr + 0x4d1c), f8 ? d(f8 + 0xd40) : "-",
++                                                 b0 ? d(b0 + 0xd40) : "-", b1 ? d(b1 + 0xd40) : "-", m.Read32(mgr + 0x170));
++            static std::string last;
++            if (line != last) LOG_INFO(Core_ARM, "driver loader: {}", line);
++            last = line;
++        }
++        return false;
++    });
++    // the style window (mn_L_CharaWin_00, event handler of its vtable): a cursor move (phase 2) or choice (7) in Link's window (kind 7)
++    // shows the other outfit; a slot made for Link shows that outfit's own name (both outfits share Common.msbt 1034)
++    RecompHooks::Install(main_base + 0x4b31fc, [](RecompHooks::HookContext& ctx) {
++        if (Resuming(ctx)) return false;
++        auto& mem = ctx.system.ApplicationMemory();
++        const u64 win = ctx.x[0], ev = ctx.x[1];
++        const u32 phase = mem.Read32(ev + 0x28);
++        if ((phase != 2 && phase != 7) || mem.Read32(win + 0x2a0) != 7) return false;
++        const u64 grid = mem.Read64(win + 0x1d0);
++        if (!grid) return false;
++        const u32 x = mem.Read32(grid + 0x168), y = mem.Read32(grid + 0x16c), w = mem.Read32(grid + 0xb8), h = mem.Read32(grid + 0xbc);
++        if (x >= w || y >= h) return false;
++        const s32 style = static_cast<s32>(mem.Read32(mem.Read64(grid + 0xc0) + (static_cast<u64>(y) * w + x) * 0x18 + 0x10));
++        std::scoped_lock lk{g_char_lock};
++        // the window opens after the grid choice: the slot is the one this player chose (or the one on screen)
++        std::string slug = g_char_preview;
++        if (const auto ch = g_char_choice.find(static_cast<int>(mem.Read32(win + 0x1e8))); slug.empty() && ch != g_char_choice.end())
++            slug = ch->second.first;
++        const auto it = std::find_if(g_char_slots.begin(), g_char_slots.end(), [&](const CharSlot& c) { return c.slug == slug; });
++        if (slug.empty() || it == g_char_slots.end()) return false;
++        NoteLinkOutfit(&*it, style);
++        ApplySlotNames(mem);
++        return false;
++    });
 +    RecompHooks::Install(main_base + 0x4bbd18, [main_base](RecompHooks::HookContext& ctx) {
 +        if (Resuming(ctx)) return false;
 +        auto& mem = ctx.system.ApplicationMemory();
@@ -6128,12 +6250,19 @@ index 0000000000..8bf1cde13b
 +        if (flip == 0) {
 +            const CharSlot* c = CharSlotAt(idx);
 +            g_char_preview = c ? c->slug : std::string{};
++            ForgetDriverModels(mem);
++            NoteLinkOutfit(c, LinkStyle(mem, main_base, player));
 +            ApplySlotNames(mem);
 +            return false;
 +        }
 +        if (!g_char_have_vanilla || g_char_page == 0) { // the game's own ids (its grid may hide locked characters)
 +            for (int i = 0; i < 48; ++i) g_char_vanilla[i] = button(i) ? static_cast<s32>(mem.Read32(button(i) + 0x3cc)) : -1;
 +            g_char_have_vanilla = true;
++            if (log) {
++                std::string ids;
++                for (int i = 0; i < 48; ++i) ids += fmt::format(" {}", g_char_vanilla[i]);
++                LOG_INFO(Core_ARM, "character screen: the game's grid:{}", ids);
++            }
 +        }
 +        if (g_char_page == 0) { // leaving page 1: its badges
 +            for (int i = 0; i < 48; ++i) {
@@ -6188,6 +6317,8 @@ index 0000000000..8bf1cde13b
 +        }
 +        const CharSlot* c = CharSlotAt(idx);
 +        g_char_preview = c ? c->slug : std::string{};
++        ForgetDriverModels(mem);
++        NoteLinkOutfit(c, LinkStyle(mem, main_base, player));
 +        ApplySlotNames(mem);
 +        LOG_INFO(Core_ARM, "character screen: page {} of {}", g_char_page + 1, CharPages());
 +        ctx.x[31] = scratch;
@@ -6261,8 +6392,8 @@ index 0000000000..8bf1cde13b
 +        for (std::string item; std::getline(list, item, ',');) {
 +            const u64 off = std::strtoull(item.c_str(), nullptr, 16);
 +            RecompHooks::Install(main_base + off, [off, main_base, n = std::make_shared<std::atomic<int>>(0)](RecompHooks::HookContext& ctx) {
-+                if (n->fetch_add(1) >= 400) return false; // the first calls of each place are enough
 +                auto& mem = ctx.system.ApplicationMemory();
++                if (n->fetch_add(1) >= 400) return false; // the first calls of each place are enough
 +                const u64 x19 = ctx.x[19];
 +                LOG_INFO(Core_ARM, "probe {:#x}: x0={:#x} x1={:#x} x8={:#x} x19={:#x} x20={:#x} x24={:#x} lr=main+{:#x} [x19+0x1a0]={} [x1+0x1a0]={}", off,
 +                         ctx.x[0], ctx.x[1], ctx.x[8], x19, ctx.x[20], ctx.x[24], ctx.x[30] - main_base,
@@ -6504,6 +6635,15 @@ index 0000000000..8bf1cde13b
 +    };
 +    // The slot on screen and the players' slots serve every file of their mod, like the mod in replace mode. Computer racers'
 +    // slots serve only their own character's files: a shared file they change would show on every racer's kart.
++    if (!g_char_preview.empty() && path.compare(0, 7, "Driver/") == 0 && path.size() > 11 && path.compare(path.size() - 4, 4, ".szs") == 0) {
++        std::string outfit = path.substr(7, path.size() - 11);
++        if (outfit.size() > 4 && outfit.compare(outfit.size() - 4, 4, "Suit") == 0) outfit.resize(outfit.size() - 4);
++        std::string& now = g_char_outfit[g_char_preview];
++        if (now != outfit) { // the outfit on screen changed: its name too
++            now = outfit;
++            if (g_install_system) ApplySlotNames(g_install_system->ApplicationMemory());
++        }
++    }
 +    if (!g_char_preview.empty())
 +        if (std::string c = serve(g_char_preview); !c.empty()) return c;
 +    for (const std::string& slug : RacingSlots()) {
@@ -7560,15 +7700,16 @@ index 0000000000..5530fbab86
 +} // namespace Core::KartHookTrace
 diff --git a/src/core/arm/recomp/native_fs.cpp b/src/core/arm/recomp/native_fs.cpp
 new file mode 100644
-index 0000000000..a76d26eb34
+index 0000000000..1449c16af8
 --- /dev/null
 +++ b/src/core/arm/recomp/native_fs.cpp
-@@ -0,0 +1,310 @@
+@@ -0,0 +1,311 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/native_fs.h"
 +#include "common/kart_shot_trigger.h"
 +#include "common/kart_award_state.h"
 +
++#include <cstdio>
 +#include <cstdlib>
 +#include <map>
 +#include <memory>
@@ -7636,7 +7777,7 @@ index 0000000000..a76d26eb34
 +        }();
 +        if (!shot_watch.empty() && path.find(shot_watch) != std::string::npos) KartShotTrigger::g_hits.fetch_add(1);
 +        static const bool char_log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr; // debug: driver files opened
-+        if (char_log && (path.rfind("Driver", 0) == 0 || path.rfind("Audio/Driver", 0) == 0 || path.rfind("UI/cmn/", 0) == 0)) LOG_INFO(Core_ARM, "char file: {} ({} bytes)", path, f ? f->GetSize() : 0);
++        if (char_log && (path.rfind("Driver", 0) == 0 || path.rfind("Audio/Driver", 0) == 0 || path.rfind("UI/cmn/", 0) == 0)) { LOG_INFO(Core_ARM, "char file: {} ({} bytes)", path, f ? f->GetSize() : 0); std::fprintf(stderr, "CHARFILE %s %llu\n", path.c_str(), static_cast<unsigned long long>(f ? f->GetSize() : 0)); }
 +        if (path == "UI/cmn/ending.sarc") KartAward::g_active.store(false, std::memory_order_relaxed); // the award coin is over
 +        if (f && path.size() > 24 && path.compare(0, 7, "Course/") == 0 && path.compare(path.size() - 17, 17, "/course_model.szs") == 0)
 +            KartStatus::CourseLoaded(path.substr(7, path.size() - 7 - 17)); // for the launcher (Discord presence)

@@ -145,5 +145,17 @@ An older launcher wrote the ceremony files into `CTGP DX Cups` itself; `CtgpCere
 - Nothing of a slot is served before the character grid (an earlier preload made the "?" cells pick up a slot's model).
 - The empty "?" cells of a slot page cannot be chosen: `button+0x3cb` (the game's own "can be chosen" byte, 0 for locked cells) is set
   from the page; page 1 gets the game's values back.
-- Known limit: a mod whose second driver shares the first one's name entry (both Link outfits use Common.msbt 1034) shows the
-  first driver's name for both, in replace mode too.
+- Names: the Characters page has one small name box per driver of the mod (column "Names"). Each box starts with the name the mod
+  gives that driver (its Common.msbt text, English when it has one, `CharMod::ModNames`); clearing a box brings that name back, and
+  only a different name is stored (`char_mods.<slot>.names`). The faded text in an empty box is the racer whose place it takes.
+  Drivers sharing one name entry (both Link outfits use Common.msbt 1034) get their own label `<slot>_1034_<driver>` for a typed name;
+  the engine follows the outfit on screen (the grid reads the player's Link style, the style window main+0x4b31fc its cursor).
+- Models on the character screen: the game reuses loaded parts at three levels, all keyed by the character, so a slot and its base
+  (or two slots on one base) used to hand back each other's model or emblem. (1) The loader's two buffers per player reuse a
+  buffer whose descriptor (+0xd40) equals the request; (2) each buffer's part holders (+0x8, +0x2c0, +0x360, +0x3f0, +0x4d0, +0x7a0,
+  +0x880, +0xb50) skip a request whose key (+8) they already hold; (3) the game's part caches (object = [[ [main+0x12fb388] ]+0x28]
+  +0x190 -> +0x808; 8 caches of 12 entries at +0x5060 model, +0x59f8, +0x62c0, +0x6b88, +0x71f0, +0x77f8 body+driver,
+  +0x8458 wing+driver, +0x90b8; key at entry+8, use count at +0x30) are searched by key. When the slot on screen changes,
+  `ForgetDriverModels` forgets the keys at all three levels (key -2, never asked for); data in use stays alive until the game
+  releases it. Verified with chars/swaptas.py (Kirby slot -> vanilla Yoshi -> Kirby slot: each shows its own model and emblem).
+  The game's caches keep their fixed 12 entries; a cache that grows with the number of slots would need the loader ported to native.

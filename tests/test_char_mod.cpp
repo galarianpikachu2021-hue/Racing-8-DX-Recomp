@@ -195,10 +195,46 @@ private slots:
         const QStringList labels = CharMod::NameLabels(tmp.path() + "/chars", list.first(), vanilla);
         qInfo() << "name labels:" << labels;
         QVERIFY(!labels.isEmpty());
+        const auto own = CharMod::ModNames(tmp.path() + "/chars", list.first()); // the launcher's default names
+        qInfo() << "mod's own names:" << own;
+        QVERIFY(!own.value(base).isEmpty());
+        QVERIFY(!own.value(base).contains(QChar(0x0e)));
         const QString out = qEnvironmentVariable("KARTRECOMP_TEST_OUT", tmp.path() + "/names");
         QString error;
         QVERIFY2(CharMod::WriteNamesMod(tmp.path() + "/chars", list, vanilla, out, &error), qPrintable(error));
         QVERIFY(QFileInfo::exists(out + "/romfs/UI/USen/message.sarc"));
+    }
+    void nameLabels() {
+        QCOMPARE(CharMod::NameLabel("Yoshi"), 1004);
+        QCOMPARE(CharMod::NameLabel("Link"), 1034);
+        QCOMPARE(CharMod::NameLabel("LinkBotw"), 1034); // both Link outfits share one name
+        QCOMPARE(CharMod::NameLabel("AnimalGirlA"), 1053);
+        QCOMPARE(CharMod::NameLabel("Nobody"), 0);
+    }
+    // opt-in, like realModNames with a two-driver mod (KARTRECOMP_TEST_CHAR_BASE="Link,LinkBotw"): a name typed for the second outfit
+    // gets its own label "<slot>_1034_LinkBotw"; the first keeps the mod's text
+    void realTypedNames() {
+        const QString romfs = qEnvironmentVariable("KARTRECOMP_TEST_CHAR_ROMFS"), vanilla = qEnvironmentVariable("KARTRECOMP_TEST_VANILLA_UI");
+        const QStringList drivers = qEnvironmentVariable("KARTRECOMP_TEST_CHAR_BASE").split(',', Qt::SkipEmptyParts);
+        if (romfs.isEmpty() || vanilla.isEmpty() || drivers.size() < 2) QSKIP("no real two-driver character mod given");
+        QTemporaryDir tmp;
+        Put(tmp.path() + "/chars/MC_00/info.json",
+            QJsonDocument(QJsonObject{{"name", "real"}, {"characters", QJsonArray::fromStringList(drivers)}}).toJson());
+        QVERIFY(QFile::link(romfs, tmp.path() + "/chars/MC_00/romfs"));
+        const QJsonObject settings{{"char_mods", QJsonObject{{"MC_00", QJsonObject{{"mode", "slot"},
+                                                                                   {"names", QJsonObject{{drivers.at(1), "Jesse"}}}}}}}};
+        const auto list = CharMod::Slots(tmp.path() + "/chars", settings);
+        QCOMPARE(list.size(), 1);
+        QCOMPARE(list.first().names.value(drivers.at(1)), QString("Jesse"));
+        const QString out = qEnvironmentVariable("KARTRECOMP_TEST_OUT", tmp.path() + "/names");
+        QString error;
+        QVERIFY2(CharMod::WriteNamesMod(tmp.path() + "/chars", list, vanilla, out, &error), qPrintable(error));
+        QFile f(out + "/romfs/UI/USen/message.sarc");
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray data = f.readAll();
+        const QString label = QString("MC_00_%1_%2").arg(CharMod::NameLabel(drivers.at(1))).arg(drivers.at(1));
+        QVERIFY(data.contains(label.toLatin1()));
+        QVERIFY(data.contains(QByteArray("J\0e\0s\0s\0e\0", 10)));
     }
     // opt-in: the menu merge (mods that replace menu archives, "!Merged menus") keeps the slots' icons.
     // KARTRECOMP_TEST_ICON_MOD = a mod folder with romfs/UI/cmn/{menu,common}.sarc made by MakeSlotIcons, KARTRECOMP_TEST_OTHER_MODS =

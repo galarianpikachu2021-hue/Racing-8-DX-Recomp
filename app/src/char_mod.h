@@ -19,6 +19,7 @@ struct Imported {
     QString slug;           ///< "MC_00"
     QString name;           ///< display name (the zip's name)
     QStringList characters; ///< the game drivers it changes, internal names ("Yoshi"); the first is the base of a new slot
+    QHash<QString, QString> names; ///< names the player typed per driver (settings char_mods.<slug>.names), filled by Slots()
 };
 
 /// The game's driver names (4.0.1 roster, as in Driver/<name>.szs).
@@ -41,17 +42,26 @@ bool Remove(const QString& chars_dir, const QString& slug);
 /// which the engine reads through the game's file layer. Folders of characters that are off or removed are deleted. Returns false and fills `error` when a folder cannot be written.
 bool SyncMods(const QString& chars_dir, const QString& mods_dir, const QJsonObject& settings, QString* error);
 
-/// The new slots of `settings` (enabled, mode "slot"), in slug order.
+/// The Common.msbt label of a driver's name (1004 "Yoshi"; both Link outfits share 1034), or 0 when unknown.
+int NameLabel(const QString& driver);
+
+/// The new slots of `settings` (enabled, mode "slot"), in slug order, with the names typed for their drivers.
 QList<Imported> Slots(const QString& chars_dir, const QJsonObject& settings);
 
 /// Labels of the game's Common.msbt (driver and style names, e.g. 1004 "Yoshi") whose text the slot's mod changes (its English file,
 /// else any language it has), in order.
 QStringList NameLabels(const QString& chars_dir, const Imported& slot, const QString& vanilla_ui_dir);
 
+/// The name the mod itself gives each of its drivers (its Common.msbt text for NameLabel(driver), English when it has it, tags
+/// removed); drivers the mod gives no text are left out.
+QHash<QString, QString> ModNames(const QString& chars_dir, const Imported& slot);
+
 /// The slots' own names: for every language of the game (`vanilla_ui_dir`/UI/<lang>/message.sarc) a copy of the game's file whose
 /// Common.msbt has one more label "<slug>_<label>" per label of NameLabels(), with the mod's text in that language (its English, else
 /// any language it has, when it lacks one). Written to <out_dir>/romfs/UI/<lang>/message.sarc; out_dir is removed when no slot has
-/// names. The engine shows these texts in place of the base's while the slot is on screen or chosen.
+/// names. The engine shows these texts in place of the base's while the slot is on screen or chosen. A name typed for a driver
+/// (Imported::names) replaces the mod's text of its label; when two drivers of a slot share a label (Link's outfits), the later
+/// one's name goes to "<slug>_<label>_<driver>", which the engine shows while that outfit is on screen.
 bool WriteNamesMod(const QString& chars_dir, const QList<Imported>& slot_list, const QString& vanilla_ui_dir, const QString& out_dir,
                    QString* error);
 

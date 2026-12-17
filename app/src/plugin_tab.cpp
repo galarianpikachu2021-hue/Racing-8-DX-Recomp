@@ -477,7 +477,9 @@ QWidget* PluginTab::buildCharMods() {
     note->setWordWrap(true);
     l->addWidget(note);
     char_table = new QTableWidget(0, kCharColumns);
-    char_table->setHorizontalHeaderLabels({tr("Character"), tr("Made for"), tr("Use as"), tr("Computer players")});
+    char_table->setHorizontalHeaderLabels({tr("Character"), tr("Names"), tr("Use as"), tr("Computer players")});
+    char_table->horizontalHeaderItem(kCharFor)->setToolTip(tr("New slots: the name shown for each driver of the mod, starting with the mod's own name (clear a box to get it back); "
+                                                                "the faded text is the racer whose place it takes."));
     char_table->verticalHeader()->hide();
     char_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     char_table->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -485,7 +487,7 @@ QWidget* PluginTab::buildCharMods() {
     char_table->setMinimumHeight(220);
     auto* header = char_table->horizontalHeader();
     header->setSectionResizeMode(kCharName, QHeaderView::Stretch);
-    header->setSectionResizeMode(kCharFor, QHeaderView::ResizeToContents);
+    header->setSectionResizeMode(kCharFor, QHeaderView::Stretch);
     header->setSectionResizeMode(kCharMode, QHeaderView::Fixed);
     header->setSectionResizeMode(kCharCpu, QHeaderView::Fixed);
     header->resizeSection(kCharMode, 190);
@@ -565,11 +567,40 @@ void PluginTab::fillCharMods() {
         name->setFlags((name->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsEditable);
         name->setCheckState(o.value(QStringLiteral("on")).toBool(true) ? Qt::Checked : Qt::Unchecked);
         char_table->setItem(r, kCharName, name);
-        QStringList shown;
-        for (const QString& d : c.characters) shown << CharMod::DisplayName(d);
-        auto* made_for = new QTableWidgetItem(shown.join(QStringLiteral(", ")));
-        made_for->setToolTip(c.characters.join(QStringLiteral(", ")));
-        char_table->setItem(r, kCharFor, made_for);
+        // one small name box per driver of the mod, side by side in the cell; the faded placeholder is the racer it stands in for
+        auto* names = new QWidget;
+        auto* names_row = new QHBoxLayout(names);
+        names_row->setContentsMargins(2, 1, 2, 1);
+        names_row->setSpacing(4);
+        const QJsonObject typed = o.value(QStringLiteral("names")).toObject();
+        const QHash<QString, QString> own = CharMod::ModNames(chars_dir, c); // the mod's own names: the boxes' defaults
+        QList<QLineEdit*> name_edits;
+        for (const QString& d : c.characters) {
+            const QString fallback = own.value(d);
+            auto* edit = new QLineEdit(typed.value(d).toString(fallback));
+            edit->setPlaceholderText(CharMod::DisplayName(d));
+            edit->setToolTip(tr("Name of the driver in %1's place (new slot). Clear it to go back to the mod's own name.").arg(CharMod::DisplayName(d)));
+            edit->setMaxLength(32);
+            edit->setClearButtonEnabled(true);
+            edit->setMinimumWidth(60);
+            connect(edit, &QLineEdit::editingFinished, this, [this, slug, d, edit, fallback] {
+                QJsonObject mods = settings.value(QStringLiteral("char_mods")).toObject();
+                QJsonObject n = mods.value(slug).toObject().value(QStringLiteral("names")).toObject();
+                QString text = edit->text().trimmed();
+                if (text.isEmpty() && !fallback.isEmpty()) { // cleared: back to the mod's own name
+                    text = fallback;
+                    edit->setText(fallback);
+                }
+                const bool own_name = text.isEmpty() || text == fallback; // only a name different from the mod's is stored
+                if (own_name ? !n.contains(d) : n.value(d).toString() == text) return;
+                if (own_name) n.remove(d);
+                else n.insert(d, text);
+                storeChar(slug, QStringLiteral("names"), n);
+            });
+            names_row->addWidget(edit, 1);
+            name_edits << edit;
+        }
+        char_table->setCellWidget(r, kCharFor, names);
         auto* mode = new QComboBox;
         mode->addItems({tr("Replace the original"), tr("New slot")});
         const bool slot = o.value(QStringLiteral("mode")).toString() == QLatin1String("slot");
@@ -578,11 +609,13 @@ void PluginTab::fillCharMods() {
         auto* cpu = new QCheckBox(tr("May pick it"));
         cpu->setChecked(o.value(QStringLiteral("cpu")).toBool(true));
         cpu->setEnabled(slot);
+        for (QLineEdit* e : name_edits) e->setEnabled(slot);
         cpu->setToolTip(tr("New slots only: whether computer racers may choose this character."));
         connect(cpu, &QCheckBox::toggled, this, [this, slug](bool on) { storeChar(slug, QStringLiteral("cpu"), on); });
-        connect(mode, &QComboBox::currentIndexChanged, this, [this, slug, cpu](int i) {
+        connect(mode, &QComboBox::currentIndexChanged, this, [this, slug, cpu, name_edits](int i) {
             storeChar(slug, QStringLiteral("mode"), i == 1 ? QStringLiteral("slot") : QStringLiteral("replace"));
             cpu->setEnabled(i == 1);
+            for (QLineEdit* e : name_edits) e->setEnabled(i == 1);
         });
         char_table->setCellWidget(r, kCharCpu, cpu);
         ++r;

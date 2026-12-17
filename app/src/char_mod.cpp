@@ -224,9 +224,35 @@ QList<Imported> Slots(const QString& chars_dir, const QJsonObject& settings) {
     const QJsonObject chosen = settings.value(QStringLiteral("char_mods")).toObject();
     for (const Imported& c : List(chars_dir)) {
         const QJsonObject o = chosen.value(c.slug).toObject();
-        if (o.value(QStringLiteral("on")).toBool(true) && o.value(QStringLiteral("mode")).toString() == QLatin1String("slot")) out << c;
+        if (!o.value(QStringLiteral("on")).toBool(true) || o.value(QStringLiteral("mode")).toString() != QLatin1String("slot")) continue;
+        Imported s = c;
+        const QJsonObject names = o.value(QStringLiteral("names")).toObject();
+        for (auto it = names.constBegin(); it != names.constEnd(); ++it) {
+            const QString text = it.value().toString().trimmed();
+            if (!text.isEmpty() && s.characters.contains(it.key())) s.names.insert(it.key(), text);
+        }
+        out << s;
     }
     return out;
+}
+
+int NameLabel(const QString& driver) {
+    static const QHash<QString, int> labels{
+        {QStringLiteral("Mario"), 1001}, {QStringLiteral("Luigi"), 1002}, {QStringLiteral("Peach"), 1003}, {QStringLiteral("Yoshi"), 1004},
+        {QStringLiteral("Koopa"), 1005}, {QStringLiteral("DK"), 1006}, {QStringLiteral("Kinopio"), 1007}, {QStringLiteral("Nokonoko"), 1008},
+        {QStringLiteral("BbMario"), 1009}, {QStringLiteral("BbLuigi"), 1010}, {QStringLiteral("BbPeach"), 1011}, {QStringLiteral("BbDaisy"), 1012},
+        {QStringLiteral("Daisy"), 1013}, {QStringLiteral("Wario"), 1014}, {QStringLiteral("Waluigi"), 1015}, {QStringLiteral("Rosetta"), 1016},
+        {QStringLiteral("Heyho"), 1017}, {QStringLiteral("Jugemu"), 1018}, {QStringLiteral("Jugem"), 1018}, {QStringLiteral("MetalMario"), 1019},
+        {QStringLiteral("Kinopico"), 1021}, {QStringLiteral("PGoldPeach"), 1022}, {QStringLiteral("Larry"), 1023}, {QStringLiteral("Morton"), 1024},
+        {QStringLiteral("Wendy"), 1025}, {QStringLiteral("Iggy"), 1026}, {QStringLiteral("Roy"), 1027}, {QStringLiteral("Lemmy"), 1028},
+        {QStringLiteral("Ludwig"), 1029}, {QStringLiteral("BbRosetta"), 1030}, {QStringLiteral("TanukiMario"), 1031}, {QStringLiteral("CatPeach"), 1032},
+        {QStringLiteral("HoneKoopa"), 1033}, {QStringLiteral("Link"), 1034}, {QStringLiteral("LinkBotw"), 1034}, {QStringLiteral("AnimalBoyA"), 1035},
+        {QStringLiteral("Shizue"), 1036}, {QStringLiteral("AnimalGirlA"), 1053}, {QStringLiteral("GoldMario"), 1054}, {QStringLiteral("Karon"), 1055},
+        {QStringLiteral("KoopaJr"), 1056}, {QStringLiteral("KingTeresa"), 1057}, {QStringLiteral("SplatoonGirl"), 1058},
+        {QStringLiteral("SplatoonBoy"), 1059}, {QStringLiteral("Catherine"), 1060}, {QStringLiteral("Kameck"), 1069}, {QStringLiteral("Hanachan"), 1070},
+        {QStringLiteral("BossPakkun"), 1071}, {QStringLiteral("DiddyKong"), 1072}, {QStringLiteral("FK"), 1073}, {QStringLiteral("Pauline"), 1074},
+        {QStringLiteral("Kinopeach"), 1075}};
+    return labels.value(driver, 0);
 }
 
 QString SlotIconName(const QString& slug, int style) {
@@ -314,11 +340,54 @@ QStringList NameLabels(const QString& chars_dir, const Imported& c, const QStrin
     return out;
 }
 
+QHash<QString, QString> ModNames(const QString& chars_dir, const Imported& c) {
+    QHash<QString, QString> out;
+    CtgpConvert::Msbt mod;
+    if (!CommonMsbt(ModMessages(chars_dir, c, QStringLiteral("USen")), nullptr, mod)) return out;
+    for (const QString& d : c.characters) {
+        const int n = NameLabel(d);
+        if (!n) continue;
+        const QByteArray raw = RawText(mod, QString::number(n));
+        // UTF-16LE text; a control tag (0x0E, group, type, size, size bytes of parameters) is skipped
+        QString text;
+        for (qsizetype i = 0; i + 1 < raw.size();) {
+            const char16_t ch = static_cast<char16_t>(static_cast<quint8>(raw[i]) | (static_cast<quint8>(raw[i + 1]) << 8));
+            if (ch == 0) break;
+            if (ch == 0x0e && i + 8 <= raw.size()) {
+                const int size = static_cast<quint8>(raw[i + 6]) | (static_cast<quint8>(raw[i + 7]) << 8);
+                i += 8 + size;
+                continue;
+            }
+            if (ch == 0x0f) { i += 6; continue; } // closing tag
+            text += QChar(ch);
+            i += 2;
+        }
+        text = text.trimmed();
+        if (!text.isEmpty()) out.insert(d, text);
+    }
+    return out;
+}
+
 bool WriteNamesMod(const QString& chars_dir, const QList<Imported>& slot_list, const QString& vanilla_ui_dir, const QString& out_dir,
                    QString* error) {
     QHash<QString, QStringList> labels;
+    // typed names: label name ("MC_00_1034" or, for a later driver sharing the label, "MC_00_1034_LinkBotw") -> text
+    QHash<QString, QHash<QString, QString>> typed;
     for (const Imported& c : slot_list) {
-        const QStringList l = NameLabels(chars_dir, c, vanilla_ui_dir);
+        QStringList l = NameLabels(chars_dir, c, vanilla_ui_dir);
+        QHash<int, QString> owner; // label -> first driver of the slot using it
+        for (const QString& d : c.characters) {
+            const int n = NameLabel(d);
+            if (n && !owner.contains(n)) owner.insert(n, d);
+        }
+        for (const QString& d : c.characters) {
+            const QString text = c.names.value(d);
+            const int n = NameLabel(d);
+            if (text.isEmpty() || !n) continue;
+            const QString label = QString::number(n);
+            if (!l.contains(label)) l << label;
+            typed[c.slug].insert(owner.value(n) == d ? c.slug + QLatin1Char('_') + label : c.slug + QLatin1Char('_') + label + QLatin1Char('_') + d, text);
+        }
         if (!l.isEmpty()) labels.insert(c.slug, l);
     }
     if (labels.isEmpty()) {
@@ -333,12 +402,17 @@ bool WriteNamesMod(const QString& chars_dir, const QList<Imported>& slot_list, c
         if (!CommonMsbt(ui.filePath(lang + QStringLiteral("/message.sarc")), &sarc, msbt)) continue;
         for (const Imported& c : slot_list) {
             if (!labels.contains(c.slug)) continue;
+            const QHash<QString, QString> own = typed.value(c.slug);
+            for (auto it = own.constBegin(); it != own.constEnd(); ++it)
+                if (!msbt.labels.contains(it.key())) msbt.add_label(it.key(), it.value());
             CtgpConvert::Msbt mod;
-            if (!CommonMsbt(ModMessages(chars_dir, c, lang), nullptr, mod)) continue;
+            const bool have_mod = CommonMsbt(ModMessages(chars_dir, c, lang), nullptr, mod);
             for (const QString& l : labels.value(c.slug)) {
-                const QByteArray raw = RawText(mod, l);
                 const QString name = c.slug + QLatin1Char('_') + l;
-                if (!raw.isEmpty() && !msbt.labels.contains(name)) msbt.add_label_raw(name, raw);
+                if (msbt.labels.contains(name)) continue;
+                QByteArray raw = have_mod ? RawText(mod, l) : QByteArray();
+                if (raw.isEmpty()) raw = RawText(msbt, l); // only an outfit's own name was typed: the first outfit keeps the game's
+                if (!raw.isEmpty()) msbt.add_label_raw(name, raw);
             }
         }
         sarc.files[QStringLiteral("Common.msbt")] = msbt.write();
