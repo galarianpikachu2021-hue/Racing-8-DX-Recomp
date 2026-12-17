@@ -932,10 +932,10 @@ index 0000000000..378f8717d5
 +} // namespace KartLayout
 diff --git a/src/common/kart_native_fns.h b/src/common/kart_native_fns.h
 new file mode 100644
-index 0000000000..b8249e83bd
+index 0000000000..1504006eb6
 --- /dev/null
 +++ b/src/common/kart_native_fns.h
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,110 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: where the game functions that have host rewrites (core/arm/recomp/native_game_fns.cpp) start, found by their
 +// instruction pattern. Shared by the exporter (which keeps a hook check at their start, also inside hot regions) and the engine
@@ -975,7 +975,7 @@ index 0000000000..b8249e83bd
 +}
 +
 +/// Functions known by their whole code: the rewrite copies the algorithm, so it may only stand in for exactly that code.
-+enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial };
++enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial, MsgLabelIndex };
 +struct Function {
 +    Id id;
 +    const char* name;
@@ -997,6 +997,7 @@ index 0000000000..b8249e83bd
 +    {Id::DrawPart, "draw-part", {0xd10143ff, 0xf9000bf7}, 41, 0x75cb6a02060c812b},        // 0x5a1188
 +    {Id::BindTexture, "bind-texture", {0xa9bc5ff8, 0xa90157f6}, 63, 0xbf124b53e24e3865},  // 0x6296ac
 +    {Id::BindMaterial, "bind-material", {0xf81c0ff7, 0xa90157f6}, 38, 0xf35885b22679d580}, // 0xad0858
++    {Id::MsgLabelIndex, "msg-label-index", {0xa9ba6ffc, 0xa90167fa}, 66, 0x219400b38675e109}, // 0xa92c20 (msbt label -> index)
 +};
 +
 +/// FNV-1a over the instructions with everything that depends on where code and data lie taken out: branch targets outside the
@@ -3597,10 +3598,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..c6edb91d8f
+index 0000000000..c3d5b1af12
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3255 @@
+@@ -0,0 +1,3300 @@
 +#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
@@ -6011,7 +6012,9 @@ index 0000000000..c6edb91d8f
 +}
 +
 +std::array<s32, 8> g_char_hover_id{-1, -1, -1, -1, -1, -1, -1, -1}; ///< per player: the base character id under the cursor (-1 none)
-+int g_char_mover = -1;                                                 ///< the player who moved last on the character screen
++int g_char_mover = -1;
++std::atomic<bool> g_msg_hook_seen{false}; ///< the native label lookup runs (the game has its hook point)
++int g_pick_player = -1; ///< player of the character focus/pick call in progress (main+0x4b43b4)                                                 ///< the player who moved last on the character screen
 +
 +/// Names (one text label per base character) on a shared character screen: each base goes to one claim, in this order: the player who
 +/// moved last, the other players' cursors, the players' choices, the computers' slots. A player on the base's own character keeps the
@@ -6048,20 +6051,23 @@ index 0000000000..c6edb91d8f
 +    bool on_screen = !g_char_preview.empty() || g_char_page != 0;
 +    for (const auto& h : g_char_hover) on_screen = on_screen || h.has_value();
 +    const std::vector<std::string> want = on_screen ? ScreenNameSlots() : racing;
++    // The screen's panels get per-player names from the native label lookup (needs a game built with its hook point); a game built
++    // before it never calls the lookup, and then the shared swap stays (one name per base).
++    const std::vector<std::string> names = !on_screen ? racing : g_msg_hook_seen.load(std::memory_order_relaxed) ? std::vector<std::string>{} : want;
 +    // Menu icons are the base's own pictures: page 1 of the grid shows them, so they follow the slots only while a slot page is shown
 +    // (a slot's style menu opens on its page).
 +    ApplySlotIcons(m, 0, g_char_page != 0 || !g_char_preview.empty() ? want : std::vector<std::string>{});
 +    ApplySlotIcons(m, 1, racing);
-+    std::string key = JoinSlots(want);
-+    for (const std::string& slug : want)
++    std::string key = JoinSlots(names);
++    for (const std::string& slug : names)
 +        if (const auto o = g_char_outfit.find(slug); o != g_char_outfit.end()) key += "/" + o->second;
 +    if (key == g_name_active) return;
 +    for (auto it = g_name_swaps.rbegin(); it != g_name_swaps.rend(); ++it) m.Write32(it->first, it->second);
 +    g_name_swaps.clear();
 +    g_name_active = key;
-+    if (want.empty()) return;
++    if (names.empty()) return;
 +    const auto entries = MessageEntries(m, nullptr);
-+    for (const std::string& slug : want) {
++    for (const std::string& slug : names) {
 +        const std::string prefix = slug + "_";
 +        for (const auto& [name, at] : entries) {
 +            if (name.compare(0, prefix.size(), prefix) != 0) continue;
@@ -6081,6 +6087,46 @@ index 0000000000..c6edb91d8f
 +void InstallCharSlots(u64 main_base) {
 +    NativeGameFns::SetDriverLoaderEvents(&g_char_loader_events); // per-racer files
 +    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++    // Per-player driver names on the character screen: each player's panel gets its name through main+0x4b43b4(page, player, &id, x3)
++    // (focus/pick of a character), which looks the name label up from main+0x4b4cb4; the native label lookup asks here and gets the
++    // label of the slot that player is on ("MC_00_1034"), so two players on the same base each see their own name.
++    static u64 s_base = main_base;
++    RecompHooks::Install(main_base + 0x4b43b4, [](RecompHooks::HookContext& ctx) {
++        if (Resuming(ctx)) return false;
++        g_pick_player = static_cast<int>(ctx.x[1]);
++        return false;
++    });
++    NativeGameFns::SetMsgLabelHook([](RecompHooks::HookContext& ctx, std::string_view label) -> std::vector<std::string> {
++        static const bool msg_log = std::getenv("KARTRECOMP_MSG_LOG") != nullptr;
++        g_msg_hook_seen.store(true, std::memory_order_relaxed);
++        auto& m = ctx.system.ApplicationMemory();
++        bool pick = false;
++        std::string frames;
++        u64 fp = ctx.x[29];
++        for (int i = 0; i < (msg_log ? 8 : 3) && fp && m.IsValidVirtualAddressRange(fp, 16); ++i) {
++            const u64 lr = m.Read64(fp + 8) - s_base;
++            if (i < 3 && lr == 0x4b4cb4) pick = true;
++            if (msg_log) frames += fmt::format(" {:x}", lr);
++            fp = m.Read64(fp);
++        }
++        std::vector<std::string> out;
++        if (pick && !label.empty() && label[0] >= '0' && label[0] <= '9') {
++            std::scoped_lock lk{g_char_lock};
++            const int p = g_pick_player;
++            std::string slug;
++            if (const auto ch = g_char_choice.find(p); ch != g_char_choice.end()) slug = ch->second.first;
++            else if (p >= 0 && p < 8 && g_char_hover[static_cast<size_t>(p)]) slug = *g_char_hover[static_cast<size_t>(p)];
++            if (!slug.empty()) {
++                const std::string own = slug + "_" + std::string(label);
++                if (const auto o = g_char_outfit.find(slug); o != g_char_outfit.end()) out.push_back(own + "_" + o->second);
++                out.push_back(own);
++            }
++        }
++        if (msg_log)
++            std::fprintf(stderr, "MSGLOOKUP '%.*s' player %d -> '%s' lr %llx |%s\n", static_cast<int>(label.size()), label.data(),
++                         pick ? g_pick_player : -1, out.empty() ? "" : out.back().c_str(), static_cast<unsigned long long>(ctx.x[30] - s_base), frames.c_str());
++        return out;
++    });
 +    // the screen opens (page start-up, vtable): its grid is the game's again
 +    RecompHooks::Install(main_base + 0x4b74a4, [main_base](RecompHooks::HookContext& ctx) {
 +        if (Resuming(ctx)) return false;
@@ -8352,10 +8398,10 @@ index 0000000000..276599a0bb
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..f0ec56a949
+index 0000000000..b8a5efac27
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,1549 @@
+@@ -0,0 +1,1631 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -8891,6 +8937,83 @@ index 0000000000..f0ec56a949
 +    ctx.x[0] = value;
 +    ctx.pc = ctx.x[30];
 +    return true;
++}
++
++/// s32 label_index(const Msbt* msbt, const char* label): the index of a label in a message file (LMS). msbt+0x20 = the number of its
++/// label block (-1: none, gives -2), block table at msbt+0x18 (0x18 bytes each, data pointer first). The label block: u32 slots, then
++/// per slot {u32 count, u32 offset}; entries at offset: {u8 length, text, u32 index}. Slot = LMS hash (h = h * 0x492 + c) % slots.
++NativeGameFns::MsgLabelHook g_msg_label_hook = nullptr;
++/// The LMS lookup itself: index of `label` (len bytes) in msbt, -1 not found, -2 no label block; nullopt: memory not as expected.
++std::optional<s32> LabelIndex(u8* base, u64 msbt, const u8* label, size_t len) {
++    s32 block;
++    std::memcpy(&block, base + msbt + 0x20, 4);
++    if (block == -1) return -2;
++    u64 table, data;
++    std::memcpy(&table, base + msbt + 0x18, 8);
++    const u64 entry = table + static_cast<u64>(static_cast<s64>(block)) * 0x18;
++    if (!InArena(entry, 8)) return std::nullopt;
++    std::memcpy(&data, base + entry, 8);
++    if (!InArena(data, 4)) return std::nullopt;
++    u32 slots;
++    std::memcpy(&slots, base + data, 4);
++    u32 h = 0;
++    for (size_t i = 0; i < len; ++i) h = h * 0x492 + label[i];
++    const u32 slot = slots ? h % slots : h;
++    const u64 at = data + 4 * (2 * u64{slot} + 1);
++    if (!InArena(at, 8)) return std::nullopt;
++    u32 count, off;
++    std::memcpy(&count, base + at, 4);
++    std::memcpy(&off, base + at + 4, 4);
++    for (u32 n = 0; n < count; ++n) {
++        if (!InArena(data + off, 1)) return std::nullopt;
++        const u8 l = base[data + off];
++        if (l == len) {
++            if (!InArena(data + off + 1, u64{l} + 4u)) return std::nullopt;
++            if (std::memcmp(base + data + off + 1, label, len) == 0) {
++                s32 result;
++                std::memcpy(&result, base + data + off + 1 + l, 4);
++                return result;
++            }
++        }
++        off += l + 5u;
++    }
++    return -1;
++}
++
++/// s32 label_index(const Msbt* msbt, const char* label): the index of a label in a message file (LMS). msbt+0x20 = the number of its
++/// label block (-1: none, gives -2), block table at msbt+0x18 (0x18 bytes each, data pointer first). The label block: u32 slots, then
++/// per slot {u32 count, u32 offset}; entries at offset: {u8 length, text, u32 index}. Slot = LMS hash (h = h * 0x492 + c) % slots.
++/// Checked against an independent parse of the message files (108 labels, all the same). With More than CTGP the hook may name
++/// another label to use first (a slot's own driver name for one player's panel).
++bool MsgLabelIndex(RecompHooks::HookContext& ctx, size_t index, bool verify) {
++    u8* const base = Arena();
++    const u64 msbt = ctx.x[0], label = ctx.x[1];
++    if (!base || !InArena(msbt, 0x28) || !InArena(label, 1)) return false;
++    size_t len = 0;
++    while (InArena(label + len, 1) && base[label + len] != 0 && len < 4096) ++len;
++    const auto leave = [&] {
++        g_whole_stats[index].left.fetch_add(1, std::memory_order_relaxed);
++        return false;
++    };
++    if (!InArena(label + len, 1) || base[label + len] != 0) return leave();
++    const std::optional<s32> found = LabelIndex(base, msbt, base + label, len);
++    if (!found) return leave();
++    s32 result = *found;
++    if (verify) {
++        RecompHooks::TrapReturn(ctx, [=](RecompHooks::HookContext& r) {
++            WholeReport(index, static_cast<s32>(r.x[0]) == result, r.x[0] & 0xffffffff, static_cast<u32>(result));
++        });
++        return false;
++    }
++    if (g_msg_label_hook) {
++        for (const std::string& other : g_msg_label_hook(ctx, std::string_view(reinterpret_cast<const char*>(base + label), len))) {
++            if (const auto o = LabelIndex(base, msbt, reinterpret_cast<const u8*>(other.data()), other.size()); o && *o >= 0) {
++                result = *o;
++                break;
++            }
++        }
++    }
++    return Answer(ctx, static_cast<u64>(static_cast<s64>(result)) & 0xffffffff);
 +}
 +
 +using KartRuntime::Yaz0::StreamState;
@@ -9552,6 +9675,7 @@ index 0000000000..f0ec56a949
 +        case KartNativeFns::Id::DrawPart: handler = DrawHelperHook<DrawPart>; break;
 +        case KartNativeFns::Id::BindTexture: handler = DrawHelperHook<BindTexture>; break;
 +        case KartNativeFns::Id::BindMaterial: handler = DrawHelperHook<BindMaterial>; break;
++        case KartNativeFns::Id::MsgLabelIndex: handler = MsgLabelIndex; break;
 +        }
 +        if (!LocateDraw(image, load_base, hit.fn->id, hit.offset)) {
 +            LOG_INFO(Core_ARM, "native {}: the code around it is not as expected; the game's code runs", hit.fn->name);
@@ -9900,6 +10024,10 @@ index 0000000000..f0ec56a949
 +    LOG_INFO(Core_ARM, "native game functions: sphere-from-bones at main+{:#x} ({})", fn, mode == Mode::Verify ? "verify" : "on");
 +}
 +
++void SetMsgLabelHook(MsgLabelHook hook) {
++    g_msg_label_hook = hook;
++}
++
 +void SetDriverLoaderEvents(KartRuntime::DriverLoaderEvents* events) {
 +    g_loader_events.store(events, std::memory_order_release);
 +}
@@ -9907,10 +10035,10 @@ index 0000000000..f0ec56a949
 +} // namespace Core::NativeGameFns
 diff --git a/src/core/arm/recomp/native_game_fns.h b/src/core/arm/recomp/native_game_fns.h
 new file mode 100644
-index 0000000000..9a9731f187
+index 0000000000..c0549fc16e
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.h
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,40 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code, one at a time (docs/NATIVE_PERF.md, "Native game functions").
 +//
@@ -9922,12 +10050,17 @@ index 0000000000..9a9731f187
 +#pragma once
 +
 +#include <span>
++#include <string>
++#include <vector>
 +#include <string_view>
 +
 +#include "common/common_types.h"
 +
 +namespace Core {
 +class System;
++namespace RecompHooks {
++struct HookContext;
++}
 +}
 +namespace KartRuntime {
 +class DriverLoaderEvents;
@@ -9940,6 +10073,10 @@ index 0000000000..9a9731f187
 +
 +/// The driver loader step (main+0x882a1c, always native on 4.0.1) reports to this (a plugin's per-racer files); null = nobody.
 +void SetDriverLoaderEvents(KartRuntime::DriverLoaderEvents* events);
++/// Called by the native message label lookup (main+0xa92c20) with the label wanted; returns another label to use instead when the
++/// message file has it: candidates in order, the first the file has wins (none: the label itself). For per-player texts (character names).
++using MsgLabelHook = std::vector<std::string> (*)(Core::RecompHooks::HookContext& ctx, std::string_view label);
++void SetMsgLabelHook(MsgLabelHook hook);
 +
 +} // namespace Core::NativeGameFns
 diff --git a/src/core/arm/recomp/native_hid.cpp b/src/core/arm/recomp/native_hid.cpp

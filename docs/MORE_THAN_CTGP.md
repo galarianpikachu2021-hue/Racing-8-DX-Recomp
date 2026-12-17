@@ -197,3 +197,16 @@ base: the player who moved last, then the other cursors, then the choices, then 
 character keeps the game's name for it. Menu icons follow the slots only while a slot page is shown, so page 1 always shows the
 game's own icons. Checked with 2 and 4 players (local/exp/chars/mptas.py, MP_PLAYERS / MP_MOVES): P1 Link on page 1, P2 the Link slot
 on page 2, P3 Mario after flipping back, P4 a Morton slot: each panel and each race view right.
+
+## Per-player names: native label lookup (2026-12-17)
+
+Every message text is found by label through main+0xa92c20 (LMS: label -> index; hash h = h * 0x492 + c over the label, modulo the
+label block's slot count). It sits in a hot region, where the compiled game keeps no hook point, so it is now a whole-function
+native rewrite (`msg-label-index` in common/kart_native_fns.h, `MsgLabelIndex` in native_game_fns.cpp): the exporter keeps its hook
+point, and the engine answers it. A game must be built again (Setup) with this exporter for it to run. Checked against an
+independent parse of the message files: 108 of 108 labels gave the same index.
+The character screen asks for a player's driver name through main+0x4b43b4(page, player, &id, x3), which looks the label up from
+main+0x4b4cb4. The engine notes the player at 0x4b43b4 and, for lookups coming from there, offers that player's slot label first
+("MC_00_1034_LinkBotw", then "MC_00_1034"); the file's own label is used when it has neither. So two players on one base each see
+their own name. A game built before this never calls the lookup; then the old shared swap (one name per base) stays.
+Research switch: KARTRECOMP_MSG_LOG=1 prints every lookup with the player and the caller chain (stderr, MSGLOOKUP).
