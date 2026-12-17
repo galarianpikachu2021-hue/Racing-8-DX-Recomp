@@ -169,4 +169,6 @@ An older launcher wrote the ceremony files into `CTGP DX Cups` itself; `CtgpCere
   tag (slot number + 1, 0 = the game's files; the racer's tag comes from the loader, `t_load_tag`), found only by its owner. When the
   racers' identities change, entries of slots no racer uses any more are given back (`PartCacheOwners::Shrink`): the cache holds one
   entry per (character, slot) in use and shrinks after each change. The 12 entries stay (12 racers at most use 12 models).
-  Still found by key only: the other 7 part caches (+0x59f8 .. +0x90b8), forgotten wholesale on a change (`ForgetPartCaches`).
+  Kart body + driver (+0x77f8, load 0x88f44c / find 0x88f5b4) and glider + driver (+0x8458, 0x890208 / 0x890374) are native the same
+  way (`CacheLayout`; their fills 0x3dd478 / 0x3dd734 are still the game's, called from the native code). Still found by key only:
+  +0x59f8, +0x62c0, +0x6b88, +0x71f0, +0x90b8 (no driver in their keys), forgotten wholesale on a change (`ForgetPartCaches`).

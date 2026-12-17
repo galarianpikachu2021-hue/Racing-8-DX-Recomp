@@ -3597,10 +3597,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..609df227ee
+index 0000000000..30b0c5e65a
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3174 @@
+@@ -0,0 +1,3175 @@
 +#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
@@ -5865,7 +5865,8 @@ index 0000000000..609df227ee
 +    const u64 caches = PartCaches(m);
 +    if (!caches) return;
 +    for (const auto& [off, stride] : kPartCaches) {
-+        if (off == 0x5060) continue; // the model cache is native and knows whose files each entry holds (kart_runtime/part_cache.h)
++        // native caches know whose files each entry holds (kart_runtime/part_cache.h): model, kart body + driver, glider + driver
++        if (off == 0x5060 || off == 0x77f8 || off == 0x8458) continue;
 +        for (u64 e = 0; e < 12; ++e) {
 +            const u64 entry = caches + off + stride * e;
 +            if (m.IsValidVirtualAddressRange(entry, 0x10) && m.Read32(entry + 8) != 0xffffffffu) {
@@ -5958,7 +5959,7 @@ index 0000000000..609df227ee
 +        std::set<u32> keep{0}; // model cache entries of slots no racer is any more: given back
 +        for (const std::string& id : g_racer_identity) keep.insert(SlotTag(id));
 +        const int freed = KartRuntime::ModelCacheOwners().Shrink(gm, keep);
-+        if (log && freed) LOG_INFO(Core_ARM, "character slots: {} model cache entries given back", freed);
++        if (log && freed) LOG_INFO(Core_ARM, "character slots: {} cache entries given back", freed);
 +    }
 +    u32 RacerLoad(KartRuntime::GuestMemory&, u64, int index, s32, bool begin) override {
 +        if (!begin || index < 0 || index >= 12) {
@@ -8271,10 +8272,10 @@ index 0000000000..276599a0bb
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..1ccd3f7abc
+index 0000000000..cf35ecdbd4
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,1486 @@
+@@ -0,0 +1,1510 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -9607,56 +9608,80 @@ index 0000000000..1ccd3f7abc
 +    LOG_INFO(Core_ARM, "native driver loader at main+{:#x}", kDriverLoaderAt);
 +}
 +
-+// The driver-model cache (kart_runtime/part_cache.h): a model holder's load main+0x88e59c (its vt+0x28, reached through the
-+// dispatcher) with the cache's find main+0x88e6f4 and fill main+0x3dd1d4, always native on 4.0.1. Each entry remembers whose files
++// The part caches whose entries depend on the driver (kart_runtime/part_cache.h), always native on 4.0.1: a holder's load (its vt+0x28,
++// reached through the dispatcher) with the cache's find; the model cache's fill (main+0x3dd1d4) too. Each entry remembers whose files
 +// it holds (KartRuntime::t_load_tag of the racer loading it; 0 = the game's own, the only owner without a plugin).
-+constexpr size_t kModelLoadAt = 0x88e59c, kModelFindAt = 0x88e6f4, kModelFillAt = 0x3dd1d4;
++struct NativeCache {
++    const char* name;
++    size_t load, find;
++    std::array<u32, 8> load_head, find_head;
++    std::array<std::pair<size_t, u64>, 7> calls; ///< BLs (address, target) that must be there; {0, 0} = unused
++    KartRuntime::CacheLayout layout;
++};
 +
-+bool ModelCacheMatches(std::span<const u8> image, const KartRuntime::PartCacheAddrs& a) {
-+    struct Words {
-+        size_t at;
-+        std::array<u32, 8> w;
-+    };
-+    const Words heads[] = {
-+        {kModelLoadAt, {0xd10143ff, 0xa9015ff8, 0xa90257f6, 0xa9034ff4, 0xa9047bfd, 0x910103fd, 0xaa0003f4, 0x12800008}},
-+        {kModelFindAt, {0xd10103ff, 0xa9024ff4, 0xa9037bfd, 0x9100c3fd, 0xaa1f03f3, 0xaa0003e8, 0xf9400909, 0xb40001a9}},
-+        {kModelFillAt, {0xf81c0ff7, 0xa90157f6, 0xa9024ff4, 0xa9037bfd, 0x9100c3fd, 0xaa0003f3, 0xb9403268, 0x2a0303f4}}};
-+    for (const Words& h : heads)
-+        if (h.at + 0x400 > image.size() || std::memcmp(image.data() + h.at, h.w.data(), sizeof(h.w)) != 0) return false;
-+    const std::pair<size_t, u64> calls[] = {{0x88e5e0, a.get_caches}, {0x88e604, kModelFindAt}, {0x88e614, a.get_caches},
-+                                            {0x88e6b0, a.child_load}, {0x88e89c, kModelFillAt}, {0x88e954, kModelFillAt},
-+                                            {0x88e98c, kModelFillAt}, {0x3dd23c, a.set_heap}, {0x3dd24c, a.free_heap},
-+                                            {0x3dd318, a.set_heap}};
-+    for (const auto& [at, want] : calls)
-+        if (DecodeCall(image, at) != want) return false;
-+    // the heap's thread object: adrp x8 / ldr x8, [x8, #0xe48] at both places (main+0x12f9e48)
-+    const std::array<u32, 2> heap_ref = {0x900078e8, 0xf9472508};
-+    for (const size_t at : {size_t{0x3dd230}, size_t{0x3dd308}}) {
-+        std::array<u32, 2> w{};
-+        std::memcpy(w.data(), image.data() + at, 8);
-+        if (w != heap_ref) return false;
-+    }
-+    return a.heap_thread == 0x12f9e48;
++bool CacheMatches(std::span<const u8> image, const NativeCache& c) {
++    for (const auto& [at, head] : {std::pair{c.load, c.load_head}, std::pair{c.find, c.find_head}})
++        if (at + 0x400 > image.size() || std::memcmp(image.data() + at, head.data(), sizeof(head)) != 0) return false;
++    for (const auto& [at, want] : c.calls)
++        if (at && DecodeCall(image, at) != want) return false;
++    return true;
 +}
 +
-+void InstallModelCache(Core::System& system, std::span<const u8> image, u64 load_base) {
-+    const char* skip = std::getenv("KARTRECOMP_NATIVE_FNS_SKIP");
-+    if (skip && std::string_view{skip}.find("model_cache") != std::string_view::npos) return;
++void InstallPartCaches(Core::System& system, std::span<const u8> image, u64 load_base) {
++    const char* skip_env = std::getenv("KARTRECOMP_NATIVE_FNS_SKIP");
++    const std::string_view skip = skip_env ? skip_env : "";
 +    KartRuntime::PartCacheAddrs addrs;
-+    if (!ModelCacheMatches(image, addrs)) {
-+        LOG_INFO(Core_ARM, "native model cache: the code at main+{:#x} is not the expected one; the game's code runs", kModelLoadAt);
-+        return;
++    const NativeCache caches[] = {
++        {"model_cache", 0x88e59c, 0x88e6f4,
++         {0xd10143ff, 0xa9015ff8, 0xa90257f6, 0xa9034ff4, 0xa9047bfd, 0x910103fd, 0xaa0003f4, 0x12800008},
++         {0xd10103ff, 0xa9024ff4, 0xa9037bfd, 0x9100c3fd, 0xaa1f03f3, 0xaa0003e8, 0xf9400909, 0xb40001a9},
++         {{{0x88e5e0, addrs.get_caches}, {0x88e604, 0x88e6f4}, {0x88e614, addrs.get_caches}, {0x88e6b0, 0x895a44},
++           {0x88e89c, 0x3dd1d4}, {0x88e954, 0x3dd1d4}, {0x88e98c, 0x3dd1d4}}},
++         KartRuntime::ModelLayout()},
++        {"body_cache", 0x88f44c, 0x88f5b4,
++         {0xd10183ff, 0xa9025ff8, 0xa90357f6, 0xa9044ff4, 0xa9057bfd, 0x910143fd, 0xaa0003f4, 0x12800008},
++         {0xd10183ff, 0xa9044ff4, 0xa9057bfd, 0x910143fd, 0xaa1f03f3, 0xaa0003e8, 0xf9400d09, 0xb4000269},
++         {{{0x88f490, addrs.get_caches}, {0x88f4bc, 0x88f5b4}, {0x88f4cc, addrs.get_caches}, {0x88f570, 0x896184},
++           {0x88f79c, 0x3dd478}, {0x88f838, 0x3dd478}, {0x88f878, 0x3dd478}}},
++         KartRuntime::BodyLayout()},
++        {"wing_cache", 0x890208, 0x890374,
++         {0xd10183ff, 0xa9025ff8, 0xa90357f6, 0xa9044ff4, 0xa9057bfd, 0x910143fd, 0xaa0003f4, 0x12800008},
++         {0xd10183ff, 0xa9044ff4, 0xa9057bfd, 0x910143fd, 0xaa1f03f3, 0xaa0003e8, 0xf9400d09, 0xb4000269},
++         {{{0x89024c, addrs.get_caches}, {0x890278, 0x890374}, {0x890288, addrs.get_caches}, {0x890330, 0x896ce0},
++           {0x89055c, 0x3dd734}, {0x8905f8, 0x3dd734}, {0x890638, 0x3dd734}}},
++         KartRuntime::WingLayout()},
++    };
++    // the model cache's native fill: main+0x3dd1d4 as expected (its heap calls and the heap's thread object, adrp/ldr at both places)
++    const std::array<u32, 8> fill_head = {0xf81c0ff7, 0xa90157f6, 0xa9024ff4, 0xa9037bfd, 0x9100c3fd, 0xaa0003f3, 0xb9403268, 0x2a0303f4};
++    bool fill_ok = 0x3dd1d4 + 0x200 < image.size() && std::memcmp(image.data() + 0x3dd1d4, fill_head.data(), sizeof(fill_head)) == 0 &&
++                   DecodeCall(image, 0x3dd23c) == addrs.set_heap && DecodeCall(image, 0x3dd24c) == addrs.free_heap &&
++                   DecodeCall(image, 0x3dd318) == addrs.set_heap && addrs.heap_thread == 0x12f9e48;
++    for (const size_t at : {size_t{0x3dd230}, size_t{0x3dd308}}) {
++        std::array<u32, 2> w{};
++        if (fill_ok) std::memcpy(w.data(), image.data() + at, 8);
++        fill_ok = fill_ok && w == std::array<u32, 2>{0x900078e8, 0xf9472508};
 +    }
 +    addrs.main = load_base;
 +    Core::System* sys = &system;
-+    RecompHooks::Install(load_base + kModelLoadAt, [sys, addrs](RecompHooks::HookContext& ctx) {
-+        const u64 holder = ctx.x[0], out = ctx.x[1], key = ctx.x[2];
-+        const u32 tag = KartRuntime::t_load_tag;
-+        return GuestTasks::Run(ctx, 0x90, [&](u64 frame) {
-+            return KartRuntime::ModelHolderLoad(GuestTasks::Memory(*sys), addrs, holder, out, key, frame, tag, KartRuntime::ModelCacheOwners());
++    std::string names;
++    for (const NativeCache& c : caches) {
++        if (skip.find(c.name) != std::string_view::npos) continue;
++        if (!CacheMatches(image, c) || (c.layout.fill == 0 && !fill_ok)) {
++            LOG_INFO(Core_ARM, "native {}: the code at main+{:#x} is not the expected one; the game's code runs", c.name, c.load);
++            continue;
++        }
++        const KartRuntime::CacheLayout layout = c.layout;
++        RecompHooks::Install(load_base + c.load, [sys, addrs, layout](RecompHooks::HookContext& ctx) {
++            const u64 holder = ctx.x[0], out = ctx.x[1], key = ctx.x[2];
++            const u32 tag = KartRuntime::t_load_tag;
++            return GuestTasks::Run(ctx, 0xc0, [&](u64 frame) {
++                return KartRuntime::HolderLoad(GuestTasks::Memory(*sys), addrs, layout, holder, out, key, frame, tag,
++                                               KartRuntime::ModelCacheOwners());
++            });
 +        });
-+    });
-+    LOG_INFO(Core_ARM, "native model cache at main+{:#x}", kModelLoadAt);
++        names += fmt::format(" {}@{:#x}", c.name, c.load);
++    }
++    LOG_INFO(Core_ARM, "native part caches:{}", names.empty() ? " none" : names);
 +}
 +
 +} // namespace
@@ -9666,7 +9691,7 @@ index 0000000000..1ccd3f7abc
 +    InstallWhole(image, load_base);
 +    InstallReplayName(system, image, load_base);
 +    InstallDriverLoader(system, image, load_base);
-+    InstallModelCache(system, image, load_base);
++    InstallPartCaches(system, image, load_base);
 +    const std::vector<size_t> hits = KartNativeFns::Find(image.data(), image.size());
 +    if (hits.size() != 1) {
 +        LOG_INFO(Core_ARM, "native game functions: sphere-from-bones not found; the game's code runs");
@@ -115538,7 +115563,7 @@ index b6c8d8c5df..a9d0cc0022 100644
  
 diff --git a/src/kart_runtime/README.md b/src/kart_runtime/README.md
 new file mode 100644
-index 0000000000..46ecfbeb3f
+index 0000000000..74af327ce1
 --- /dev/null
 +++ b/src/kart_runtime/README.md
 @@ -0,0 +1,17 @@
@@ -115557,7 +115582,7 @@ index 0000000000..46ecfbeb3f
 +| `read_history.h` | Remembers which parts of the big game files a session read and reads them ahead in the background the next time (positions only, no game data). For slow storage: eMMC, memory cards. |
 +| `guest_task.h` | Native rewrites of game functions that still call game code: written as C++20 coroutines (`co_await GuestCall{fn, args}`); the emulator side runs each call on the guest CPU and resumes the coroutine with its result. Also `GuestMemory`, the runtime's view of game memory. |
 +| `driver_loader.h` | The game's race-asset loader step (4.0.1 main+0x882a1c: course, karts, per-racer driver models), always native. `DriverLoaderEvents` tells a plugin which racer each driver load is for. |
-+| `part_cache.h` | The game's driver-model cache (main+0x88e59c load, 0x88e6f4 find, 0x3dd1d4 fill), always native; each entry also has an owner (whose files it holds), so a character slot and its base never share an entry. |
++| `part_cache.h` | The game's driver-dependent part caches (model main+0x88e59c/0x88e6f4/0x3dd1d4, kart body 0x88f44c, glider 0x890208), always native; each entry also has an owner (whose files it holds), so a character slot and its base never share an entry. |
 +| `yaz0.h` | The Yaz0 packer and unpackers (whole files and streamed), byte for byte what the game's own routines make. |
 diff --git a/src/kart_runtime/address_space.h b/src/kart_runtime/address_space.h
 new file mode 100644
@@ -119196,18 +119221,19 @@ index 0000000000..43f996ab22
 +} // namespace KartRuntime
 diff --git a/src/kart_runtime/part_cache.h b/src/kart_runtime/part_cache.h
 new file mode 100644
-index 0000000000..104d1a8ca8
+index 0000000000..714897ed77
 --- /dev/null
 +++ b/src/kart_runtime/part_cache.h
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,266 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: the game's driver-model cache (MK8D 4.0.1), rewritten as native code, with an owner per entry.
 +//
 +// The game keeps loaded driver models in a cache of 12 entries (main+0x8ace44's object + 0x5060, 0xc0 bytes each):
 +//   +0x00 vtable  +0x08 key {u32 model, u32 colour}  +0x10 the entry's own heap  +0x18/+0x20/+0x28 loaded parts (kinds 0..2)
 +//   +0x30 s32 use count  +0x34 u8 valid           cache+0x990: s32 round-robin start for reuse
-+// A model holder (each racer's buffer has one) loads through ModelHolderLoad (main+0x88e59c, the holder's vt+0x28), which finds an
-+// entry with CacheFind (main+0x88e6f4) and fills it with CacheFill (main+0x3dd1d4).
++// A model holder (each racer's buffer has one) loads through HolderLoad (main+0x88e59c, the holder's vt+0x28), which finds an
++// entry with CacheFind (main+0x88e6f4) and fills it (main+0x3dd1d4, native too). The kart body and glider caches, whose keys hold the
++// driver, have the same code with other offsets (CacheLayout); their fill stays the game's.
 +//
 +// The game finds an entry by key only, so a character slot and the character it is built on (same key) got each other's model. Here
 +// each entry also has an owner tag (whose files it was loaded from: 0 = the game's own, else a plugin's number for the loading
@@ -119233,8 +119259,34 @@ index 0000000000..104d1a8ca8
 +    std::uint64_t set_heap = 0x609fa8;   ///< (thread object, heap) -> previous heap
 +    std::uint64_t heap_thread = 0x12f9e48; ///< pointer to the pointer of the thread object set_heap takes
 +    std::uint64_t free_heap = 0x8ad040;  ///< (heap): frees everything in it
-+    std::uint64_t child_load = 0x895a44; ///< (child holder, key*, 1)
 +};
++
++/// Where one cache and its holders keep things (the game has the same code for each, with these offsets).
++struct CacheLayout {
++    std::uint64_t cache = 0x5060, stride = 0xc0, heap = 0x10, valid = 0x34, count = 0x30, counter = 0x990, parts = 0x18;
++    int key_words = 2;
++    std::uint64_t fill = 0;      ///< the game's fill (entry, key*, params, 0) for caches not filled natively; 0 = native (model cache)
++    std::uint64_t child_load = 0x895a44;
++    // the holder
++    std::uint64_t h_index = 0x90, h_kind = 0xa8, h_other = 0x98, h_params = 0x60, h_data = 0xa0, h_info = 0x50, h_list = 0x68,
++                  h_list_off = 0x7c;
++};
++/// Model cache (main+0x88e59c / 0x88e6f4 / 0x3dd1d4), kart body + driver (0x88f44c / 0x88f5b4 / 0x3dd478), glider + driver
++/// (0x890208 / 0x890374 / 0x3dd734).
++inline CacheLayout ModelLayout() { return {}; }
++inline CacheLayout BodyLayout() {
++    CacheLayout l;
++    l.cache = 0x77f8, l.stride = 0xc8, l.heap = 0x18, l.valid = 0x3c, l.count = 0x38, l.counter = 0xc58, l.parts = 0x20, l.key_words = 3;
++    l.fill = 0x3dd478, l.child_load = 0x896184;
++    l.h_index = 0x98, l.h_kind = 0xb0, l.h_other = 0xa0, l.h_params = 0x68, l.h_data = 0xa8, l.h_info = 0x58, l.h_list = 0x70,
++    l.h_list_off = 0x84;
++    return l;
++}
++inline CacheLayout WingLayout() {
++    CacheLayout l = BodyLayout();
++    l.cache = 0x8458, l.fill = 0x3dd734, l.child_load = 0x896ce0;
++    return l;
++}
 +
 +/// The owner of each cache entry (by address). Shared by every thread that loads.
 +class PartCacheOwners {
@@ -119242,19 +119294,20 @@ index 0000000000..104d1a8ca8
 +    std::uint32_t Get(std::uint64_t entry) {
 +        std::scoped_lock lk{lock_};
 +        const auto it = tag_.find(entry);
-+        return it == tag_.end() ? 0 : it->second;
++        return it == tag_.end() ? 0 : it->second.tag;
 +    }
-+    void Set(std::uint64_t entry, std::uint32_t tag) {
++    /// `count` = where the entry's use count is (the cache's layout).
++    void Set(std::uint64_t entry, std::uint32_t tag, std::uint64_t count) {
 +        std::scoped_lock lk{lock_};
 +        if (tag == 0) tag_.erase(entry);
-+        else tag_[entry] = tag;
++        else tag_[entry] = {tag, count};
 +    }
 +    /// Entries owned by a tag not in `keep` and not in use: their key is forgotten (the space goes back to everybody). Returns how many.
 +    int Shrink(GuestMemory& m, const std::set<std::uint32_t>& keep) {
 +        std::scoped_lock lk{lock_};
 +        int n = 0;
 +        for (auto it = tag_.begin(); it != tag_.end();) {
-+            if (keep.count(it->second) || m.S32(it->first + 0x30) > 0) {
++            if (keep.count(it->second.tag) || m.S32(it->first + it->second.count) > 0) {
 +                ++it;
 +                continue;
 +            }
@@ -119267,10 +119320,15 @@ index 0000000000..104d1a8ca8
 +    static constexpr std::uint32_t kNoKey = 0xfffffffeu; ///< a key no request makes
 +
 +private:
++    struct Owner {
++        std::uint32_t tag;
++        std::uint64_t count;
++    };
 +    std::mutex lock_;
-+    std::unordered_map<std::uint64_t, std::uint32_t> tag_;
++    std::unordered_map<std::uint64_t, Owner> tag_;
 +};
 +
++/// One owner table for every native cache (entries are told apart by address).
 +inline PartCacheOwners& ModelCacheOwners() {
 +    static PartCacheOwners owners;
 +    return owners;
@@ -119292,129 +119350,143 @@ index 0000000000..104d1a8ca8
 +    std::int32_t index = -1;
 +    int how = 3;
 +};
-+inline Pick CacheFind(GuestMemory& m, std::uint64_t cache, std::uint32_t k0, std::uint32_t k1, std::uint32_t tag, PartCacheOwners& owners) {
++inline Pick CacheFind(GuestMemory& m, const CacheLayout& l, std::uint64_t cache, const std::uint32_t* key, std::uint32_t tag,
++                      PartCacheOwners& owners) {
++    const auto same_key = [&](std::uint64_t e) {
++        for (int w = 0; w < l.key_words; ++w)
++            if (m.U32(e + 8 + 4 * static_cast<std::uint64_t>(w)) != key[w]) return false;
++        return true;
++    };
 +    for (std::int32_t i = 0; i < 12; ++i) {
-+        const std::uint64_t e = cache + 0xc0 * static_cast<std::uint64_t>(i);
-+        if (m.U64(e + 0x10) == 0 || m.U8(e + 0x34) == 0) continue;
-+        if (m.U32(e + 8) == k0 && m.U32(e + 0xc) == k1 && owners.Get(e) == tag) return {i, 0};
++        const std::uint64_t e = cache + l.stride * static_cast<std::uint64_t>(i);
++        if (m.U64(e + l.heap) == 0 || m.U8(e + l.valid) == 0) continue;
++        if (same_key(e) && owners.Get(e) == tag) return {i, 0};
 +    }
 +    for (std::int32_t i = 0; i < 12; ++i) { // an entry with a heap that holds nothing
-+        const std::uint64_t e = cache + 0xc0 * static_cast<std::uint64_t>(i);
-+        if (m.U64(e + 0x10) != 0 && m.U8(e + 0x34) == 0) return {i, 1};
++        const std::uint64_t e = cache + l.stride * static_cast<std::uint64_t>(i);
++        if (m.U64(e + l.heap) != 0 && m.U8(e + l.valid) == 0) return {i, 1};
 +    }
-+    const std::int32_t start = m.S32(cache + 0x990);
++    const std::int32_t start = m.S32(cache + l.counter);
 +    for (std::int32_t k = 0; k < 12; ++k) { // round robin from the start: an entry nobody uses
 +        const std::int32_t r = (start + k) % 12; // the game's signed remainder
 +        const std::uint64_t at = static_cast<std::uint32_t>(r) < 12 ? static_cast<std::uint64_t>(static_cast<std::int64_t>(r)) : 0;
-+        const std::uint64_t e = cache + 0xc0 * at;
-+        if (m.U64(e + 0x10) != 0 && m.S32(e + 0x30) <= 0) return {r, 2};
++        const std::uint64_t e = cache + l.stride * at;
++        if (m.U64(e + l.heap) != 0 && m.S32(e + l.count) <= 0) return {r, 2};
 +    }
 +    return {};
 +}
 +} // namespace PartCacheDetail
 +
-+/// main+0x88e59c(holder, u32* out, key*): loads the holder's driver model through the cache; returns the model's data pointer or 0.
-+/// `frame` = 0x90 bytes of guest stack set aside by the adapter (the game's 0x50 frame and its find's 0x40 below it).
-+inline GuestTask ModelHolderLoad(GuestMemory& m, PartCacheAddrs a, std::uint64_t holder, std::uint64_t out, std::uint64_t key,
-+                                 std::uint64_t frame, std::uint32_t tag, PartCacheOwners& owners) {
++/// A holder's load through its cache (main+0x88e59c for the model holder; 0x88f44c body, 0x890208 glider): (holder, u32* out, key*)
++/// -> the loaded data's pointer or 0. `frame` = 0xc0 bytes of guest stack set aside by the adapter (the game's two frames).
++inline GuestTask HolderLoad(GuestMemory& m, PartCacheAddrs a, CacheLayout l, std::uint64_t holder, std::uint64_t out, std::uint64_t key,
++                            std::uint64_t frame, std::uint32_t tag, PartCacheOwners& owners) {
 +    using namespace PartCacheDetail;
 +    const std::uint64_t M = a.main;
-+    const std::uint64_t f88 = frame + 0x40, f6f4 = frame; // the game's frames: 0x88e59c's above, its find's below
-+    m.Set<std::int32_t>(holder + 0x90, -1);
-+    const std::int32_t kind = m.S32(holder + 0xa8);
++    const std::uint64_t f88 = frame + 0x60, ff = frame; // the holder's frame above, its find's below
++    const std::uint64_t key_bytes = 4 * static_cast<std::uint64_t>(l.key_words);
++    const auto copy_key = [&](std::uint64_t to) {
++        for (std::uint64_t w = 0; w < key_bytes; w += 4) m.Set<std::uint32_t>(to + w, m.U32(key + w));
++    };
++    m.Set<std::int32_t>(holder + l.h_index, -1);
++    const std::int32_t kind = m.S32(holder + l.h_kind);
 +    std::int32_t idx = -1;
 +    bool have_idx = false;
 +    if (kind != 0) {
-+        const std::uint64_t o = m.U64(holder + 0x98);
++        const std::uint64_t o = m.U64(holder + l.h_other);
 +        if (o != 0) {
-+            idx = m.S32(o + 0x90);
++            idx = m.S32(o + l.h_index);
 +            have_idx = true;
 +        }
 +    } else {
-+        const std::uint64_t cache = (co_await Call(M + a.get_caches)) + 0x5060;
-+        const std::uint32_t k0 = m.U32(key), k1 = m.U32(key + 4);
-+        m.Set<std::uint32_t>(f88 + 8, k0);
-+        m.Set<std::uint32_t>(f88 + 0xc, k1);
-+        const std::uint64_t params = m.U64(holder + 0x60);
-+        Pick p = CacheFind(m, cache, k0, k1, tag, owners);
++        const std::uint64_t cache = (co_await Call(M + a.get_caches)) + l.cache;
++        std::uint32_t k[3] = {};
++        for (int w = 0; w < l.key_words; ++w) k[w] = m.U32(key + 4 * static_cast<std::uint64_t>(w));
++        copy_key(f88 + 0x10);
++        const std::uint64_t params = m.U64(holder + l.h_params);
++        Pick p = CacheFind(m, l, cache, k, tag, owners);
 +        idx = p.index;
 +        if (p.how != 3) {
-+            const std::uint64_t e = cache + 0xc0 * static_cast<std::uint64_t>(static_cast<std::uint32_t>(idx) < 12 ? idx : 0);
-+            if (p.how == 2) {
-+                const std::int32_t c = m.S32(cache + 0x990) + 1;
-+                m.Set<std::int32_t>(cache + 0x990, c % 12);
-+            }
-+            const std::uint64_t kp = p.how == 0 ? f6f4 + 0x10 : p.how == 1 ? f6f4 + 8 : f6f4;
-+            m.Set<std::uint32_t>(kp, k0);
-+            m.Set<std::uint32_t>(kp + 4, k1);
-+            if (p.how != 0 && owners.Get(e) != tag) { // another owner's entry: its files are not this one's
-+                if (m.U32(e + 8) == k0 && m.U32(e + 0xc) == k1) m.Set<std::uint32_t>(e + 8, PartCacheOwners::kNoKey);
-+            }
-+            // --- main+0x3dd1d4(e, kp, params, 0): fill unless it already holds the key or is in use
-+            if (m.S32(e + 0x30) == 0 && !(m.U8(e + 0x34) && m.U32(e + 8) == m.U32(kp) && m.U32(e + 0xc) == m.U32(kp + 4))) {
-+                std::uint64_t old = 1;
-+                if (m.U64(e + 0x10) != 0) {
-+                    old = co_await Call(M + a.set_heap, m.U64(m.U64(M + a.heap_thread)), m.U64(e + 0x10));
-+                    if (m.U64(e + 0x10) != 0) {
-+                        co_await Call(M + a.free_heap, m.U64(e + 0x10));
-+                        m.Set<std::uint8_t>(e + 0x34, 0);
-+                        m.Set<std::uint64_t>(e + 0x20, 0);
-+                        m.Set<std::uint64_t>(e + 0x28, 0);
-+                        m.Set<std::uint64_t>(e + 0x18, 0);
++            const std::uint64_t e = cache + l.stride * static_cast<std::uint64_t>(static_cast<std::uint32_t>(idx) < 12 ? idx : 0);
++            if (p.how == 2) m.Set<std::int32_t>(cache + l.counter, (m.S32(cache + l.counter) + 1) % 12);
++            const std::uint64_t kp = p.how == 0 ? ff + 0x28 : p.how == 1 ? ff + 0x8 : ff;
++            for (int w = 0; w < l.key_words; ++w) m.Set<std::uint32_t>(kp + 4 * static_cast<std::uint64_t>(w), k[w]);
++            const auto same_key = [&]() {
++                for (int w = 0; w < l.key_words; ++w)
++                    if (m.U32(e + 8 + 4 * static_cast<std::uint64_t>(w)) != k[w]) return false;
++                return true;
++            };
++            const bool other_owner = p.how != 0 && owners.Get(e) != tag;
++            if (other_owner && same_key()) m.Set<std::uint32_t>(e + 8, PartCacheOwners::kNoKey); // another owner's files: load again
++            bool valid = false;
++            if (l.fill != 0) { // the game's fill
++                const bool fills = m.S32(e + l.count) == 0 && !(m.U8(e + l.valid) && same_key());
++                valid = (co_await Call(M + l.fill, e, kp, params, 0)) & 1;
++                if (fills) owners.Set(e, tag, l.count);
++            } else {
++                // --- main+0x3dd1d4(e, kp, params, 0): fill unless it already holds the key or is in use
++                if (m.S32(e + l.count) == 0 && !(m.U8(e + l.valid) && same_key())) {
++                    std::uint64_t old = 1;
++                    if (m.U64(e + l.heap) != 0) {
++                        old = co_await Call(M + a.set_heap, m.U64(m.U64(M + a.heap_thread)), m.U64(e + l.heap));
++                        if (m.U64(e + l.heap) != 0) {
++                            co_await Call(M + a.free_heap, m.U64(e + l.heap));
++                            m.Set<std::uint8_t>(e + l.valid, 0);
++                            for (std::uint64_t part = 0; part < 3; ++part) m.Set<std::uint64_t>(e + l.parts + 8 * part, 0);
++                        }
 +                    }
++                    for (int w = 0; w < l.key_words; ++w)
++                        m.Set<std::uint32_t>(e + 8 + 4 * static_cast<std::uint64_t>(w), m.U32(kp + 4 * static_cast<std::uint64_t>(w)));
++                    owners.Set(e, tag, l.count);
++                    for (std::uint64_t part = 0; part < 3; ++part) {
++                        const std::uint64_t r = co_await Call(m.U64(m.U64(e) + 0x10), e, part, params);
++                        m.Set<std::uint64_t>(e + l.parts + 8 * part, r);
++                        if (r) m.Set<std::uint8_t>(e + l.valid, 1);
++                    }
++                    co_await Call(m.U64(m.U64(e) + 8), e, params);
++                    if (old != 1) co_await Call(M + a.set_heap, m.U64(m.U64(M + a.heap_thread)), old);
 +                }
-+                m.Set<std::uint32_t>(e + 8, m.U32(kp));
-+                m.Set<std::uint32_t>(e + 0xc, m.U32(kp + 4));
-+                owners.Set(e, tag);
-+                for (std::uint64_t part = 0; part < 3; ++part) {
-+                    const std::uint64_t r = co_await Call(m.U64(m.U64(e) + 0x10), e, part, params);
-+                    m.Set<std::uint64_t>(e + 0x18 + 8 * part, r);
-+                    if (r) m.Set<std::uint8_t>(e + 0x34, 1);
-+                }
-+                co_await Call(m.U64(m.U64(e) + 8), e, params);
-+                if (old != 1) co_await Call(M + a.set_heap, m.U64(m.U64(M + a.heap_thread)), old);
++                valid = m.U8(e + l.valid) != 0;
++                if (valid) m.Set<std::int32_t>(e + l.count, m.S32(e + l.count) + 1);
 +            }
-+            const bool valid = m.U8(e + 0x34) != 0;
-+            if (valid) m.Set<std::int32_t>(e + 0x30, m.S32(e + 0x30) + 1);
 +            if (p.how != 0 && !valid) idx = -1;
 +        }
 +        have_idx = true;
 +    }
 +    std::uint64_t data = 0;
 +    if (have_idx) {
-+        m.Set<std::int32_t>(holder + 0x90, idx);
++        m.Set<std::int32_t>(holder + l.h_index, idx);
 +        if (idx != -1) {
 +            const std::uint64_t c = co_await Call(M + a.get_caches);
 +            const std::uint64_t at = static_cast<std::uint32_t>(idx) < 12 ? static_cast<std::uint64_t>(idx) : 0;
 +            const std::uint64_t k = static_cast<std::uint32_t>(kind) < 3 ? static_cast<std::uint64_t>(kind) : 0;
-+            data = m.U64(c + at * 0xc0 + k * 8 + 0x5078);
-+            m.Set<std::uint64_t>(holder + 0xa0, data);
++            data = m.U64(c + l.cache + at * l.stride + l.parts + k * 8);
++            m.Set<std::uint64_t>(holder + l.h_data, data);
 +        } else {
-+            data = m.U64(holder + 0xa0);
++            data = m.U64(holder + l.h_data);
 +        }
 +    } else {
-+        data = m.U64(holder + 0xa0);
++        data = m.U64(holder + l.h_data);
 +    }
 +    if (data) {
-+        m.Set<std::uint64_t>(holder + 0x50, m.U64(data + 0x2c8));
-+        m.Set<std::uint8_t>(holder + 0x58, 0);
++        m.Set<std::uint64_t>(holder + l.h_info, m.U64(data + 0x2c8));
++        m.Set<std::uint8_t>(holder + l.h_info + 8, 0);
 +        if (out) m.Set<std::uint32_t>(out, m.U32(data + 0x10));
 +    }
-+    // the holder's children (an intrusive list at +0x68, link offset at +0x7c) load the same key
-+    const std::uint64_t head = holder + 0x68;
-+    std::uint64_t node_link = m.U64(holder + 0x70);
-+    if (node_link != head) {
-+        const std::int64_t off = m.S32(holder + 0x7c);
++    // the holder's children (an intrusive list, link offset at h_list_off) load the same key
++    const std::uint64_t head = holder + l.h_list;
++    const std::uint64_t first = m.U64(holder + l.h_list + 8);
++    if (first != head) {
++        const std::int64_t off = m.S32(holder + l.h_list_off);
 +        const std::uint64_t end = head - static_cast<std::uint64_t>(off);
-+        std::uint64_t node = node_link - static_cast<std::uint64_t>(off);
++        std::uint64_t node = first - static_cast<std::uint64_t>(off);
 +        do {
-+            m.Set<std::uint32_t>(f88, m.U32(key));
-+            m.Set<std::uint32_t>(f88 + 4, m.U32(key + 4));
-+            co_await Call(M + a.child_load, node, f88, 1);
++            copy_key(f88);
++            co_await Call(M + l.child_load, node, f88, 1);
 +            node = m.U64(node + static_cast<std::uint64_t>(off) + 8) - static_cast<std::uint64_t>(off);
 +        } while (node != end);
 +    }
-+    const std::uint64_t d = m.U64(holder + 0xa0);
++    const std::uint64_t d = m.U64(holder + l.h_data);
 +    co_return d ? m.U64(d + 8) : 0;
 +}
 +
@@ -123741,12 +123813,12 @@ index 0000000000..d10bf1aba3
 +}
 diff --git a/src/kart_runtime/tests/test_part_cache.cpp b/src/kart_runtime/tests/test_part_cache.cpp
 new file mode 100644
-index 0000000000..1d9639871a
+index 0000000000..c0b6398ac6
 --- /dev/null
 +++ b/src/kart_runtime/tests/test_part_cache.cpp
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,132 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
-+// ModelHolderLoad against a stand-in cache: the game's find/fill order with every owner 0, and separate entries per owner.
++// HolderLoad (model cache layout) against a stand-in cache: the game's find/fill order with every owner 0, and separate entries per owner.
 +#include <cstdio>
 +#include <cstdlib>
 +#include <string>
@@ -123805,7 +123877,7 @@ index 0000000000..1d9639871a
 +    std::uint64_t Load(std::uint32_t k0, std::uint32_t k1, std::uint32_t tag) {
 +        m.Set<std::uint32_t>(kKey, k0);
 +        m.Set<std::uint32_t>(kKey + 4, k1);
-+        GuestTask t = ModelHolderLoad(m, a, kHolder, 0, kKey, kFrame, tag, owners);
++        GuestTask t = HolderLoad(m, a, ModelLayout(), kHolder, 0, kKey, kFrame, tag, owners);
 +        std::uint64_t r = 0;
 +        for (auto c = t.Step(); c; c = t.Step(r)) {
 +            r = 0;
@@ -123836,6 +123908,44 @@ index 0000000000..1d9639871a
 +    g.m.Set<std::int32_t>(g.Entry(1) + 0x30, 0); // released by the game
 +    Check(g.owners.Shrink(g.m, {0}) == 1 && g.m.U32(g.Entry(1) + 8) == PartCacheOwners::kNoKey, "a released owner's entry is given back");
 +    Check(g.Load(6, 0, 5) != 0 && g.fills == 3, "and loads again when that owner comes back");
++    { // kart body cache (3-word key, the game's own fill)
++        SparseMemory m;
++        PartCacheAddrs a;
++        a.main = kMain;
++        PartCacheOwners owners;
++        const CacheLayout l = BodyLayout();
++        for (int i = 0; i < 12; ++i) m.Set<std::uint64_t>(kObj + l.cache + l.stride * static_cast<std::uint64_t>(i) + l.heap, 1);
++        m.Set<std::uint64_t>(kHolder + l.h_list + 8, kHolder + l.h_list);
++        int fills = 0;
++        const auto load = [&](std::uint32_t driver, std::uint32_t tag) {
++            m.Set<std::uint32_t>(kKey, 3);
++            m.Set<std::uint32_t>(kKey + 4, driver);
++            m.Set<std::uint32_t>(kKey + 8, 0);
++            GuestTask t = HolderLoad(m, a, l, kHolder, 0, kKey, kFrame, tag, owners);
++            std::uint64_t r = 0;
++            for (auto c = t.Step(); c; c = t.Step(r)) {
++                r = 0;
++                if (c->fn == kMain + a.get_caches) r = kObj;
++                if (c->fn == kMain + l.fill) { // the game's fill: (e, key*, params, 0)
++                    const std::uint64_t e = c->x[0], kp = c->x[1];
++                    bool same = m.U8(e + l.valid) != 0;
++                    for (int w = 0; w < 3; ++w) same = same && m.U32(e + 8 + 4 * w) == m.U32(kp + 4 * w);
++                    if (m.S32(e + l.count) == 0 && !same) {
++                        ++fills;
++                        for (int w = 0; w < 3; ++w) m.Set<std::uint32_t>(e + 8 + 4 * w, m.U32(kp + 4 * w));
++                        m.Set<std::uint64_t>(e + l.parts, e + 0x1000);
++                        m.Set<std::uint8_t>(e + l.valid, 1);
++                    }
++                    m.Set<std::int32_t>(e + l.count, m.S32(e + l.count) + 1);
++                    r = 1;
++                }
++            }
++            return m.S32(kHolder + l.h_index);
++        };
++        Check(load(4, 0) == 0 && fills == 1, "body: first load fills entry 0");
++        Check(load(4, 0) == 0 && fills == 1, "body: same owner finds it");
++        Check(load(4, 9) == 1 && fills == 2, "body: a slot gets its own entry");
++    }
 +    if (failures == 0) std::printf("test_part_cache: ok\n");
 +    return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 +}
