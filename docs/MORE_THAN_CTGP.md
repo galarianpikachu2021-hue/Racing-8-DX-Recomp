@@ -155,7 +155,15 @@ An older launcher wrote the ceremony files into `CTGP DX Cups` itself; `CtgpCere
   buffer whose descriptor (+0xd40) equals the request; (2) each buffer's part holders (+0x8, +0x2c0, +0x360, +0x3f0, +0x4d0, +0x7a0,
   +0x880, +0xb50) skip a request whose key (+8) they already hold; (3) the game's part caches (object = [[ [main+0x12fb388] ]+0x28]
   +0x190 -> +0x808; 8 caches of 12 entries at +0x5060 model, +0x59f8, +0x62c0, +0x6b88, +0x71f0, +0x77f8 body+driver,
-  +0x8458 wing+driver, +0x90b8; key at entry+8, use count at +0x30) are searched by key. When the slot on screen changes,
-  `ForgetDriverModels` forgets the keys at all three levels (key -2, never asked for); data in use stays alive until the game
-  releases it. Verified with chars/swaptas.py (Kirby slot -> vanilla Yoshi -> Kirby slot: each shows its own model and emblem).
-  The game's caches keep their fixed 12 entries; a cache that grows with the number of slots would need the loader ported to native.
+  +0x8458 wing+driver, +0x90b8; key at entry+8, use count at +0x30) are searched by key.
+- Per-racer files (2026-12-17): the loader step main+0x882a1c is native (kart_runtime/driver_loader.h, always on; the game's code
+  only with KARTRECOMP_NATIVE_FNS_SKIP=driver_loader). Its per-racer loop reports each racer's driver load (DriverLoaderEvents), so
+  the plugin knows whose load opens a file: a racer's identity is the slot under its player's cursor, else its player's choice,
+  else (computers) the first computer racing a cpu-allowed slot's base, else "" (the game's own files). While racer i loads, only
+  its slot's files are served (computers: only the character's own files), so a slot and its base can race together. When a
+  racer's identity changes, its three buffers forget their descriptor and holder keys and the part caches forget their keys
+  (`ResetRacerBuffers`, `ForgetPartCaches`). Racer list index = player index for players (checked: player 1 = racer 0).
+  Verified: chars/swaptas.py (each hovered slot/game character shows its own model), chars/racetas.py (Jesse slot + a computer
+  as the Rosalina slot, racer 9 only), vanilla race unchanged (KARTRECOMP_NO_MODS=1).
+  Still shared: the part caches are found by key only, so a base and its slot in the same race can still get each other's
+  cached parts; next step = the caches native, keyed by (key, identity).

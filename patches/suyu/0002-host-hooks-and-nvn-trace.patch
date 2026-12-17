@@ -1778,10 +1778,10 @@ index af26bfff5b..6a098a7bbd 100644
  #else
      ASSERT(munmap(base, size) == 0);
 diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
-index 408daa6839..e0dc67484a 100644
+index 408daa6839..ee1e691180 100644
 --- a/src/core/CMakeLists.txt
 +++ b/src/core/CMakeLists.txt
-@@ -12,6 +12,29 @@ add_library(core STATIC
+@@ -12,6 +12,31 @@ add_library(core STATIC
      arm/recomp/recomp_gap_session.cpp
      arm/recomp/recomp_gap_session.h
      arm/recomp/recomp_gaps.cpp
@@ -1797,6 +1797,8 @@ index 408daa6839..e0dc67484a 100644
 +    arm/recomp/native_fs.h
 +    arm/recomp/native_hid.cpp
 +    arm/recomp/native_hid.h
++    arm/recomp/guest_task_adapter.cpp
++    arm/recomp/guest_task_adapter.h
 +    arm/recomp/native_game_fns.cpp
 +    arm/recomp/native_game_fns.h
 +    arm/recomp/native_libc.cpp
@@ -1811,7 +1813,7 @@ index 408daa6839..e0dc67484a 100644
      arm/recomp/recomp_gaps.h
      arm/recomp/recomp_guard_gen.cpp
      arm/recomp/recomp_guard_gen.h
-@@ -136,6 +159,8 @@ add_library(core STATIC
+@@ -136,6 +161,8 @@ add_library(core STATIC
      file_sys/nca_metadata.h
      file_sys/partition_filesystem.cpp
      file_sys/partition_filesystem.h
@@ -1820,7 +1822,7 @@ index 408daa6839..e0dc67484a 100644
      file_sys/patch_manager.cpp
      file_sys/patch_manager.h
      file_sys/program_metadata.cpp
-@@ -219,19 +244,16 @@ add_library(core STATIC
+@@ -219,19 +246,16 @@ add_library(core STATIC
      frontend/graphics_context.h
      hle/api_version.h
      hle/ipc.h
@@ -1840,7 +1842,7 @@ index 408daa6839..e0dc67484a 100644
      hle/kernel/k_address_arbiter.h
      hle/kernel/k_address_space_info.cpp
      hle/kernel/k_address_space_info.h
-@@ -244,18 +266,12 @@ add_library(core STATIC
+@@ -244,18 +268,12 @@ add_library(core STATIC
      hle/kernel/k_capabilities.h
      hle/kernel/k_class_token.cpp
      hle/kernel/k_class_token.h
@@ -1859,7 +1861,7 @@ index 408daa6839..e0dc67484a 100644
      hle/kernel/k_device_address_space.h
      hle/kernel/k_dynamic_page_manager.h
      hle/kernel/k_dynamic_resource_manager.h
-@@ -265,67 +281,48 @@ add_library(core STATIC
+@@ -265,67 +283,48 @@ add_library(core STATIC
      hle/kernel/k_event_info.h
      hle/kernel/k_handle_table.cpp
      hle/kernel/k_handle_table.h
@@ -1927,7 +1929,7 @@ index 408daa6839..e0dc67484a 100644
      hle/kernel/k_session_request.h
      hle/kernel/k_shared_memory.cpp
      hle/kernel/k_shared_memory.h
-@@ -333,16 +330,30 @@ add_library(core STATIC
+@@ -333,16 +332,30 @@ add_library(core STATIC
      hle/kernel/k_slab_heap.h
      hle/kernel/k_spin_lock.cpp
      hle/kernel/k_spin_lock.h
@@ -1963,7 +1965,7 @@ index 408daa6839..e0dc67484a 100644
      hle/kernel/k_thread_queue.h
      hle/kernel/k_timer_task.h
      hle/kernel/k_trace.h
-@@ -356,412 +367,71 @@ add_library(core STATIC
+@@ -356,412 +369,71 @@ add_library(core STATIC
      hle/kernel/kernel.h
      hle/kernel/memory_types.h
      hle/kernel/message_buffer.h
@@ -2376,7 +2378,7 @@ index 408daa6839..e0dc67484a 100644
      hle/service/mii/mii.h
      hle/service/mii/mii_database.cpp
      hle/service/mii/mii_database.h
-@@ -782,81 +452,34 @@ add_library(core STATIC
+@@ -782,81 +454,34 @@ add_library(core STATIC
      hle/service/mii/types/store_data.h
      hle/service/mii/types/ver3_store_data.cpp
      hle/service/mii/types/ver3_store_data.h
@@ -2458,7 +2460,7 @@ index 408daa6839..e0dc67484a 100644
      hle/service/ns/vulnerability_manager_interface.h
      hle/service/nvdrv/core/container.cpp
      hle/service/nvdrv/core/container.h
-@@ -894,67 +517,17 @@ add_library(core STATIC
+@@ -894,67 +519,17 @@ add_library(core STATIC
      hle/service/nvdrv/nvdrv_interface.h
      hle/service/nvdrv/nvmemp.cpp
      hle/service/nvdrv/nvmemp.h
@@ -2526,7 +2528,7 @@ index 408daa6839..e0dc67484a 100644
      hle/service/os/event.cpp
      hle/service/os/event.h
      hle/service/os/multi_wait.cpp
-@@ -966,100 +539,17 @@ add_library(core STATIC
+@@ -966,100 +541,17 @@ add_library(core STATIC
      hle/service/os/mutex.h
      hle/service/os/process.cpp
      hle/service/os/process.h
@@ -2629,7 +2631,7 @@ index 408daa6839..e0dc67484a 100644
      hle/service/set/firmware_debug_settings_server.h
      hle/service/set/key_code_map.h
      hle/service/set/setting_formats/appln_settings.cpp
-@@ -1070,7 +560,6 @@ add_library(core STATIC
+@@ -1070,7 +562,6 @@ add_library(core STATIC
      hle/service/set/setting_formats/private_settings.h
      hle/service/set/setting_formats/system_settings.cpp
      hle/service/set/setting_formats/system_settings.h
@@ -2637,7 +2639,7 @@ index 408daa6839..e0dc67484a 100644
      hle/service/set/settings.h
      hle/service/set/settings_server.cpp
      hle/service/set/settings_server.h
-@@ -1081,66 +570,14 @@ add_library(core STATIC
+@@ -1081,66 +572,14 @@ add_library(core STATIC
      hle/service/sm/sm.h
      hle/service/sm/sm_controller.cpp
      hle/service/sm/sm_controller.h
@@ -2706,7 +2708,7 @@ index 408daa6839..e0dc67484a 100644
      internal_network/emu_net_state.cpp
      internal_network/emu_net_state.h
      internal_network/network.cpp
-@@ -1187,6 +624,7 @@ add_library(core STATIC
+@@ -1187,6 +626,7 @@ add_library(core STATIC
      tools/renderdoc.cpp
      tools/renderdoc.h)
  
@@ -2714,7 +2716,7 @@ index 408daa6839..e0dc67484a 100644
  if (ENABLE_WIFI_SCAN)
      target_sources(core PRIVATE internal_network/wifi_scanner.cpp)
      if (PLATFORM_LINUX)
-@@ -1226,7 +664,7 @@ else()
+@@ -1226,7 +666,7 @@ else()
  endif()
  
  target_include_directories(core PRIVATE ${OPUS_INCLUDE_DIRS})
@@ -2723,7 +2725,7 @@ index 408daa6839..e0dc67484a 100644
  
  if (BOOST_NO_HEADERS)
      target_link_libraries(core PUBLIC Boost::container Boost::heap Boost::asio Boost::crc)
-@@ -1285,11 +723,6 @@ if ((ARCHITECTURE_x86_64 OR ARCHITECTURE_arm64 OR ARCHITECTURE_riscv64 OR ARCHIT
+@@ -1285,11 +725,6 @@ if ((ARCHITECTURE_x86_64 OR ARCHITECTURE_arm64 OR ARCHITECTURE_riscv64 OR ARCHIT
          arm/dynarmic/dynarmic_cp15.h
          arm/dynarmic/dynarmic_exclusive_monitor.cpp
          arm/dynarmic/dynarmic_exclusive_monitor.h
@@ -2735,7 +2737,7 @@ index 408daa6839..e0dc67484a 100644
          hle/service/jit/jit.h)
      target_link_libraries(core PRIVATE dynarmic::dynarmic)
  endif()
-@@ -1335,3 +768,9 @@ endif()
+@@ -1335,3 +770,9 @@ endif()
  # endif()
  
  create_target_directory_groups(core)
@@ -3595,10 +3597,11 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..3cbbb245ab
+index 0000000000..ea183e7bd9
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3085 @@
+@@ -0,0 +1,3161 @@
++#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
 +#include "core/arm/recomp/ctgp_dx.h"
@@ -3628,6 +3631,8 @@ index 0000000000..3cbbb245ab
 +#include "common/logging/log.h"
 +#include "core/arm/recomp/host_hooks.h"
 +#include "core/arm/recomp/kart_hook_trace.h"
++#include "core/arm/recomp/native_game_fns.h"
++#include "kart_runtime/driver_loader.h"
 +#include "core/core.h"
 +#include "hid_core/frontend/emulated_controller.h"
 +#include "hid_core/hid_core.h"
@@ -5841,10 +5846,7 @@ index 0000000000..3cbbb245ab
 +constexpr std::pair<u64, u64> kPartCaches[] = {{0x5060, 0xc0}, {0x59f8, 0xb0}, {0x62c0, 0xb0}, {0x6b88, 0x88},
 +                                               {0x71f0, 0x80}, {0x77f8, 0xc8}, {0x8458, 0xc8}, {0x90b8, 0xc0}};
 +constexpr u32 kNoKey = 0xfffffffeu; ///< a key no request makes (-1 is the game's own "none")
-+std::string g_preview_identity = "-"; ///< the slot ("" = a game character) whose model the players' buffers may hold
 +
-+/// A slot and its base ask the loader for the same descriptor: when the character screen moves between them, the players'
-+/// buffers are marked as holding no driver, so the next request loads the files again (served for the slot or the base).
 +/// main+0x8ace44's object, read the way the game reaches it (0x7e73d8 -> 0x8aba80 -> +0x808); 0 when not there yet.
 +u64 PartCaches(Core::Memory::Memory& m) {
 +    if (!g_main_base) return 0;
@@ -5854,33 +5856,108 @@ index 0000000000..3cbbb245ab
 +    return mgr ? rd(mgr + 0x808) : 0;
 +}
 +
-+void ForgetDriverModels(Core::Memory::Memory& m) {
-+    if (g_preview_identity == g_char_preview) return;
-+    g_preview_identity = g_char_preview;
-+    const u64 mgr = g_driver_loader.load(std::memory_order_relaxed);
-+    if (!mgr) return;
-+    for (u64 racer = 0; racer < 4; ++racer)
-+        for (u64 k = 0; k < 2; ++k) {
-+            const u64 buf = m.Read64(mgr + 0x160 + 0x20 * racer + 8 * k);
-+            if (!buf || !m.IsValidVirtualAddressRange(buf, 0xd60)) continue;
-+            if (m.Read32(buf + 0xd4c) != 0xffffffffu) m.Write32(buf + 0xd4c, 0xffffffffu);
-+            for (const u64 h : kHolders) // the holder keeps its data (released by the game on the next load), only its key is forgotten
-+                if (m.Read32(buf + h + 8) != 0xffffffffu) m.Write32(buf + h + 8, kNoKey);
-+        }
++/// The per-part caches: an entry in use stays alive (its use count protects it), it just is never found again for a request.
++/// (Until the caches are native and know whose files an entry holds.)
++void ForgetPartCaches(Core::Memory::Memory& m) {
 +    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
 +    std::string keys;
-+    // the per-part caches: an entry in use stays alive (its use count protects it), it just is never found again for a request
-+    if (const u64 caches = PartCaches(m); caches)
-+        for (const auto& [off, stride] : kPartCaches)
-+            for (u64 e = 0; e < 12; ++e) {
-+                const u64 entry = caches + off + stride * e;
-+                if (m.IsValidVirtualAddressRange(entry, 0x10) && m.Read32(entry + 8) != 0xffffffffu) {
-+                    if (log && off == 0x5060) keys += fmt::format(" {:x}/{:x}", m.Read32(entry + 8), m.Read32(entry + 0xc));
-+                    m.Write32(entry + 8, kNoKey);
-+                }
++    const u64 caches = PartCaches(m);
++    if (!caches) return;
++    for (const auto& [off, stride] : kPartCaches)
++        for (u64 e = 0; e < 12; ++e) {
++            const u64 entry = caches + off + stride * e;
++            if (m.IsValidVirtualAddressRange(entry, 0x10) && m.Read32(entry + 8) != 0xffffffffu) {
++                if (log && off == 0x5060) keys += fmt::format(" {:x}/{:x}", m.Read32(entry + 8), m.Read32(entry + 0xc));
++                m.Write32(entry + 8, kNoKey);
 +            }
-+    if (log) LOG_INFO(Core_ARM, "forget driver models for '{}': caches {:#x}, model keys{}", g_char_preview, PartCaches(m), keys);
++        }
++    if (log) LOG_INFO(Core_ARM, "character slots: part caches {:#x} forgotten, model keys{}", caches, keys);
 +}
++
++/// Racer i's buffers (both model buffers and the third one) hold no driver any more: its next request loads again. Each holder keeps
++/// its data (released by the game on that load); only the keys are forgotten.
++void ResetRacerBuffers(Core::Memory::Memory& m, u64 mgr, u64 i) {
++    const u64 bufs[] = {m.Read64(mgr + 0x160 + 0x20 * i), m.Read64(mgr + 0x168 + 0x20 * i), m.Read64(mgr + 0xf8 + 8 * i)};
++    for (const u64 buf : bufs) {
++        if (!buf || !m.IsValidVirtualAddressRange(buf, 0xd60)) continue;
++        if (m.Read32(buf + 0xd4c) != 0xffffffffu) m.Write32(buf + 0xd4c, 0xffffffffu);
++        for (const u64 h : kHolders)
++            if (m.Read32(buf + h + 8) != 0xffffffffu) m.Write32(buf + h + 8, kNoKey);
++    }
++}
++
++// ---- whose files each racer's driver load gets (events of the native driver loader, kart_runtime/driver_loader.h) ----------------
++std::array<std::optional<std::string>, 8> g_char_hover; ///< per player: the character under the cursor (slot, "" = game character)
++std::map<int, std::string> g_cpu_racer;                 ///< racer list index -> slot a computer races as
++std::array<std::string, 12> g_racer_identity;           ///< what each racer's buffers were loaded as ("" = the game's own files)
++std::array<bool, 12> g_racer_cpu{};                     ///< ... and whether that racer is a computer
++struct LoadFor {
++    std::string slug; ///< "" = the game's own files
++    bool cpu = false;
++};
++thread_local std::optional<LoadFor> t_load_for; ///< set while one racer's driver load runs on this thread (CharSlotPath)
++
++/// Racer i (list index = player index for players) as which slot? Caller holds g_char_lock.
++LoadFor RacerIdentity(int i, s32 driver) {
++    if (i < 8 && g_char_hover[static_cast<size_t>(i)]) return {*g_char_hover[static_cast<size_t>(i)], false};
++    if (const auto ch = g_char_choice.find(i); ch != g_char_choice.end()) return {ch->second.first, false};
++    if (const auto c = g_cpu_racer.find(i); c != g_cpu_racer.end()) return {c->second, true};
++    for (const std::string& slug : g_char_cpu) { // the first computer racing a slot's base races as the slot
++        if (std::any_of(g_cpu_racer.begin(), g_cpu_racer.end(), [&](const auto& kv) { return kv.second == slug; })) continue;
++        const auto it = std::find_if(g_char_slots.begin(), g_char_slots.end(), [&](const CharSlot& c) { return c.slug == slug; });
++        if (it != g_char_slots.end() && CellId(driver) == it->base_id) {
++            g_cpu_racer[i] = slug;
++            return {slug, true};
++        }
++    }
++    return {};
++}
++
++struct CharLoaderEvents final : KartRuntime::DriverLoaderEvents {
++    void Step(KartRuntime::GuestMemory& m, u64 mgr, u64 stage) override {
++        g_driver_loader.store(mgr, std::memory_order_relaxed);
++        static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++        if (!log) return;
++        const auto d = [&](u64 a) { return a ? fmt::format("{:x}/{:x}", m.U32(a + 0xc), m.U16(a + 0x10)) : std::string("-"); };
++        const u64 b0 = m.U64(mgr + 0x160), b1 = m.U64(mgr + 0x168), f8 = m.U64(mgr + 0xf8);
++        const std::string line = fmt::format("stage {} want {} f8 {} a {} b {} sel {}", stage, d(mgr + 0x4d1c), f8 ? d(f8 + 0xd40) : "-",
++                                             b0 ? d(b0 + 0xd40) : "-", b1 ? d(b1 + 0xd40) : "-", m.U32(mgr + 0x170));
++        static thread_local std::string last;
++        if (line != last) LOG_INFO(Core_ARM, "driver loader: {}", line);
++        last = line;
++    }
++    void BeforeRacers(KartRuntime::GuestMemory& gm, u64 mgr) override {
++        if (!g_install_system) return;
++        auto& m = g_install_system->ApplicationMemory();
++        std::scoped_lock lk{g_char_lock};
++        LoadCharSlots();
++        if (g_char_slots.empty()) return;
++        static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++        bool changed = false;
++        for (int i = 0; i < 12; ++i) {
++            if (gm.S32(mgr + 0x2d8 + 4 * static_cast<u64>(i)) == -1) continue;
++            const s32 driver = gm.S32(mgr + 0x4d1c + 0x1c * static_cast<u64>(i) + 0xc);
++            const LoadFor id = RacerIdentity(i, driver);
++            g_racer_cpu[static_cast<size_t>(i)] = id.cpu;
++            if (id.slug == g_racer_identity[static_cast<size_t>(i)]) continue;
++            if (log) LOG_INFO(Core_ARM, "character slots: racer {} (driver {}) now loads as '{}' (was '{}')", i, driver, id.slug,
++                              g_racer_identity[static_cast<size_t>(i)]);
++            g_racer_identity[static_cast<size_t>(i)] = id.slug;
++            ResetRacerBuffers(m, mgr, static_cast<u64>(i));
++            changed = true;
++        }
++        if (changed) ForgetPartCaches(m);
++    }
++    void RacerLoad(KartRuntime::GuestMemory&, u64, int index, s32, bool begin) override {
++        if (!begin || index < 0 || index >= 12) {
++            t_load_for.reset();
++            return;
++        }
++        std::scoped_lock lk{g_char_lock};
++        t_load_for = LoadFor{g_racer_identity[static_cast<size_t>(index)], g_racer_cpu[static_cast<size_t>(index)]};
++    }
++};
++CharLoaderEvents g_char_loader_events;
 +
 +/// The outfit a player has chosen for Link's cell (the game's per-player value, written by the style window main+0x4b3ce8:
 +/// 0 = Champion's Tunic "LinkBotw", 1 = "Link"), or -1 when not readable. Plain reads of the game's own objects (main+0x8bf0b0 kind 3).
@@ -5933,6 +6010,7 @@ index 0000000000..3cbbb245ab
 +}
 +
 +void InstallCharSlots(u64 main_base) {
++    NativeGameFns::SetDriverLoaderEvents(&g_char_loader_events); // per-racer files
 +    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
 +    // the screen opens (page start-up, vtable): its grid is the game's again
 +    RecompHooks::Install(main_base + 0x4b74a4, [main_base](RecompHooks::HookContext& ctx) {
@@ -5944,6 +6022,8 @@ index 0000000000..3cbbb245ab
 +        g_char_chosen.clear();
 +        g_char_chosen_ids.clear();
 +        g_char_cpu.clear();
++        for (auto& h : g_char_hover) h.reset();
++        g_cpu_racer.clear();
 +        g_char_have_vanilla = false;
 +        g_char_have_badges = false;
 +        g_char_preview.clear();
@@ -6173,24 +6253,6 @@ index 0000000000..3cbbb245ab
 +            }
 +        }, [sp](RecompHooks::HookContext& r) { r.x[31] = sp; });
 +    });
-+    // the driver model loader's object (see ForgetDriverModels)
-+    RecompHooks::Install(main_base + 0x882a1c, [](RecompHooks::HookContext& ctx) {
-+        if (Resuming(ctx)) return false;
-+        g_driver_loader.store(ctx.x[0], std::memory_order_relaxed);
-+        static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
-+        if (log) { // debug: racer 0's wanted descriptor and buffers
-+            auto& m = ctx.system.ApplicationMemory();
-+            const u64 mgr = ctx.x[0];
-+            const auto d = [&](u64 a) { return a ? fmt::format("{:x}/{:x}", m.Read32(a + 0xc), m.Read16(a + 0x10)) : std::string("-"); };
-+            const u64 b0 = m.Read64(mgr + 0x160), b1 = m.Read64(mgr + 0x168), f8 = m.Read64(mgr + 0xf8);
-+            const std::string line = fmt::format("stage {} want {} f8 {} a {} b {} sel {}", ctx.x[1], d(mgr + 0x4d1c), f8 ? d(f8 + 0xd40) : "-",
-+                                                 b0 ? d(b0 + 0xd40) : "-", b1 ? d(b1 + 0xd40) : "-", m.Read32(mgr + 0x170));
-+            static std::string last;
-+            if (line != last) LOG_INFO(Core_ARM, "driver loader: {}", line);
-+            last = line;
-+        }
-+        return false;
-+    });
 +    // the style window (mn_L_CharaWin_00, event handler of its vtable): a cursor move (phase 2) or choice (7) in Link's window (kind 7)
 +    // shows the other outfit; a slot made for Link shows that outfit's own name (both outfits share Common.msbt 1034)
 +    RecompHooks::Install(main_base + 0x4b31fc, [](RecompHooks::HookContext& ctx) {
@@ -6236,6 +6298,8 @@ index 0000000000..3cbbb245ab
 +            const CharSlot* c = CharSlotAt(idx);
 +            const s32 id = c ? c->base_id : button(idx) ? static_cast<s32>(mem.Read32(button(idx) + 0x3cc)) : -1;
 +            g_char_choice[player] = {c ? c->slug : std::string{}, id};
++            g_char_hover[static_cast<size_t>(player)].reset(); // its choice decides from now on
++            g_cpu_racer.clear();
 +            g_char_chosen.clear();
 +            g_char_chosen_ids.clear();
 +            for (const auto& [p, ch] : g_char_choice) {
@@ -6275,7 +6339,7 @@ index 0000000000..3cbbb245ab
 +        if (flip == 0) {
 +            const CharSlot* c = CharSlotAt(idx);
 +            g_char_preview = c ? c->slug : std::string{};
-+            ForgetDriverModels(mem);
++            g_char_hover[static_cast<size_t>(player)] = g_char_preview;
 +            NoteLinkOutfit(c, LinkStyle(mem, main_base, player));
 +            ApplySlotNames(mem);
 +            return false;
@@ -6342,7 +6406,7 @@ index 0000000000..3cbbb245ab
 +        }
 +        const CharSlot* c = CharSlotAt(idx);
 +        g_char_preview = c ? c->slug : std::string{};
-+        ForgetDriverModels(mem);
++        g_char_hover[static_cast<size_t>(player)] = g_char_preview;
 +        NoteLinkOutfit(c, LinkStyle(mem, main_base, player));
 +        ApplySlotNames(mem);
 +        LOG_INFO(Core_ARM, "character screen: page {} of {}", g_char_page + 1, CharPages());
@@ -6660,7 +6724,8 @@ index 0000000000..3cbbb245ab
 +    };
 +    // The slot on screen and the players' slots serve every file of their mod, like the mod in replace mode. Computer racers'
 +    // slots serve only their own character's files: a shared file they change would show on every racer's kart.
-+    if (!g_char_preview.empty() && path.compare(0, 7, "Driver/") == 0 && path.size() > 11 && path.compare(path.size() - 4, 4, ".szs") == 0) {
++    const bool for_preview = !g_char_preview.empty() && (!t_load_for || t_load_for->slug == g_char_preview);
++    if (for_preview && path.compare(0, 7, "Driver/") == 0 && path.size() > 11 && path.compare(path.size() - 4, 4, ".szs") == 0) {
 +        std::string outfit = path.substr(7, path.size() - 11);
 +        if (outfit.size() > 4 && outfit.compare(outfit.size() - 4, 4, "Suit") == 0) outfit.resize(outfit.size() - 4);
 +        std::string& now = g_char_outfit[g_char_preview];
@@ -6668,6 +6733,19 @@ index 0000000000..3cbbb245ab
 +            now = outfit;
 +            if (g_install_system) ApplySlotNames(g_install_system->ApplicationMemory());
 +        }
++    }
++    // One racer's driver load (the native driver loader names the racer): that racer's slot only, or the game's own files. A computer's
++    // slot serves only its own character's files: a shared file it changes would show on every racer's kart.
++    if (t_load_for) {
++        const std::string& slug = t_load_for->slug;
++        if (slug.empty()) return {};
++        if (t_load_for->cpu) {
++            const auto it = std::find_if(g_char_slots.begin(), g_char_slots.end(), [&](const CharSlot& c) { return c.slug == slug; });
++            if (it == g_char_slots.end()) return {};
++            const std::string partner = CellPartner(it->base);
++            if (!CharacterFile(path, it->base) && (partner.empty() || !CharacterFile(path, partner))) return {};
++        }
++        return serve(slug);
 +    }
 +    if (!g_char_preview.empty())
 +        if (std::string c = serve(g_char_preview); !c.empty()) return c;
@@ -6962,6 +7040,108 @@ index 0000000000..5147ae6eb0
 +CTGP_SITE(0x857318, 0x84a680, Nop, 0, 0x0, 0x0, "", "0x8e11b8")
 +CTGP_SITE(0x857534, 0x84a89c, Nop, 0, 0x0, 0x0, "", "0x8e1468")
 +CTGP_SITE(0x87b1c, 0x88a74, Call, 0, 0x38, 0x0, "page_id", "0x8fcfc (after 'str w8, [x19,")
+diff --git a/src/core/arm/recomp/guest_task_adapter.cpp b/src/core/arm/recomp/guest_task_adapter.cpp
+new file mode 100644
+index 0000000000..cd1521ef1c
+--- /dev/null
++++ b/src/core/arm/recomp/guest_task_adapter.cpp
+@@ -0,0 +1,61 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "core/arm/recomp/guest_task_adapter.h"
++
++#include <memory>
++
++#include "core/core.h"
++#include "core/memory.h"
++
++namespace Core::GuestTasks {
++namespace {
++
++class SystemMemory final : public KartRuntime::GuestMemory {
++public:
++    explicit SystemMemory(Core::System& s) : system{s} {}
++    void Read(u64 address, void* out, std::size_t size) override { system.ApplicationMemory().ReadBlock(address, out, size); }
++    void Write(u64 address, const void* in, std::size_t size) override { system.ApplicationMemory().WriteBlock(address, in, size); }
++
++private:
++    Core::System& system;
++};
++
++struct Running {
++    KartRuntime::GuestTask task;
++    u64 lr = 0, sp = 0;
++};
++
++void Continue(RecompHooks::HookContext& ctx, const std::shared_ptr<Running>& run, u64 previous) {
++    const std::optional<KartRuntime::GuestCall> call = run->task.Step(previous);
++    if (!call) {
++        ctx.x[0] = run->task.Result();
++        ctx.x[31] = run->sp;
++        ctx.x[30] = run->lr;
++        ctx.pc = run->lr;
++        return;
++    }
++    for (size_t i = 0; i < 8; ++i) ctx.x[i] = call->x[i];
++    ctx.x[8] = call->x8;
++    ctx.x[30] = run->lr; // saved by TrapReturn as the trap's "real" return; never used (the trap always sets pc)
++    RecompHooks::TrapReturn(ctx, [run](RecompHooks::HookContext& r) { Continue(r, run, r.x[0]); });
++    ctx.pc = call->fn;
++}
++
++} // namespace
++
++KartRuntime::GuestMemory& Memory(Core::System& system) {
++    static SystemMemory memory{system};
++    return memory;
++}
++
++bool Run(RecompHooks::HookContext& ctx, u64 frame_size, const std::function<KartRuntime::GuestTask(u64 frame)>& make) {
++    auto run = std::make_shared<Running>();
++    run->lr = ctx.x[30];
++    run->sp = ctx.x[31];
++    const u64 frame = (run->sp - frame_size) & ~u64{0xf};
++    ctx.x[31] = frame;
++    run->task = make(frame);
++    Continue(ctx, run, 0);
++    return true;
++}
++
++} // namespace Core::GuestTasks
+diff --git a/src/core/arm/recomp/guest_task_adapter.h b/src/core/arm/recomp/guest_task_adapter.h
+new file mode 100644
+index 0000000000..b3c4e8b1a7
+--- /dev/null
++++ b/src/core/arm/recomp/guest_task_adapter.h
+@@ -0,0 +1,29 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart-recomp: runs a native rewrite written as a KartRuntime::GuestTask (kart_runtime/guest_task.h) in place of a game function.
++//
++// Called from the entry hook of the replaced function. The task's game calls run on the guest CPU: each one gets the arguments in
++// x0..x8 and a return trap as x30 (RecompHooks::TrapReturn); the trap resumes the task with x0. When the task ends, x0 = its result,
++// sp and x30 are put back and execution goes to the caller. The guest's callee-saved registers are never touched by the task and the
++// game's functions keep them, so the caller sees them unchanged, exactly as after the game's own function.
++#pragma once
++
++#include <functional>
++
++#include "common/common_types.h"
++#include "core/arm/recomp/host_hooks.h"
++#include "kart_runtime/guest_task.h"
++
++namespace Core {
++class System;
++}
++
++namespace Core::GuestTasks {
++
++/// Guest memory through the system's application memory (any thread).
++KartRuntime::GuestMemory& Memory(Core::System& system);
++
++/// Replaces the call being entered: lowers sp by `frame_size` (16-aligned, the game function's own frame), builds the task with the
++/// frame's lowest address and runs it. Returns true (the hook handled the call).
++bool Run(RecompHooks::HookContext& ctx, u64 frame_size, const std::function<KartRuntime::GuestTask(u64 frame)>& make);
++
++} // namespace Core::GuestTasks
 diff --git a/src/core/arm/recomp/host_hooks.cpp b/src/core/arm/recomp/host_hooks.cpp
 new file mode 100644
 index 0000000000..809354739a
@@ -7727,16 +7907,17 @@ index 0000000000..5530fbab86
 +} // namespace Core::KartHookTrace
 diff --git a/src/core/arm/recomp/native_fs.cpp b/src/core/arm/recomp/native_fs.cpp
 new file mode 100644
-index 0000000000..1449c16af8
+index 0000000000..f73605f48a
 --- /dev/null
 +++ b/src/core/arm/recomp/native_fs.cpp
-@@ -0,0 +1,311 @@
+@@ -0,0 +1,312 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/native_fs.h"
 +#include "common/kart_shot_trigger.h"
 +#include "common/kart_award_state.h"
 +
 +#include <cstdio>
++#include <unistd.h>
 +#include <cstdlib>
 +#include <map>
 +#include <memory>
@@ -7804,7 +7985,7 @@ index 0000000000..1449c16af8
 +        }();
 +        if (!shot_watch.empty() && path.find(shot_watch) != std::string::npos) KartShotTrigger::g_hits.fetch_add(1);
 +        static const bool char_log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr; // debug: driver files opened
-+        if (char_log && (path.rfind("Driver", 0) == 0 || path.rfind("Audio/Driver", 0) == 0 || path.rfind("UI/cmn/", 0) == 0)) { LOG_INFO(Core_ARM, "char file: {} ({} bytes)", path, f ? f->GetSize() : 0); std::fprintf(stderr, "CHARFILE %s %llu\n", path.c_str(), static_cast<unsigned long long>(f ? f->GetSize() : 0)); }
++        if (char_log && (path.rfind("Driver", 0) == 0 || path.rfind("Audio/Driver", 0) == 0 || path.rfind("UI/cmn/", 0) == 0)) { LOG_INFO(Core_ARM, "char file: {} ({} bytes)", path, f ? f->GetSize() : 0); std::fprintf(stderr, "CHARFILE %s %llu tid %ld\n", path.c_str(), static_cast<unsigned long long>(f ? f->GetSize() : 0), static_cast<long>(gettid())); }
 +        if (path == "UI/cmn/ending.sarc") KartAward::g_active.store(false, std::memory_order_relaxed); // the award coin is over
 +        if (f && path.size() > 24 && path.compare(0, 7, "Course/") == 0 && path.compare(path.size() - 17, 17, "/course_model.szs") == 0)
 +            KartStatus::CourseLoaded(path.substr(7, path.size() - 7 - 17)); // for the launcher (Discord presence)
@@ -8077,10 +8258,10 @@ index 0000000000..276599a0bb
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..e90ceddf84
+index 0000000000..2e21055d3d
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,1379 @@
+@@ -0,0 +1,1432 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -8113,7 +8294,9 @@ index 0000000000..e90ceddf84
 +#include "core/core.h"
 +#include "core/memory.h"
 +#include "core/nvn_host/nvn_host.h"
++#include "core/arm/recomp/guest_task_adapter.h"
 +#include "kart_runtime/direct_memory.h"
++#include "kart_runtime/driver_loader.h"
 +#include "kart_runtime/visible_runs.h"
 +#include "kart_runtime/yaz0.h"
 +
@@ -9364,12 +9547,59 @@ index 0000000000..e90ceddf84
 +    LOG_INFO(Core_ARM, "native replay name at {:#x}", *at);
 +}
 +
++// ---------------------------------------------------------------------------------------------------------------------------
++// The race-asset loader step (4.0.1 main+0x882a1c, kart_runtime/driver_loader.h), always native: the game's own code runs only when
++// the code there is not the expected one, or with KARTRECOMP_NATIVE_FNS_SKIP=driver_loader. Its game calls (each BL in the function,
++// at its offset) must go where DriverLoaderAddrs says; 0x7e73d8 is a plain getter whose result the step never uses (not called).
++std::atomic<KartRuntime::DriverLoaderEvents*> g_loader_events{nullptr};
++constexpr size_t kDriverLoaderAt = 0x882a1c;
++constexpr std::array<u32, 8> kDriverLoaderHead = {0xd10283ff, 0xa9046ffc, 0xa90567fa, 0xa9065ff8, 0xa90757f6, 0xa9084ff4, 0xa9097bfd, 0x910243fd};
++
++bool DriverLoaderMatches(std::span<const u8> image, const KartRuntime::DriverLoaderAddrs& a) {
++    if (kDriverLoaderAt + 0x920 > image.size()) return false;
++    if (std::memcmp(image.data() + kDriverLoaderAt, kDriverLoaderHead.data(), sizeof(kDriverLoaderHead)) != 0) return false;
++    const std::pair<u32, u64> calls[] = {
++        {0xac, a.guard_acquire}, {0xbc, a.guard_release}, {0xc4, a.sleep}, {0x168, a.is_ready}, {0x1a4, a.course_prepare},
++        {0x210, a.kart_load}, {0x244, a.snd_ready}, {0x254, a.snd_load}, {0x25c, a.snd_done}, {0x2a4, a.course_reset},
++        {0x300, a.course_a}, {0x328, a.course_prepare}, {0x39c, a.course_b}, {0x3e0, a.is_ready}, {0x410, a.is_ready},
++        {0x428, a.load_part}, {0x458, a.is_ready}, {0x46c, a.is_ready}, {0x484, a.load_part}, {0x494, a.course_c},
++        {0x4c4, a.eff_ready}, {0x4d8, a.eff_load}, {0x630, a.driver_request}, {0x658, a.driver_after}, {0x680, a.driver_request},
++        {0x698, a.driver_keep}, {0x77c, a.wait_step}, {0x798, a.guard_acquire}, {0x7a8, a.guard_release}, {0x7b0, a.sleep},
++        {0x864, a.driver_after}, {0x8f8, a.course_reset}, {0x1f8, 0x7e73d8}, {0x610, 0x7e73d8}, {0x84c, 0x7e73d8}};
++    for (const auto& [at, want] : calls)
++        if (DecodeCall(image, kDriverLoaderAt + at) != want) return false;
++    // the getter really is one: adrp, ldr, ldr, ldr x0, ret
++    u32 ret = 0;
++    std::memcpy(&ret, image.data() + 0x7e73d8 + 0x10, 4);
++    return ret == 0xd65f03c0;
++}
++
++void InstallDriverLoader(Core::System& system, std::span<const u8> image, u64 load_base) {
++    const char* skip = std::getenv("KARTRECOMP_NATIVE_FNS_SKIP");
++    if (skip && std::string_view{skip}.find("driver_loader") != std::string_view::npos) return;
++    KartRuntime::DriverLoaderAddrs addrs;
++    if (!DriverLoaderMatches(image, addrs)) {
++        LOG_INFO(Core_ARM, "native driver loader: the code at main+{:#x} is not the expected one; the game's code runs", kDriverLoaderAt);
++        return;
++    }
++    addrs.main = load_base;
++    Core::System* sys = &system;
++    RecompHooks::Install(load_base + kDriverLoaderAt, [sys, addrs](RecompHooks::HookContext& ctx) {
++        const u64 mgr = ctx.x[0], stage = ctx.x[1];
++        return GuestTasks::Run(ctx, 0xa0, [&](u64 frame) {
++            return KartRuntime::DriverLoaderStep(GuestTasks::Memory(*sys), addrs, mgr, stage, frame, g_loader_events.load(std::memory_order_acquire));
++        });
++    });
++    LOG_INFO(Core_ARM, "native driver loader at main+{:#x}", kDriverLoaderAt);
++}
++
 +} // namespace
 +
 +void NoteModule(Core::System& system, std::span<const u8> image, u64 load_base, std::string_view name) {
 +    if (name != "main" || GetMode() == Mode::Off) return;
 +    InstallWhole(image, load_base);
 +    InstallReplayName(system, image, load_base);
++    InstallDriverLoader(system, image, load_base);
 +    const std::vector<size_t> hits = KartNativeFns::Find(image.data(), image.size());
 +    if (hits.size() != 1) {
 +        LOG_INFO(Core_ARM, "native game functions: sphere-from-bones not found; the game's code runs");
@@ -9459,13 +9689,17 @@ index 0000000000..e90ceddf84
 +    LOG_INFO(Core_ARM, "native game functions: sphere-from-bones at main+{:#x} ({})", fn, mode == Mode::Verify ? "verify" : "on");
 +}
 +
++void SetDriverLoaderEvents(KartRuntime::DriverLoaderEvents* events) {
++    g_loader_events.store(events, std::memory_order_release);
++}
++
 +} // namespace Core::NativeGameFns
 diff --git a/src/core/arm/recomp/native_game_fns.h b/src/core/arm/recomp/native_game_fns.h
 new file mode 100644
-index 0000000000..8f09955ad0
+index 0000000000..9a9731f187
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.h
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,31 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code, one at a time (docs/NATIVE_PERF.md, "Native game functions").
 +//
@@ -9484,11 +9718,17 @@ index 0000000000..8f09955ad0
 +namespace Core {
 +class System;
 +}
++namespace KartRuntime {
++class DriverLoaderEvents;
++}
 +
 +namespace Core::NativeGameFns {
 +
 +/// Called by the NSO loader once the module's base is known (after KartHookTrace::NoteModule); installs the rewrites for "main".
 +void NoteModule(Core::System& system, std::span<const u8> image, u64 load_base, std::string_view name);
++
++/// The driver loader step (main+0x882a1c, always native on 4.0.1) reports to this (a plugin's per-racer files); null = nobody.
++void SetDriverLoaderEvents(KartRuntime::DriverLoaderEvents* events);
 +
 +} // namespace Core::NativeGameFns
 diff --git a/src/core/arm/recomp/native_hid.cpp b/src/core/arm/recomp/native_hid.cpp
@@ -115231,10 +115471,10 @@ index b6c8d8c5df..a9d0cc0022 100644
  
 diff --git a/src/kart_runtime/README.md b/src/kart_runtime/README.md
 new file mode 100644
-index 0000000000..5ead270ff2
+index 0000000000..5503e4593e
 --- /dev/null
 +++ b/src/kart_runtime/README.md
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,16 @@
 +# kart_runtime: the native engine's own runtime
 +
 +Engine-independent building blocks for the native engine (kart-recomp `docs/NATIVE_ENGINE.md`). Rules:
@@ -115248,6 +115488,8 @@ index 0000000000..5ead270ff2
 +| `core_scheduler.h` | Host threads sharing virtual CPU cores the way the console's threads do: one running thread per core, strict priority, FIFO among equals, a preemption request for the running thread. Replaces fibers and emulated-core threads. |
 +| `direct_memory.h` | The game's address space as one host range read and written in place by the recompiled code, and the fault handler that gives bad pointers the old behaviour: unmapped memory reads as zeros, writes to it are dropped, pages without permission are opened. Linux x86-64. |
 +| `read_history.h` | Remembers which parts of the big game files a session read and reads them ahead in the background the next time (positions only, no game data). For slow storage: eMMC, memory cards. |
++| `guest_task.h` | Native rewrites of game functions that still call game code: written as C++20 coroutines (`co_await GuestCall{fn, args}`); the emulator side runs each call on the guest CPU and resumes the coroutine with its result. Also `GuestMemory`, the runtime's view of game memory. |
++| `driver_loader.h` | The game's race-asset loader step (4.0.1 main+0x882a1c: course, karts, per-racer driver models), always native. `DriverLoaderEvents` tells a plugin which racer each driver load is for. |
 +| `yaz0.h` | The Yaz0 packer and unpackers (whole files and streamed), byte for byte what the game's own routines make. |
 diff --git a/src/kart_runtime/address_space.h b/src/kart_runtime/address_space.h
 new file mode 100644
@@ -116654,6 +116896,332 @@ index 0000000000..f09b69c248
 +}
 +
 +} // namespace KartRuntime::DrawTables
+diff --git a/src/kart_runtime/driver_loader.h b/src/kart_runtime/driver_loader.h
+new file mode 100644
+index 0000000000..35a52cbe77
+--- /dev/null
++++ b/src/kart_runtime/driver_loader.h
+@@ -0,0 +1,320 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart-recomp: the game's race-asset loader step (MK8D 4.0.1 main+0x882a1c), rewritten as native code.
++//
++// The game keeps one loader object ("mgr" below) on its loader thread and calls this step with a stage number 1..12. The stage picks
++// a set of jobs (a flag word from a table in the game's read-only data): course data, kart and driver models per racer, sounds...
++// Each job calls the game's own code for the actual loading (not ported yet: GuestCall). The per-racer driver part is the one the
++// character slots need: for racer i the request descriptor at mgr+0x4d1c+0x1c*i goes to one of the racer's two model buffers
++// (mgr+0x160+0x20*i, selector mgr+0x170+0x20*i) or to its third buffer (mgr+0xf8+8*i). DriverLoaderEvents sees each racer's load
++// begin and end (so a plugin can tell which racer a file is opened for) and gets a call before the racers' buffers are looked at.
++//
++// Byte for byte the game's step: same calls in the same order with the same arguments, same memory writes, same stack frame size.
++#pragma once
++
++#include <cstdint>
++
++#include "guest_task.h"
++
++namespace KartRuntime {
++
++/// Where the game's pieces are, as module-relative offsets (4.0.1 values; the adapter checks the code before using them).
++struct DriverLoaderAddrs {
++    std::uint64_t main = 0; ///< module base
++    std::uint64_t flags_table = 0xf73d50, jobs_table = 0xf73d80, racer_bits = 0xf73d14;
++    std::uint64_t ticks = 0x12fb688;        ///< pointer to the tick frequency
++    std::uint64_t wait_a = 0x135b610;       ///< {.., +0x10 wait time, +0x18 guard} first wait
++    std::uint64_t wait_b = 0x135b610;       ///< {.., +0x20 wait time, +0x28 guard} second wait
++    std::uint64_t ui_holder = 0x1306e70;    ///< pointer to the pointer of an object whose vt+0x70 runs for flag 0x80
++    // game functions
++    std::uint64_t guard_acquire = 0xb52ac0, guard_release = 0xb52ad0, sleep = 0x618898;
++    std::uint64_t is_ready = 0x889528, load_part = 0x889588, course_prepare = 0x88bf04, course_reset = 0x88bb40;
++    std::uint64_t course_a = 0x88bdf8, course_b = 0x88beec, course_c = 0x88c050;
++    std::uint64_t kart_load = 0x898288, snd_ready = 0x899398, snd_load = 0x899130, snd_done = 0x8993d8;
++    std::uint64_t eff_ready = 0x88b00c, eff_load = 0x88b06c;
++    std::uint64_t driver_request = 0x892338, driver_keep = 0x892080, driver_after = 0x8920ec;
++    std::uint64_t wait_step = 0x88333c;
++};
++
++class DriverLoaderEvents {
++public:
++    virtual ~DriverLoaderEvents() = default;
++    /// The step starts (every call), before anything else.
++    virtual void Step(GuestMemory&, std::uint64_t /*mgr*/, std::uint64_t /*stage*/) {}
++    /// Before the per-racer buffers are looked at (the stage loads drivers): a plugin may mark buffers as holding nothing here.
++    virtual void BeforeRacers(GuestMemory&, std::uint64_t /*mgr*/) {}
++    /// Racer `index` (list entry, racer id `racer` = s32 at mgr+0x2d8+4*index) begins (true) or ends (false) its driver load.
++    virtual void RacerLoad(GuestMemory&, std::uint64_t /*mgr*/, int /*index*/, std::int32_t /*racer*/, bool /*begin*/) {}
++};
++
++namespace DriverLoaderDetail {
++inline std::uint64_t SMulH(std::int64_t a, std::int64_t b) {
++    __extension__ typedef __int128 I128;
++    return static_cast<std::uint64_t>((static_cast<I128>(a) * b) >> 64);
++}
++/// The game's "x / divisor" by multiply-high: q = (smulh(v, magic) asr shift) + sign bit.
++inline std::uint64_t MagicDiv(std::int64_t v, std::int64_t magic, int shift) {
++    const std::int64_t h = static_cast<std::int64_t>(SMulH(v, magic));
++    return static_cast<std::uint64_t>((h >> shift) + static_cast<std::int64_t>(static_cast<std::uint64_t>(h) >> 63));
++}
++inline GuestCall Call(std::uint64_t fn, std::uint64_t a0 = 0, std::uint64_t a1 = 0, std::uint64_t a2 = 0, std::uint64_t a3 = 0) {
++    GuestCall c;
++    c.fn = fn;
++    c.x[0] = a0;
++    c.x[1] = a1;
++    c.x[2] = a2;
++    c.x[3] = a3;
++    return c;
++}
++} // namespace DriverLoaderDetail
++
++/// The step. `frame` = 0xa0 bytes of guest stack the adapter set aside (the game's own frame size): two words in it are passed by
++/// address to game code. Returns 0 (the game's function returns nothing).
++inline GuestTask DriverLoaderStep(GuestMemory& m, DriverLoaderAddrs a, std::uint64_t mgr, std::uint64_t stage, std::uint64_t frame,
++                                  DriverLoaderEvents* ev) {
++    using namespace DriverLoaderDetail;
++    const std::uint64_t M = a.main;
++    const auto fn = [&](std::uint64_t off) { return M + off; };
++    const auto or_done = [&](std::uint32_t bit) { m.Set<std::uint32_t>(mgr + 0x5040, m.U32(mgr + 0x5040) | bit); };
++    const auto vcall = [&](std::uint64_t obj, std::uint64_t slot) { return m.U64(m.U64(obj) + slot); };
++    const std::uint64_t F = mgr + 0x5044;
++    m.Set<std::uint32_t>(F, 0);
++    if (ev) ev->Step(m, mgr, stage);
++    if (stage - 1 > 0xb) {
++        m.Set<std::uint64_t>(mgr + 0x5050, 0);
++        co_return 0;
++    }
++    const std::uint64_t idx = stage - 1;
++    m.Set<std::uint32_t>(F, m.U32(M + a.flags_table + 4 * idx));
++    // wait until the loader is set up (mgr+0x5048), sleeping a tick-derived time between looks
++    if (m.U8(mgr + 0x5048) == 0) {
++        const std::uint64_t t = MagicDiv(static_cast<std::int64_t>(m.U64(m.U64(M + a.ticks))), 0x346dc5d63886594bll, 11);
++        const std::uint64_t base = M + a.wait_a;
++        do {
++            if ((m.U8(base + 0x18) & 1) == 0) { // static guard (acquire = 0..1 load: the game reads it with ldarb)
++                if (static_cast<std::uint32_t>(co_await Call(fn(a.guard_acquire), base + 0x18)) != 0) {
++                    m.Set<std::uint64_t>(base + 0x10, t);
++                    co_await Call(fn(a.guard_release), base + 0x18);
++                }
++            }
++            co_await Call(fn(a.sleep), m.U64(base + 0x10));
++        } while (m.U8(mgr + 0x5048) == 0);
++    }
++    const std::uint32_t jobs = m.U32(M + a.jobs_table + 4 * idx);
++    const std::uint64_t st = mgr + 0x5038;
++    std::uint32_t c1 = 0;
++    if (m.U32(F) & 0x10) {
++        if (m.U32(st) == 3) m.Set<std::uint32_t>(st, 0);
++        c1 = 1;
++    } else {
++        const std::uint32_t s = m.U32(st);
++        if (s == 1 || s == 3) {
++            m.Set<std::uint32_t>(st, s == 1 ? 0 : 2);
++            m.Set<std::uint8_t>(mgr + 0x503c, 1);
++        }
++    }
++    m.Set<std::uint32_t>(frame + 0x1c, c1);
++    const std::uint64_t course = mgr + 0x308, ctx27 = mgr + 0x4cec, abort = mgr + 0x5058;
++    std::uint32_t w21 = 0, w24 = 0;
++    {
++        bool ready = false;
++        if (m.U64(mgr + 0x4ad0) != 0 && m.S32(mgr + 0x4e8c) == -1) ready = true;
++        else ready = (co_await Call(fn(a.is_ready), mgr + 0x4ab0, ctx27)) & 1;
++        if (ready) {
++            w24 = 0;
++            w21 = 1;
++        } else if ((m.U32(F) & 0x20) == 0) {
++            w21 = 0;
++            w24 = 0;
++        } else {
++            w24 = static_cast<std::uint32_t>(co_await Call(fn(a.course_prepare), course, ctx27, mgr + 0x4f20, jobs));
++            w21 = 0;
++        }
++    }
++    if (!m.U8(abort) && (m.U32(F) & 1)) {
++        const std::uint64_t o = mgr + 0x4ca8;
++        bool skip = false;
++        if (m.U64(mgr + 0x4cc0) != 0) {
++            m.Set<std::uint32_t>(frame + 0x28, 1);
++            skip = (co_await Call(vcall(o, 0x18), o, frame + 0x28)) & 1;
++        }
++        if (!skip) {
++            m.Set<std::uint32_t>(frame + 0x38, 1);
++            co_await Call(fn(a.kart_load), o, frame + 0x38, 1);
++        }
++        or_done(1);
++    }
++    if (!m.U8(abort) && (m.U32(F) & 2)) {
++        const std::uint64_t o = mgr + 0x4b58;
++        if ((co_await Call(fn(a.snd_ready), o)) & 1) {
++            co_await Call(fn(a.snd_load), o);
++            co_await Call(fn(a.snd_done), o);
++        }
++        or_done(2);
++    }
++    const auto side = [&]() { // the course side object chosen by mgr+0x4b4c (0 or 1; anything else -> 0)
++        const std::uint64_t j = 1 - static_cast<std::uint64_t>(static_cast<std::int64_t>(m.S32(mgr + 0x4b4c)));
++        return mgr + (static_cast<std::uint32_t>(j) < 2 ? j : 0) * 0x98 + 0x378;
++    };
++    if (!m.U8(abort) && (m.U32(F) & 0x30)) {
++        if (w21) co_await Call(fn(a.course_reset), course, ctx27, m.U32(st) == 2 ? 1 : 0);
++        if (m.S32(mgr + 0x4e8c) != -1) {
++            const std::uint64_t o = side();
++            if ((co_await Call(vcall(o, 0x50), o, ctx27)) & 1) co_await Call(fn(a.course_a), course, ctx27);
++        }
++        if (!(w24 & 1) && (m.U32(F) & 0x20)) co_await Call(fn(a.course_prepare), course, ctx27, mgr + 0x4f20, jobs);
++        or_done(0x4000);
++    }
++    if (!m.U8(abort) && (m.U32(F) & 0x20)) {
++        if (m.S32(mgr + 0x4e8c) != -1) {
++            const std::uint64_t o = side();
++            if ((co_await Call(vcall(o, 0x50), o, ctx27)) & 1) co_await Call(fn(a.course_b), course, ctx27);
++        }
++        or_done(0x10000);
++    }
++    if (!m.U8(abort) && (m.U32(F) & 0x20)) {
++        const std::uint64_t o = mgr + 0x4a8;
++        const auto check = [&]() { return m.U64(mgr + 0x4c8) == 0 || m.S32(mgr + 0x4e8c) != -1; };
++        bool go = true;
++        if (check()) go = (co_await Call(fn(a.is_ready), o, ctx27)) & 1;
++        if (go) {
++            bool load = true;
++            if (check()) load = (co_await Call(fn(a.is_ready), o, ctx27)) & 1;
++            if (load) co_await Call(fn(a.load_part), o, ctx27, 1, 0);
++        }
++        or_done(0x20000);
++    }
++    if (!m.U8(abort) && (m.U32(F) & 0x20)) {
++        if ((co_await Call(fn(a.is_ready), course, ctx27)) & 1) {
++            if ((co_await Call(fn(a.is_ready), course, ctx27)) & 1) co_await Call(fn(a.load_part), course, ctx27, 1, 0);
++            co_await Call(fn(a.course_c), course, ctx27);
++        }
++        or_done(0x8000);
++    }
++    if (!m.U8(abort) && (m.U32(F) & 0x40)) {
++        const std::uint64_t o = mgr + 0x578;
++        if ((co_await Call(fn(a.eff_ready), o, ctx27)) & 1) co_await Call(fn(a.eff_load), o, ctx27);
++        or_done(0x80000);
++    }
++    // per racer: does the third buffer (mgr+0xf8+8*i) need a full request?
++    if (ev) ev->BeforeRacers(m, mgr);
++    m.Set<std::uint64_t>(frame + 0x8, course);
++    m.Set<std::uint64_t>(frame + 0x10, ctx27);
++    m.Set<std::uint64_t>(frame + 0x20, st);
++    m.Set<std::uint64_t>(frame + 0x28, 0);
++    m.Set<std::uint32_t>(frame + 0x30, 0);
++    bool need[12] = {};
++    const auto cur_buf = [&](std::uint64_t i) {
++        const std::int64_t sel = m.S32(mgr + 0x20 * i + 0x170);
++        return m.U64(mgr + static_cast<std::uint64_t>(sel) * 8 + 0x20 * i + 0x160);
++    };
++    const auto req = [&](std::uint64_t i) { return mgr + 0x4d1c + 0x1c * i; };
++    for (std::uint64_t i = 0; i < 12; ++i) {
++        if (m.S32(mgr + 0x2d8 + 4 * i) == -1) continue;
++        if (m.U64(cur_buf(i) + 0xd38) != 0) {
++            need[i] = true;
++            continue;
++        }
++        const std::uint64_t f8 = m.U64(mgr + 0xf8 + 8 * i);
++        if ((co_await Call(vcall(f8, 0x18), f8, req(i))) & 1) {
++            need[i] = true;
++            continue;
++        }
++        if ((co_await Call(vcall(f8, 0x10), f8, req(i))) & 1) need[i] = true;
++    }
++    for (std::uint64_t i = 0; i < 12; ++i) m.Set<std::uint8_t>(frame + 0x28 + i, need[i] ? 1 : 0); // the game keeps them there
++    if (!m.U8(abort) && (m.U32(F) & 4)) {
++        const std::uint64_t done = mgr + 0x5040;
++        std::uint32_t w8 = 0;
++        bool broke = false;
++        for (std::uint64_t i = 0; i < 12; ++i) {
++            const std::int32_t racer = m.S32(mgr + 0x2d8 + 4 * i);
++            if (racer == -1) continue;
++            bool load = m.U8(abort) != 1;
++            if (load && m.U64(mgr + 0x4ee8) != 0) {
++                const std::uint64_t o = m.U64(mgr + 0x4ee8);
++                load = (co_await Call(vcall(o, 0), o, static_cast<std::uint32_t>(racer))) & 1;
++            }
++            if (load) {
++                if (ev) ev->RacerLoad(m, mgr, static_cast<int>(i), racer, true);
++                if (m.U64(cur_buf(i) + 0xd38) != 0) {
++                    const auto other = [&]() {
++                        const std::int64_t sel = m.S32(mgr + 0x20 * i + 0x170);
++                        return m.U64(mgr + static_cast<std::uint64_t>(1 - sel) * 8 + 0x20 * i + 0x160);
++                    };
++                    co_await Call(fn(a.driver_request), other(), req(i));
++                    if (m.U8(F) & 8) co_await Call(fn(a.driver_after), other(), req(i));
++                } else if (need[i]) {
++                    co_await Call(fn(a.driver_request), m.U64(mgr + 0xf8 + 8 * i), req(i));
++                } else {
++                    co_await Call(fn(a.driver_keep), m.U64(mgr + 0xf8 + 8 * i), req(i));
++                }
++                if (ev) ev->RacerLoad(m, mgr, static_cast<int>(i), racer, false);
++                if (m.U64(mgr + 0x4ef8) != 0) {
++                    const std::uint64_t o = m.U64(mgr + 0x4ef8);
++                    co_await Call(vcall(o, 0), o, static_cast<std::uint32_t>(racer));
++                } else {
++                    const std::uint64_t k = static_cast<std::uint32_t>(racer) < 12 ? static_cast<std::uint64_t>(racer) : 0;
++                    const std::uint64_t r = mgr + k * 0x20;
++                    const std::int32_t sel = m.S32(r + 0x170);
++                    if (m.U64(m.U64(r + static_cast<std::uint64_t>(static_cast<std::int64_t>(sel)) * 8 + 0x160) + 0xd38) != 0)
++                        m.Set<std::uint32_t>(r + 0x170, static_cast<std::uint32_t>(1 - sel));
++                }
++            }
++            w8 = m.U32(done) | m.U32(M + a.racer_bits + 4 * static_cast<std::uint64_t>(static_cast<std::int64_t>(racer)));
++            m.Set<std::uint32_t>(done, w8);
++            if (m.U8(abort)) {
++                broke = true;
++                break;
++            }
++        }
++        if (!broke) w8 = m.U32(done);
++        m.Set<std::uint32_t>(done, w8 | 0x3ffc);
++    }
++    if (m.U32(F) & 0x100) {
++        const std::uint64_t t = MagicDiv(static_cast<std::int64_t>(m.U64(m.U64(M + a.ticks))), 0x20c49ba5e353f7cfll, 7);
++        const std::uint64_t base = M + a.wait_b;
++        for (;;) {
++            co_await Call(fn(a.wait_step), mgr, F);
++            if (m.U8(mgr + 0x5040 + 2) & 4) break;
++            if ((m.U8(base + 0x28) & 1) == 0) {
++                if (static_cast<std::uint32_t>(co_await Call(fn(a.guard_acquire), base + 0x28)) != 0) {
++                    m.Set<std::uint64_t>(base + 0x20, t);
++                    co_await Call(fn(a.guard_release), base + 0x28);
++                }
++            }
++            co_await Call(fn(a.sleep), m.U64(base + 0x20));
++            if (!(m.U32(F) & 0x100)) break;
++        }
++    }
++    if (m.U32(F) & 0x80) {
++        const std::uint64_t o = m.U64(m.U64(M + a.ui_holder));
++        co_await Call(vcall(o, 0x70), o);
++        or_done(0x100000);
++    }
++    if (!m.U8(abort) && (m.U8(F) & 8)) {
++        for (std::uint64_t i = 0; i < 12; ++i) {
++            const std::int32_t racer = m.S32(mgr + 0x2d8 + 4 * i);
++            if (racer == -1) continue;
++            if (!m.U8(abort) && m.U64(cur_buf(i) + 0xd38) == 0 && need[i] && (m.U8(F) & 8)) {
++                if (ev) ev->RacerLoad(m, mgr, static_cast<int>(i), racer, true);
++                co_await Call(fn(a.driver_after), m.U64(mgr + 0xf8 + 8 * i), req(i));
++                if (ev) ev->RacerLoad(m, mgr, static_cast<int>(i), racer, false);
++            }
++            if (m.U64(mgr + 0x4f08) != 0) {
++                const std::uint64_t o = m.U64(mgr + 0x4f08);
++                co_await Call(vcall(o, 0), o, static_cast<std::uint32_t>(racer));
++            }
++            if (m.U8(abort)) break;
++        }
++        or_done(0x200000);
++    }
++    if (m.U8(F + 1) & 2) co_await Call(vcall(mgr, 0xa0), mgr, mgr + 0x4cd0);
++    if (c1 && m.U32(st) == 1) {
++        m.Set<std::uint32_t>(st, 2);
++        co_await Call(fn(a.course_reset), course, ctx27, 1);
++    }
++    m.Set<std::uint64_t>(mgr + 0x5050, 0);
++    co_return 0;
++}
++
++} // namespace KartRuntime
 diff --git a/src/kart_runtime/game_kernel.h b/src/kart_runtime/game_kernel.h
 new file mode 100644
 index 0000000000..1555c08363
@@ -117377,6 +117945,137 @@ index 0000000000..d452c84b48
 +}
 +
 +} // namespace KartRuntime::GuestLibc
+diff --git a/src/kart_runtime/guest_task.h b/src/kart_runtime/guest_task.h
+new file mode 100644
+index 0000000000..0b3b20771c
+--- /dev/null
++++ b/src/kart_runtime/guest_task.h
+@@ -0,0 +1,125 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart-recomp: game functions rewritten as native code that still calls other game functions.
++//
++// A native rewrite of a game function often has to call game code it does not replace yet (a model builder, a heap, a virtual
++// method). The game's code runs on the guest CPU; native code cannot simply call it and wait. So a rewrite is written as a C++20
++// coroutine (GuestTask): where it calls the game it writes `u64 r = co_await GuestCall{fn, {args...}};`. The coroutine stops there,
++// the host side (an adapter, see core/arm/recomp/native_driver_parts.cpp) sends the guest CPU into `fn` with a return address that
++// comes back to it, and resumes the coroutine with the function's x0 when it returns. When the coroutine ends with `co_return v`, the
++// adapter returns v in x0 to the rewritten function's caller.
++//
++// Guest memory is reached through GuestMemory, so the rewrites need nothing from the emulator. Nothing here names emulator types.
++#pragma once
++
++#include <array>
++#include <coroutine>
++#include <cstdint>
++#include <cstring>
++#include <exception>
++#include <optional>
++#include <utility>
++
++namespace KartRuntime {
++
++/// Reads and writes the game's memory (little endian, any alignment).
++class GuestMemory {
++public:
++    virtual ~GuestMemory() = default;
++    virtual void Read(std::uint64_t address, void* out, std::size_t size) = 0;
++    virtual void Write(std::uint64_t address, const void* in, std::size_t size) = 0;
++
++    template <typename T>
++    T Get(std::uint64_t address) {
++        T v{};
++        Read(address, &v, sizeof v);
++        return v;
++    }
++    template <typename T>
++    void Set(std::uint64_t address, T v) {
++        Write(address, &v, sizeof v);
++    }
++    std::uint64_t U64(std::uint64_t a) { return Get<std::uint64_t>(a); }
++    std::uint32_t U32(std::uint64_t a) { return Get<std::uint32_t>(a); }
++    std::int32_t S32(std::uint64_t a) { return Get<std::int32_t>(a); }
++    std::uint16_t U16(std::uint64_t a) { return Get<std::uint16_t>(a); }
++    std::uint8_t U8(std::uint64_t a) { return Get<std::uint8_t>(a); }
++};
++
++/// One call into game code: x0..x7 (and x8, the address a struct result goes to).
++struct GuestCall {
++    std::uint64_t fn = 0;
++    std::array<std::uint64_t, 8> x{};
++    std::uint64_t x8 = 0;
++};
++
++/// A native rewrite running as a coroutine (see the file comment). Move-only; owns its coroutine frame.
++class GuestTask {
++public:
++    struct promise_type {
++        std::optional<GuestCall> pending; ///< the game call the coroutine waits on
++        std::uint64_t call_result = 0;    ///< x0 of the last game call, handed back by co_await
++        std::uint64_t result = 0;         ///< co_return value
++        std::exception_ptr error;
++
++        GuestTask get_return_object() { return GuestTask{std::coroutine_handle<promise_type>::from_promise(*this)}; }
++        std::suspend_always initial_suspend() noexcept { return {}; }
++        std::suspend_always final_suspend() noexcept { return {}; }
++        void return_value(std::uint64_t v) { result = v; }
++        void unhandled_exception() { error = std::current_exception(); }
++    };
++
++    GuestTask() = default;
++    explicit GuestTask(std::coroutine_handle<promise_type> h) : handle_(h) {}
++    GuestTask(GuestTask&& o) noexcept : handle_(std::exchange(o.handle_, {})) {}
++    GuestTask& operator=(GuestTask&& o) noexcept {
++        if (this != &o) {
++            if (handle_) handle_.destroy();
++            handle_ = std::exchange(o.handle_, {});
++        }
++        return *this;
++    }
++    GuestTask(const GuestTask&) = delete;
++    GuestTask& operator=(const GuestTask&) = delete;
++    ~GuestTask() {
++        if (handle_) handle_.destroy();
++    }
++
++    /// Runs the coroutine to its next game call or its end. Returns the call to make, or nothing when it has finished (Result()).
++    /// `previous` is the x0 of the call made after the last Step.
++    std::optional<GuestCall> Step(std::uint64_t previous = 0) {
++        auto& p = handle_.promise();
++        p.call_result = previous;
++        p.pending.reset();
++        handle_.resume();
++        if (p.error) std::rethrow_exception(p.error);
++        if (handle_.done()) return std::nullopt;
++        return p.pending;
++    }
++    bool Done() const { return !handle_ || handle_.done(); }
++    std::uint64_t Result() const { return handle_.promise().result; }
++
++private:
++    std::coroutine_handle<promise_type> handle_{};
++};
++
++/// `co_await GuestCall{...}` inside a GuestTask: suspends until the adapter has run the call, then gives its x0.
++struct GuestCallAwait {
++    GuestCall call;
++    std::coroutine_handle<GuestTask::promise_type> h{};
++    bool await_ready() const noexcept { return false; }
++    void await_suspend(std::coroutine_handle<GuestTask::promise_type> handle) noexcept {
++        h = handle;
++        handle.promise().pending = call;
++    }
++    std::uint64_t await_resume() const noexcept { return h.promise().call_result; }
++};
++inline GuestCallAwait operator co_await(GuestCall c) noexcept { return GuestCallAwait{c}; }
++
++/// Space on the guest stack for a rewrite's locals that game code must see (a key passed by address): the adapter moves the guest
++/// stack pointer down by Size() bytes before the first step and back when the task ends; Base() is the lowest byte.
++struct GuestFrame {
++    std::uint64_t base = 0;
++    static constexpr std::uint64_t kSize = 0x100;
++};
++
++} // namespace KartRuntime
 diff --git a/src/kart_runtime/hipc.h b/src/kart_runtime/hipc.h
 new file mode 100644
 index 0000000000..dd0326c478
@@ -121665,6 +122364,154 @@ index 0000000000..8b9787502e
 +    assert(!k.Fits());
 +    std::printf("draw_tables: ok (%zu keys, %d answered from the memo)\n", all.size(), hits);
 +}
+diff --git a/src/kart_runtime/tests/test_driver_loader.cpp b/src/kart_runtime/tests/test_driver_loader.cpp
+new file mode 100644
+index 0000000000..083cfb90db
+--- /dev/null
++++ b/src/kart_runtime/tests/test_driver_loader.cpp
+@@ -0,0 +1,142 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// DriverLoaderStep against a stand-in game: the calls it makes per stage, the racer events around each driver request, the flag words.
++#include <cstdio>
++#include <cstdlib>
++#include <functional>
++#include <map>
++#include <string>
++#include <unordered_map>
++#include <vector>
++
++#include "../driver_loader.h"
++
++using namespace KartRuntime;
++
++namespace {
++int failures = 0;
++void Check(bool ok, const char* what) {
++    if (!ok) {
++        std::printf("FAIL: %s\n", what);
++        ++failures;
++    }
++}
++
++struct SparseMemory final : GuestMemory {
++    std::unordered_map<std::uint64_t, std::uint8_t> b;
++    void Read(std::uint64_t a, void* out, std::size_t n) override {
++        auto* o = static_cast<std::uint8_t*>(out);
++        for (std::size_t i = 0; i < n; ++i) {
++            const auto it = b.find(a + i);
++            o[i] = it == b.end() ? 0 : it->second;
++        }
++    }
++    void Write(std::uint64_t a, const void* in, std::size_t n) override {
++        const auto* p = static_cast<const std::uint8_t*>(in);
++        for (std::size_t i = 0; i < n; ++i) b[a + i] = p[i];
++    }
++};
++
++struct Events final : DriverLoaderEvents {
++    std::vector<std::string> log;
++    void BeforeRacers(GuestMemory&, std::uint64_t) override { log.push_back("before"); }
++    void RacerLoad(GuestMemory&, std::uint64_t, int i, std::int32_t r, bool begin) override {
++        log.push_back(std::string(begin ? "begin " : "end ") + std::to_string(i) + "/" + std::to_string(r));
++    }
++};
++
++constexpr std::uint64_t kMain = 0x10000000, kMgr = 0x20000000, kFrame = 0x30000000;
++
++struct Rig {
++    SparseMemory m;
++    DriverLoaderAddrs a;
++    std::vector<std::string> calls;
++    std::map<std::uint64_t, std::string> names;
++    Rig() {
++        a.main = kMain;
++        const std::uint32_t flags[12] = {0x1fe, 0x10, 0xc, 0x1, 0xc, 0x2, 0xf2, 0x82, 0xfe, 0x200, 0xf2, 0xb2};
++        const std::uint32_t bits[12] = {4, 8, 0x10, 0x20, 0x40, 0x80, 0x100, 0x200, 0x400, 0x800, 0x1000, 0x2000};
++        for (int i = 0; i < 12; ++i) {
++            m.Set<std::uint32_t>(kMain + a.flags_table + 4 * i, flags[i]);
++            m.Set<std::uint32_t>(kMain + a.racer_bits + 4 * i, bits[i]);
++            m.Set<std::int32_t>(kMgr + 0x2d8 + 4 * i, -1);
++        }
++        m.Set<std::uint8_t>(kMgr + 0x5048, 1); // set up: no waiting
++        names[kMain + a.driver_request] = "request";
++        names[kMain + a.driver_keep] = "keep";
++        names[kMain + a.driver_after] = "after";
++        names[kMain + a.kart_load] = "kart";
++        names[kMain + a.snd_ready] = "snd_ready";
++        names[kMain + a.is_ready] = "is_ready";
++        names[0x5000] = "f8_same";
++        names[0x5008] = "f8_differs";
++    }
++    // racer i with a third buffer object at 0x40000000+i*0x1000 (vtable at 0x4fff0: +0x10 differs, +0x18 same)
++    void Racer(int i, std::int32_t id, bool buffer_loaded) {
++        m.Set<std::int32_t>(kMgr + 0x2d8 + 4 * i, id);
++        const std::uint64_t f8 = 0x40000000 + 0x1000 * static_cast<std::uint64_t>(i);
++        m.Set<std::uint64_t>(kMgr + 0xf8 + 8 * i, f8);
++        m.Set<std::uint64_t>(f8, 0x4ff00 - 0x10 + 0x10); // vtable
++        const std::uint64_t buf0 = 0x50000000 + 0x10000 * static_cast<std::uint64_t>(i), buf1 = buf0 + 0x8000;
++        m.Set<std::uint64_t>(kMgr + 0x160 + 0x20 * i, buf0);
++        m.Set<std::uint64_t>(kMgr + 0x168 + 0x20 * i, buf1);
++        m.Set<std::uint64_t>(buf0 + 0xd38, buffer_loaded ? 1 : 0);
++        m.Set<std::uint64_t>(buf1 + 0xd38, buffer_loaded ? 1 : 0);
++    }
++    std::uint64_t Run(std::uint64_t stage, DriverLoaderEvents* ev, std::function<std::uint64_t(const GuestCall&)> game) {
++        m.Set<std::uint64_t>(0x4ff00 + 0x10, 0x5008);
++        m.Set<std::uint64_t>(0x4ff00 + 0x18, 0x5000);
++        GuestTask t = DriverLoaderStep(m, a, kMgr, stage, kFrame, ev);
++        std::uint64_t r = 0;
++        for (auto c = t.Step(); c; c = t.Step(r)) {
++            if (calls.size() > 100000) { std::printf("FAIL: runaway\n"); std::exit(EXIT_FAILURE); }
++            const auto it = names.find(c->fn);
++            calls.push_back(it == names.end() ? "?" : it->second);
++            r = game(*c);
++        }
++        return t.Result();
++    }
++};
++} // namespace
++
++int main() {
++    { // stage out of range: nothing called, flags cleared
++        Rig g;
++        g.m.Set<std::uint32_t>(kMgr + 0x5044, 0xffff);
++        g.m.Set<std::uint64_t>(kMgr + 0x5050, 7);
++        g.Run(13, nullptr, [](const GuestCall&) { return 0; });
++        Check(g.calls.empty(), "stage 13 makes no calls");
++        Check(g.m.U32(kMgr + 0x5044) == 0 && g.m.U64(kMgr + 0x5050) == 0, "stage 13 clears the flag words");
++    }
++    { // stage 3 (flags 0xc: drivers + after): racer 0 has a loaded buffer -> request into the other buffer, selector flips
++        Rig g;
++        Events ev;
++        g.Racer(0, 0, true);
++        g.Racer(1, 1, false);
++        g.Run(3, &ev, [&](const GuestCall& c) -> std::uint64_t {
++            if (c.fn == 0x5000) return 0; // same descriptor? no
++            if (c.fn == 0x5008) return c.x[0] == 0x40001000 ? 1 : 0; // racer 1's third buffer differs -> needs a full request
++            return 0;
++        });
++        const std::vector<std::string> want = {"is_ready", "f8_same", "f8_differs", "request", "after", "request", "after"};
++        Check(g.calls == want, "stage 3 calls in the game's order");
++        if (g.calls != want) for (auto& c : g.calls) std::printf("  call %s\n", c.c_str());
++        const std::vector<std::string> want_ev = {"before", "begin 0/0", "end 0/0", "begin 1/1", "end 1/1", "begin 1/1", "end 1/1"};
++        Check(ev.log == want_ev, "racer events around each driver load");
++        Check(g.m.S32(kMgr + 0x170) == 1, "racer 0 now shows its other buffer");
++        Check(g.m.U32(kMgr + 0x5040) == (0x4u | 0x8u | 0x3ffc | 0x200000), "done flags");
++    }
++    { // stage 1 (0x1fe) with no racers: the kart, sound and course jobs in order
++        Rig g;
++        g.Run(1, nullptr, [&](const GuestCall& c) -> std::uint64_t {
++            if (c.fn == kMain + g.a.wait_step) g.m.Set<std::uint8_t>(kMgr + 0x5042, 4); // the game's wait step finishes
++            if (g.calls.size() > 1000) std::exit(EXIT_FAILURE);
++            return 1;
++        });
++        Check(!g.calls.empty() && g.calls[0] == "is_ready", "stage 1 asks the course first");
++        bool kart = false;
++        for (const auto& c : g.calls) kart = kart || c == "kart";
++        Check(!kart, "flag bit 0 is not in stage 1");
++    }
++    if (failures == 0) std::printf("test_driver_loader: ok\n");
++    return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
++}
 diff --git a/src/kart_runtime/tests/test_game_kernel.cpp b/src/kart_runtime/tests/test_game_kernel.cpp
 new file mode 100644
 index 0000000000..9bc40a8729
@@ -122062,6 +122909,75 @@ index 0000000000..1715745940
 +    assert(!Copy({nullptr, small, &IsMapped}, 0, 8, 4) && !Copy(arena, ~0ull, 0, 4) && !Fill(arena, small - 2, 0, 4));
 +    assert(Copy(arena, 9 * kPage, 0, 0)); // nothing to write: no page needed
 +    std::puts("guest libc ok");
++}
+diff --git a/src/kart_runtime/tests/test_guest_task.cpp b/src/kart_runtime/tests/test_guest_task.cpp
+new file mode 100644
+index 0000000000..4fb8782479
+--- /dev/null
++++ b/src/kart_runtime/tests/test_guest_task.cpp
+@@ -0,0 +1,63 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// GuestTask: a native rewrite that calls "game functions" (here plain host lambdas standing in for the guest CPU) and resumes with
++// their results, in order, with the arguments it gave.
++#include <cstdio>
++#include <cstdlib>
++#include <functional>
++#include <map>
++#include <vector>
++
++#include "../guest_task.h"
++
++using namespace KartRuntime;
++
++namespace {
++int failures = 0;
++void Check(bool ok, const char* what) {
++    if (!ok) {
++        std::printf("FAIL: %s\n", what);
++        ++failures;
++    }
++}
++
++struct VecMemory final : GuestMemory {
++    std::vector<std::uint8_t> bytes = std::vector<std::uint8_t>(0x1000);
++    void Read(std::uint64_t a, void* out, std::size_t n) override { std::memcpy(out, bytes.data() + a, n); }
++    void Write(std::uint64_t a, const void* in, std::size_t n) override { std::memcpy(bytes.data() + a, in, n); }
++};
++
++// a "rewrite": sums what two game functions return; the second gets the first's result and a pointer into guest memory
++GuestTask SumTwo(GuestMemory& m, std::uint64_t slot) {
++    const std::uint64_t a = co_await GuestCall{0x100, {7, 0, 0, 0, 0, 0, 0, 0}};
++    m.Set<std::uint32_t>(slot, static_cast<std::uint32_t>(a));
++    const std::uint64_t b = co_await GuestCall{0x200, {a, slot, 0, 0, 0, 0, 0, 0}};
++    co_return a + b;
++}
++
++GuestTask NoCalls() { co_return 42; }
++} // namespace
++
++int main() {
++    VecMemory mem;
++    std::map<std::uint64_t, std::function<std::uint64_t(const GuestCall&)>> game;
++    game[0x100] = [](const GuestCall& c) { return c.x[0] * 3; };                            // 21
++    game[0x200] = [&](const GuestCall& c) { return c.x[0] + mem.U32(c.x[1]) + 1; };          // 21 + 21 + 1
++    std::vector<std::uint64_t> order;
++
++    GuestTask t = SumTwo(mem, 0x40);
++    std::uint64_t r = 0;
++    for (auto call = t.Step(); call; call = t.Step(r)) {
++        order.push_back(call->fn);
++        r = game.at(call->fn)(*call);
++    }
++    Check(t.Done(), "task finished");
++    Check(t.Result() == 21 + 43, "result is the sum of both calls");
++    Check(order == std::vector<std::uint64_t>{0x100, 0x200}, "calls in order");
++    Check(mem.U32(0x40) == 21, "memory written between calls");
++
++    GuestTask n = NoCalls();
++    Check(!n.Step().has_value() && n.Result() == 42, "a rewrite without game calls ends at the first step");
++
++    if (failures == 0) std::printf("test_guest_task: ok\n");
++    return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 +}
 diff --git a/src/kart_runtime/tests/test_native_fs.cpp b/src/kart_runtime/tests/test_native_fs.cpp
 new file mode 100644
