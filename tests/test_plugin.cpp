@@ -39,6 +39,12 @@ const char* kManifest = R"({"format":"kartrecomp-plugin","format_version":1,"id"
 class TestPlugin : public QObject {
     Q_OBJECT
 private slots:
+    void versions() {
+        QVERIFY(Plugin::NewerVersion("0.3.0", "0.2.0"));
+        QVERIFY(Plugin::NewerVersion("0.10", "0.9.9"));
+        QVERIFY(!Plugin::NewerVersion("0.2.0", "0.2"));
+        QVERIFY(!Plugin::NewerVersion("0.2.0", "0.3.0"));
+    }
     void manifest() {
         QVERIFY(Plugin::ParseManifest(kManifest).valid);
         QVERIFY(!Plugin::ParseManifest("not json").valid);

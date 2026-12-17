@@ -10,6 +10,7 @@
 
 #include "launcher_language.h"
 #include "main_window.h"
+#include "wheel_guard.h"
 #include "mii_render.h"
 #include "settings_storage.h"
 #include "setup_paths.h"
@@ -17,6 +18,7 @@
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    app.installEventFilter(new WheelGuard(&app)); // the mouse wheel scrolls pages, never changes a setting it passes over
     QApplication::setOrganizationName(QStringLiteral("KartRecomp"));
     QApplication::setApplicationName(QStringLiteral("KartRecomp"));
     QApplication::setApplicationVersion(QStringLiteral(PROJECT_VERSION_STRING));

@@ -73,6 +73,9 @@ if(TARGET Qt6::lrelease)
 endif()
 # The project's logo (by tfundeca) as the launcher's window icon.
 qt_add_resources(kartrecomp "kartrecomp_icon" PREFIX "/" BASE "${CMAKE_CURRENT_SOURCE_DIR}/../packaging" FILES "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/kartrecomp.png")
+# The plugins the launcher carries: an installed older copy is brought up to date (Plugin::UpdateBuiltIn).
+qt_add_resources(kartrecomp "kartrecomp_plugins" PREFIX "/plugins" BASE "${CMAKE_CURRENT_SOURCE_DIR}/../plugins"
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/more-than-ctgp/plugin.json" "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/more-than-ctgp/tabs/more.json")
 # The launcher's own release tag, for the updater's order (a beta build says "BETA-0.2.5-7"; a release "v0.2.5").
 set(KARTRECOMP_RELEASE_TAG "v0.2.8" CACHE STRING "Release tag this build belongs to (v0.2.8, BETA-0.2.8-1; the updater compares it with the release tags)")
 target_compile_definitions(kartrecomp PRIVATE PROJECT_VERSION_STRING="${PROJECT_VERSION}" PROJECT_RELEASE_TAG="${KARTRECOMP_RELEASE_TAG}" KARTRECOMP_DISCORD_APP_ID="${KARTRECOMP_DISCORD_APP_ID}")

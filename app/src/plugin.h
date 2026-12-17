@@ -56,6 +56,12 @@ QString PluginsDir(const QString& root); ///< <root>/mods/<title id>
 /// Installs the zip as <root>/mods/<title id>/<id>/ (an older version of the same plugin is replaced; its settings are kept).
 bool Install(const QString& zip_path, const QString& root, QString* error, const std::function<bool(int, int, const QString&)>& progress = {});
 QList<Manifest> Installed(const QString& root);
+/// True when version `a` ("0.3.0") is newer than `b` (numbers compared part by part).
+bool NewerVersion(const QString& a, const QString& b);
+/// The plugins this launcher carries (More than CTGP, in the resources under :/plugins/<id>/): an installed copy of an OLDER version is
+/// brought up to date in place (its files only; the user's settings live in the config folder and are kept). Not installed = left alone.
+/// Returns the ids updated.
+QStringList UpdateBuiltIn(const QString& root);
 bool Remove(const QString& root, const QString& id, QString* error);
 QString FolderOf(const QString& root, const QString& id);
 /// A mod folder that is a plugin, or that a plugin made (it holds the marker file written by MarkMade): shown on the Plugins tab, not as a mod.

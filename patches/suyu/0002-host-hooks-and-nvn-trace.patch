@@ -3595,10 +3595,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..1e4497491c
+index 0000000000..726f8c734b
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,2748 @@
+@@ -0,0 +1,2840 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
 +#include "core/arm/recomp/ctgp_dx.h"
@@ -3611,6 +3611,7 @@ index 0000000000..1e4497491c
 +#include <memory>
 +#include <filesystem>
 +#include <map>
++#include <random>
 +#include <set>
 +#include <cmath>
 +#include <cstring>
@@ -5601,11 +5602,35 @@ index 0000000000..1e4497491c
 +std::vector<CharSlot> g_char_slots;
 +bool g_char_loaded = false;
 +int g_char_page = 0;           ///< page shown: 0 = the game's grid, 1.. = slots
-+int g_char_prev = -1;          ///< button focused before the current focus event
++std::array<int, 8> g_char_prev{-1, -1, -1, -1, -1, -1, -1, -1}; ///< per player: button focused before the current focus event
 +std::array<s32, 48> g_char_vanilla{};
 +bool g_char_have_vanilla = false;
++std::array<u8, 48> g_char_badges{};  ///< the game's "new character" badges of page 1 (bit 0 of [[button+0x3d8]+0x58])
++bool g_char_have_badges = false;
++
++/// "!" new-character badges: main+0x43b060(button, on) = bit 0 of byte +0x58 of the badge pane [button+0x3d8]. Page 1 keeps the game's;
++/// slot pages show none. Caller holds g_char_lock.
++void SetCharBadges(Core::Memory::Memory& m, const std::function<u64(int)>& button) {
++    for (int i = 0; i < 48; ++i) {
++        const u64 b = button(i);
++        const u64 pane = b ? m.Read64(b + 0x3d8) : 0;
++        if (!pane) continue;
++        const u8 v = m.Read8(pane + 0x58);
++        if (g_char_page == 0) {
++            if (g_char_have_badges) m.Write8(pane + 0x58, static_cast<u8>((v & ~1u) | (g_char_badges[i] & 1u)));
++        } else {
++            m.Write8(pane + 0x58, static_cast<u8>(v & ~1u));
++        }
++    }
++}
 +std::string g_char_preview;    ///< slot on screen at the cursor ("MC_00"), its files stand in while it is shown
-+std::set<std::string> g_char_chosen; ///< slots players chose
++std::set<std::string> g_char_chosen; ///< slots players chose (from g_char_choice)
++std::set<s32> g_char_chosen_ids;     ///< game characters players chose (their files stay their own)
++std::map<int, std::pair<std::string, s32>> g_char_choice; ///< per player: slot ("" = a game character), character id
++std::set<std::string> g_char_cpu;    ///< slots that computer racers race as this time (their base, drawn by a computer, shows the slot)
++
++/// The slots racing: chosen ones, then the computers' (one per base: the first wins).
++std::vector<std::string> RacingSlots();
 +
 +void LoadCharSlots() {
 +    if (g_char_loaded || !g_romfs_reader) return;
@@ -5718,49 +5743,73 @@ index 0000000000..1e4497491c
 +std::array<std::vector<std::pair<u64, std::array<u64, 2>>>, 2> g_icon_saved; ///< base holders changed, with their own values
 +std::array<std::string, 2> g_icon_active;
 +
-+void ApplySlotIcons(Core::Memory::Memory& m, int arc, const std::string& want) {
-+    if (want == g_icon_active[arc]) return;
++std::string JoinSlots(const std::vector<std::string>& v) {
++    std::string out;
++    for (const std::string& x : v) out += x + ",";
++    return out;
++}
++
++void ApplySlotIcons(Core::Memory::Memory& m, int arc, const std::vector<std::string>& want) {
++    const std::string key = JoinSlots(want);
++    if (key == g_icon_active[arc]) return;
 +    auto& saved = g_icon_saved[arc];
 +    for (auto it = saved.rbegin(); it != saved.rend(); ++it) {
 +        m.Write64(it->first + 8, it->second[0]);
 +        m.Write64(it->first + 0x10, it->second[1]);
 +    }
 +    saved.clear();
-+    g_icon_active[arc] = want;
-+    const auto pairs = g_icon_pairs[arc].find(want);
-+    if (want.empty() || pairs == g_icon_pairs[arc].end()) return;
-+    for (const auto& [base, own] : pairs->second) {
-+        saved.push_back({base, {m.Read64(base + 8), m.Read64(base + 0x10)}});
-+        m.Write64(base + 8, m.Read64(own + 8));
-+        m.Write64(base + 0x10, m.Read64(own + 0x10));
++    g_icon_active[arc] = key;
++    for (const std::string& slug : want) {
++        const auto pairs = g_icon_pairs[arc].find(slug);
++        if (pairs == g_icon_pairs[arc].end()) continue;
++        for (const auto& [base, own] : pairs->second) {
++            saved.push_back({base, {m.Read64(base + 8), m.Read64(base + 0x10)}});
++            m.Write64(base + 8, m.Read64(own + 8));
++            m.Write64(base + 0x10, m.Read64(own + 0x10));
++        }
 +    }
 +    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
-+    if (log) LOG_INFO(Core_ARM, "character slot {}: {} {} icons in place", want, saved.size(), arc ? "race" : "menu");
++    if (log) LOG_INFO(Core_ARM, "character slots {}: {} {} icons in place", key, saved.size(), arc ? "race" : "menu");
 +}
 +
-+/// Puts the names and character-screen icons (styles) of the slot on screen (else the chosen one) in place; the base's own otherwise.
-+/// Race icons follow the chosen slot only (one player). Caller holds g_char_lock.
++std::vector<std::string> RacingSlots() {
++    std::vector<std::string> out;
++    std::set<std::string> bases;
++    const auto add = [&](const std::string& slug) {
++        for (const CharSlot& c : g_char_slots)
++            if (c.slug == slug && bases.insert(c.base).second) out.push_back(slug);
++    };
++    for (const std::string& s : g_char_chosen) add(s);
++    for (const std::string& s : g_char_cpu) add(s);
++    return out;
++}
++
++/// Names and character-screen icons (styles) follow the slot on screen (else the racing ones); race/results icons follow the racing
++/// slots. The base's own otherwise. Caller holds g_char_lock.
 +void ApplySlotNames(Core::Memory::Memory& m) {
-+    const std::string chosen = g_char_chosen.size() == 1 ? *g_char_chosen.begin() : std::string{};
-+    const std::string want = !g_char_preview.empty() ? g_char_preview : chosen;
++    const std::vector<std::string> racing = RacingSlots();
++    const std::vector<std::string> want = !g_char_preview.empty() ? std::vector<std::string>{g_char_preview} : racing;
 +    ApplySlotIcons(m, 0, want);
-+    ApplySlotIcons(m, 1, chosen);
-+    if (want == g_name_active) return;
++    ApplySlotIcons(m, 1, racing);
++    const std::string key = JoinSlots(want);
++    if (key == g_name_active) return;
 +    for (auto it = g_name_swaps.rbegin(); it != g_name_swaps.rend(); ++it) m.Write32(it->first, it->second);
 +    g_name_swaps.clear();
-+    g_name_active = want;
++    g_name_active = key;
 +    if (want.empty()) return;
 +    const auto entries = MessageEntries(m, nullptr);
-+    const std::string prefix = want + "_";
-+    for (const auto& [name, at] : entries) {
-+        if (name.compare(0, prefix.size(), prefix) != 0) continue;
-+        const auto base = entries.find(name.substr(prefix.size()));
-+        if (base == entries.end()) continue;
-+        g_name_swaps.emplace_back(base->second, m.Read32(base->second));
-+        m.Write32(base->second, m.Read32(at));
++    for (const std::string& slug : want) {
++        const std::string prefix = slug + "_";
++        for (const auto& [name, at] : entries) {
++            if (name.compare(0, prefix.size(), prefix) != 0) continue;
++            const auto base = entries.find(name.substr(prefix.size()));
++            if (base == entries.end()) continue;
++            g_name_swaps.emplace_back(base->second, m.Read32(base->second));
++            m.Write32(base->second, m.Read32(at));
++        }
 +    }
 +    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
-+    if (log) LOG_INFO(Core_ARM, "character slot {}: {} names in place (text archive {:#x}, {} labels)", want, g_name_swaps.size(), g_msg_at, entries.size());
++    if (log) LOG_INFO(Core_ARM, "character slots {}: {} names in place (text archive {:#x}, {} labels)", key, g_name_swaps.size(), g_msg_at, entries.size());
 +}
 +
 +void InstallCharSlots(u64 main_base) {
@@ -5770,8 +5819,13 @@ index 0000000000..1e4497491c
 +        if (Resuming(ctx)) return false;
 +        std::scoped_lock lk{g_char_lock};
 +        g_char_page = 0;
-+        g_char_prev = -1;
++        g_char_prev.fill(-1);
++        g_char_choice.clear(); // chosen again on this screen
++        g_char_chosen.clear();
++        g_char_chosen_ids.clear();
++        g_char_cpu.clear();
 +        g_char_have_vanilla = false;
++        g_char_have_badges = false;
 +        g_char_preview.clear();
 +        LoadCharSlots();
 +        ApplySlotNames(ctx.system.ApplicationMemory());
@@ -5982,7 +6036,7 @@ index 0000000000..1e4497491c
 +                        LOG_INFO(Core_ARM, "character slots: {} own icons added to the textures, {} stand in for the base's", run->added, run->swaps);
 +                    {
 +                        std::scoped_lock lk{g_char_lock};
-+                        g_icon_active = {"-", "-"}; // applied again for the slot on screen / chosen
++                        g_icon_active = {"-", "-"}; // applied again for the slot on screen / racing
 +                        ApplySlotNames(m);
 +                    }
 +                    return false;
@@ -6006,19 +6060,44 @@ index 0000000000..1e4497491c
 +        }
 +        std::scoped_lock lk{g_char_lock};
 +        LoadCharSlots();
-+        if (g_char_slots.empty() || idx < 0 || idx >= 48 || kind != 0) return false;
++        // ev+0x2c = the player (controller) the event is for (main+0x8bf158(it) gives the player's object): several players share the grid
++        const int player = kind;
++        if (g_char_slots.empty() || idx < 0 || idx >= 48 || player < 0 || player >= 8) return false;
 +        if (phase == 2) { // a character was chosen: a slot's files stand in for its base from now on (races, results)
 +            const CharSlot* c = CharSlotAt(idx);
-+            g_char_chosen.clear(); // one player on this screen
-+            if (c) g_char_chosen.insert(c->slug);
++            const s32 id = c ? c->base_id : button(idx) ? static_cast<s32>(mem.Read32(button(idx) + 0x3cc)) : -1;
++            g_char_choice[player] = {c ? c->slug : std::string{}, id};
++            g_char_chosen.clear();
++            g_char_chosen_ids.clear();
++            for (const auto& [p, ch] : g_char_choice) {
++                if (!ch.first.empty()) g_char_chosen.insert(ch.first);
++                else g_char_chosen_ids.insert(ch.second);
++            }
++            // Computer racers: a slot that allows them (cpu 1) stands in for its base, for them, in half of the races where no player
++            // races that base (as itself or as another slot); the game keeps players' characters away from computers, so a slot no
++            // computer may race (cpu 0) never shows on one.
++            g_char_cpu.clear();
++            std::set<s32> taken = g_char_chosen_ids;
++            for (const CharSlot& s2 : g_char_slots)
++                if (g_char_chosen.count(s2.slug)) taken.insert(s2.base_id);
++            static std::mt19937 rng{std::random_device{}()};
++            for (const CharSlot& s2 : g_char_slots)
++                if (s2.cpu && !taken.count(s2.base_id) && (rng() & 1)) {
++                    g_char_cpu.insert(s2.slug);
++                    taken.insert(s2.base_id);
++                }
++            g_char_preview.clear();
 +            ApplySlotNames(mem);
-+            LOG_INFO(Core_ARM, "character chosen: {}", c ? "slot " + c->slug + " (base " + c->base + ")" : std::string("a game character"));
++            std::string cpu;
++            for (const std::string& x : g_char_cpu) cpu += " " + x;
++            LOG_INFO(Core_ARM, "character chosen by player {}: {}; computers may race as:{}", player + 1,
++                     c ? "slot " + c->slug + " (base " + c->base + ")" : fmt::format("game character {}", id), cpu.empty() ? " none" : cpu);
 +            return false;
 +        }
 +        if (phase != 0) return false;
 +        // a focus change: a wrap at the grid's left or right edge flips the page
-+        const int prev = g_char_prev;
-+        g_char_prev = idx;
++        const int prev = g_char_prev[player];
++        g_char_prev[player] = idx;
 +        int flip = 0;
 +        if (prev >= 0 && prev / 8 == idx / 8) {
 +            if (prev % 8 == 7 && idx % 8 == 0) flip = 1;
@@ -6034,7 +6113,15 @@ index 0000000000..1e4497491c
 +            for (int i = 0; i < 48; ++i) g_char_vanilla[i] = button(i) ? static_cast<s32>(mem.Read32(button(i) + 0x3cc)) : -1;
 +            g_char_have_vanilla = true;
 +        }
++        if (g_char_page == 0) { // leaving page 1: its badges
++            for (int i = 0; i < 48; ++i) {
++                const u64 pane = button(i) ? mem.Read64(button(i) + 0x3d8) : 0;
++                g_char_badges[i] = pane ? mem.Read8(pane + 0x58) & 1 : 0;
++            }
++            g_char_have_badges = true;
++        }
 +        g_char_page = (g_char_page + flip + CharPages()) % CharPages();
++        SetCharBadges(mem, button);
 +        // Each button gets its new character through the button's own setter main+0x43acf0(button, &id, 0, &look) (look 5 = normal,
 +        // 4 = locked: the "?" icon, used for the empty cells of a slot page). The id/look pairs live on the guest stack below the
 +        // handler's frame (sp lowered for the calls, put back after).
@@ -6109,7 +6196,12 @@ index 0000000000..1e4497491c
 +                return true;
 +            }
 +            return false;
-+        }, [sp](RecompHooks::HookContext& r) { r.x[31] = sp; });
++        }, [sp, page](RecompHooks::HookContext& r) {
++            r.x[31] = sp;
++            std::scoped_lock lk{g_char_lock}; // after the setters (in case they touch the badge)
++            auto& m = r.system.ApplicationMemory();
++            SetCharBadges(m, [&](int i) { return m.Read64(page + 0x740 + 8 * static_cast<u64>(i)); });
++        });
 +    });
 +}
 +
@@ -6341,7 +6433,7 @@ index 0000000000..1e4497491c
 +    };
 +    if (!g_char_preview.empty())
 +        if (std::string c = serve(g_char_preview); !c.empty()) return c;
-+    for (const std::string& slug : g_char_chosen)
++    for (const std::string& slug : RacingSlots())
 +        if (std::string c = serve(slug); !c.empty()) return c;
 +    return {};
 +}

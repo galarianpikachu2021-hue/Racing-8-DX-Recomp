@@ -1741,6 +1741,7 @@ void MainWindow::refreshPluginTabs() {
     const QString root = package.root();
     if (root.isEmpty()) return;
     const QString config_dir = QFileInfo(package.configFile()).absolutePath();
+    Plugin::UpdateBuiltIn(root); // an older More than CTGP gets this launcher's pages (Characters ...)
     const QStringList enabled = ModAddon::EnabledModDirs(root);
     for (const Plugin::Manifest& m : Plugin::Installed(root)) {
         const QString folder = Plugin::FolderOf(root, m.id);

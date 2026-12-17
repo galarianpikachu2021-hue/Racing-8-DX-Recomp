@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "plugin.h"
 
+#include <QDirIterator>
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -220,6 +222,46 @@ QList<Manifest> Installed(const QString& root) {
         if (m.valid && m.id == name) out << m;
     }
     return out;
+}
+
+bool NewerVersion(const QString& a, const QString& b) {
+    const QStringList x = a.split(QLatin1Char('.')), y = b.split(QLatin1Char('.'));
+    for (int i = 0; i < std::max(x.size(), y.size()); ++i) {
+        const int p = i < x.size() ? x[i].toInt() : 0, q = i < y.size() ? y[i].toInt() : 0;
+        if (p != q) return p > q;
+    }
+    return false;
+}
+
+QStringList UpdateBuiltIn(const QString& root) {
+    QStringList updated;
+    const QDir res(QStringLiteral(":/plugins"));
+    for (const QString& id : res.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        QFile bundled(res.filePath(id + QStringLiteral("/plugin.json")));
+        if (!bundled.open(QIODevice::ReadOnly)) continue;
+        const Manifest ours = ParseManifest(bundled.readAll());
+        const QString folder = FolderOf(root, id);
+        QFile have(folder + QStringLiteral("/plugin.json"));
+        if (!ours.valid || !have.open(QIODevice::ReadOnly)) continue;
+        const Manifest theirs = ParseManifest(have.readAll());
+        have.close();
+        if (theirs.valid && !NewerVersion(ours.version, theirs.version)) continue;
+        // every file of ours, written over the installed copy (old files the new version dropped are removed: the tabs folder is ours)
+        QDir(folder + QStringLiteral("/tabs")).removeRecursively();
+        QDirIterator it(res.filePath(id), QDir::Files, QDirIterator::Subdirectories);
+        bool ok = true;
+        while (it.hasNext()) {
+            const QString src = it.next();
+            const QString rel = QDir(res.filePath(id)).relativeFilePath(src);
+            const QString dst = folder + QLatin1Char('/') + rel;
+            QDir().mkpath(QFileInfo(dst).absolutePath());
+            QFile::remove(dst);
+            ok = QFile::copy(src, dst) && ok;
+            QFile(dst).setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadGroup | QFileDevice::ReadOther);
+        }
+        if (ok) updated << id;
+    }
+    return updated;
 }
 
 bool Remove(const QString& root, const QString& id, QString* error) {
