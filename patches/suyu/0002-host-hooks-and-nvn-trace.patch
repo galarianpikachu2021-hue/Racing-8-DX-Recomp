@@ -3595,10 +3595,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..78875b2e2d
+index 0000000000..3cbbb245ab
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3058 @@
+@@ -0,0 +1,3085 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
 +#include "core/arm/recomp/ctgp_dx.h"
@@ -5578,6 +5578,30 @@ index 0000000000..78875b2e2d
 +    return -1;
 +}
 +
++/// Characters that are a style of another cell on the game's grid (4.0.1: Link's cell is 43 "LinkBotw" with classic Link as its
++/// second style; the villager girl, Gold Mario and the Inkling boy are styles of 32, 13 and 41). A slot made for one of them takes the
++/// cell's id like the game's own cell, so the game pairs the driver file with that driver's own settings (id 31 with the LinkBotw
++/// file put the hands behind the handlebar).
++static int CellId(int driver_id) {
++    switch (driver_id) {
++    case 31: return 43; // Link -> Link (Champion's Tunic) cell
++    case 36: return 32; // AnimalGirlA -> villager cell
++    case 37: return 13; // GoldMario -> Metal Mario cell
++    case 42: return 41; // SplatoonBoy -> Inkling cell
++    default: return driver_id;
++    }
++}
++/// The other driver of the same cell ("Link" <-> "LinkBotw"), empty when the cell has one driver.
++static std::string CellPartner(const std::string& driver) {
++    static const std::pair<const char*, const char*> pairs[] = {{"Link", "LinkBotw"}, {"AnimalBoyA", "AnimalGirlA"},
++                                                                {"MetalMario", "GoldMario"}, {"SplatoonGirl", "SplatoonBoy"}};
++    for (const auto& [a, b] : pairs) {
++        if (driver == a) return b;
++        if (driver == b) return a;
++    }
++    return {};
++}
++
 +struct CharSlot {
 +    std::string slug; ///< "MC_00"
 +    std::string base; ///< driver file name it was made for ("Yoshi")
@@ -5669,6 +5693,7 @@ index 0000000000..78875b2e2d
 +                if (!n.empty() && n.size() < 40) list->push_back(n);
 +        }
 +        c.base_id = DriverId(c.base);
++        if (c.base_id >= 0) c.base_id = CellId(c.base_id);
 +        if (c.base_id < 0) {
 +            LOG_WARNING(Core_ARM, "character slot {}: unknown base character '{}'", slug, c.base);
 +            continue;
@@ -6649,7 +6674,9 @@ index 0000000000..78875b2e2d
 +    for (const std::string& slug : RacingSlots()) {
 +        if (!g_char_chosen.contains(slug)) {
 +            const auto it = std::find_if(g_char_slots.begin(), g_char_slots.end(), [&](const CharSlot& c) { return c.slug == slug; });
-+            if (it == g_char_slots.end() || !CharacterFile(path, it->base)) continue;
++            if (it == g_char_slots.end()) continue;
++            const std::string partner = CellPartner(it->base); // the computer races the cell, either outfit
++            if (!CharacterFile(path, it->base) && (partner.empty() || !CharacterFile(path, partner))) continue;
 +        }
 +        if (std::string c = serve(slug); !c.empty()) return c;
 +    }
