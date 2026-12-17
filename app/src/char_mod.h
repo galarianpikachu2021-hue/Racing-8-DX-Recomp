@@ -36,8 +36,8 @@ bool Remove(const QString& chars_dir, const QString& slug);
 
 /// Makes the mod folders in `mods_dir` ("More character - MC_<nn>", symlinks to the imported files). `settings` = the plugin's saved
 /// settings: {"char_mods": {slug: {"on": bool (default true), "mode": "replace"|"slot" (default replace), "cpu": bool (default true:
-/// computer players may pick the new slot)}}}. A new slot's folder also gets character_slot.txt ("base <driver>", "cpu 0|1") for the
-/// engine. Folders of characters that are off or removed are deleted. Returns false and fills `error` when a folder cannot be written.
+/// computer players may pick the new slot)}}}. A new slot's folder also gets romfs/CharSlot/<slug>/slot.txt ("base <driver>", "cpu 0|1"),
+/// which the engine reads through the game's file layer. Folders of characters that are off or removed are deleted. Returns false and fills `error` when a folder cannot be written.
 bool SyncMods(const QString& chars_dir, const QString& mods_dir, const QJsonObject& settings, QString* error);
 
 } // namespace CharMod

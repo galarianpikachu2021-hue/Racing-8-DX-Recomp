@@ -41,8 +41,8 @@ do not count). The first driver is the mod's **base**: a new slot uses its stats
 up in the launcher). At each launch `CharMod::SyncMods` makes `mods/<title id>/More character - MC_<nn>/`:
 
 - **Replace:** the files as they are (the character becomes the mod).
-- **New slot:** every file under `romfs/CharSlot/MC_<nn>/<path>` (the base character is untouched) plus `character_slot.txt`
-  (`base <driver>`, `cpu 0|1`) for the engine.
+- **New slot:** every file under `romfs/CharSlot/MC_<nn>/<path>` (the base character is untouched) plus `romfs/CharSlot/MC_<nn>/slot.txt`
+  (`base <driver>`, `cpu 0|1`), read by the engine through the game's file layer.
 
 In game (in progress): the character screen scrolls sideways past its last column to the extra slots, its look unchanged.
 

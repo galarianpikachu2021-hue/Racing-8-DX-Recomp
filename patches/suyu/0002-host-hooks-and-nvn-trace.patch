@@ -3595,10 +3595,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..5c434bbacb
+index 0000000000..492672b09b
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,2156 @@
+@@ -0,0 +1,2308 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
 +#include "core/arm/recomp/ctgp_dx.h"
@@ -5546,6 +5546,141 @@ index 0000000000..5c434bbacb
 +    return false;
 +}
 +
++
++// ---- Character slots (More than CTGP; 4.0.1) ----------------------------------------------------------------------------------
++// The character screen (mn_CharaKartSlct_Single, page vtable around main+0x1278e40) has 48 buttons in an 8x6 grid (page+0x740[i],
++// i = row * 8 + column; character id at button+0x3cc). The launcher's new slots (romfs CharSlot/MC_<nn>/slot.txt: "base <driver>",
++// "cpu 0|1"; the mod's files under CharSlot/MC_<nn>/) make more pages of 48: the cursor wraps at the grid's edges (column 7 -> 0),
++// and a wrap flips the page instead, so the grid looks the same. A slot button carries its base character's id (stats, voice and
++// animations); while the slot is on screen or chosen, the file layer serves its files for the base's (CharSlotPath).
++// The event handler main+0x4bbd18 (x0 = page, x1 = event: +8 button index, +0x28 0 = focus in / 1 = out, +0x2c kind) is reached
++// through the vtable, so it is hookable without a rebuild. The button refresh main+0x4b97a0(page) re-applies button+0x3cc to all 48
++// (it runs once per page unless page+0x9c8 is cleared). KARTRECOMP_CHAR_LOG=1 (debug) logs each event and driver file opened.
++constexpr const char* kDriverNames[] = { // the game's character ids 0..51 (main 4.0.1, table built at main+0x412b5c)
++    "Mario", "Luigi", "Peach", "Daisy", "Yoshi", "Kinopio", "Kinopico", "Nokonoko", "Koopa", "DK", "Wario", "Waluigi", "Rosetta",
++    "MetalMario", "PGoldPeach", "Jugemu", "Heyho", "BbMario", "BbLuigi", "BbPeach", "BbDaisy", "BbRosetta", "Larry", "Lemmy", "Wendy",
++    "Ludwig", "Iggy", "Roy", "Morton", "Mii", "TanukiMario", "Link", "AnimalBoyA", "Shizue", "CatPeach", "HoneKoopa", "AnimalGirlA",
++    "GoldMario", "Karon", "KoopaJr", "KingTeresa", "SplatoonGirl", "SplatoonBoy", "LinkBotw", "Catherine", "Kameck", "BossPakkun",
++    "Hanachan", "DiddyKong", "FK", "Kinopeach", "Pauline"};
++
++int DriverId(std::string name) {
++    if (name == "MetalPeach") name = "PGoldPeach"; // model file names that differ from the table's
++    if (name == "Jugem") name = "Jugemu";
++    for (int i = 0; i < static_cast<int>(std::size(kDriverNames)); ++i)
++        if (name == kDriverNames[i]) return i;
++    return -1;
++}
++
++struct CharSlot {
++    std::string slug; ///< "MC_00"
++    std::string base; ///< driver file name it was made for ("Yoshi")
++    int base_id = -1;
++    bool cpu = true;  ///< computer racers may pick it (their base while it is in use)
++};
++
++std::mutex g_char_lock;
++std::vector<CharSlot> g_char_slots;
++bool g_char_loaded = false;
++int g_char_page = 0;           ///< page shown: 0 = the game's grid, 1.. = slots
++int g_char_prev = -1;          ///< button focused before the current focus event
++std::array<s32, 48> g_char_vanilla{};
++bool g_char_have_vanilla = false;
++std::string g_char_preview;    ///< slot on screen at the cursor ("MC_00"), its files stand in while it is shown
++std::set<std::string> g_char_chosen; ///< slots players chose
++
++void LoadCharSlots() {
++    if (g_char_loaded || !g_romfs_reader) return;
++    g_char_loaded = true;
++    for (int n = 0; n < 100; ++n) {
++        char slug[8];
++        std::snprintf(slug, sizeof slug, "MC_%02d", n);
++        const std::vector<u8> data = g_romfs_reader(std::string("CharSlot/") + slug + "/slot.txt");
++        if (data.empty()) continue;
++        CharSlot c;
++        c.slug = slug;
++        std::istringstream in{std::string(data.begin(), data.end())};
++        for (std::string key, val; in >> key >> val;) {
++            if (key == "base") c.base = val;
++            else if (key == "cpu") c.cpu = val != "0";
++        }
++        c.base_id = DriverId(c.base);
++        if (c.base_id < 0) {
++            LOG_WARNING(Core_ARM, "character slot {}: unknown base character '{}'", slug, c.base);
++            continue;
++        }
++        LOG_INFO(Core_ARM, "character slot {}: base {} (id {}), computer racers {}", slug, c.base, c.base_id, c.cpu ? "may pick it" : "do not");
++        g_char_slots.push_back(c);
++    }
++}
++
++int CharPages() { return 1 + static_cast<int>((g_char_slots.size() + 47) / 48); }
++
++/// The slot on button `index` of the current page, or null.
++const CharSlot* CharSlotAt(int index) {
++    if (g_char_page == 0 || index < 0 || index >= 48) return nullptr;
++    const size_t k = static_cast<size_t>(g_char_page - 1) * 48 + static_cast<size_t>(index);
++    return k < g_char_slots.size() ? &g_char_slots[k] : nullptr;
++}
++
++void InstallCharSlots(u64 main_base) {
++    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++    RecompHooks::Install(main_base + 0x4bbd18, [main_base](RecompHooks::HookContext& ctx) {
++        auto& mem = ctx.system.ApplicationMemory();
++        const u64 page = ctx.x[0], ev = ctx.x[1];
++        const s32 idx = static_cast<s32>(mem.Read32(ev + 8));
++        const u32 phase = mem.Read32(ev + 0x28);
++        const s32 kind = static_cast<s32>(mem.Read32(ev + 0x2c));
++        const auto button = [&](int i) { return mem.Read64(page + 0x740 + 8 * static_cast<u64>(i)); };
++        if (log) {
++            const s32 id = idx >= 0 && idx < 0x30 && button(idx) ? static_cast<s32>(mem.Read32(button(idx) + 0x3cc)) : -2;
++            LOG_INFO(Core_ARM, "char event: page {:#x} kind {} phase {} index {} id {} (page {})", page, kind, phase, idx, id, g_char_page);
++        }
++        std::scoped_lock lk{g_char_lock};
++        LoadCharSlots();
++        if (g_char_slots.empty() || idx < 0 || idx >= 48 || kind != 0 || phase != 0) return false;
++        // a focus change: a wrap at the grid's left or right edge flips the page
++        const int prev = g_char_prev;
++        g_char_prev = idx;
++        int flip = 0;
++        if (prev >= 0 && prev / 8 == idx / 8) {
++            if (prev % 8 == 7 && idx % 8 == 0) flip = 1;
++            else if (prev % 8 == 0 && idx % 8 == 7) flip = -1;
++        }
++        if (flip == 0) {
++            const CharSlot* c = CharSlotAt(idx);
++            g_char_preview = c ? c->slug : std::string{};
++            return false;
++        }
++        if (!g_char_have_vanilla || g_char_page == 0) { // the game's own ids (its grid may hide locked characters)
++            for (int i = 0; i < 48; ++i) g_char_vanilla[i] = button(i) ? static_cast<s32>(mem.Read32(button(i) + 0x3cc)) : -1;
++            g_char_have_vanilla = true;
++        }
++        g_char_page = (g_char_page + flip + CharPages()) % CharPages();
++        // Each button gets its new character through the button's own setter main+0x43acf0(button, &id, 0, &look) (look 5 = normal,
++        // 4 = locked: the "?" icon, used for the empty cells of a slot page). The id/look pairs live on the guest stack below the
++        // handler's frame (sp lowered for the calls, put back after).
++        const u64 sp = ctx.x[31];
++        const u64 scratch = (sp - 0x200) & ~u64{0xf};
++        std::vector<GuestCall> calls;
++        for (int i = 0; i < 48; ++i) {
++            const u64 b = button(i);
++            if (!b) continue;
++            const CharSlot* c = CharSlotAt(i);
++            const bool empty = g_char_page != 0 && !c;
++            const s32 id = g_char_page == 0 ? g_char_vanilla[i] : c ? c->base_id : 0;
++            const u64 at = scratch + 8 * static_cast<u64>(i);
++            mem.Write32(at, static_cast<u32>(id));
++            mem.Write32(at + 4, empty ? 4u : 5u);
++            calls.push_back(GuestCall{main_base + 0x43acf0, {b, at, 0, at + 4, 0, 0, 0, 0}});
++        }
++        const CharSlot* c = CharSlotAt(idx);
++        g_char_preview = c ? c->slug : std::string{};
++        LOG_INFO(Core_ARM, "character screen: page {} of {}", g_char_page + 1, CharPages());
++        ctx.x[31] = scratch;
++        return CallGuest(ctx, std::move(calls), [sp](RecompHooks::HookContext& r) { r.x[31] = sp; });
++    });
++}
++
 +} // namespace
 +
 +bool Enabled() {
@@ -5615,6 +5750,7 @@ index 0000000000..5c434bbacb
 +    }
 +    // KARTRECOMP_TEST_CEREMONY_PICK=<0-3> (debug, 4.0.1): the race the Grand Prix ceremony replays, counted from the last (0 = the last race);
 +    // the game picks it at random (w22 at main 0x53b250).
++    if (KartHookTrace::BuildIs401(build_id)) InstallCharSlots(main_base);
 +    // Always (4.0.1): the chooser marks the start of the ceremony for the renderer (KartAward: the award coin's 3D draws stay 16:9 at
 +    // ultrawide until UI/cmn/ending.sarc opens).
 +    if (KartHookTrace::BuildIs401(build_id)) {
@@ -5754,13 +5890,29 @@ index 0000000000..5c434bbacb
 +    return !cand.empty() && exists(cand) ? cand : std::string{};
 +}
 +
++std::string CharSlotPath(const std::string& path, const std::function<bool(const std::string&)>& exists) {
++    if (path.compare(0, 3, "UI/") == 0 || path.compare(0, 9, "CharSlot/") == 0) return {}; // menus are shared by every character
++    std::scoped_lock lk{g_char_lock};
++    LoadCharSlots();
++    if (g_char_slots.empty()) return {};
++    const auto serve = [&](const std::string& slug) -> std::string {
++        const std::string cand = "CharSlot/" + slug + "/" + path;
++        return exists(cand) ? cand : std::string{};
++    };
++    if (!g_char_preview.empty())
++        if (std::string c = serve(g_char_preview); !c.empty()) return c;
++    for (const std::string& slug : g_char_chosen)
++        if (std::string c = serve(slug); !c.empty()) return c;
++    return {};
++}
++
 +} // namespace Core::CtgpDx
 diff --git a/src/core/arm/recomp/ctgp_dx.h b/src/core/arm/recomp/ctgp_dx.h
 new file mode 100644
-index 0000000000..3d499707f2
+index 0000000000..7125e6337a
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.h
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,95 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: CTGP Deluxe recreated for the 64-bit game builds (3.0.4, 4.0.1).
 +//
@@ -5851,6 +6003,8 @@ index 0000000000..3d499707f2
 +
 +/// While a plugin's extra track is raced, the files it brings stand for the original course's ("Course/Cnsw_34/x" ->
 +/// "Course/MT_00/x", "MapObj/A/b" -> "Course/MT_00/MapObj/A/b", its music). `exists` checks a candidate. "" = no change.
++/// More than CTGP character slots: the slot's own file for `path` while it is on the character screen or chosen (empty = none).
++std::string CharSlotPath(const std::string& path, const std::function<bool(const std::string&)>& exists);
 +std::string PluginTrackPath(const std::string& path, const std::function<bool(const std::string&)>& exists);
 +
 +} // namespace Core::CtgpDx
@@ -6791,10 +6945,10 @@ index 0000000000..5530fbab86
 +} // namespace Core::KartHookTrace
 diff --git a/src/core/arm/recomp/native_fs.cpp b/src/core/arm/recomp/native_fs.cpp
 new file mode 100644
-index 0000000000..76b2d07757
+index 0000000000..e2f5f66aec
 --- /dev/null
 +++ b/src/core/arm/recomp/native_fs.cpp
-@@ -0,0 +1,289 @@
+@@ -0,0 +1,295 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/native_fs.h"
 +#include "common/kart_shot_trigger.h"
@@ -6846,6 +7000,10 @@ index 0000000000..76b2d07757
 +            const std::string other = CtgpDx::PluginTrackPath(path, [&](const std::string& p) { return root->GetFileRelative(p) != nullptr; });
 +            if (!other.empty()) f = root->GetFileRelative(other);
 +        }
++        if (!f && !path.empty()) { // a More than CTGP character slot is on screen or chosen: its files stand for its base character's
++            const std::string other = CtgpDx::CharSlotPath(path, [&](const std::string& p) { return root->GetFileRelative(p) != nullptr; });
++            if (!other.empty()) f = root->GetFileRelative(other);
++        }
 +        if (!f) f = path.empty() ? nullptr : root->GetFileRelative(path);
 +        // KARTRECOMP_FS_LOG=<text>: log every open whose path contains <text> (e.g. "Course/CT_") and whether it was found.
 +        static const char* watch = std::getenv("KARTRECOMP_FS_LOG");
@@ -6857,6 +7015,8 @@ index 0000000000..76b2d07757
 +            return w.substr(0, w.find(','));
 +        }();
 +        if (!shot_watch.empty() && path.find(shot_watch) != std::string::npos) KartShotTrigger::g_hits.fetch_add(1);
++        static const bool char_log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr; // debug: driver files opened
++        if (char_log && (path.rfind("Driver", 0) == 0 || path.rfind("Audio/Driver", 0) == 0)) LOG_INFO(Core_ARM, "char file: {}", path);
 +        if (path == "UI/cmn/ending.sarc") KartAward::g_active.store(false, std::memory_order_relaxed); // the award coin is over
 +        if (f && path.size() > 24 && path.compare(0, 7, "Course/") == 0 && path.compare(path.size() - 17, 17, "/course_model.szs") == 0)
 +            KartStatus::CourseLoaded(path.substr(7, path.size() - 7 - 17)); // for the launcher (Discord presence)

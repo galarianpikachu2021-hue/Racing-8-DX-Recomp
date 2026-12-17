@@ -18,7 +18,7 @@ namespace {
 struct Name { const char* driver; const char* shown; };
 // The game's drivers (main 4.0.1 name table) and the names players know them by.
 constexpr Name kNames[] = {
-    {"Mario", "Mario"}, {"Luigi", "Luigi"}, {"Peach", "Peach"}, {"Daisy", "Daisy"}, {"Kinopio", "Toad"}, {"Kinopico", "Toadette"},
+    {"Mario", "Mario"}, {"Luigi", "Luigi"}, {"Yoshi", "Yoshi"}, {"Karon", "Dry Bones"}, {"Nokonoko", "Koopa Troopa"}, {"MetalPeach", "Pink Gold Peach"}, {"Peach", "Peach"}, {"Daisy", "Daisy"}, {"Kinopio", "Toad"}, {"Kinopico", "Toadette"},
     {"Koopa", "Bowser"}, {"DK", "Donkey Kong"}, {"Wario", "Wario"}, {"Waluigi", "Waluigi"}, {"Rosetta", "Rosalina"},
     {"MetalMario", "Metal Mario"}, {"PGoldPeach", "Pink Gold Peach"}, {"Jugem", "Lakitu"}, {"Jugemu", "Lakitu"}, {"Heyho", "Shy Guy"},
     {"BbMario", "Baby Mario"}, {"BbLuigi", "Baby Luigi"}, {"BbPeach", "Baby Peach"}, {"BbDaisy", "Baby Daisy"}, {"BbRosetta", "Baby Rosalina"},
@@ -201,7 +201,7 @@ bool SyncMods(const QString& chars_dir, const QString& mods_dir, const QJsonObje
             }
         }
         if (slot) {
-            QSaveFile f(QDir(target).filePath(QStringLiteral("character_slot.txt")));
+            QSaveFile f(QDir(target).filePath(QStringLiteral("romfs/CharSlot/%1/slot.txt").arg(c.slug)));
             if (!f.open(QIODevice::WriteOnly)) {
                 if (error) *error = QStringLiteral("Cannot write ") + f.fileName();
                 return false;

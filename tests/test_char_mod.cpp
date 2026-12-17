@@ -52,7 +52,7 @@ private slots:
         Kirby(tmp.path() + "/chars");
         QVERIFY(CharMod::SyncMods(tmp.path() + "/chars", tmp.path() + "/mods", {}, nullptr));
         QVERIFY(QFileInfo::exists(tmp.path() + "/mods/More character - MC_00/romfs/Driver/Yoshi.szs"));
-        QVERIFY(!QFileInfo::exists(tmp.path() + "/mods/More character - MC_00/character_slot.txt"));
+        QVERIFY(!QFileInfo::exists(tmp.path() + "/mods/More character - MC_00/romfs/CharSlot"));
     }
     void newSlotKeepsFilesApart() {
         QTemporaryDir tmp;
@@ -62,7 +62,7 @@ private slots:
         const QString m = tmp.path() + "/mods/More character - MC_00";
         QVERIFY(!QFileInfo::exists(m + "/romfs/Driver/Yoshi.szs")); // Yoshi stays Yoshi
         QVERIFY(QFileInfo::exists(m + "/romfs/CharSlot/MC_00/Driver/Yoshi.szs"));
-        QFile f(m + "/character_slot.txt");
+        QFile f(m + "/romfs/CharSlot/MC_00/slot.txt");
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(f.readAll(), QByteArray("base Yoshi\ncpu 0\n"));
     }
