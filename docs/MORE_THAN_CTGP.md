@@ -187,3 +187,13 @@ changes, no freeze; the old build froze twice). The freeze watchdog now also log
 Icons: the game names two drivers' icons differently from their files (Driver/Jugem.szs -> tc_Chara_Jugemu^l, MetalPeach -> PGoldPeach):
 `CharMod::IconDriverName` (launcher) and `CharSlot::BaseIcon` (engine) map them. The launcher's icon stamp version is now 5, so the archives are
 made again once.
+
+## Several players on one character screen (2026-12-17)
+
+The grid is one screen for every player, so the page is shared: a player still choosing who flips the page takes the others still
+choosing along (their cursor is now on the new page's cell). A player who locked in keeps what they chose whatever page is shown
+afterwards; moving the cursor again (after B) makes them choose again. Names (one text label per base character) go to one claim per
+base: the player who moved last, then the other cursors, then the choices, then the computers' slots; a player on the base's own
+character keeps the game's name for it. Menu icons follow the slots only while a slot page is shown, so page 1 always shows the
+game's own icons. Checked with 2 and 4 players (local/exp/chars/mptas.py, MP_PLAYERS / MP_MOVES): P1 Link on page 1, P2 the Link slot
+on page 2, P3 Mario after flipping back, P4 a Morton slot: each panel and each race view right.
