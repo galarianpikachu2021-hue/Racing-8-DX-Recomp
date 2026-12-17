@@ -44,6 +44,9 @@ constexpr Set kSets[] = {
     {"9a7a5a0e", "N_Capture_01", SX, true}, {"9a7a5a0e", "N_Capture_00", SY, true}, {"9a7a5a0e", "N_Capture_01", SY, true},
     {"44e1a771", "N_Capture_00", SX, true}, {"44e1a771", "N_Capture_00", SY, true},
     {"46305bab", "P_BG_00", SX, true}, // common.sarc cm_Window_00: the dialog's dimmer keeps the full width
+    // race.sarc rc_HighlightAward_00 (the award coin before the ceremony): its full-screen blur, black-out and cinematic bars keep the width
+    {"978ee6e3", "P_Blur_00", SX, true}, {"978ee6e3", "P_BlurMask_00", SX, true}, {"978ee6e3", "P_BlackOutBG_00", SX, true},
+    {"978ee6e3", "P_CinematicsPtn_Up", SX, true}, {"978ee6e3", "P_CinematicsPtn_Ud", SX, true},
 };
 // Panes moved outwards (x position times 1/s): the race HUD's corner pieces, and title/menu pieces that sit on the wide background.
 const QHash<QString, QStringList>& Spread() {
@@ -143,8 +146,9 @@ QByteArray PatchSzs(const QByteArray& szs, double s, int& changed, const QSet<QS
         // replay cameras that keep the 16:9 projection (the engine shows those frames 16:9 in the middle). Everything else in the
         // race archive (HUD, results, pause, highlight reel) is seen over the wide race camera and is squeezed.
         // Same list as KEEP_16_9 in tools/aspect/aspect_ui.py.
-        static const QSet<QString> keep{QStringLiteral("8c72b105"), QStringLiteral("10ae858e"), QStringLiteral("c16f811f"),
-                                        QStringLiteral("978ee6e3")};
+        // The award coin (rc_HighlightAward_00, 978ee6e3) is no longer kept: the award replay behind it is a wide frame now, and the
+        // unsqueezed coin came out twice as wide at 32:9. Its page (c16f811f) stays: squeezing it would squeeze the replay viewer twice.
+        static const QSet<QString> keep{QStringLiteral("8c72b105"), QStringLiteral("10ae858e"), QStringLiteral("c16f811f")};
         if (s < 1.0 && keep.contains(key)) continue;
         if (only && !only->contains(key)) continue;
         if (!member.startsWith("FLYT") || !PatchLayout(key, member, s)) continue;
@@ -202,7 +206,12 @@ bool PatchLayout(const QString& key, QByteArray& b, double s) {
     if (!kNoRootSqueeze.contains(key)) put(QStringLiteral("RootPane"), SX, s);
     if (kRootStretchY.contains(key)) put(QStringLiteral("RootPane"), SY, 1.0 / s);
     for (const Set& e : kSets) {
-        if (key == QLatin1String(e.layout)) put(QString::fromLatin1(e.pane), e.field, e.inverse ? 1.0 / s : s);
+        if (key != QLatin1String(e.layout)) continue;
+        const double v = e.inverse ? 1.0 / s : s;
+        // A mirrored pane (scale -1, e.g. the award's upper cinematic bar) keeps its sign.
+        const auto it = panes.find(QString::fromLatin1(e.pane));
+        const bool mirrored = it != panes.end() && *it + e.field + 4 <= b.size() && GetF(b, *it + e.field) < 0.0f;
+        put(QString::fromLatin1(e.pane), e.field, mirrored ? -v : v);
     }
     if (const auto it = Spread().find(key); it != Spread().end()) {
         for (const QString& pane : *it) {

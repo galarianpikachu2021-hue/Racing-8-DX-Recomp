@@ -22,7 +22,8 @@ ROOT_STRETCH_Y = {'cc5d377a', 'b291a57f'}
 # Scenes the engine draws 16:9 keep the game's own layouts: the title screen's demo race (rc_TitleSceneWait, rc_Page_TitleRace)
 # and the award replay (rc_Page_RaceReplay_Award, rc_HighlightAward), filmed by replay cameras that keep the 16:9 projection.
 # Everything else in race.sarc (HUD, results, pause, highlight reel) is seen over the wide race camera and is squeezed.
-KEEP_16_9 = {'8c72b105', '10ae858e', 'c16f811f', '978ee6e3'}
+# The award coin (rc_HighlightAward_00, 978ee6e3) is squeezed: the award replay behind it is a wide frame now.
+KEEP_16_9 = {'8c72b105', '10ae858e', 'c16f811f'}
 # Archives whose layouts are adapted for ultrawide: only the race's. Mario Kart TV (tv.sarc) plays its replays with 16:9 replay
 # cameras, so the engine draws those frames 16:9 in the middle and its HUD keeps the game's layouts.
 WIDE_ARCHIVES = {'race.sarc'}
@@ -45,6 +46,9 @@ SET = [
     ('9a7a5a0e', 'N_Capture_00', 'sy', 'inv'), ('9a7a5a0e', 'N_Capture_01', 'sy', 'inv'),
     ('46305bab', 'P_BG_00', 'sx', 'inv'),  # common.sarc cm_Window_00 (dialog): its dimmer keeps the full width
     ('44e1a771', 'N_Capture_00', 'sx', 'inv'), ('44e1a771', 'N_Capture_00', 'sy', 'inv'),
+    # race.sarc rc_HighlightAward_00 (award coin): full-screen blur, black-out and cinematic bars keep the width
+    ('978ee6e3', 'P_Blur_00', 'sx', 'inv'), ('978ee6e3', 'P_BlurMask_00', 'sx', 'inv'), ('978ee6e3', 'P_BlackOutBG_00', 'sx', 'inv'),
+    ('978ee6e3', 'P_CinematicsPtn_Up', 'sx', 'inv'), ('978ee6e3', 'P_CinematicsPtn_Ud', 'sx', 'inv'),
 ]
 # Panes moved outwards: their x position times 1/s (HUD pieces to the corners, title and menu pieces to match the wide background).
 SPREAD = {
@@ -106,8 +110,9 @@ def patch_layout(key, blyt, s):
     if key in ROOT_STRETCH_Y:
         put('RootPane', 'sy', 1 / s)
     for k, pane, field, v in SET:
-        if k == key:
-            put(pane, field, s if v == 's' else 1 / s)
+        if k == key and pane in p:
+            val = s if v == 's' else 1 / s
+            put(pane, field, -val if get(pane, field) < 0 else val)  # a mirrored pane keeps its sign
     for pane in SPREAD.get(key, []):
         if pane in p:
             put(pane, 'tx', get(pane, 'tx') / s)

@@ -18728,10 +18728,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..086199e248
+index 0000000000..10921baf4e
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,12106 @@
+@@ -0,0 +1,12167 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#ifdef _MSC_VER
 +#pragma warning(disable : 4458) // locals named like members (e.g. `bound`) are fine here
@@ -18799,6 +18799,7 @@ index 0000000000..086199e248
 +#include "common/fs/path_util.h"
 +#include "common/logging/log.h"
 +#include "common/kart_shot_trigger.h"
++#include "common/kart_award_state.h"
 +#include "core/nvn_host/shader_translate.h"
 +#include "shader_recompiler/backend/spirv/emit_spirv.h"
 +#include "video_core/memory_manager.h"
@@ -24408,7 +24409,36 @@ index 0000000000..086199e248
 +        const bool solid_fill = draw_solid_now;
 +        draw_solid_now = false;
 +        // A solid quad over (nearly) the whole target is a fade or a wipe (#61: highlights must not light up through it).
-+        const bool pillar = !UiWide() && pass_wide > 1.0001f && (post_phase || !frame_has_scene) && !draw_samples_wide && draw_textures > 0 && !solid_fill;
++        bool pillar = !UiWide() && pass_wide > 1.0001f && (post_phase || !frame_has_scene) && !draw_samples_wide && draw_textures > 0 && !solid_fill;
++        // Ultrawide UI: the Grand Prix award coin (VRAward, before the ceremony) is a 3D model drawn after the scene with the game's 16:9
++        // projection, so in a wide frame it came out twice as wide. While the coin can be on screen, draws with its shaders are pillared
++        // (16:9 in the middle; KartAward). 4.0.1 shader addresses, found with KARTRECOMP_NATIVE_DUMP_TRIGGERED; KARTRECOMP_PILLAR_SHADERS=<hex>,..
++        // replaces the list (empty = off).
++        if (!pillar && UiWide() && pass_wide > 1.0001f && post_phase && !st.program.empty() && KartAward::g_active.load(std::memory_order_relaxed)) {
++            static const std::vector<u64> pillar_shaders = [] {
++                std::vector<u64> v;
++                const char* e = std::getenv("KARTRECOMP_PILLAR_SHADERS");
++                if (!e) return std::vector<u64>{0x400be0b00ull, 0x400be1b00ull, 0x400be4f00ull, 0x400be5900ull};
++                for (const char* p = e; *p;) {
++                    char* end = nullptr;
++                    const u64 a = std::strtoull(p, &end, 16);
++                    if (end == p) break;
++                    v.push_back(a);
++                    p = *end ? end + 1 : end;
++                }
++                return v;
++            }();
++            if (std::find(pillar_shaders.begin(), pillar_shaders.end(), st.program[0]) != pillar_shaders.end()) pillar = true;
++        }
++        if (dump_frame) // which draws of a dumped frame are pillared (ultrawide checks)
++            std::fprintf(stderr, "%s\n", fmt::format("dump draw: pass {} depth {} scene {} post {} wide {:.3f} samples_wide {} tex {} solid {} pillar {} vp {}x{}",
++                     pass_index, st.depth != nullptr, frame_has_scene, post_phase, pass_wide, draw_samples_wide, draw_textures, solid_fill,
++                     pillar, st.viewport[2], st.viewport[3]).c_str());
++        if (dump_frame && pass_index >= 30) {
++            std::string sh;
++            for (const u64 a : st.program) sh += fmt::format(" {:x}", a);
++            std::fprintf(stderr, "dump draw shaders: pass %u%s\n", static_cast<unsigned>(pass_index), sh.c_str());
++        }
 +        draw_samples_wide = false;
 +        draw_textures = 0;
 +        const float vx = pillar ? vs : vs * pass_wide;
@@ -29413,6 +29443,24 @@ index 0000000000..086199e248
 +                for (const auto& [fs, n] : used) t += fmt::format(" {:x}:{}", fs, n);
 +                KartRe::Log("fs-frame {}{}", frames, t);
 +            }
++            // KARTRECOMP_NATIVE_DUMP_TRIGGERED=<frames>: dump the frame <frames> after the KARTRECOMP_NATIVE_SHOTS_AFTER trigger
++            // (with KARTRECOMP_NATIVE_SHOTS_AFTER_HIT=n: the n-th opening), e.g. one frame of the ceremony coin.
++            {
++                static const long long trig_at = [] {
++                    const char* v = std::getenv("KARTRECOMP_NATIVE_DUMP_TRIGGERED");
++                    return v ? std::strtoll(v, nullptr, 10) : -1ll;
++                }();
++                static const u32 trig_hit = [] {
++                    const char* v = std::getenv("KARTRECOMP_NATIVE_SHOTS_AFTER_HIT");
++                    return v ? static_cast<u32>(std::strtoul(v, nullptr, 10)) : 1u;
++                }();
++                static u64 trig_frame = ~0ull;
++                if (trig_at >= 0) {
++                    const u32 hits = KartShotTrigger::g_hits.load(std::memory_order_relaxed);
++                    if (trig_frame == ~0ull && hits >= trig_hit) trig_frame = frames;
++                    if (trig_frame != ~0ull && frames == trig_frame + static_cast<u64>(trig_at)) dump_frame = true;
++                }
++            }
 +            if (dump_frame) {
 +                ++dumps_done;
 +                dump_dir_name = fmt::format("{:06}", frames);
@@ -29747,9 +29795,16 @@ index 0000000000..086199e248
 +        static u64 shots_after_from = ~0ull;
 +        if (shots_after[0]) {
 +            const u32 hits = KartShotTrigger::g_hits.load(std::memory_order_relaxed);
++            // KARTRECOMP_NATIVE_SHOTS_AFTER_HIT=n: only the n-th opening of the file starts shots (e.g. the 5th course load = the ceremony)
++            static const u32 only_hit = [] {
++                const char* v = std::getenv("KARTRECOMP_NATIVE_SHOTS_AFTER_HIT");
++                return v ? static_cast<u32>(std::strtoul(v, nullptr, 10)) : 0u;
++            }();
 +            if (hits != shots_after_seen) {
++                const u32 before = shots_after_seen;
 +                shots_after_seen = hits;
-+                if (shots_after_from == ~0ull || frames > shots_after_from + shots_after[0]) shots_after_from = frames;
++                if (only_hit && !(before < only_hit && hits >= only_hit)) { // a load opens the file several times at once
++                } else if (shots_after_from == ~0ull || frames > shots_after_from + shots_after[0]) shots_after_from = frames;
 +            }
 +        }
 +        const bool after_shot = shots_after[0] && shots_after_from != ~0ull && frames >= shots_after_from &&
@@ -29769,7 +29824,13 @@ index 0000000000..086199e248
 +        } else if (!dump_frame && frames >= shots_range[0] && frames <= shots_range[1] && (frames - shots_range[0]) % shots_range[2] == 0) {
 +            if (Image* w = GetImage(frame.present, false)) {
 +                dump_dir_name = "shots";
-+                ReadbackImage(w, fmt::format("shot_{:06}", frames), 480, 270);
++                // 480x270 unless KARTRECOMP_NATIVE_SHOT_MAX=WxH is set (wide frames need the largest frame's size, or they are squashed)
++                static const std::pair<u32, u32> range_max = [] {
++                    u32 sw = 480, sh = 270;
++                    if (const char* v = std::getenv("KARTRECOMP_NATIVE_SHOT_MAX")) std::sscanf(v, "%ux%u", &sw, &sh);
++                    return std::pair<u32, u32>{sw, sh};
++                }();
++                ReadbackImage(w, fmt::format("shot_{:06}", frames), range_max.first, range_max.second);
 +            }
 +        }
 +        if (dump_frame) {

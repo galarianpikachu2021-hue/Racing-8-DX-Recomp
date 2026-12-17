@@ -779,6 +779,21 @@ index 0657a78e32..1d59d89169 100644
  private:
      size_t backing_size{};
      size_t virtual_size{};
+diff --git a/src/common/kart_award_state.h b/src/common/kart_award_state.h
+new file mode 100644
+index 0000000000..9d59600fe7
+--- /dev/null
++++ b/src/common/kart_award_state.h
+@@ -0,0 +1,9 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart-recomp: whether the Grand Prix award coin can be on screen (it spins before the ceremony). Set when the game picks the race the
++// ceremony replays (main 0x53b250, ctgp_dx.cpp), cleared when UI/cmn/ending.sarc opens (native_fs.cpp, the trophy screen). The renderer uses it to keep the
++// coin's 3D draws 16:9 in an ultrawide frame (their camera has the game's 16:9 projection).
++#pragma once
++#include <atomic>
++namespace KartAward {
++inline std::atomic<bool> g_active{false};
++} // namespace KartAward
 diff --git a/src/common/kart_code_patches.h b/src/common/kart_code_patches.h
 new file mode 100644
 index 0000000000..7d4a017150
@@ -3580,11 +3595,12 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..24682e63f2
+index 0000000000..5c434bbacb
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,2151 @@
+@@ -0,0 +1,2156 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
++#include "common/kart_award_state.h"
 +#include "core/arm/recomp/ctgp_dx.h"
 +
 +#include <array>
@@ -5599,10 +5615,14 @@ index 0000000000..24682e63f2
 +    }
 +    // KARTRECOMP_TEST_CEREMONY_PICK=<0-3> (debug, 4.0.1): the race the Grand Prix ceremony replays, counted from the last (0 = the last race);
 +    // the game picks it at random (w22 at main 0x53b250).
-+    if (const char* pick = std::getenv("KARTRECOMP_TEST_CEREMONY_PICK"); pick && *pick && KartHookTrace::BuildIs401(build_id)) {
-+        const u64 v = std::strtoull(pick, nullptr, 10);
++    // Always (4.0.1): the chooser marks the start of the ceremony for the renderer (KartAward: the award coin's 3D draws stay 16:9 at
++    // ultrawide until UI/cmn/ending.sarc opens).
++    if (KartHookTrace::BuildIs401(build_id)) {
++        const char* pick = std::getenv("KARTRECOMP_TEST_CEREMONY_PICK");
++        const long long v = pick && *pick ? static_cast<long long>(std::strtoull(pick, nullptr, 10)) : -1;
 +        RecompHooks::Install(main_base + 0x53b250, [v](RecompHooks::HookContext& ctx) {
-+            ctx.x[22] = v;
++            KartAward::g_active.store(true, std::memory_order_relaxed);
++            if (v >= 0) ctx.x[22] = static_cast<u64>(v);
 +            return false;
 +        });
 +    }
@@ -6771,13 +6791,14 @@ index 0000000000..5530fbab86
 +} // namespace Core::KartHookTrace
 diff --git a/src/core/arm/recomp/native_fs.cpp b/src/core/arm/recomp/native_fs.cpp
 new file mode 100644
-index 0000000000..8e84d6a7aa
+index 0000000000..76b2d07757
 --- /dev/null
 +++ b/src/core/arm/recomp/native_fs.cpp
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,289 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/native_fs.h"
 +#include "common/kart_shot_trigger.h"
++#include "common/kart_award_state.h"
 +
 +#include <cstdlib>
 +#include <map>
@@ -6836,6 +6857,7 @@ index 0000000000..8e84d6a7aa
 +            return w.substr(0, w.find(','));
 +        }();
 +        if (!shot_watch.empty() && path.find(shot_watch) != std::string::npos) KartShotTrigger::g_hits.fetch_add(1);
++        if (path == "UI/cmn/ending.sarc") KartAward::g_active.store(false, std::memory_order_relaxed); // the award coin is over
 +        if (f && path.size() > 24 && path.compare(0, 7, "Course/") == 0 && path.compare(path.size() - 17, 17, "/course_model.szs") == 0)
 +            KartStatus::CourseLoaded(path.substr(7, path.size() - 7 - 17)); // for the launcher (Discord presence)
 +        if (!f) return -1;
