@@ -44,7 +44,23 @@ up in the launcher). At each launch `CharMod::SyncMods` makes `mods/<title id>/M
 - **New slot:** every file under `romfs/CharSlot/MC_<nn>/<path>` (the base character is untouched) plus `romfs/CharSlot/MC_<nn>/slot.txt`
   (`base <driver>`, `cpu 0|1`), read by the engine through the game's file layer.
 
-In game (in progress): the character screen scrolls sideways past its last column to the extra slots, its look unchanged.
+In game: the character screen scrolls sideways past its last column to pages of extra slots (empty cells show the locked "?"), its look
+unchanged. A slot races with its own files (model, textures, sounds) in place of its base's.
+
+Names and icons work for any standard character mod, read from its own files (nothing per character):
+
+- **Names** (`CharMod::NameLabels` / `WriteNamesMod`, mod `More char names`): every label of the game's Common.msbt whose text the mod
+  changes (e.g. 1004 "Yoshi" and the colour names 1037-1044) is added as a new label `MC_<nn>_<label>` in every language (the mod's
+  own language file, else its English one). While the slot is under the cursor or chosen, the engine points the base's labels at these
+  texts in the loaded message archive (`CtgpDx::NoteMessageArchive`); otherwise the base keeps its own.
+- **Icons** (`CharMod::MakeSlotIcons`, mod `!More Char icons`): every icon of the base that the mod changes, in menu.sarc
+  (`mn_L_CharaIcon_00`: grid and colour styles) and common.sarc (`cm_L_CharaIcon_00`: race map, results), is copied as
+  `tc_<kind>Chara_MC_<nn>[style]^l` with the mod's picture; the names made are listed in `romfs/CharSlot/MC_<nn>/icons_<menu|common>.txt`.
+  The engine adds them to the game's texture lists when the character screen opens and lets the base's icons show the slot's pictures
+  while it is on screen (styles) or chosen (race). A mod without its own icon shows the base character's icon.
+
+Limits: the race icons follow one chosen slot (single player); the "!" new-character badges still show on slot pages; the CPU switch
+is saved but not yet enforced in races.
 
 ## Track mods (extra track or replace)
 
