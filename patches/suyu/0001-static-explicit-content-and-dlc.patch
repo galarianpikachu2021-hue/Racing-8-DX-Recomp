@@ -18728,10 +18728,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..10921baf4e
+index 0000000000..7c1df4766e
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,12167 @@
+@@ -0,0 +1,12193 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#ifdef _MSC_VER
 +#pragma warning(disable : 4458) // locals named like members (e.g. `bound`) are fine here
@@ -24430,10 +24430,27 @@ index 0000000000..10921baf4e
 +            }();
 +            if (std::find(pillar_shaders.begin(), pillar_shaders.end(), st.program[0]) != pillar_shaders.end()) pillar = true;
 +        }
++        // Ultrawide UI: the quit confirmation (common.sarc cm_Page_Dialog) holds cm_Window_00 as a part, and a part's own root scale is
++        // ignored, so the generated squeeze never reaches it and it came out twice as wide over a race. Its buttons' texture (48x116,
++        // format 73, used by nothing else seen in a race frame) marks the pass that draws it; the next frame pillars that pass's
++        // textured draws (16:9 in the middle; full-screen solid fills keep the width). One frame late when the dialog opens.
++        if (UiWide() && pass_wide > 1.0001f && post_phase) {
++            if (draw_tex_handle) {
++                const Core::NvnHost::TextureDesc t = Core::NvnHost::LookupTextureId(static_cast<u32>(draw_tex_handle & 0xFFFFF));
++                if (t.width == 48 && t.height == 116 && t.format == 73) dialog_pass_now = static_cast<int>(pass_index);
++            }
++            if (!pillar && static_cast<int>(pass_index) == dialog_pass_prev && draw_textures > 0 && !solid_fill && !draw_samples_wide) pillar = true;
++        }
 +        if (dump_frame) // which draws of a dumped frame are pillared (ultrawide checks)
 +            std::fprintf(stderr, "%s\n", fmt::format("dump draw: pass {} depth {} scene {} post {} wide {:.3f} samples_wide {} tex {} solid {} pillar {} vp {}x{}",
 +                     pass_index, st.depth != nullptr, frame_has_scene, post_phase, pass_wide, draw_samples_wide, draw_textures, solid_fill,
 +                     pillar, st.viewport[2], st.viewport[3]).c_str());
++        if (dump_frame && draw_tex_handle) {
++            const Core::NvnHost::TextureDesc t = Core::NvnHost::LookupTextureId(static_cast<u32>(draw_tex_handle & 0xFFFFF));
++            std::fprintf(stderr, "dump draw tex: pass %u handle %llx %ux%u fmt %u pool %llx off %llx\n", static_cast<unsigned>(pass_index),
++                         static_cast<unsigned long long>(draw_tex_handle), t.width, t.height, t.format, static_cast<unsigned long long>(t.pool),
++                         static_cast<unsigned long long>(t.offset));
++        }
 +        if (dump_frame && pass_index >= 30) {
 +            std::string sh;
 +            for (const u64 a : st.program) sh += fmt::format(" {:x}", a);
@@ -24441,6 +24458,7 @@ index 0000000000..10921baf4e
 +        }
 +        draw_samples_wide = false;
 +        draw_textures = 0;
++        draw_tex_handle = 0;
 +        const float vx = pillar ? vs : vs * pass_wide;
 +        const float pillar_x = pillar ? static_cast<float>(std::max(1u, pass_guest_width >> pass_color_level)) * vs * (pass_wide - 1.0f) * 0.5f : 0.0f;
 +        VkViewport vp{static_cast<float>(st.viewport[0]) * vx + pillar_x,
@@ -24738,7 +24756,7 @@ index 0000000000..10921baf4e
 +                draw_samples_wide |= wide_before;
 +                return fresh;
 +            }
-+            ++draw_textures;
++            if (draw_textures++ == 0) draw_tex_handle = handle;
 +            if (e.source) draw_needs_flush |= NoteSampled(e.source);
 +            last_resolve_scaled = e.scaled;
 +            last_resolve_scale = e.scale;
@@ -24748,7 +24766,9 @@ index 0000000000..10921baf4e
 +        const u64 dummies = textures_dummy;
 +        const bool deferred_before = hit_deferred, wide_before = draw_samples_wide;
 +        hit_deferred = draw_samples_wide = false;
++        const int tex_before = draw_textures;
 +        const VkDescriptorImageInfo info = ResolveTextureSlow(st, nvn_stage, td, element);
++        if (tex_before == 0) draw_tex_handle = handle;
 +        // Stand-ins and textures still to come are asked for again. (The generation is read after: resolving may make an image.)
 +        if (textures_dummy == dummies && !hit_deferred)
 +            e = {handle, resolve_gen, kind, info, last_resolve_scaled, draw_samples_wide, last_resolve_scale, last_resolve_source};
@@ -24783,6 +24803,7 @@ index 0000000000..10921baf4e
 +        }
 +        if (td.cbuf_index == 2 && slot < 32 && native_type != VK_IMAGE_VIEW_TYPE_MAX_ENUM) {
 +            const u64 handle = st.textures[nvn_stage][slot];
++            if (handle != 0 && draw_tex_handle == 0) draw_tex_handle = handle;
 +            if (handle != 0) {
 +                const TextureDesc t = Core::NvnHost::LookupTextureId(static_cast<u32>(handle & 0xFFFFF));
 +                Image* img = GetImage(t, false);
@@ -29383,6 +29404,8 @@ index 0000000000..10921baf4e
 +                return v ? std::max<u64>(1, std::strtoull(v, nullptr, 10)) : 0;
 +            }();
 +            dump_frame = false;
++            dialog_pass_prev = dialog_pass_now;
++            dialog_pass_now = -1;
 +            dumps.clear();
 +            raw_dump_count = 0;
 +            pass_index = 0;
@@ -30434,6 +30457,9 @@ index 0000000000..10921baf4e
 +    float cur_wide = 1.0f;          ///< this frame's factor: wide_x in a race, 1 in menus
 +    int wide_race_frames = 0;       ///< frames left in which the picture counts as a race (see BeginFrameScale)
 +    int draw_textures = 0;          ///< textures the draw being set up reads
++    u64 draw_tex_handle = 0;        ///< its first texture's handle (dumps; the quit dialog at ultrawide)
++    int dialog_pass_now = -1;       ///< the pass drawing the quit dialog this frame (ultrawide), -1 none
++    int dialog_pass_prev = -1;      ///< ... last frame: its textured draws are pillared
 +    bool draw_samples_wide = false; ///< the draw being set up reads a wide image
 +    float pass_wide = 1.0f;       ///< the current pass's target: its extra horizontal factor
 +    u32 pass_guest_width = 0;
