@@ -79,7 +79,6 @@ private:
     double wantedUiAspect() const;
     void importCtgp();
     void updateCtgpData();
-    bool resolveCtgpConflict(bool ctgp_wanted, bool other_wanted);
     void runImport(const std::function<bool(QString*, const std::function<bool(int, int, const QString&)>&)>& job);
     void launch();
     void packageAppImage();

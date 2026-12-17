@@ -11,6 +11,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QProgressBar>
+#include <QSettings>
 #include <QPushButton>
 #include <QShowEvent>
 #include <QVBoxLayout>
@@ -73,6 +74,7 @@ StoragePage::StoragePage(QWidget* parent) : QWidget(parent), layout(DataLayout::
     status = new QLabel;
     status->setWordWrap(true);
     top->addWidget(status);
+    buildSaveBox(top);
     buildImportBox(top);
     top->addStretch();
 
@@ -106,6 +108,109 @@ void StoragePage::showEvent(QShowEvent* e) {
 void StoragePage::setLocked(bool l) {
     locked = l;
     refreshButtons();
+    refreshSaveBox();
+}
+
+// The save folder on its own (GitHub #75): saves are small and often kept in a synced folder (OneDrive, Syncthing, ...) while the
+// rest stays on a game drive. The engine gets it as KARTRECOMP_SAVE_DIR (GamePackage::launchEnvironment); moving the main storage
+// leaves a chosen save folder where it is.
+namespace {
+QString DefaultSaves(const DataLayout& l) { return QDir(l.dataRoot).filePath(QStringLiteral("saves")); }
+QString CurrentSaves(const DataLayout& l) {
+    const QString custom = QSettings().value(QStringLiteral("save_dir")).toString();
+    return custom.isEmpty() ? DefaultSaves(l) : custom;
+}
+/// Copies every file of `from` into `to` (folders kept); false and the reason when one cannot be copied. Existing files are replaced.
+bool CopyTree(const QString& from, const QString& to, QString* error) {
+    const QDir src(from);
+    if (!src.exists()) return true;
+    if (!QDir().mkpath(to)) {
+        *error = QObject::tr("Could not create %1").arg(QDir::toNativeSeparators(to));
+        return false;
+    }
+    for (const QFileInfo& e : src.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden)) {
+        const QString dst = QDir(to).filePath(e.fileName());
+        if (e.isDir()) {
+            if (!CopyTree(e.filePath(), dst, error)) return false;
+        } else {
+            QFile::remove(dst);
+            if (!QFile::copy(e.filePath(), dst)) {
+                *error = QObject::tr("Could not copy %1 to %2").arg(QDir::toNativeSeparators(e.filePath()), QDir::toNativeSeparators(dst));
+                return false;
+            }
+        }
+    }
+    return true;
+}
+} // namespace
+
+void StoragePage::buildSaveBox(QVBoxLayout* top) {
+    auto* box = new QGroupBox(tr("Save folder"));
+    auto* v = new QVBoxLayout(box);
+    auto* intro = new QLabel(tr("Your game save can be kept in a folder of its own, for example a cloud-synced folder for backups, while the rest "
+                                "of the game stays where it is."));
+    intro->setWordWrap(true);
+    v->addWidget(intro);
+    save_where = new QLabel;
+    save_where->setWordWrap(true);
+    save_where->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    v->addWidget(save_where);
+    auto* row = new QHBoxLayout;
+    save_choose = new QPushButton(tr("Choose save folder..."));
+    save_reset = new QPushButton(tr("Reset to default"));
+    row->addWidget(save_choose);
+    row->addWidget(save_reset);
+    row->addStretch();
+    v->addLayout(row);
+    top->addWidget(box);
+    connect(save_choose, &QPushButton::clicked, this, [this] {
+        const QString dir = QFileDialog::getExistingDirectory(this, tr("Where should your save be kept?"), CurrentSaves(layout));
+        if (!dir.isEmpty()) changeSaveFolder(QDir::cleanPath(dir));
+    });
+    connect(save_reset, &QPushButton::clicked, this, [this] { changeSaveFolder(QString()); });
+    refreshSaveBox();
+}
+
+void StoragePage::refreshSaveBox() {
+    if (!save_where) return;
+    const bool custom = !QSettings().value(QStringLiteral("save_dir")).toString().isEmpty();
+    save_where->setText(custom ? tr("Saves are in: %1").arg(QDir::toNativeSeparators(CurrentSaves(layout)))
+                               : tr("Saves are in: %1 (default)").arg(QDir::toNativeSeparators(CurrentSaves(layout))));
+    save_choose->setEnabled(!locked && !moving);
+    save_reset->setEnabled(!locked && !moving && custom);
+}
+
+void StoragePage::changeSaveFolder(const QString& to) {
+    const QString from = CurrentSaves(layout);
+    const QString dest = to.isEmpty() ? DefaultSaves(layout) : to;
+    if (QDir::cleanPath(from) == QDir::cleanPath(dest)) {
+        QSettings().setValue(QStringLiteral("save_dir"), to);
+        refreshSaveBox();
+        return;
+    }
+    if (locked) return;
+    QMessageBox ask(QMessageBox::Question, tr("Save folder"),
+                    tr("Keep your save in %1?").arg(QDir::toNativeSeparators(dest)), QMessageBox::Cancel, this);
+    auto* move_btn = ask.addButton(tr("Move my save there"), QMessageBox::AcceptRole);
+    auto* use_btn = ask.addButton(tr("Use it without moving"), QMessageBox::ActionRole);
+    use_btn->setToolTip(tr("Your save stays where it is. The game uses what is in the new folder (an empty folder starts a new save)."));
+    ask.exec();
+    if (ask.clickedButton() != move_btn && ask.clickedButton() != use_btn) return;
+    if (ask.clickedButton() == move_btn) {
+        if (QFileInfo::exists(QDir(dest).filePath(QStringLiteral("userdata.dat"))) &&
+            QMessageBox::question(this, tr("Save folder"), tr("%1 already holds a save. Replace it with yours?").arg(QDir::toNativeSeparators(dest))) !=
+                QMessageBox::Yes)
+            return;
+        QString error;
+        if (!CopyTree(from, dest, &error)) {
+            QMessageBox::warning(this, tr("Save folder"), tr("Nothing was changed: %1").arg(error));
+            return;
+        }
+        // Copied in full: only now is the old copy removed (a save folder inside the data root is the game's own).
+        QDir(from).removeRecursively();
+    }
+    QSettings().setValue(QStringLiteral("save_dir"), to);
+    refreshSaveBox();
 }
 
 void StoragePage::refreshDrives() {

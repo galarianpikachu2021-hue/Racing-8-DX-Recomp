@@ -3,6 +3,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QSettings>
 #include <QFile>
 #include <QFileInfo>
 
@@ -31,8 +32,12 @@ QString GamePackage::modsRoot() const { return root_dir; }
 QString GamePackage::miisDir() const {
     return installed ? QDir(root_dir).filePath(QStringLiteral("miis")) : QDir(root_dir).filePath(QStringLiteral("user/miis"));
 }
-QString GamePackage::savesDir() const {
+QString GamePackage::defaultSavesDir() const {
     return installed ? QDir(root_dir).filePath(QStringLiteral("saves")) : QDir(root_dir).filePath(QStringLiteral("user/saves"));
+}
+QString GamePackage::savesDir() const {
+    const QString custom = QSettings().value(QStringLiteral("save_dir")).toString(); // Storage tab: a save folder of the user's own
+    return custom.isEmpty() ? defaultSavesDir() : custom;
 }
 QString GamePackage::nandMiiDatabase() const {
     return QDir(root_dir).filePath(installed ? QStringLiteral("system/nand/system/save/8000000000000030/MiiDatabase.dat")
@@ -140,6 +145,8 @@ bool GamePackage::hasFirmware() const {
 
 QProcessEnvironment GamePackage::launchEnvironment() const {
     auto env = QProcessEnvironment::systemEnvironment();
+    if (const QString custom = QSettings().value(QStringLiteral("save_dir")).toString(); !custom.isEmpty())
+        env.insert(QStringLiteral("KARTRECOMP_SAVE_DIR"), custom);
     if (installed) {
         // The engine finds its XDG folders from the app name. launch.env (VAR=value lines, '#' comments) holds the launcher's runtime settings.
         env.insert(QStringLiteral("KARTRECOMP_APP_NAME"), QStringLiteral("kartrecomp"));

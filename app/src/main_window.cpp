@@ -1017,8 +1017,12 @@ void MainWindow::launch() {
         QMessageBox::warning(this, tr("Settings"), tr("Could not write %1").arg(package.configFile()));
         return;
     }
-    // Without the launcher nobody can answer: the mods stay as they were set in the launcher.
-    if (!headless && !resolveCtgpConflict(false, false)) return;
+    // More than CTGP's cups (custom tracks) are built on CTGP DX's cup screen: with the plugin on, CTGP DX is on too.
+    if (moreCtgpEnabled() && ModAddon::CtgpState(package.root()) == ModAddon::State::Disabled) {
+        QString error;
+        if (ModAddon::SetCtgpEnabled(package.root(), true, &error)) appendLog(tr("CTGP DX turned on: More than CTGP's cups need it\n"));
+        refreshMods();
+    }
     // Menu archives from mods are made for one update (nearly always 3.0.x); on 4.0.1 the game stalled on them at its first loading
     // screen. They are merged onto the installed update's own archives (the "!Merged menus" mod), like the texts below. Merged mod texts
     // are made from the game's own texts, which differ between updates (3.0.4 / 4.0.1): texts merged for another update stall the game at
@@ -1584,13 +1588,8 @@ QWidget* MainWindow::buildModsTab() {
         const bool want = item->checkState() == Qt::Checked;
         QString error;
         bool ok = true;
-        // CTGP's extra cups only run with every other mod off (modded drivers, karts and tracks crash races beside them):
-        // turning one side on turns the other side off, after asking.
-        if (want && !resolveCtgpConflict(row == 0, row != 0)) {
-            const QSignalBlocker block(mods_list);
-            item->setCheckState(Qt::Unchecked);
-            return;
-        }
+        // 2026-12-17: CTGP DX and other mods are no longer exclusive (menus are merged per member, drivers load natively; races
+        // checked with CTGP DX, character slots and other mods on together).
         if (row == 0) {
             if (ModAddon::CtgpState(package.root()) != ModAddon::State::NotImported) ok = ModAddon::SetCtgpEnabled(package.root(), want, &error);
         } else if (row - 1 < mod_entries.size() && mod_entries[row - 1].enabled != want) {
@@ -1675,7 +1674,9 @@ QWidget* MainWindow::buildModsTab() {
         mod_progress->hide();
         if (!ok || !error.isEmpty()) QMessageBox::warning(this, tr("Import"), error.isEmpty() ? tr("Nothing was imported.") : error);
         refreshMods();
-        syncTextMerge();
+        // Only after a job that worked: a merge that failed (no built game yet) would fail again at once, and its message box
+        // came back each time it was closed (GitHub #73).
+        if (ok) syncTextMerge();
         if (start_after_merge && !headless && !importing) { // Play was pressed while the mods were being prepared
             start_after_merge = false;
             if (ok) QTimer::singleShot(0, this, [this] { launch(); });
@@ -1930,6 +1931,9 @@ QString MenuBaseline() {
 void MainWindow::syncTextMerge() {
     const QString root = package.root();
     if (importing || root.isEmpty()) return;
+    // The merges read the game's own files through the built game: before Setup has built it there is nothing to merge with; the
+    // next change (or Play) after the build does it.
+    if (!IsBuilt(DataLayout::Default(), BuilderPaths::Detect().engineVersion)) return;
     const bool text = ModAddon::NeedsTextMerge(root), menus = ModAddon::NeedsMenuMerge(root);
     const double aspect = wantedUiAspect();
     if (!text && !menus) {
@@ -1981,37 +1985,6 @@ double MainWindow::wantedUiAspect() const {
     case 4: return 16.0 / 10.0;
     default: return 0.0;
     }
-}
-
-// CTGP DX's cups and other mods exclude each other. Returns false when the user keeps things as they were / cancels.
-// `ctgp_wanted` = the user just ticked CTGP, `other_wanted` = another mod was just ticked; both false = the game is about to start.
-bool MainWindow::resolveCtgpConflict(bool ctgp_wanted, bool other_wanted) {
-    const QString root = package.root();
-    if (ModAddon::CtgpState(root) == ModAddon::State::NotImported) return true;
-    const bool ctgp_on = ctgp_wanted || ModAddon::CtgpState(root) == ModAddon::State::Enabled;
-    QStringList others;
-    for (const auto& m : ModAddon::ListMods(root)) {
-        // The high-resolution models only replace character and kart models: nothing CTGP's cups rely on.
-        // Plugins and the folders they make (More than CTGP's tracks, names, icons) are built for CTGP: never turned off here.
-        if (m.enabled && !IsHiResMod(m.name) && !Plugin::IsPluginMade(m.path)) others << m.name;
-    }
-    if (!ctgp_on || (others.isEmpty() && !other_wanted)) return true;
-    if (ctgp_wanted) {
-        const auto answer = QMessageBox::question(this, tr("CTGP DX"),
-            tr("CTGP DX's cups only work with every other mod turned off.\n\nTurn off these mods?\n\n%1").arg(others.join(QLatin1Char('\n'))));
-        if (answer != QMessageBox::Yes) return false;
-        for (const auto& name : others) ModAddon::SetModEnabled(root, name, false, nullptr);
-        refreshMods();
-        syncTextMerge();
-        return true;
-    }
-    const auto answer = QMessageBox::question(this, tr("CTGP DX"),
-        tr("CTGP DX's cups only work with every other mod turned off.\n\nTurn CTGP DX off and keep your other mods?"));
-    if (answer != QMessageBox::Yes) return false;
-    ModAddon::SetCtgpEnabled(root, false, nullptr);
-    refreshMods();
-    syncTextMerge();
-    return true;
 }
 
 void MainWindow::updateCtgpData() {

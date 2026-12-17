@@ -12035,10 +12035,10 @@ index 721934ebf1..c61d594de3 100644
      if (layered == nullptr && layered_ext == nullptr) {
          return;
 diff --git a/src/core/file_sys/savedata_factory.cpp b/src/core/file_sys/savedata_factory.cpp
-index ca7324ad7f..4a088ea1a7 100644
+index ca7324ad7f..2e978aaeef 100644
 --- a/src/core/file_sys/savedata_factory.cpp
 +++ b/src/core/file_sys/savedata_factory.cpp
-@@ -9,9 +9,16 @@
+@@ -9,9 +9,17 @@
  #include "common/logging.h"
  #include "common/uuid.h"
  #include "core/core.h"
@@ -12050,12 +12050,13 @@ index ca7324ad7f..4a088ea1a7 100644
 +#include <filesystem>
 +#include <system_error>
 +#include "common/fs/fs.h"
++#include "common/fs/fs_util.h"
 +#include "common/fs/path_util.h"
 +
  namespace FileSys {
  
  namespace {
-@@ -65,9 +72,59 @@ SaveDataFactory::SaveDataFactory(Core::System& system_, ProgramId program_id_,
+@@ -65,9 +73,62 @@ SaveDataFactory::SaveDataFactory(Core::System& system_, ProgramId program_id_,
  
  SaveDataFactory::~SaveDataFactory() = default;
  
@@ -12073,7 +12074,10 @@ index ca7324ad7f..4a088ea1a7 100644
 +    }
 +    namespace fs = std::filesystem;
 +    std::error_code ec;
-+    const fs::path root = Common::FS::GetSuyuPath(Common::FS::SuyuPath::SuyuDir) / "saves";
++    // KARTRECOMP_SAVE_DIR: a save folder of the user's own choice (launcher Storage tab, e.g. a cloud-synced folder); else <data>/saves.
++    static const char* custom = std::getenv("KARTRECOMP_SAVE_DIR");
++    const fs::path root = custom && *custom ? fs::path(Common::FS::ToU8String(custom))
++                                            : Common::FS::GetSuyuPath(Common::FS::SuyuPath::SuyuDir) / "saves";
 +    fs::create_directories(root, ec);
 +    // The console's first profile owns saves/ itself; any other profile gets saves/user-<id>.
 +    const std::string id = fmt::format("{:016X}{:016X}", user_id[1], user_id[0]);
@@ -12115,7 +12119,7 @@ index ca7324ad7f..4a088ea1a7 100644
  
      return dir->CreateDirectoryRelative(save_directory);
  }
-@@ -77,6 +134,9 @@ VirtualDir SaveDataFactory::Open(SaveDataSpaceId space, const SaveDataAttribute&
+@@ -77,6 +138,9 @@ VirtualDir SaveDataFactory::Open(SaveDataSpaceId space, const SaveDataAttribute&
      const auto save_directory = GetFullPath(program_id, dir, space, meta.type, meta.program_id,
                                              meta.user_id, meta.system_save_data_id);
  
@@ -12125,7 +12129,7 @@ index ca7324ad7f..4a088ea1a7 100644
      auto out = dir->GetDirectoryRelative(save_directory);
  
      if (out == nullptr && (ShouldSaveDataBeAutomaticallyCreated(space, meta) && auto_create)) {
-@@ -160,7 +220,10 @@ SaveDataSize SaveDataFactory::ReadSaveDataSize(SaveDataType type, u64 title_id,
+@@ -160,7 +224,10 @@ SaveDataSize SaveDataFactory::ReadSaveDataSize(SaveDataType type, u64 title_id,
                                                 u128 user_id) const {
      const auto path =
          GetFullPath(program_id, dir, SaveDataSpaceId::User, type, title_id, user_id, 0);
@@ -12137,7 +12141,7 @@ index ca7324ad7f..4a088ea1a7 100644
  
      const auto size_file = relative_dir->GetFile(GetSaveDataSizeFileName());
      if (size_file == nullptr || size_file->GetSize() < sizeof(SaveDataSize)) {
-@@ -179,7 +242,10 @@ void SaveDataFactory::WriteSaveDataSize(SaveDataType type, u64 title_id, u128 us
+@@ -179,7 +246,10 @@ void SaveDataFactory::WriteSaveDataSize(SaveDataType type, u64 title_id, u128 us
                                          SaveDataSize new_value) const {
      const auto path =
          GetFullPath(program_id, dir, SaveDataSpaceId::User, type, title_id, user_id, 0);

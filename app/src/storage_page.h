@@ -49,6 +49,9 @@ private:
 
     // Bringing in files from another emulator (Eden, yuzu, ...): copies only.
     void buildImportBox(QVBoxLayout* top);
+    void buildSaveBox(QVBoxLayout* top);
+    void changeSaveFolder(const QString& to); ///< "" = back to the default <data root>/saves
+    void refreshSaveBox();
     void scanSource();
     void chooseSourceFolder();
     void runImport();
@@ -68,6 +71,8 @@ private:
     class QCheckBox *import_keys = nullptr, *import_firmware = nullptr, *import_mods = nullptr, *import_save = nullptr, *import_game = nullptr;
     QPushButton *import_browse = nullptr, *import_button = nullptr, *import_cancel = nullptr;
     QLabel* import_status = nullptr;
+    QLabel* save_where = nullptr;
+    QPushButton *save_choose = nullptr, *save_reset = nullptr;
     QProgressBar* import_bar = nullptr;
     EmuImport::Found found;
     EmuImport::GameFiles games;

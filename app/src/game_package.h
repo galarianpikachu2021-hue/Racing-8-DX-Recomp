@@ -40,7 +40,8 @@ public:
     QString dlcDir() const;
     /// The engine's data root folders for the Mii database and the game's save (<data root>/miis, <data root>/saves).
     QString miisDir() const;
-    QString savesDir() const;
+    QString savesDir() const;        ///< the save folder (the Storage tab's own choice, else defaultSavesDir)
+    QString defaultSavesDir() const; ///< <data root>/saves
     /// Where the console kept the Mii database before (copied to miisDir() by the engine on first start).
     QString nandMiiDatabase() const;
     /// True when console firmware is installed for this package (Miis need it: the faces come from the firmware's own files).
