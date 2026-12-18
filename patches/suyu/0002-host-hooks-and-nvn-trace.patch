@@ -3637,10 +3637,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..0d7fc1683b
+index 0000000000..b13210ad7b
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3505 @@
+@@ -0,0 +1,3522 @@
 +#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
@@ -5049,6 +5049,7 @@ index 0000000000..0d7fc1683b
 +    return 1 + static_cast<int>((PluginArenas().size() + KartRuntime::kArenaButtons - 1) / KartRuntime::kArenaButtons);
 +}
 +
++int g_arena_focus = -1; ///< place to focus after a page turn (guarded by g_arena_lock)
 +class ArenaButtons final : public KartRuntime::ArenaFillEvents {
 +public:
 +    u64 Entry(KartRuntime::GuestMemory& m, u64 page, int slot, u64 game_entry) override {
@@ -5085,6 +5086,9 @@ index 0000000000..0d7fc1683b
 +            }
 +            return g_arena_copies[c->id];
 +        }
++        // on a plugin page, the places past its last arena are empty
++        if (g_arena_page_no > 0 && static_cast<size_t>(g_arena_page_no - 1) * KartRuntime::kArenaButtons + static_cast<size_t>(slot) >= arenas.size())
++            return 0;
 +        return game_entry;
 +    }
 +    bool Active(KartRuntime::GuestMemory& m, u64 page) override {
@@ -5124,11 +5128,11 @@ index 0000000000..0d7fc1683b
 +            to_base();
 +            return false;
 +        }
-+        int focused = -1; // the focused button: its entry is the selection (platform + name label; they differ on a page)
-+        for (int i = 0; i < KartRuntime::kArenaButtons; ++i) {
-+            const u64 at = g_arena_record + 16 * static_cast<u64>(i);
-+            if (m.U32(at + 4) == m.U32(selection + 4) && m.U32(at + 8) == m.U32(selection + 8)) focused = i;
-+        }
++        // The focused button: player 1's index in the page's cursor controller (page +0x1b0, +0x30). The selection is no guide: the game
++        // sets it only when the screen opens and at A.
++        const u64 ctl = m.U64(page + 0x1b0);
++        int focused = ctl ? static_cast<int>(m.U32(ctl + 0x30)) : -1;
++        if (focused >= KartRuntime::kArenaButtons) focused = -1;
 +        const int pages = ArenaPages();
 +        g_arena_page_no = (g_arena_page_no + dir + pages) % pages;
 +        for (int i = 0; i < KartRuntime::kArenaButtons; ++i) {
@@ -5143,7 +5147,15 @@ index 0000000000..0d7fc1683b
 +            m.Set<u32>(at + 8, static_cast<u32>(ArenaBaseName(*arenas[k])));
 +            m.Set<u32>(at + 12, 0);
 +        }
-+        if (focused >= 0) { // the focus stays on that button, which now shows another arena: the game sends no focus event for it
++        if (focused >= 0) {
++            // The focus stays on that button, which now shows another arena: the game sends no focus event for it. On a page with
++            // fewer arenas, a focus on an empty place moves to the last arena.
++            const int shown = g_arena_page_no == 0 ? KartRuntime::kArenaButtons
++                : static_cast<int>(std::min<size_t>(KartRuntime::kArenaButtons, arenas.size() - static_cast<size_t>(g_arena_page_no - 1) * KartRuntime::kArenaButtons));
++            if (focused >= shown) {
++                focused = shown - 1;
++                g_arena_focus = focused; // moved by the tick after the fill (the game's focus event sets the selection too)
++            }
 +            const u64 at = g_arena_record + 16 * static_cast<u64>(focused);
 +            m.Set<u32>(selection, m.U32(at));
 +            m.Set<u32>(selection + 4, m.U32(at + 4));
@@ -5154,6 +5166,11 @@ index 0000000000..0d7fc1683b
 +        }
 +        LOG_INFO(Core_ARM, "arena screen: page {} of {}", g_arena_page_no + 1, pages);
 +        return true;
++    }
++    int FocusAfterFill(KartRuntime::GuestMemory&, u64) override {
++        std::scoped_lock lk{g_arena_lock};
++        if (PageLog() && g_arena_focus >= 0) LOG_INFO(Core_ARM, "arena screen: focus moves to place {}", g_arena_focus);
++        return std::exchange(g_arena_focus, -1);
 +    }
 +};
 +ArenaButtons g_arena_buttons;
@@ -116731,10 +116748,10 @@ index 0000000000..b37aeccf40
 +} // namespace KartRuntime
 diff --git a/src/kart_runtime/arena_fill.h b/src/kart_runtime/arena_fill.h
 new file mode 100644
-index 0000000000..669ef53d45
+index 0000000000..7c2780723d
 --- /dev/null
 +++ b/src/kart_runtime/arena_fill.h
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,122 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: native rewrite of the battle arena screen's button fill (4.0.1 main+0x49890c, whole function, always native). Each
 +// of the page's 8 arena buttons gets one 16-byte course entry {u32 course index (= enum id - 1), s32 platform label, u32 name
@@ -116749,9 +116766,12 @@ index 0000000000..669ef53d45
 +//       table = [mgr + 0x30]
 +//       entry = table + (min(24, 25) << 7) + 16 i        (the game clamps the record number below 25)
 +//       main+0x43c2e8(button, entry)
++//   (with plugin events: each button is shown, or hidden when the plugin gives no entry for it: main+0x8ade74(part pane, on), and
++//    made unselectable (kSelectable); button +0x30 = its layout holder, +0x40 = the part's layout, whose +0x18 is its root = the part pane)
 +//
 +// Also the page's per-frame tick (main+0x498e88, vtable slot 88 of the arena page, an empty function in the game): native too, so a
-+// plugin can read the pad there (extra arena pages: L / R turn the page and the buttons are filled again).
++// plugin can read the pad there (extra arena pages: L / R turn the page and the buttons are filled again; a focus left on a place that
++// is now empty moves through the page's cursor controller, page +0x1b0, main+0x8af3f4).
 +#pragma once
 +
 +#include <cstdint>
@@ -116767,22 +116787,30 @@ index 0000000000..669ef53d45
 +    std::uint64_t manager = 0x8bf0b0, button_set = 0x43c2e8;
 +    std::uint64_t pad = 0x8bf158;  ///< ui pad(0): +0x10 = buttons pressed this frame
 +    std::uint64_t fill = 0x49890c; ///< the fill above (called again after a page turn)
++    std::uint64_t set_focus = 0x8af3f4; ///< (controller, player, index, 0, 1, 0): moves a player's focus, as the page itself does at 0x49779c
++    std::uint64_t set_visible = 0x8ade74; ///< (pane, on): pane +0x58 bit 0; a button's part pane = [[button + 0x40] + 0x18]
 +};
 +
 +class ArenaFillEvents {
 +public:
 +    virtual ~ArenaFillEvents() = default;
-+    /// The entry button `slot` (0..7) of the arena page `page` shows, given the game's own entry; return game_entry to keep it.
++    /// The entry button `slot` (0..7) of the arena page `page` shows, given the game's own entry; return game_entry to keep it,
++    /// 0 to hide the button (an empty place).
 +    virtual std::uint64_t Entry(GuestMemory&, std::uint64_t /*page*/, int /*slot*/, std::uint64_t game_entry) { return game_entry; }
 +    /// Whether the tick of `page` should read the pad (false = the tick does nothing, like the game's).
 +    virtual bool Active(GuestMemory&, std::uint64_t /*page*/) { return false; }
 +    /// Every frame of an active page: the buttons newly pressed (kPadL / kPadR ..., maybe none); true = the buttons must be filled again.
 +    virtual bool Pressed(GuestMemory&, std::uint64_t /*page*/, std::uint32_t /*buttons*/) { return false; }
++    /// After that fill: the place player 1's focus must move to (its old place is empty now), or -1.
++    virtual int FocusAfterFill(GuestMemory&, std::uint64_t /*page*/) { return -1; }
 +};
 +
 +constexpr std::uint32_t kPadR = 0x1000, kPadL = 0x800;
 +
 +constexpr int kArenaButtons = 8;
++/// Button holder (button + 0x30) +0x58 bit 31: the page's cursor controller (page +0x1b0, focused index at +0x30) may land on it
++/// (main+0x8af87c skips holders without it; bits 0..3 = which players may).
++constexpr std::uint32_t kSelectable = 0x80000000u;
 +constexpr std::uint32_t kBattleRecord = 24; ///< record of the cup table that lists the arenas
 +
 +/// `frame` = 0x60 bytes of guest stack (the game's frame size) for the values passed by address.
@@ -116810,7 +116838,13 @@ index 0000000000..669ef53d45
 +        const std::uint64_t typed = (co_await is_type) & 1 ? mgr : 0;
 +        const std::uint64_t game_entry = m.U64(typed + 0x30) + (std::uint64_t{kBattleRecord} << 7) + 16 * static_cast<std::uint64_t>(i);
 +        const std::uint64_t entry = ev ? ev->Entry(m, page, i, game_entry) : game_entry;
-+        last = co_await call(a.button_set, button, entry);
++        if (ev) { // with a plugin, a place may be empty: its part pane is hidden and the cursor skips it
++            const std::uint64_t layout = m.U64(button + 0x40);
++            if (layout && m.U64(layout + 0x18)) co_await call(a.set_visible, m.U64(layout + 0x18), entry ? 1 : 0);
++            const std::uint32_t flags = m.U32(button + 0x30 + 0x58);
++            m.Set<std::uint32_t>(button + 0x30 + 0x58, entry ? (flags | kSelectable) : (flags & ~kSelectable));
++        }
++        if (entry) last = co_await call(a.button_set, button, entry);
 +    }
 +    co_return last;
 +}
@@ -116827,6 +116861,14 @@ index 0000000000..669ef53d45
 +        fill.fn = a.main + a.fill;
 +        fill.x[0] = page;
 +        co_await fill;
++        const int focus = ev->FocusAfterFill(m, page);
++        const std::uint64_t controller = m.U64(page + 0x1b0);
++        if (focus >= 0 && controller) {
++            GuestCall set;
++            set.fn = a.main + a.set_focus;
++            set.x = {controller, 0, static_cast<std::uint64_t>(focus), 0, 1, 0, 0, 0};
++            co_await set;
++        }
 +    }
 +    co_return 0;
 +}

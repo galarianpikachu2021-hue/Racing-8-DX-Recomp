@@ -65,6 +65,27 @@ int Merge(const QStringList& mod_dirs, const QString& vanilla_ui_dir, const QStr
             for (auto it = mod.files.constBegin(); it != mod.files.constEnd(); ++it) {
                 const QString& name = it.key();
                 const auto theirs_it = base.files.constFind(name);
+                if (theirs_it == base.files.constEnd() && name.endsWith(QLatin1String(".msbt"))) {
+                    // A message table only mods have (CTGP's CTGPText.msbt, which the plugin's name mods extend): merged label by label,
+                    // the mod that loads first winning a clash, so labels only one of them has all stay.
+                    CtgpConvert::Msbt theirs;
+                    if (theirs.read(it.value())) {
+                        const auto have = parsed.find(name);
+                        if (have == parsed.end()) {
+                            parsed.insert(name, theirs);
+                        } else {
+                            QStringList labels = theirs.labels.keys();
+                            labels.sort();
+                            for (const QString& label : labels) {
+                                const QByteArray text = theirs.strings[static_cast<int>(theirs.labels.value(label))];
+                                if (have->labels.contains(label)) have->strings[static_cast<int>(have->labels.value(label))] = text;
+                                else have->add_label_raw(label, text);
+                            }
+                        }
+                        ++taken;
+                        continue;
+                    }
+                }
                 if (theirs_it == base.files.constEnd() || !parsed.contains(name)) {
                     if (theirs_it == base.files.constEnd() || *theirs_it != it.value()) result.files[name] = it.value(); // new or non-text member
                     continue;
