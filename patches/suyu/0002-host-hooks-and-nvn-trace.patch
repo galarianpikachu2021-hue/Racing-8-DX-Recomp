@@ -3598,10 +3598,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..ae0f872b21
+index 0000000000..f44eaad78b
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3323 @@
+@@ -0,0 +1,3364 @@
 +#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
@@ -5793,6 +5793,11 @@ index 0000000000..ae0f872b21
 +std::array<std::map<std::string, std::vector<std::pair<u64, u64>>>, 2> g_icon_pairs;
 +std::array<std::vector<std::pair<u64, std::array<u64, 2>>>, 2> g_icon_saved; ///< base holders changed, with their own values
 +std::array<std::string, 2> g_icon_active;
++/// The slots' own texture holders by texture name ("tc_Chara_MC_24^l.bntx"), per archive, with the list they were made for. The game's
++/// icon list has a fixed size (menu 374, race 294 on 4.0.1, about 40 spare): past it the game's insert does nothing and a name lookup
++/// finds nothing, so the engine keeps its own holders and sets them on the buttons itself (a big pack has hundreds of icons).
++std::array<std::map<std::string, u64>, 2> g_own_holders;
++std::array<u64, 2> g_own_holders_list{};
 +
 +std::string JoinSlots(const std::vector<std::string>& v) {
 +    std::string out;
@@ -6301,10 +6306,26 @@ index 0000000000..ae0f872b21
 +                        next = {main_base + 0x8b5820, {scope}};
 +                        return true;
 +                    }
++                    if (g_own_holders_list[run->arc] != run->list) { // a new list (game restarted the menus): holders made again
++                        std::scoped_lock lk{g_char_lock};
++                        g_own_holders[run->arc].clear();
++                        g_own_holders_list[run->arc] = run->list;
++                    }
++                    {
++                        std::scoped_lock lk{g_char_lock};
++                        const auto mine = g_own_holders[run->arc].find(entries[run->k].name);
++                        if (mine != g_own_holders[run->arc].end()) { // made on an earlier visit
++                            run->own = mine->second;
++                            run->step = 12;
++                            continue;
++                        }
++                    }
 +                    run->step = 4;
 +                    next = {main_base + 0x8b6714, {run->list, objs[run->k][0]}};
 +                    return true;
 +                case 4: // r = texture holder when known
++                    if (std::getenv("KARTRECOMP_CHAR_LOG"))
++                        std::fprintf(stderr, "ICON %s arc %d known %#llx\n", entries[run->k].name.c_str(), run->arc, (unsigned long long)r);
 +                    if (r) {
 +                        run->own = r;
 +                        run->step = 12;
@@ -6320,14 +6341,20 @@ index 0000000000..ae0f872b21
 +                    return true;
 +                case 5: // r = found in the archive
 +                    if (!(r & 1)) {
-+                        LOG_WARNING(Core_ARM, "character slots: icon {} is not in {}", entries[run->k].name, kArcNames[run->arc]);
++                        std::fprintf(stderr, "ICON %s NOT IN %s\n", entries[run->k].name.c_str(), kArcNames[run->arc]);
 +                        ++run->k;
 +                        run->step = 3;
 +                        continue;
 +                    }
++                    if (std::getenv("KARTRECOMP_CHAR_LOG"))
++                        std::fprintf(stderr, "ICON %s arc %d fill %u of %u\n", entries[run->k].name.c_str(), run->arc,
++                                     m.Read32(run->list + 0x50), m.Read32(run->list + 0x54));
 +                    if (const u32 n = m.Read32(run->list + 0x50); n < m.Read32(run->list + 0x54)) {
 +                        m.Write64(m.Read64(run->list + 0x58) + 8 * u64{n}, run->acc);
 +                        m.Write32(run->list + 0x50, n + 1);
++                    } else { // the list is full: no name entry (the game's insert would do nothing); the holder is ours alone
++                        run->step = 6;
++                        continue;
 +                    }
 +                    m.Write64(holder_at, run->holder);
 +                    run->step = 6;
@@ -6336,6 +6363,7 @@ index 0000000000..ae0f872b21
 +                case 6: // inserted: give the holder its descriptor slot the way the game's registering pass over the list does
 +                        // (main+0x8b6af4(list, register function [main+0x1308208]) keeps the function in [list+0x90]; per entry
 +                        // main+0x8b6b70(list, 0, holder): when holder.slot is -1, register(&holder.slot, holder view, 0))
++                    if (std::getenv("KARTRECOMP_CHAR_LOG")) std::fprintf(stderr, "ICON insert %#llx\n", (unsigned long long)r);
 +                    if (!run->callback_set) {
 +                        run->old_callback = m.Read64(run->list + 0x90);
 +                        m.Write64(run->list + 0x90, m.Read64(main_base + 0x1308208));
@@ -6347,6 +6375,10 @@ index 0000000000..ae0f872b21
 +                case 10:
 +                    ++run->added;
 +                    run->own = run->holder;
++                    {
++                        std::scoped_lock lk{g_char_lock};
++                        g_own_holders[run->arc][entries[run->k].name] = run->holder;
++                    }
 +                    run->step = 12;
 +                    continue;
 +                case 12: // the base's holder
@@ -6529,6 +6561,7 @@ index 0000000000..ae0f872b21
 +            int what; // 0 call as is, 1 manager, 2 lookup (string at arg), 3 set the found texture on pane arg
 +            GuestCall call;
 +            u64 arg = 0;
++            u64 holder = 0; ///< what 3: the texture holder to set (else the one the lookup before found)
 +        };
 +        auto steps = std::make_shared<std::vector<Step>>();
 +        const u64 kind_at = scratch + 0x180;
@@ -6545,6 +6578,11 @@ index 0000000000..ae0f872b21
 +            mem.Write32(at + 4, empty ? 4u : 5u);
 +            steps->push_back({0, GuestCall{main_base + 0x43acf0, {b, at, 0, at + 4, 0, 0, 0, 0}}});
 +            if (c && !c->GridIcon().empty()) {
++                const auto mine = g_own_holders[0].find(c->GridIcon() + ".bntx");
++                if (mine != g_own_holders[0].end()) { // the engine's own holder: no lookup by name
++                    steps->push_back({3, GuestCall{main_base + 0x8ada44, {}}, mem.Read64(b + 0x3d0), mine->second});
++                    continue;
++                }
 +                if (!any_icon) steps->push_back({1, GuestCall{main_base + 0x8bf0b0, {kind_at, 0, 0, 0, 0, 0, 0, 0}}});
 +                any_icon = true;
 +                std::string name = c->GridIcon() + ".bntx";
@@ -6585,7 +6623,9 @@ index 0000000000..ae0f872b21
 +            auto& m = sys->ApplicationMemory();
 +            if (run->last == 1) run->manager = r;
 +            u64 found = run->last == 2 ? r : 0;
-+            if (log && (run->last == 1 || run->last == 2)) LOG_INFO(Core_ARM, "character icon: step {} result {:#x}", run->last, r);
++            if (log && (run->last == 1 || run->last == 2))
++                LOG_INFO(Core_ARM, "character icon: step {} result {:#x} ({})", run->last, r,
++                         run->last == 2 && run->k >= 1 ? m.ReadCString((*steps)[run->k - 1].arg + 16, 40) : std::string{});
 +            while (run->k < steps->size()) {
 +                Step& st = (*steps)[run->k++];
 +                if (st.what == 2) {
@@ -6593,9 +6633,10 @@ index 0000000000..ae0f872b21
 +                    st.call.args[0] = m.Read64(run->manager + 0x18);
 +                    st.call.args[1] = st.arg;
 +                } else if (st.what == 3) {
-+                    if (!found || !st.arg) continue; // texture not in the archive: the base's icon stays
++                    const u64 tex = st.holder ? st.holder : found;
++                    if (!tex || !st.arg) continue; // texture not in the archive: the base's icon stays
 +                    st.call.args[0] = st.arg;
-+                    st.call.args[1] = found;
++                    st.call.args[1] = tex;
 +                }
 +                run->last = st.what;
 +                next = st.call;

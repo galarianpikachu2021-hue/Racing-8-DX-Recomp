@@ -74,7 +74,7 @@ private:
     QList<QWidget*> plugin_tabs;
     void syncTextMerge();
     bool moreCtgpEnabled() const;
-    void syncMorePlugin();
+    bool syncMorePlugin(); ///< true = the character icons are being made in the background (Play waits)
     /// The aspect the UI layouts are made for: the Aspect ratio row's ultrawide choice (width / height), 0 for 16:9 and the stretched ones.
     double wantedUiAspect() const;
     void importCtgp();

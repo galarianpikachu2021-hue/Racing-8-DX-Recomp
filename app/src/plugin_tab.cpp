@@ -524,11 +524,24 @@ QWidget* PluginTab::buildCharMods() {
                 QApplication::processEvents();
                 return !progress.wasCanceled();
             });
-            // A download with several characters (variants, a costume pack) would make them all replace the same driver: they come in as
-            // new slots, each named after its folder unless the mod names its driver itself.
+            // A download with several characters (variants, a costume pack): one choice for all of them. New slots is the default (the
+            // game's own characters stay); replacing makes several of them change the same driver, where the first one on wins. Each
+            // is named after its folder unless the mod names its driver itself.
             if (added.size() > 1) {
+                QMessageBox ask(QMessageBox::Question, tr("Custom characters"),
+                                tr("%1 holds %n characters.", nullptr, static_cast<int>(added.size())).arg(QFileInfo(file).fileName()) +
+                                    QStringLiteral("\n\n") +
+                                    tr("Add them all as new characters (the game's own characters stay as they are), or let each one replace "
+                                       "the character it was made for? You can still change each one in the list."),
+                                QMessageBox::NoButton, this);
+                QPushButton* as_slots = ask.addButton(tr("New characters (keep the originals)"), QMessageBox::AcceptRole);
+                ask.addButton(tr("Replace the originals"), QMessageBox::DestructiveRole);
+                ask.setDefaultButton(as_slots);
+                ask.setEscapeButton(as_slots);
+                ask.exec();
+                const QString mode = ask.clickedButton() == as_slots ? QStringLiteral("slot") : QStringLiteral("replace");
                 for (const CharMod::Imported& c : added) {
-                    storeChar(c.slug, QStringLiteral("mode"), QStringLiteral("slot"));
+                    storeChar(c.slug, QStringLiteral("mode"), mode);
                     if (CharMod::ModNames(chars_dir, c).isEmpty() && !c.characters.isEmpty())
                         storeChar(c.slug, QStringLiteral("names"), QJsonObject{{c.characters.first(), c.name}});
                 }

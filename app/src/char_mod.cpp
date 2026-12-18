@@ -398,6 +398,7 @@ QString SlotIconName(const QString& slug, int style) {
 
 namespace {
 QByteArray ReadMaybeYaz0(const QString& path) {
+    if (path.isEmpty()) return {}; // a mod without that file (QFile would warn once per slot and language)
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) return {};
     const QByteArray d = f.readAll();
@@ -649,6 +650,12 @@ int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const Q
     QStringList have = Bntx::Names(bntx);
     const QString file = QFileInfo(archive_in).fileName();
     int added = 0;
+    struct IconJob {
+        QString slug, like, name;
+        CtgpCeremony::Rgba pic;
+    };
+    QList<IconJob> jobs;
+    QHash<QString, CtgpCeremony::Rgba> own_of; ///< the base's own pictures, decoded once
     for (const Imported& c : slot_list) {
         if (c.characters.isEmpty()) continue;
         // The slot's pictures, by the base texture they stand in for: from the mod's own icon archive, or from loose PNG icons that
@@ -660,6 +667,11 @@ int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const Q
         if (QFileInfo::exists(mod_path) && mod_arc.read(ReadMaybeYaz0(mod_path)) && FindIcons(mod_arc, member, mod)) {
             const QByteArray& mod_bntx = mod.layout.members[mod.bntx].data;
             for (const QString& like : Bntx::Names(mod_bntx)) {
+                // only the icons of the mod's own drivers are used: decoding all ~90 of every such archive took seconds per mod
+                bool mine = false;
+                for (const QString& driver : c.characters)
+                    if (!SlotTextureName(like, IconDriverName(driver), c.slug).isEmpty()) mine = true;
+                if (!mine || !have.contains(like)) continue;
                 QString e;
                 pictures.append({like, CtgpCeremony::DecodeTexture(mod_bntx, &e, like)});
             }
@@ -679,24 +691,47 @@ int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const Q
                 if (!name.isEmpty()) break;
             }
             if (name.isEmpty() || !have.contains(like) || have.contains(name)) continue;
-            QString e;
-            const CtgpCeremony::Rgba own = CtgpCeremony::DecodeTexture(bntx, &e, like);
+            if (!own_of.contains(like)) {
+                QString e;
+                own_of.insert(like, CtgpCeremony::DecodeTexture(bntx, &e, like));
+            }
+            const CtgpCeremony::Rgba& own = own_of[like];
             CtgpCeremony::Rgba pic = picture;
-            if (!pic.isNull() && !own.isNull() && (pic.w != own.w || pic.h != own.h)) { // a loose picture of another size: fit it
-                pic = Resize(pic, own.w, own.h);
-            }
+            if (!pic.isNull() && !own.isNull() && (pic.w != own.w || pic.h != own.h)) pic = Resize(pic, own.w, own.h); // a loose picture of another size
             if (pic.isNull() || (pic.w == own.w && pic.h == own.h && pic.px == own.px)) continue; // the mod keeps the base's icon here
-            // same format as the base's icon when it can be written here, else BC3 (same block size as BC7)
-            QByteArray next = Bntx::AddCopies(bntx, like, {name}, 0, &e);
-            if (next.isEmpty() || !CtgpCeremony::EncodeTexture(next, pic, &e, name)) {
-                next = Bntx::AddCopies(bntx, like, {name}, 0x1c06, &e);
-                if (next.isEmpty() || !CtgpCeremony::EncodeTexture(next, pic, &e, name)) continue;
-            }
-            bntx = next;
             have << name;
-            ++added;
-            if (made) (*made)[c.slug] << name;
+            jobs.append({c.slug, like, name, pic});
         }
+    }
+    // All copies of one base texture are added in one go (the archive is written again once per base texture, not once per icon: 132
+    // slots took 15 s and froze the launcher at Play), then each gets its picture: in the base's format when it can be written, else BC3
+    // (same block size as BC7) for the whole group.
+    QStringList order;
+    for (const IconJob& j : jobs)
+        if (!order.contains(j.like)) order << j.like;
+    for (const QString& like : order) {
+        QList<const IconJob*> group;
+        QStringList names;
+        for (const IconJob& j : jobs)
+            if (j.like == like) {
+                group << &j;
+                names << j.name;
+            }
+        QByteArray next;
+        bool ok = false;
+        for (const quint32 format : {0u, 0x1c06u}) {
+            QString e;
+            next = Bntx::AddCopies(bntx, like, names, format, &e);
+            ok = !next.isEmpty();
+            for (const IconJob* j : group)
+                if (ok && !CtgpCeremony::EncodeTexture(next, j->pic, &e, j->name)) ok = false;
+            if (ok) break;
+        }
+        if (!ok) continue;
+        bntx = next;
+        added += static_cast<int>(group.size());
+        if (made)
+            for (const IconJob* j : group) (*made)[j->slug] << j->name;
     }
     if (added == 0) return 0;
     target.layout.members[target.bntx].data = bntx;
