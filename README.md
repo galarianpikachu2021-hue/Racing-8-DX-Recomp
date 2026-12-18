@@ -9,6 +9,11 @@
 Not affiliated with or endorsed by Nintendo. You supply your own legally obtained game dump, keys and firmware; this project ships none of them,
 and no recompiled game code either (see [LEGAL.md](LEGAL.md)). (*KartRecomp* is the launcher's name inside the project.)
 
+## Community
+
+Chat, bug reports, screenshots and release announcements happen on Discord:
+**[Racing-8-DX-Recomp community](https://discord.gg/mrGFUjGXN)** — game issues, screenshots, builds and news.
+
 ## Why it looks and runs better
 
 | | |
