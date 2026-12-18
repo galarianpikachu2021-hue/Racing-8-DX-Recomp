@@ -1,3 +1,14 @@
+# Windows session: v0.2.9 zip BUILT and tested (Windows session, 2026-12-18)
+
+Zip ready at C:\kr\v024\zip (204.9 MB, sha256 882d5a0066150fdfe25d7630d94a642b5e781c582d8189cc8eedd69cfee9d5d9), engine stamp `4803863dbc-abi6`, tag v0.2.9, not yet attached (release v0.2.9 did not exist).
+Fresh Setup builds the game; 1P race clean (0 dropped, 0 failed programs/pipelines, no Critical); 4P split-screen race: all four views draw and race.
+MSVC fixes in this round (all in patch 0002, generated code unchanged so the stamp stays): `__int128` in `kart_runtime/driver_loader.h`
+(`__mulh` on MSVC), `unistd.h` in `ctgp_dx.cpp`/`native_fs.cpp` guarded for Windows, `gettid` in `native_fs.cpp`; launcher: `#include <array>`
+in `bntx_edit.cpp`. The C++20 coroutines in `guest_task.h` compile and run under MSVC. Tests: `test_discord` fixed for Windows
+(pipe `discord-ipc-9`, connection closed before the server is destroyed: Qt 6.7 crashed deleting a connected pipe socket); 27/27 pass.
+NOT tested on Windows: Custom GP / character slot page 2, amiibo file dialog, a real Discord, rar/7z packs.
+#76 (frame generation stuck at 60 on an AMD 240 Hz PC): not reproduced on NVIDIA here; FSR 3 frame gen showed ~118 picture changes/s on a 119 Hz display,
+60 with it off, present call ~0.25 ms. Likely AMD-driver or the live-setting-change hang (one 57 s frame in the user's log); no engine change made.
 # Windows session: build the v0.2.9 zip (Linux session, 2026-12-17)
 
 PUSHED to `main` (2026-12-18, 1f514da); the user publishes v0.2.9 when Windows is ready. Please build

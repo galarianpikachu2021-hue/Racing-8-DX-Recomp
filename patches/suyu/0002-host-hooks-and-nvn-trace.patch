@@ -3761,11 +3761,13 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..19741aab85
+index 0000000000..cf25c131ba
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3532 @@
+@@ -0,0 +1,3534 @@
++#ifndef _WIN32
 +#include <unistd.h>
++#endif
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
 +#include "core/arm/recomp/ctgp_dx.h"
@@ -8447,17 +8449,23 @@ index 0000000000..5530fbab86
 +} // namespace Core::KartHookTrace
 diff --git a/src/core/arm/recomp/native_fs.cpp b/src/core/arm/recomp/native_fs.cpp
 new file mode 100644
-index 0000000000..361503a2db
+index 0000000000..121ef46c4b
 --- /dev/null
 +++ b/src/core/arm/recomp/native_fs.cpp
-@@ -0,0 +1,312 @@
+@@ -0,0 +1,318 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/native_fs.h"
 +#include "common/kart_shot_trigger.h"
 +#include "common/kart_award_state.h"
 +
 +#include <cstdio>
++#ifndef _WIN32
 +#include <unistd.h>
++#else
++#include <functional>
++#include <thread>
++#define gettid() static_cast<long>(std::hash<std::thread::id>{}(std::this_thread::get_id())) // debug output only (KARTRECOMP_CHAR_LOG)
++#endif
 +#include <cstdlib>
 +#include <map>
 +#include <memory>
@@ -115673,10 +115681,10 @@ index 0000000000..f09b69c248
 +} // namespace KartRuntime::DrawTables
 diff --git a/src/kart_runtime/driver_loader.h b/src/kart_runtime/driver_loader.h
 new file mode 100644
-index 0000000000..c4cda730d4
+index 0000000000..88cc19684c
 --- /dev/null
 +++ b/src/kart_runtime/driver_loader.h
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,331 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: the game's race-asset loader step (MK8D 4.0.1 main+0x882a1c), rewritten as native code.
 +//
@@ -115691,6 +115699,9 @@ index 0000000000..c4cda730d4
 +#pragma once
 +
 +#include <cstdint>
++#if defined(_MSC_VER) && !defined(__clang__)
++#include <intrin.h>
++#endif
 +
 +#include "guest_task.h"
 +#include "part_cache.h"
@@ -115729,8 +115740,12 @@ index 0000000000..c4cda730d4
 +
 +namespace DriverLoaderDetail {
 +inline std::uint64_t SMulH(std::int64_t a, std::int64_t b) {
++#if defined(_MSC_VER) && !defined(__clang__)
++    return static_cast<std::uint64_t>(__mulh(a, b)); // MSVC has no __int128: the high half of the signed 128-bit product
++#else
 +    __extension__ typedef __int128 I128;
 +    return static_cast<std::uint64_t>((static_cast<I128>(a) * b) >> 64);
++#endif
 +}
 +/// The game's "x / divisor" by multiply-high: q = (smulh(v, magic) asr shift) + sign bit.
 +inline std::uint64_t MagicDiv(std::int64_t v, std::int64_t magic, int shift) {

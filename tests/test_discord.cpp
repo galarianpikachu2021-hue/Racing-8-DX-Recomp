@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+﻿// SPDX-License-Identifier: GPL-3.0-or-later
 // Discord presence: the status file the engine writes, course names, the IPC framing, and a fake Discord (a local socket server)
 // that answers the handshake and receives the activity.
 #include <QtTest>
@@ -54,11 +54,18 @@ private slots:
     void talksToFakeDiscord() {
         QTemporaryDir dir;
         qputenv("XDG_RUNTIME_DIR", dir.path().toUtf8());
-        QLocalServer server;
-        QLocalServer::removeServer(dir.filePath("discord-ipc-0"));
-        QVERIFY(server.listen(dir.filePath("discord-ipc-0")));
+        // `got` and `peer` are used by the connection's callbacks: they must outlive the server (and so its connections), which is
+        // destroyed first when this function returns (a use after free on Windows, where closing a pipe still delivers readyRead).
         QByteArray got;
         QLocalSocket* peer = nullptr;
+        QLocalServer server;
+#ifdef Q_OS_WIN
+        // Windows: Discord's pipes are the names discord-ipc-0 .. 9 (no folder); the last one, so a real Discord on 0 does not get in the way.
+        QVERIFY(server.listen(QStringLiteral("discord-ipc-9")));
+#else
+        QLocalServer::removeServer(dir.filePath("discord-ipc-0"));
+        QVERIFY(server.listen(dir.filePath("discord-ipc-0")));
+#endif
         connect(&server, &QLocalServer::newConnection, [&] {
             peer = server.nextPendingConnection();
             connect(peer, &QLocalSocket::readyRead, [&] {
@@ -83,8 +90,17 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(got.contains("SET_ACTIVITY"), 3000);
         QVERIFY(got.contains("Racing on Sunshine Airport"));
         QVERIFY(got.contains("\"client_id\":\"123456\""));
+        // Close the connection from both ends here. On Windows (Qt 6.7) deleting a server-side QLocalSocket that is still connected
+        // crashes in QWindowsPipeReader::stopAndClear (a heap error, about one run in twenty); an unconnected one is safe to delete.
+        d.clear();
+        if (peer) {
+            QTRY_VERIFY_WITH_TIMEOUT(peer->state() == QLocalSocket::UnconnectedState, 2000);
+            peer->disconnect(); // no more callbacks
+        }
+        server.close();
     }
 };
 
 QTEST_MAIN(TestDiscord)
 #include "test_discord.moc"
+
