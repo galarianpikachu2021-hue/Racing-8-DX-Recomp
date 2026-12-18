@@ -61,6 +61,18 @@ Names and icons work for any standard character mod, read from its own files (no
   The engine adds them to the game's texture lists when the character screen opens and lets the base's icons show the slot's pictures
   while it is on screen (styles) or chosen (race). A mod without its own icon shows the base character's icon.
 
+**Packs and variants (2026-12-17, `CharMod::ImportAll`).** *Add character…* also takes rar and 7z (unpacked with the system's `7z`,
+`bsdtar`, `unrar` or `tar`; Windows 10+ has `tar.exe`) and folders. Every data root in the download (`.../romfs/`, or a folder holding
+`Driver/` etc. directly) that changes a driver becomes its own character: a zip of three Victini variants gives three, the Driver Expansion
+Pass rar gives 115. A download with several comes in as **new slots**, each named after its folder (typed name `names.<driver>`) unless the
+mod's own message files name it. Loose icon pictures (`tc_Chara_<x>^l.png`, `tc_MapChara_`, `tc_edChara_`; beside the data folder or inside
+it) are kept in `MC_<nn>/icons/` and stand in for the base's grid / map / results icon (scaled to the game's size; the PNG decoder is set by
+the launcher, `CharMod::SetPngLoader`). Slugs go past 99 (`MC_100`..), sorted by number; the engine reads `MC_00`..`MC_999`.
+
+**Preview of a slot on its base's id.** The game loads a preview model only when the character id changes (main+0x3df12c asks the racer's
+model holder vt+0x18 "has it" / vt+0x10 "is loading"); moving from Mario to a Mario costume slot (or between two Mario costumes) kept the old
+model. `KickPreview` marks the player's buffers empty when the slot under the cursor differs from the files loaded, so the game asks again.
+
 Limits: the race icons follow one chosen slot (single player); the "!" new-character badges still show on slot pages; the CPU switch
 is saved but not yet enforced in races.
 

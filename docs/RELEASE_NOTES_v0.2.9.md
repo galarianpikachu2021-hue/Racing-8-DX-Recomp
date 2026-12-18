@@ -1,0 +1,64 @@
+# Racing 8 DX Recomp v0.2.9
+
+You bring your own game files; nothing from the game is in this release. No JIT anywhere.
+
+Files: `Racing_8_DX_Recomp-x86_64.AppImage` (Linux / Steam Deck) and `more-than-ctgp.zip` (the first plugin, optional).
+Windows: coming later on this page.
+
+**Build the game once after updating.** This version adds new places where the engine takes over game code, so the launcher asks to
+build the game again (Setup → Build, a few minutes). Your save, mods and settings stay.
+
+## New: plugins
+
+Plugins are zips of data and launcher pages, no code. Add them on the new **Plugins** tab (**Add plugin…**). How to make one:
+`docs/PLUGINS.md`.
+
+### More than CTGP (the first plugin)
+
+Needs CTGP DX (Mods tab). It adds a **More** tab:
+
+- **Your track mods as extra tracks.** They go into your own Grand Prix cups (Custom GP 1-8, four tracks each) after CTGP DX's cups,
+  with their own names, colours and emblems, music, trophy and ceremony. Your normal courses are never replaced. A track can also be set
+  to replace the course it was made for.
+- **Your character mods as extra characters.** Each one is a **new slot** on extra pages of the character screen (move past the right or
+  left edge of the grid) or **replaces** its character. A new slot has its own model, icons and name, and races as its own character
+  (stats, voice and animations of the character it was made for). Computer racers may pick it (a switch per character).
+- **Character packs**: a zip, rar or 7z holding several characters (variants of one character, or a big costume pack) adds each of them
+  as its own slot, named after its folder. Icons that come as PNG files are used. Tried with a 115-costume pack.
+- Several players on one character screen: everyone shares the page; a player who has locked in keeps that choice when someone else
+  turns the page, and each player sees their own character's name.
+
+## New
+
+- **Achievements tab**: cups and classes won, read from your save (the save is only read, never written).
+- **Discord Rich Presence** (option on the Play tab): shows the course you are racing. It needs a Discord Application ID entered there.
+- **Separate save folder** (#75): Storage tab → *Save folder*, for example a cloud-synced folder. *Move my save there* copies it and
+  removes the old copy only after the copy worked.
+- **CTGP DX and other mods** can be on together; the launcher no longer asks you to choose. With More than CTGP on, CTGP DX is switched
+  on at Play (its cups are needed).
+- Keyboard sticks can be rebound (#62).
+
+## Fixed
+
+- **Popup that could not be closed** when changing settings before the game was built (#73).
+- **Ultrawide** (#59): the quit confirmation over a race and the Grand Prix award coin keep their shape.
+- **HDR** (#61): highlights no longer jump during the white fades at the start and end of a race.
+- The in-game **Mods** page no longer lists folders the launcher or a plugin makes by itself.
+
+## Checked
+
+- Grand Prix, VS Race and Time Trial as a custom character slot (here: a Cat Mario costume): own model in the race and on the map.
+- A Bob-omb Battlefield track mod as an extra track in a Custom GP (raced).
+- A Victini character mod (three variants in one zip) and a 115-costume pack: icons, names and models on the character screen.
+
+## Known issues
+
+- **Temporal upscalers and frame generation work in single-player only** (#72); split-screen keeps the render scale with plain
+  scaling.
+- **Booster Course Pass cups in LAN / Wireless Play** end the session (#74). This also happens in Eden and Ryubing; not solved yet.
+- **Windows frame generation locked at 60** (#76): Windows only, not reproducible here.
+- An extra track's name banner at the start of a race shows the name of the course it was made for.
+- In a race, every racer on a custom character's base shows the same name; the character screen is right.
+- Code patches inside mods (`exefs` .ips files) do nothing on this build; most of them were made for the old 32-bit game anyway. Their
+  track and character files still work.
+- Mario Kart TV thumbnails can be black; the launcher may show Chinese on some systems (#68, `KARTRECOMP_LANGUAGE=en`).
