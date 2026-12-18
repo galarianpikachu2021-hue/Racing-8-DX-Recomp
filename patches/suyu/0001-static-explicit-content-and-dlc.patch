@@ -16864,10 +16864,10 @@ index 0000000000..292a550e85
 +} // namespace KartOverlay
 diff --git a/src/suyu_cmd/native_gpu/overlay_menu.cpp b/src/suyu_cmd/native_gpu/overlay_menu.cpp
 new file mode 100644
-index 0000000000..02c7f62054
+index 0000000000..7d87e9bf43
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/overlay_menu.cpp
-@@ -0,0 +1,687 @@
+@@ -0,0 +1,690 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include <cstdlib>
 +#include "common/kart_data_path.h"
@@ -17145,8 +17145,11 @@ index 0000000000..02c7f62054
 +    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
 +        if (!entry.is_directory(ec)) continue;
 +        const std::string name = entry.path().filename().string();
-+        // The launcher's merged message files are not a mod of their own; CTGP is paused (docs/CTGP.md).
-+        if (name == "!Merged text" || name.rfind("CTGP", 0) == 0) continue;
++        // Folders the launcher makes are not mods of their own (the same rules as its Mods tab): merged texts/menus, the ultrawide
++        // UI, and everything a plugin made (plugin.json = the plugin itself, .made-by-plugin = its character/track/icon/name folders).
++        // CTGP is shown as its own add-on in the launcher (docs/CTGP.md).
++        if (name == "!Merged text" || name == "!Merged menus" || name == "!!Ultrawide UI" || name.rfind("CTGP", 0) == 0) continue;
++        if (std::filesystem::exists(entry.path() / "plugin.json", ec) || std::filesystem::exists(entry.path() / ".made-by-plugin", ec)) continue;
 +        mods.push_back({name, std::find(disabled.begin(), disabled.end(), name) == disabled.end()});
 +    }
 +    const auto lower = [](std::string t) {
