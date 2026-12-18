@@ -3,7 +3,7 @@
 # Racing 8 DX Recomp
 
 <a href="https://recomplauncher.com/game/racing-8-dx-recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
-[![Kofi](https://badgen.net/badge/icon/kofi?icon=kofi&label)][https://ko-fi.com/galarpika])
+<a href="https://ko-fi.com/galarpika"><img src="https://storage.ko-fi.com/cdn/kofi2.png?v=3" alt="Support GalarPika on Ko-fi" height="48"></a>
 
 **Mario Kart 8 Deluxe, recompiled to run natively on your PC. Your own game, no emulator JIT, with modern upscaling and frame generation built in.**
 
