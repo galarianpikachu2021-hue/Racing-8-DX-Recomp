@@ -13,6 +13,8 @@
 #include <QStringList>
 #include <functional>
 
+namespace CtgpCeremony { struct Rgba; }
+
 namespace CharMod {
 
 struct Imported {
@@ -33,6 +35,9 @@ QString RomfsPath(const QString& entry_name);
 
 /// Unpacks the zip into <chars_dir>/<slug>/romfs and writes info.json. The zip must change at least one driver (Driver/<name>.szs).
 bool Import(const QString& zip_path, const QString& chars_dir, Imported* out, QString* error, const std::function<bool(int, int)>& progress = {});
+/// Like Import, for a zip, a folder, or a rar / 7z (unpacked with the system's archive tool): every data root in it that changes a
+/// driver becomes its own character (variants in one download, or a pack of many), with the loose icon pictures beside it (icons/).
+bool ImportAll(const QString& path, const QString& chars_dir, QList<Imported>* out, QString* error, const std::function<bool(int, int)>& progress = {});
 QList<Imported> List(const QString& chars_dir);
 bool Remove(const QString& chars_dir, const QString& slug);
 
@@ -80,6 +85,10 @@ QString IconDriverName(const QString& driver);
 /// own copy of that archive), a copy named SlotTextureName() with the mod's picture. Icons the mod does not change get no copy: the
 /// engine then keeps the base's. Returns the number of icons added (0 = nothing written), or -1 with `error`. `made` gets the names
 /// added per slot (the launcher lists them for the engine in CharSlot/<slot>/icons_<menu|common>.txt).
+/// Reads a PNG into RGBA8 for loose slot icons (set by the launcher, which has Qt Gui; without one loose icons are skipped).
+using PngLoader = std::function<bool(const QString& path, CtgpCeremony::Rgba* out)>;
+void SetPngLoader(PngLoader loader);
+
 int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const QString& member, const QString& chars_dir,
                   const QList<Imported>& slot_list, QString* error, QHash<QString, QStringList>* made = nullptr);
 

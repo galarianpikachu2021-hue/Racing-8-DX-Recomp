@@ -8,6 +8,10 @@
 #include <QPushButton>
 #include <QTimer>
 
+#include <QImage>
+
+#include "char_mod.h"
+#include "ctgp_ceremony.h"
 #include "launcher_language.h"
 #include "main_window.h"
 #include "wheel_guard.h"
@@ -18,6 +22,15 @@
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    CharMod::SetPngLoader([](const QString& path, CtgpCeremony::Rgba* out) {
+        const QImage img = QImage(path).convertToFormat(QImage::Format_RGBA8888);
+        if (img.isNull()) return false;
+        out->w = img.width();
+        out->h = img.height();
+        out->px.resize(qsizetype(img.width()) * img.height() * 4);
+        for (int y = 0; y < img.height(); ++y) memcpy(out->px.data() + qsizetype(y) * img.width() * 4, img.constScanLine(y), size_t(img.width()) * 4);
+        return true;
+    });
     app.installEventFilter(new WheelGuard(&app)); // the mouse wheel scrolls pages, never changes a setting it passes over
     QApplication::setOrganizationName(QStringLiteral("KartRecomp"));
     QApplication::setApplicationName(QStringLiteral("KartRecomp"));

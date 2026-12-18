@@ -499,7 +499,8 @@ QWidget* PluginTab::buildCharMods() {
     l->addWidget(char_empty);
     auto* row = new QHBoxLayout;
     auto* add = new QPushButton(tr("Add character…"));
-    add->setToolTip(tr("Choose one or more character mod zips (mods that change a driver: Driver/<name>.szs)."));
+    add->setToolTip(tr("Choose one or more character mods (zip, rar or 7z that change a driver: Driver/<name>.szs). A download with several "
+                       "characters or variants adds each of them."));
     auto* remove = new QPushButton(tr("Remove"));
     row->addWidget(add);
     row->addStretch();
@@ -511,16 +512,27 @@ QWidget* PluginTab::buildCharMods() {
     });
     connect(add, &QPushButton::clicked, this, [this] {
         if (chars_dir.isEmpty()) return;
-        const QStringList files = QFileDialog::getOpenFileNames(this, tr("Choose character mod zips"), {}, tr("Zip files (*.zip)"));
+        const QStringList files = QFileDialog::getOpenFileNames(this, tr("Choose character mods"), {},
+                                                                tr("Mod archives (*.zip *.rar *.7z);;All files (*)"));
         for (const QString& file : files) {
             QString error;
             QProgressDialog progress(tr("Adding %1…").arg(QFileInfo(file).fileName()), tr("Cancel"), 0, 100, this);
             progress.setWindowModality(Qt::WindowModal);
-            const bool ok = CharMod::Import(file, chars_dir, nullptr, &error, [&](int done, int total) {
+            QList<CharMod::Imported> added;
+            const bool ok = CharMod::ImportAll(file, chars_dir, &added, &error, [&](int done, int total) {
                 progress.setValue(total ? done * 100 / total : 0);
                 QApplication::processEvents();
                 return !progress.wasCanceled();
             });
+            // A download with several characters (variants, a costume pack) would make them all replace the same driver: they come in as
+            // new slots, each named after its folder unless the mod names its driver itself.
+            if (added.size() > 1) {
+                for (const CharMod::Imported& c : added) {
+                    storeChar(c.slug, QStringLiteral("mode"), QStringLiteral("slot"));
+                    if (CharMod::ModNames(chars_dir, c).isEmpty() && !c.characters.isEmpty())
+                        storeChar(c.slug, QStringLiteral("names"), QJsonObject{{c.characters.first(), c.name}});
+                }
+            }
             if (!ok && error != QLatin1String("Cancelled")) QMessageBox::warning(this, tr("Custom characters"), QFileInfo(file).fileName() + QStringLiteral(": ") + error);
         }
         fillCharMods();
@@ -556,7 +568,7 @@ void PluginTab::fillCharMods() {
     char_table->setRowCount(0);
     const QList<CharMod::Imported> list = CharMod::List(chars_dir);
     char_empty->setVisible(list.isEmpty());
-    char_empty->setText(tr("No custom characters yet: press <b>Add character…</b> and choose character mod zips."));
+    char_empty->setText(tr("No custom characters yet: press <b>Add character…</b> and choose character mods (zip, rar, 7z)."));
     char_table->setRowCount(static_cast<int>(list.size()));
     int r = 0;
     for (const CharMod::Imported& c : list) {

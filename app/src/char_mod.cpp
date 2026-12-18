@@ -2,6 +2,12 @@
 #include "char_mod.h"
 
 #include <QDir>
+#include <cmath>
+#include <memory>
+#include <algorithm>
+#include <QTemporaryDir>
+#include <QStandardPaths>
+#include <QProcess>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
@@ -103,58 +109,189 @@ QString RomfsPath(const QString& entry_name) {
     return {};
 }
 
-bool Import(const QString& zip_path, const QString& chars_dir, Imported* out, QString* error, const std::function<bool(int, int)>& progress) {
-    ZipArchive zip;
-    if (!zip.open(zip_path, error)) return false;
-    struct Job { const ZipEntry* entry; QString rel; };
-    QList<Job> jobs;
-    QStringList characters;
-    for (const ZipEntry& e : zip.entries()) {
-        if (e.is_directory()) continue;
-        const QString rel = RomfsPath(e.name);
+namespace {
+/// One file of a download (zip entry or file of a folder) and how to write it out.
+struct SourceFile {
+    QString name; ///< path inside the download, '/'-separated
+    std::function<bool(const QString& dest, QString* error)> write;
+};
+
+/// A zip, a folder, or (through the system's own archive tool: 7z, bsdtar, unrar or tar) a rar / 7z file, as a list of files. `keep`
+/// holds a temporary folder for an unpacked archive as long as the files are used.
+bool ListSource(const QString& path, QList<SourceFile>* files, std::shared_ptr<ZipArchive>* zip_keep, std::shared_ptr<QTemporaryDir>* dir_keep,
+                const QString& work_dir, QString* error) {
+    const QFileInfo info(path);
+    QString folder;
+    if (info.isDir()) {
+        folder = path;
+    } else if (info.suffix().compare(QLatin1String("zip"), Qt::CaseInsensitive) == 0) {
+        auto zip = std::make_shared<ZipArchive>();
+        if (!zip->open(path, error)) return false;
+        *zip_keep = zip;
+        for (const ZipEntry& e : zip->entries()) {
+            if (e.is_directory()) continue;
+            const ZipEntry* entry = &e;
+            files->append({e.name, [zip, entry](const QString& dest, QString* err) { return zip->extract(*entry, dest, err); }});
+        }
+        return true;
+    } else {
+        QDir().mkpath(work_dir);
+        auto tmp = std::make_shared<QTemporaryDir>(QDir(work_dir).filePath(QStringLiteral("unpack-XXXXXX")));
+        if (!tmp->isValid()) {
+            if (error) *error = QStringLiteral("cannot make a folder to unpack into");
+            return false;
+        }
+        // The archive tools a system may have (Windows 10+ ships tar.exe = bsdtar, which reads rar and 7z).
+        const QList<QPair<QString, QStringList>> tools = {
+            {QStringLiteral("7z"), {QStringLiteral("x"), QStringLiteral("-y"), QStringLiteral("-o") + tmp->path(), path}},
+            {QStringLiteral("bsdtar"), {QStringLiteral("-xf"), path, QStringLiteral("-C"), tmp->path()}},
+            {QStringLiteral("unrar"), {QStringLiteral("x"), QStringLiteral("-o+"), QStringLiteral("-inul"), path, tmp->path() + QLatin1Char('/')}},
+            {QStringLiteral("tar"), {QStringLiteral("-xf"), path, QStringLiteral("-C"), tmp->path()}},
+        };
+        bool done = false;
+        for (const auto& [tool, args] : tools) {
+            if (QStandardPaths::findExecutable(tool).isEmpty()) continue;
+            QProcess p;
+            p.start(tool, args);
+            if (p.waitForFinished(30 * 60 * 1000) && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0) {
+                done = true;
+                break;
+            }
+            QDir(tmp->path()).removeRecursively();
+            QDir().mkpath(tmp->path());
+        }
+        if (!done) {
+            if (error) *error = QStringLiteral("cannot unpack %1: unpack it yourself and add the folder (no tool for this kind of archive)").arg(info.fileName());
+            return false;
+        }
+        *dir_keep = tmp;
+        folder = tmp->path();
+    }
+    QDirIterator it(folder, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString file = it.next();
+        const QString rel = QDir(folder).relativeFilePath(file);
+        files->append({rel, [file](const QString& dest, QString* err) {
+                           QDir().mkpath(QFileInfo(dest).absolutePath());
+                           QFile::remove(dest);
+                           if (QFile::copy(file, dest)) return true;
+                           if (err) *err = QStringLiteral("cannot copy %1").arg(file);
+                           return false;
+                       }});
+    }
+    return true;
+}
+} // namespace
+
+bool ImportAll(const QString& path, const QString& chars_dir, QList<Imported>* out, QString* error, const std::function<bool(int, int)>& progress) {
+    QList<SourceFile> files;
+    std::shared_ptr<ZipArchive> zip_keep;
+    std::shared_ptr<QTemporaryDir> dir_keep;
+    if (!ListSource(path, &files, &zip_keep, &dir_keep, QDir(chars_dir).filePath(QStringLiteral("../.work")), error)) return false;
+    // Each data root (".../romfs/" or a folder holding Driver/, Kart/... directly) is one character: a download may hold several
+    // (variants of one character, or a whole pack of them).
+    struct Group {
+        QString root; ///< path of the data root inside the download ("Gold/romfs/")
+        QList<QPair<const SourceFile*, QString>> jobs;
+        QStringList characters, icons; ///< icons: loose tc_*Chara_* pictures next to it
+    };
+    QList<Group> groups;
+    const auto group_of = [&](const QString& root) -> Group& {
+        for (Group& g : groups)
+            if (g.root == root) return g;
+        groups.append({root, {}, {}, {}});
+        return groups.last();
+    };
+    for (const SourceFile& f : files) {
+        const QString name = QDir::fromNativeSeparators(f.name);
+        const QString rel = RomfsPath(name);
         if (rel.isEmpty()) continue;
-        jobs.append({&e, rel});
+        Group& g = group_of(name.left(name.size() - rel.size()));
+        g.jobs.append({&f, rel});
         if (rel.startsWith(QLatin1String("Driver/"))) {
             const QString d = DriverOf(rel);
-            if (!d.isEmpty() && !characters.contains(d)) characters << d;
+            if (!d.isEmpty() && !g.characters.contains(d)) g.characters << d;
         }
     }
-    if (characters.isEmpty()) {
-        if (error) *error = QStringLiteral("The zip does not change one of the game's characters (no Driver/<character>.szs).");
+    groups.erase(std::remove_if(groups.begin(), groups.end(), [](const Group& g) { return g.characters.isEmpty(); }), groups.end());
+    if (groups.isEmpty()) {
+        if (error) *error = QStringLiteral("It does not change one of the game's characters (no Driver/<character>.szs).");
         return false;
     }
+    // the folder a data root sits in ("Gold/" for "Gold/romfs/", "" at the top)
+    const auto home = [](const QString& root) {
+        QString h = root;
+        if (h.endsWith(QLatin1String("romfs/"), Qt::CaseInsensitive)) h.chop(6);
+        return h;
+    };
+    for (const SourceFile& f : files) {
+        const QString name = QDir::fromNativeSeparators(f.name);
+        const QString file = name.section(QLatin1Char('/'), -1);
+        if (!file.startsWith(QLatin1String("tc_")) || !file.endsWith(QLatin1String(".png"), Qt::CaseInsensitive) || !file.contains(QLatin1String("Chara_"))) continue;
+        const QString dir = name.left(name.size() - file.size());
+        for (Group& g : groups) // beside the data folder (Driver Expansion Pass), or inside it (Victini: romfs/UI/cmn/*.png)
+            if (home(g.root) == dir || name.startsWith(g.root)) g.icons << name;
+    }
+    const QString source_name = QFileInfo(path).completeBaseName();
+    int total = 0, done = 0;
+    for (const Group& g : groups) total += static_cast<int>(g.jobs.size() + g.icons.size());
     QDir().mkpath(chars_dir);
     int n = 0;
-    QString slug;
-    do slug = QStringLiteral("MC_%1").arg(n++, 2, 10, QLatin1Char('0'));
-    while (QFileInfo::exists(QDir(chars_dir).filePath(slug)));
-    const QString root = QDir(chars_dir).filePath(slug);
-    int done = 0;
-    for (const Job& j : jobs) {
-        if (progress && !progress(done, static_cast<int>(jobs.size()))) {
-            QDir(root).removeRecursively();
-            if (error) *error = QStringLiteral("Cancelled");
-            return false;
-        }
-        if (!zip.extract(*j.entry, QDir(root).filePath(QStringLiteral("romfs/") + j.rel), error)) {
+    for (const Group& g : groups) {
+        QString slug;
+        do slug = QStringLiteral("MC_%1").arg(n++, 2, 10, QLatin1Char('0'));
+        while (QFileInfo::exists(QDir(chars_dir).filePath(slug)));
+        const QString root = QDir(chars_dir).filePath(slug);
+        QDir().mkpath(root);
+        const auto fail = [&] {
             QDir(root).removeRecursively();
             return false;
+        };
+        for (const auto& [f, rel] : g.jobs) {
+            if (progress && !progress(done, total)) {
+                if (error) *error = QStringLiteral("Cancelled");
+                return fail();
+            }
+            if (!f->write(QDir(root).filePath(QStringLiteral("romfs/") + rel), error)) return fail();
+            ++done;
         }
-        ++done;
+        for (const QString& icon : g.icons) {
+            const auto it = std::find_if(files.begin(), files.end(), [&](const SourceFile& f) { return QDir::fromNativeSeparators(f.name) == icon; });
+            if (it != files.end()) it->write(QDir(root).filePath(QStringLiteral("icons/") + icon.section(QLatin1Char('/'), -1)), nullptr);
+            ++done;
+        }
+        // Name: the download's name for one character; for several, the folder each comes from ("Victini - Original Shiny", or in a
+        // big pack just the folder: "Cat Mario").
+        QString where = home(g.root);
+        if (where.endsWith(QLatin1Char('/'))) where.chop(1);
+        QString display = source_name;
+        if (groups.size() > 1 && !where.isEmpty()) {
+            const QStringList parts = where.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+            display = groups.size() > 8 ? parts.last() : source_name + QStringLiteral(" - ") + parts.mid(std::max<qsizetype>(0, parts.size() - 2)).join(QLatin1Char(' '));
+        }
+        Imported info{slug, display, g.characters, {}};
+        QSaveFile f(InfoPath(chars_dir, slug));
+        if (!f.open(QIODevice::WriteOnly)) return fail();
+        f.write(QJsonDocument(QJsonObject{{"name", info.name}, {"characters", QJsonArray::fromStringList(g.characters)}}).toJson());
+        if (!f.commit()) return fail();
+        if (out) out->append(info);
     }
-    Imported info{slug, QFileInfo(zip_path).completeBaseName(), characters};
-    QSaveFile f(InfoPath(chars_dir, slug));
-    if (!f.open(QIODevice::WriteOnly)) return false;
-    f.write(QJsonDocument(QJsonObject{{"name", info.name}, {"characters", QJsonArray::fromStringList(characters)}}).toJson());
-    if (!f.commit()) return false;
-    if (out) *out = info;
+    return true;
+}
+
+bool Import(const QString& zip_path, const QString& chars_dir, Imported* out, QString* error, const std::function<bool(int, int)>& progress) {
+    QList<Imported> all;
+    if (!ImportAll(zip_path, chars_dir, &all, error, progress)) return false;
+    if (out && !all.isEmpty()) *out = all.first();
     return true;
 }
 
 QList<Imported> List(const QString& chars_dir) {
     QList<Imported> list;
     if (chars_dir.isEmpty()) return list;
-    for (const QString& slug : QDir(chars_dir).entryList({QStringLiteral("MC_*")}, QDir::Dirs, QDir::Name)) {
+    QStringList slugs = QDir(chars_dir).entryList({QStringLiteral("MC_*")}, QDir::Dirs);
+    std::sort(slugs.begin(), slugs.end(), [](const QString& a, const QString& b) { return a.mid(3).toInt() < b.mid(3).toInt(); }); // MC_99 < MC_100
+    for (const QString& slug : slugs) {
         QFile f(InfoPath(chars_dir, slug));
         if (!f.open(QIODevice::ReadOnly)) continue;
         const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
@@ -448,6 +585,53 @@ QString IconDriverName(const QString& driver) {
     return driver;
 }
 
+namespace {
+PngLoader g_png_loader;
+
+/// Bilinear resize of an RGBA8 picture (rows top to bottom).
+CtgpCeremony::Rgba Resize(const CtgpCeremony::Rgba& in, int w, int h) {
+    CtgpCeremony::Rgba out;
+    out.w = w;
+    out.h = h;
+    out.px.resize(qsizetype(w) * h * 4);
+    const auto at = [&](int x, int y, int c) { return static_cast<quint8>(in.px[(qsizetype(y) * in.w + x) * 4 + c]); };
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const double fx = std::clamp((x + 0.5) * in.w / w - 0.5, 0.0, in.w - 1.0), fy = std::clamp((y + 0.5) * in.h / h - 0.5, 0.0, in.h - 1.0);
+            const int x0 = int(fx), y0 = int(fy), x1 = std::min(x0 + 1, in.w - 1), y1 = std::min(y0 + 1, in.h - 1);
+            const double ax = fx - x0, ay = fy - y0;
+            for (int c = 0; c < 4; ++c) {
+                const double v = (at(x0, y0, c) * (1 - ax) + at(x1, y0, c) * ax) * (1 - ay) + (at(x0, y1, c) * (1 - ax) + at(x1, y1, c) * ax) * ay;
+                out.px[(qsizetype(y) * w + x) * 4 + c] = static_cast<char>(std::lround(v));
+            }
+        }
+    return out;
+}
+
+/// Loose icon pictures of a slot (icons/<prefix><name>[^l].png, prefix tc_Chara_ / tc_MapChara_ / tc_edChara_): each stands in for the
+/// base's texture of that kind (<prefix><base>^l, or the first style <prefix><base>00^l) when the archive has it.
+QList<QPair<QString, CtgpCeremony::Rgba>> LooseIcons(const QString& dir, const QString& base, const QStringList& have) {
+    QList<QPair<QString, CtgpCeremony::Rgba>> out;
+    for (const QString& prefix : {QStringLiteral("tc_Chara_"), QStringLiteral("tc_MapChara_"), QStringLiteral("tc_edChara_")}) {
+        const QStringList files = QDir(dir).entryList({prefix + QStringLiteral("*.png")}, QDir::Files, QDir::Name);
+        if (files.isEmpty()) continue;
+        QString like;
+        for (const QString& c : {prefix + base + QStringLiteral("^l"), prefix + base + QStringLiteral("00^l")})
+            if (have.contains(c)) {
+                like = c;
+                break;
+            }
+        if (like.isEmpty()) continue;
+        CtgpCeremony::Rgba r;
+        if (!g_png_loader || !g_png_loader(QDir(dir).filePath(files.first()), &r) || r.isNull()) continue;
+        out.append({like, r});
+    }
+    return out;
+}
+} // namespace
+
+void SetPngLoader(PngLoader loader) { g_png_loader = std::move(loader); }
+
 int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const QString& member, const QString& chars_dir,
                   const QList<Imported>& slot_list, QString* error, QHash<QString, QStringList>* made) {
     if (made) made->clear();
@@ -466,13 +650,25 @@ int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const Q
     const QString file = QFileInfo(archive_in).fileName();
     int added = 0;
     for (const Imported& c : slot_list) {
+        if (c.characters.isEmpty()) continue;
+        // The slot's pictures, by the base texture they stand in for: from the mod's own icon archive, or from loose PNG icons that
+        // came with the mod (icons/tc_Chara_<name>^l.png and so on, e.g. the Driver Expansion Pass).
+        QList<QPair<QString, CtgpCeremony::Rgba>> pictures;
         MenuMerge::Archive mod_arc;
         IconSpot mod;
         const QString mod_path = QDir(chars_dir).filePath(c.slug + QStringLiteral("/romfs/UI/cmn/") + file);
-        if (c.characters.isEmpty() || !QFileInfo::exists(mod_path) || !mod_arc.read(ReadMaybeYaz0(mod_path)) || !FindIcons(mod_arc, member, mod))
-            continue; // the base's icons
-        const QByteArray& mod_bntx = mod.layout.members[mod.bntx].data;
-        for (const QString& like : Bntx::Names(mod_bntx)) {
+        if (QFileInfo::exists(mod_path) && mod_arc.read(ReadMaybeYaz0(mod_path)) && FindIcons(mod_arc, member, mod)) {
+            const QByteArray& mod_bntx = mod.layout.members[mod.bntx].data;
+            for (const QString& like : Bntx::Names(mod_bntx)) {
+                QString e;
+                pictures.append({like, CtgpCeremony::DecodeTexture(mod_bntx, &e, like)});
+            }
+        }
+        for (const auto& [like, png] : LooseIcons(QDir(chars_dir).filePath(c.slug + QStringLiteral("/icons")), IconDriverName(c.characters.first()), have)) {
+            if (std::any_of(pictures.begin(), pictures.end(), [&](const auto& p) { return p.first == like; })) continue; // the archive's wins
+            pictures.append({like, png});
+        }
+        for (const auto& [like, picture] : pictures) {
             QString name;
             for (const QString& driver : c.characters) {
                 // Keep the original grid name for the primary driver. Secondary drivers
@@ -484,8 +680,11 @@ int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const Q
             }
             if (name.isEmpty() || !have.contains(like) || have.contains(name)) continue;
             QString e;
-            const CtgpCeremony::Rgba pic = CtgpCeremony::DecodeTexture(mod_bntx, &e, like);
             const CtgpCeremony::Rgba own = CtgpCeremony::DecodeTexture(bntx, &e, like);
+            CtgpCeremony::Rgba pic = picture;
+            if (!pic.isNull() && !own.isNull() && (pic.w != own.w || pic.h != own.h)) { // a loose picture of another size: fit it
+                pic = Resize(pic, own.w, own.h);
+            }
             if (pic.isNull() || (pic.w == own.w && pic.h == own.h && pic.px == own.px)) continue; // the mod keeps the base's icon here
             // same format as the base's icon when it can be written here, else BC3 (same block size as BC7)
             QByteArray next = Bntx::AddCopies(bntx, like, {name}, 0, &e);

@@ -3598,10 +3598,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..c3d5b1af12
+index 0000000000..ae0f872b21
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3300 @@
+@@ -0,0 +1,3323 @@
 +#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
@@ -5684,7 +5684,8 @@ index 0000000000..c3d5b1af12
 +void LoadCharSlots() {
 +    if (g_char_loaded || !g_romfs_reader) return;
 +    g_char_loaded = true;
-+    for (int n = 0; n < 100; ++n) {
++    // MC_00..MC_99, then MC_100.. (the launcher numbers them so; a pack can bring well over a hundred characters)
++    for (int n = 0; n < 1000; ++n) {
 +        char slug[8];
 +        std::snprintf(slug, sizeof slug, "MC_%02d", n);
 +        const std::vector<u8> data = g_romfs_reader(std::string("CharSlot/") + slug + "/slot.txt");
@@ -5921,7 +5922,10 @@ index 0000000000..c3d5b1af12
 +thread_local std::optional<LoadFor> t_load_for;
 +/// The owner number of a slot's cache entries ("MC_07" -> 8; "" -> 0, the game's own files).
 +u32 SlotTag(const std::string& slug) {
-+    return slug.size() == 5 && slug.compare(0, 3, "MC_") == 0 ? static_cast<u32>(std::atoi(slug.c_str() + 3)) + 1 : 0;
++    if (slug.size() < 5 || slug.size() > 6 || slug.compare(0, 3, "MC_") != 0) return 0;
++    for (size_t i = 3; i < slug.size(); ++i)
++        if (slug[i] < '0' || slug[i] > '9') return 0;
++    return static_cast<u32>(std::atoi(slug.c_str() + 3)) + 1;
 +} ///< set while one racer's driver load runs on this thread (CharSlotPath)
 +
 +/// Racer i (list index = player index for players) as which slot? Caller holds g_char_lock.
@@ -6011,10 +6015,27 @@ index 0000000000..c3d5b1af12
 +    g_char_outfit[c->slug] = style == 0 ? "LinkBotw" : "Link";
 +}
 +
-+std::array<s32, 8> g_char_hover_id{-1, -1, -1, -1, -1, -1, -1, -1}; ///< per player: the base character id under the cursor (-1 none)
++std::array<s32, 8> g_char_hover_id{-1, -1, -1, -1, -1, -1, -1, -1};
++ ///< per player: the base character id under the cursor (-1 none)
 +int g_char_mover = -1;
 +std::atomic<bool> g_msg_hook_seen{false}; ///< the native label lookup runs (the game has its hook point)
 +int g_pick_player = -1; ///< player of the character focus/pick call in progress (main+0x4b43b4)                                                 ///< the player who moved last on the character screen
++
++/// A player's cursor went to a cell whose character id is the one the preview already has (a slot on its base's id, or back from a
++/// slot to the base): the game sees no change and loads nothing, so the files would stay the other one's. The game's check (main+0x3df12c:
++/// the racer's model holder, vt+0x18 "has it" / vt+0x10 "is loading", against the racer's descriptor) is answered "no" by marking the
++/// player's buffers as holding nothing (racer = player on this screen), so it asks again and the loader loads the slot's files
++/// (BeforeRacers). Caller holds g_char_lock.
++void KickPreview(Core::Memory::Memory& m, int p) {
++    const u64 mgr = g_driver_loader.load(std::memory_order_relaxed);
++    if (!mgr || p < 0 || p >= 8 || !g_char_hover[static_cast<size_t>(p)]) return;
++    const std::string& want = *g_char_hover[static_cast<size_t>(p)];
++    if (want == g_racer_identity[static_cast<size_t>(p)]) return;
++    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++    if (log) LOG_INFO(Core_ARM, "character slots: player {} preview '{}' -> '{}' (buffers marked empty)", p + 1, g_racer_identity[static_cast<size_t>(p)], want);
++    ResetRacerBuffers(m, mgr, static_cast<u64>(p));
++}
++
 +
 +/// Names (one text label per base character) on a shared character screen: each base goes to one claim, in this order: the player who
 +/// moved last, the other players' cursors, the players' choices, the computers' slots. A player on the base's own character keeps the
@@ -6473,6 +6494,7 @@ index 0000000000..c3d5b1af12
 +            g_char_hover_id[static_cast<size_t>(player)] = c ? c->base_id : button(idx) ? static_cast<s32>(mem.Read32(button(idx) + 0x3cc)) : -1;
 +            NoteLinkOutfit(c, LinkStyle(mem, main_base, player));
 +            ApplySlotNames(mem);
++            KickPreview(mem, player);
 +            return false;
 +        }
 +        if (!g_char_have_vanilla || g_char_page == 0) { // the game's own ids (its grid may hide locked characters)
@@ -6549,6 +6571,7 @@ index 0000000000..c3d5b1af12
 +        }
 +        NoteLinkOutfit(c, LinkStyle(mem, main_base, player));
 +        ApplySlotNames(mem);
++        for (int q = 0; q < 8; ++q) KickPreview(mem, q);
 +        LOG_INFO(Core_ARM, "character screen: page {} of {}", g_char_page + 1, CharPages());
 +        ctx.x[31] = scratch;
 +        struct Run {
