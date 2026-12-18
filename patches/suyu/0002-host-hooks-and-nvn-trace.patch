@@ -3637,10 +3637,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..b13210ad7b
+index 0000000000..19741aab85
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3522 @@
+@@ -0,0 +1,3532 @@
 +#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
@@ -5166,6 +5166,16 @@ index 0000000000..b13210ad7b
 +        }
 +        LOG_INFO(Core_ARM, "arena screen: page {} of {}", g_arena_page_no + 1, pages);
 +        return true;
++    }
++    u64 PagingPane(KartRuntime::GuestMemory&) override {
++        // the L / R hint the launcher copies from the cup page into the arena page's layout (More than CTGP, hidden there)
++        static u64 name = 0;
++        if (!name && g_install_system) name = GuestSafeString(*g_install_system, "N_ArenaPage_00");
++        return name;
++    }
++    bool Paging(KartRuntime::GuestMemory& m, u64 page) override {
++        std::scoped_lock lk{g_arena_lock};
++        return page == g_arena_page_obj && m.U64(page) == g_arena_page_vt && ArenaPages() > 1;
 +    }
 +    int FocusAfterFill(KartRuntime::GuestMemory&, u64) override {
 +        std::scoped_lock lk{g_arena_lock};
@@ -116748,10 +116758,10 @@ index 0000000000..b37aeccf40
 +} // namespace KartRuntime
 diff --git a/src/kart_runtime/arena_fill.h b/src/kart_runtime/arena_fill.h
 new file mode 100644
-index 0000000000..7c2780723d
+index 0000000000..f4be9866c9
 --- /dev/null
 +++ b/src/kart_runtime/arena_fill.h
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,134 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: native rewrite of the battle arena screen's button fill (4.0.1 main+0x49890c, whole function, always native). Each
 +// of the page's 8 arena buttons gets one 16-byte course entry {u32 course index (= enum id - 1), s32 platform label, u32 name
@@ -116766,7 +116776,7 @@ index 0000000000..7c2780723d
 +//       table = [mgr + 0x30]
 +//       entry = table + (min(24, 25) << 7) + 16 i        (the game clamps the record number below 25)
 +//       main+0x43c2e8(button, entry)
-+//   (with plugin events: each button is shown, or hidden when the plugin gives no entry for it: main+0x8ade74(part pane, on), and
++//   (with plugin events: the plugin's L / R hint pane is shown when it pages (main+0x8ad8e8 finds it); each button is shown, or hidden when the plugin gives no entry for it: main+0x8ade74(part pane, on), and
 +//    made unselectable (kSelectable); button +0x30 = its layout holder, +0x40 = the part's layout, whose +0x18 is its root = the part pane)
 +//
 +// Also the page's per-frame tick (main+0x498e88, vtable slot 88 of the arena page, an empty function in the game): native too, so a
@@ -116788,6 +116798,7 @@ index 0000000000..7c2780723d
 +    std::uint64_t pad = 0x8bf158;  ///< ui pad(0): +0x10 = buttons pressed this frame
 +    std::uint64_t fill = 0x49890c; ///< the fill above (called again after a page turn)
 +    std::uint64_t set_focus = 0x8af3f4; ///< (controller, player, index, 0, 1, 0): moves a player's focus, as the page itself does at 0x49779c
++    std::uint64_t find_pane = 0x8ad8e8;   ///< (layout holder, &name object) -> pane or 0; the page's layout holder is [page + 0x4c8]
 +    std::uint64_t set_visible = 0x8ade74; ///< (pane, on): pane +0x58 bit 0; a button's part pane = [[button + 0x40] + 0x18]
 +};
 +
@@ -116801,6 +116812,10 @@ index 0000000000..7c2780723d
 +    virtual bool Active(GuestMemory&, std::uint64_t /*page*/) { return false; }
 +    /// Every frame of an active page: the buttons newly pressed (kPadL / kPadR ..., maybe none); true = the buttons must be filled again.
 +    virtual bool Pressed(GuestMemory&, std::uint64_t /*page*/, std::uint32_t /*buttons*/) { return false; }
++    /// A pane of the page's layout to show when Paging() (the L / R hint a plugin adds to the layout, hidden there by default): the
++    /// guest address of the game's name object for it, or 0 for none.
++    virtual std::uint64_t PagingPane(GuestMemory&) { return 0; }
++    virtual bool Paging(GuestMemory&, std::uint64_t /*page*/) { return false; }
 +    /// After that fill: the place player 1's focus must move to (its old place is empty now), or -1.
 +    virtual int FocusAfterFill(GuestMemory&, std::uint64_t /*page*/) { return -1; }
 +};
@@ -116845,6 +116860,13 @@ index 0000000000..7c2780723d
 +            m.Set<std::uint32_t>(button + 0x30 + 0x58, entry ? (flags | kSelectable) : (flags & ~kSelectable));
 +        }
 +        if (entry) last = co_await call(a.button_set, button, entry);
++    }
++    if (ev) {
++        const std::uint64_t name = ev->PagingPane(m), holder = m.U64(page + 0x4c8);
++        if (name && holder) {
++            const std::uint64_t pane = co_await call(a.find_pane, holder, name);
++            if (pane) co_await call(a.set_visible, pane, ev->Paging(m, page) ? 1 : 0);
++        }
 +    }
 +    co_return last;
 +}

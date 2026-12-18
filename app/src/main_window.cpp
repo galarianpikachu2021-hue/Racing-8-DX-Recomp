@@ -879,13 +879,15 @@ bool MainWindow::syncMorePlugin() {
     const QString menu_out = QDir(icons_mod).filePath(QStringLiteral("romfs/UI/cmn/menu.sarc"));
     // Always start with the original menu. The character output already contains the previous cup icons.
     const QString menu_src = ModAddon::IconSource(root, QStringLiteral("menu.sarc"));
-    if (playable.isEmpty() || menu_src.isEmpty()) {
+    // extra battle arenas: the arena screen gets the cup screen's L / R hint (shown by the engine while there are extra arena pages)
+    const bool arena_paging = on && !MoreCups::ExtraArenas(settings, TrackMod::List(tracks)).isEmpty();
+    if ((playable.isEmpty() && !arena_paging) || menu_src.isEmpty()) {
         QFile::remove(menu_out);
         QFile::remove(QDir(icons_mod).filePath(QStringLiteral("menu.stamp")));
     } else {
         QList<CupIcon::MenuCup> menu_cups;
         const QFileInfo si(menu_src);
-        QString stamp = QStringLiteral("2|%1|%2|%3").arg(menu_src).arg(si.size()).arg(si.lastModified().toMSecsSinceEpoch());
+        QString stamp = QStringLiteral("3|%1|%2|%3|arenas:%4").arg(menu_src).arg(si.size()).arg(si.lastModified().toMSecsSinceEpoch()).arg(arena_paging ? 1 : 0);
         for (int gp : playable) {
             const QJsonObject row = cups.value(QStringLiteral("gp%1").arg(gp, 2, 10, QLatin1Char('0'))).toObject();
             const QString colour = row.value(QStringLiteral("colour")).toString(QStringLiteral("#2a6cff"));
@@ -898,7 +900,7 @@ bool MainWindow::syncMorePlugin() {
         const bool fresh = QFileInfo::exists(menu_out) && sf.open(QIODevice::ReadOnly) && sf.readAll() == stamp.toUtf8();
         sf.close();
         if (!fresh) {
-            if (CupIcon::MakeMenu(menu_src, menu_out, menu_cups, &error)) {
+            if (CupIcon::MakeMenu(menu_src, menu_out, menu_cups, arena_paging, &error)) {
                 if (sf.open(QIODevice::WriteOnly)) sf.write(stamp.toUtf8());
             } else {
                 QFile::remove(menu_out);

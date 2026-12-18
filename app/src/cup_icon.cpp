@@ -2,6 +2,7 @@
 #include "cup_icon.h"
 
 #include "bntx_edit.h"
+#include "layout_edit.h"
 #include "menu_merge.h"
 
 #include <QDir>
@@ -213,13 +214,82 @@ bool Make(const QString& ctgp_race_dir, const QString& out_dir, const QString& n
     return true;
 }
 
-bool MakeMenu(const QString& source_menu, const QString& out_menu, const QList<MenuCup>& cups, QString* error) {
+namespace {
+
+bool WriteMenu(const MenuMerge::Archive& menu, const QString& out_menu, QString* error) {
+    QDir().mkpath(QFileInfo(out_menu).absolutePath());
+    QSaveFile f(out_menu);
+    if (!f.open(QIODevice::WriteOnly) || f.write(menu.write()) < 0 || !f.commit()) {
+        if (error) *error = QStringLiteral("cannot write %1").arg(out_menu);
+        return false;
+    }
+    return true;
+}
+
+int MemberWith(const MenuMerge::Archive& a, const char* magic) {
+    for (int i = 0; i < a.members.size(); ++i)
+        if (a.members[i].data.startsWith(magic)) return i;
+    return -1;
+}
+
+/// The cup screen's L / R hint copied onto the battle arena screen (see MakeMenu).
+bool AddArenaPaging(MenuMerge::Archive& menu, QString* error) {
+    MenuMerge::Archive cup, arena;
+    const int ci = menu.find(QStringLiteral("mn_GrprCupSlct_00.szs")), ai = menu.find(QStringLiteral("mn_BattleCourseSlct_00.szs"));
+    if (ci < 0 || ai < 0 || !cup.read(MenuMerge::Yaz0Decode(menu.members[ci].data)) || !arena.read(MenuMerge::Yaz0Decode(menu.members[ai].data))) {
+        if (error) *error = QStringLiteral("the cup or battle arena screen is missing from the menu archive");
+        return false;
+    }
+    const int cl = MemberWith(cup, "FLYT"), cb = MemberWith(cup, "BNTX"), al = MemberWith(arena, "FLYT"), ab = MemberWith(arena, "BNTX");
+    if (cl < 0 || cb < 0 || al < 0 || ab < 0) {
+        if (error) *error = QStringLiteral("unexpected cup or battle arena screen files");
+        return false;
+    }
+    // The hint: CTGP DX's cup screen has it as N_ChangeIcon_01 (its N_ChangeIcon_00 holds other tabs), the game's own as
+    // N_ChangeIcon_00. Copied as N_ArenaPage_00 (the name the engine shows), hidden.
+    const QByteArray& cup_layout = cup.members[cl].data;
+    const bool ctgp = Flyt::HasPane(cup_layout, QStringLiteral("N_ChangeIcon_01"));
+    const QString group = ctgp ? QStringLiteral("N_ChangeIcon_01") : QStringLiteral("N_ChangeIcon_00");
+    const QString tab_l = ctgp ? QStringLiteral("P_UndrBase_CTL_00") : QStringLiteral("P_UndrBase_L_00");
+    const QString tab_r = ctgp ? QStringLiteral("P_UndrBase_CTR_00") : QStringLiteral("P_UndrBase_R_00");
+    QStringList textures;
+    QByteArray layout = Flyt::CopyPanes(arena.members[al].data, cup_layout, group, QStringLiteral("N_All_00"), &textures, error,
+                                        QStringLiteral("N_ArenaPage_00"));
+    if (layout.isEmpty()) return false;
+    // The arena board (W_Board_00) spans y -162..270 and x -594..594 here: the tabs sit above its top corners, 0.8 of the cup
+    // page's size (the arena box is smaller than the cup screen's).
+    constexpr float kScale = 0.8f;
+    if (!Flyt::SetPane(layout, QStringLiteral("N_ArenaPage_00"), 0, 292, kScale, kScale) || !Flyt::SetVisible(layout, QStringLiteral("N_ArenaPage_00"), false) ||
+        !Flyt::SetPane(layout, tab_l, -540 / kScale, 0, 1, 1) || !Flyt::SetPane(layout, tab_r, 540 / kScale, 0, 1, 1)) {
+        if (error) *error = QStringLiteral("the L / R hint panes are missing");
+        return false;
+    }
+    // textures the cup screen's archive does not hold (the button glyphs NXBtnIcon*) come from the common archive, for both screens
+    const QStringList in_cup = Bntx::Names(cup.members[cb].data);
+    textures.erase(std::remove_if(textures.begin(), textures.end(), [&](const QString& t) { return !in_cup.contains(t); }), textures.end());
+    const QByteArray bntx = Bntx::AddFrom(arena.members[ab].data, cup.members[cb].data, textures, error);
+    if (bntx.isEmpty()) return false;
+    arena.members[al].data = layout;
+    arena.members[ab].data = bntx;
+    menu.members[ai].data = MenuMerge::Yaz0Encode(arena.write());
+    return true;
+}
+
+} // namespace
+
+bool MakeMenu(const QString& source_menu, const QString& out_menu, const QList<MenuCup>& cups, bool arena_paging, QString* error) {
     static const QString kLayout = QStringLiteral("mn_L_CupSlctBtn_00.szs"), kCoin = QStringLiteral("ym_CupIconCoin^h"),
                          kBoo = QStringLiteral("ym_CupIconTeresa^h");
     QByteArray raw;
     if (!ReadFile(source_menu, &raw, error)) return false;
     MenuMerge::Archive menu, layout;
-    const int li = menu.read(raw) ? menu.find(kLayout) : -1;
+    if (!menu.read(raw)) {
+        if (error) *error = QStringLiteral("%1 is not a menu archive").arg(source_menu);
+        return false;
+    }
+    if (arena_paging && !AddArenaPaging(menu, error)) return false;
+    if (cups.isEmpty()) return WriteMenu(menu, out_menu, error);
+    const int li = menu.find(kLayout);
     if (li < 0 || !layout.read(MenuMerge::Yaz0Decode(menu.members[li].data))) {
         if (error) *error = QStringLiteral("%1 has no cup screen layout").arg(source_menu);
         return false;
@@ -258,13 +328,7 @@ bool MakeMenu(const QString& source_menu, const QString& out_menu, const QList<M
         return false;
     }
     menu.members[li].data = MenuMerge::Yaz0Encode(layout.write());
-    QDir().mkpath(QFileInfo(out_menu).absolutePath());
-    QSaveFile f(out_menu);
-    if (!f.open(QIODevice::WriteOnly) || f.write(menu.write()) < 0 || !f.commit()) {
-        if (error) *error = QStringLiteral("cannot write %1").arg(out_menu);
-        return false;
-    }
-    return true;
+    return WriteMenu(menu, out_menu, error);
 }
 
 } // namespace CupIcon

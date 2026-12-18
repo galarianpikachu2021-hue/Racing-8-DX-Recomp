@@ -19,6 +19,10 @@ QStringList Names(const QByteArray& bntx);
 /// (0 = the same format). Returns the new file, or an empty array with `error`.
 QByteArray AddCopies(const QByteArray& bntx, const QString& like, const QStringList& names, quint32 format, QString* error);
 
+/// Adds the textures `names` of the BNTX `from` (records and images) to `bntx`; names it already has are skipped. Returns the new file,
+/// or an empty array with `error`.
+QByteArray AddFrom(const QByteArray& bntx, const QByteArray& from, const QStringList& names, QString* error);
+
 /// The name dictionary of a BNTX finds `name` (the game's own search). For tests.
 bool DictFinds(const QByteArray& bntx, const QString& name);
 

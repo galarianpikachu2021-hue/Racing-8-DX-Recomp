@@ -368,7 +368,8 @@ QString UpdateId(const QString& root) {
 
 // Which mods, message files and game update the merged copy was built from; a different signature means it is stale.
 QString MergeSignature(const QString& root) {
-    QString sig = QStringLiteral("update:%1\n").arg(UpdateId(root));
+    // merge:2 = message tables only mods have are merged too (older merges dropped their labels: build them again)
+    QString sig = QStringLiteral("update:%1\nmerge:2\n").arg(UpdateId(root));
     for (const auto& mod : EnabledModDirs(root)) {
         const QDir ui(QDir(mod).filePath(QStringLiteral("romfs/UI")));
         for (const auto& lang : ui.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {

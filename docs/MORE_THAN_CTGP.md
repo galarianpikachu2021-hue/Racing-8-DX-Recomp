@@ -108,22 +108,34 @@ A track mod whose course is one of the eight battle arenas (`Bu_BattleStadium`, 
   platform=-1 files=MT_<nn> arena=1` (k = 0.. in import order; the later `name=`/`platform=` win). The arena gets its own name (labels
   700300+k and the title form 700400+k in the names mod `More GP names`, from the zip's name without a download site's id) and shows
   the picture of the arena it was made for (the arena screen loads only its eight arenas' pictures).
-  In the game the arena screen gets more pages: **L / R** turn the page; page 2 on shows the extra arenas (8 per page, the rest of the last page
-  keeps the game's arenas).
+  In the game the arena screen gets more pages: **L / R** turn the page; page 2 on shows the extra arenas (8 per page; the places after the
+  last arena are empty: hidden and skipped by the cursor). An L / R hint sits above the arena board's top corners: the launcher copies
+  CTGP DX's cup screen hint (`N_ChangeIcon_01`; the game's own `N_ChangeIcon_00` without CTGP) into the arena layout
+  `mn_BattleCourseSlct_00` as `N_ArenaPage_00` (0.8 size, hidden; `Flyt::CopyPanes` in `app/src/layout_edit.cpp` copies panes with their
+  materials, `Bntx::AddFrom` the tab picture `ChargerUnderBtn_00^t`; the glyphs come from the common archive), part of `!More GP icons`'
+  menu.sarc. The engine shows it while there are extra arena pages.
 * **Replace the original**: the arena's files overwrite the game's arena.
 
 Engine (4.0.1): the arena screen's button fill main+0x49890c and its per-frame tick main+0x498e88 (empty in the game) are native
 (`kart_runtime/arena_fill.h`, hook points `arena-fill` and `arena-tick`); the plugin side is `ArenaButtons` in ctgp_dx.cpp (block comment
 there). The battle only knows the game's arenas, so an extra arena goes through the game as its base arena, marked by the platform field
-(-2 - k): a page turn writes the page's arenas into the battle record (record 24) of the game's cup table, which the screen's focus/decide
+(-2 - k): a page turn (R / L read in the tick; the focused place is the page's cursor controller's index, page +0x1b0 -> +0x30, not the
+selection, which the game sets only at open and A) writes the page's arenas into the battle record (record 24) of the game's cup table, which the screen's focus/decide
 handler (main+0x498e90) copies into the selection ([mgr+0x30]+0x2088) and from there into the battle's course list (+0x143c). The
 buttons get copies with the arena's own course index (title and name come from the index). While the base arena is raced with the
-mark, the file layer serves the extra arena's files. Page 1 and every new arena screen put the game's entries back. 3.0.4 has no extra
+mark, the file layer serves the extra arena's files. Page 1 and every new arena screen put the game's entries back.
+Empty places: the fill hides the button's part pane ([[button+0x40]+0x18], main+0x8ade74) and clears bit 31 of the holder's flags
+(button+0x30+0x58; the cursor controller main+0x8af87c skips holders without it). A focus left on a now empty place moves through the
+controller's own focus function main+0x8af3f4(controller, 0, place, 0, 1, 0) after the fill (as the page does at 0x49779c).
+The arena names: `!Merged text` used to drop labels of message tables only mods have (CTGP's CTGPText.msbt, which `More GP names` extends):
+the text merge now merges such tables label by label (signature `merge:2`, so old merges are made again). 3.0.4 has no extra
 arenas (only replace).
 
 Checked 2026-12-18 with the GBA Battle Course 1 zip (TAS `local/exp/chars/btltas.py`, ARENA_AT=1300): page 2 shows "GBA Battle Course 1",
 picking it races the mod's arena (own layout and minimap; page 1's Battle Course 1 stays the original), R twice returns to the game's page,
-replace mode races the mod in place of Battle Course 1. A TAS that taps A while the arena screen opens picks Battle Stadium (slot 0): earlier
+replace mode races the mod in place of Battle Course 1. Later the same day (runs ti-em7, ti-lr2, ti-lr3, engine stamp b679e31b74): page 2 has one arena and 7
+empty places; with the cursor on place 6 of page 1, R moves the focus to the GBA arena, R/D do not leave it, A races it; the L / R hint
+shows; NO_MODS battle unchanged. A TAS that taps A while the arena screen opens picks Battle Stadium (slot 0): earlier
 "replace works" notes from runs ti-bt4/bt5 were that and are void.
 
 ## Names and icons of the Custom GPs

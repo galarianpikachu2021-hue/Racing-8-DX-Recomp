@@ -168,21 +168,24 @@ bool DictFinds(const QByteArray& b, const QString& name_in) {
     return b.mid(s + 2, U16(b, s)) == name;
 }
 
-QByteArray AddCopies(const QByteArray& b, const QString& like_name, const QStringList& names, quint32 format, QString* error) {
-    Model m;
-    if (!Parse(b, m, error)) return {};
-    int like = -1;
-    for (int i = 0; i < m.tex.size(); ++i)
-        if (m.tex[i].name == like_name.toLatin1()) like = i;
-    if (like < 0) return Fail(error, QStringLiteral("texture %1 not found").arg(like_name)), QByteArray();
-    const Texture& L = m.tex[like];
-    const qint64 k = names.size(), n = m.tex.size() + k;
+// A texture to add: a copy of the record `src` of `file` (parsed as `model`), named `name`; its image data is copied too, or zero.
+struct NewTex {
+    const QByteArray* file;
+    const Model* model;
+    Texture src;
+    QByteArray name;
+    bool copy_data;
+    quint32 format; ///< 0 = the source's
+};
+
+static QByteArray Add(const QByteArray& b, const Model& m, const QList<NewTex>& adds, QString* error) {
+    const qint64 k = adds.size(), n = m.tex.size() + k;
     // ---- new layout
     const qint64 info = m.info, str = Align(info + 8 * n, 8);
     QByteArray strings = b.mid(m.strings, m.strings_end - m.strings);
     QList<qint64> new_name_at; // relative to the strings start
-    for (const QString& nm : names) {
-        const QByteArray s = nm.toLatin1();
+    for (const NewTex& a : adds) {
+        const QByteArray& s = a.name;
         new_name_at << strings.size();
         QByteArray e(2, '\0');
         P16(e, 0, static_cast<quint16>(s.size()));
@@ -197,18 +200,20 @@ QByteArray AddCopies(const QByteArray& b, const QString& like_name, const QStrin
     qint64 o = brti0;
     for (qint64 i = 0; i < n; ++i) {
         brti_at << o;
-        o += i < m.tex.size() ? m.tex[i].size : L.size;
+        o += i < m.tex.size() ? m.tex[i].size : adds[static_cast<int>(i - m.tex.size())].src.size;
     }
     const qint64 brti_end = o, data = Align(brti_end + 0x10, 0x1000) - 0x10;
     const qint64 old_data_len = m.rlt - (m.data + 0x10);
-    const qint64 tex_align = std::max<qint64>(0x200, U32(b, L.brti + 0x54));
-    QList<qint64> new_data_at; // absolute
-    o = Align(data + 0x10 + old_data_len, tex_align);
-    const qint64 like_len = L.mips.isEmpty() ? 0 : (L.mips.last() - L.mips.first()) + (L.mips.size() == 1 ? L.image : 0);
-    const qint64 copy_len = std::max(L.image, like_len);
-    for (qint64 i = 0; i < k; ++i) {
+    QList<qint64> new_data_at, new_data_len; // absolute
+    o = data + 0x10 + old_data_len;
+    for (const NewTex& a : adds) {
+        const Texture& L = a.src;
+        const qint64 tex_align = std::max<qint64>(0x200, U32(*a.file, L.brti + 0x54));
+        const qint64 like_len = L.mips.isEmpty() ? 0 : (L.mips.last() - L.mips.first()) + (L.mips.size() == 1 ? L.image : 0);
+        o = Align(o, tex_align);
         new_data_at << o;
-        o = Align(o + copy_len, tex_align);
+        new_data_len << std::max(L.image, like_len);
+        o = Align(o + new_data_len.last(), tex_align);
     }
     const qint64 rlt = Align(o, 0x1000);
     // ---- old offset -> new offset
@@ -238,11 +243,13 @@ QByteArray AddCopies(const QByteArray& b, const QString& like_name, const QStrin
     const auto keep_reloc = [&](int section, qint64 at) { relocs << Reloc{section, at}; };
     for (qint64 i = 0; i < n; ++i) {
         const bool added = i >= m.tex.size();
-        const Texture& src = added ? L : m.tex[static_cast<int>(i)];
+        const NewTex* a = added ? &adds[static_cast<int>(i - m.tex.size())] : nullptr;
+        const QByteArray& sf = added ? *a->file : b; // the file the record comes from
+        const Texture& src = added ? a->src : m.tex[static_cast<int>(i)];
         const qint64 at = brti_at[static_cast<int>(i)];
-        std::memcpy(out.data() + at, b.constData() + src.brti, static_cast<size_t>(src.size));
+        std::memcpy(out.data() + at, sf.constData() + src.brti, static_cast<size_t>(src.size));
         for (int f = 0x60; f <= 0x90; f += 8) { // pointers inside the record
-            const qint64 v = static_cast<qint64>(U64(b, src.brti + f));
+            const qint64 v = static_cast<qint64>(U64(sf, src.brti + f));
             if (v == 0) continue;
             bool ok = false;
             qint64 nv = map(v, &ok);
@@ -255,17 +262,17 @@ QByteArray AddCopies(const QByteArray& b, const QString& like_name, const QStrin
             P64(out, at + f, static_cast<quint64>(nv));
         }
         // mip offsets (at the record's mip array)
-        const qint64 mip_rel = static_cast<qint64>(U64(b, src.brti + 0x70)) - src.brti;
+        const qint64 mip_rel = static_cast<qint64>(U64(sf, src.brti + 0x70)) - src.brti;
         for (int mi = 0; mi < src.mips.size(); ++mi) {
             const qint64 nv = added ? new_data_at[static_cast<int>(i - m.tex.size())] + (src.mips[mi] - src.mips.first()) : src.mips[mi] + data_shift;
             P64(out, at + mip_rel + 8 * mi, static_cast<quint64>(nv));
         }
-        if (added && format) P32(out, at + 0x1c, format);
+        if (added && a->format) P32(out, at + 0x1c, a->format);
         P32(out, at + 4, static_cast<quint32>(i + 1 < n ? brti_at[static_cast<int>(i + 1)] - at : data - at));
         P64(out, info + 8 * i, static_cast<quint64>(at));
         if (added) { // the copy gets the relocations of the record it copies
-            for (const Reloc& r : m.relocs)
-                if (r.at >= L.brti && r.at < L.brti + L.size) keep_reloc(r.section, at + (r.at - L.brti));
+            for (const Reloc& r : a->model->relocs)
+                if (r.at >= src.brti && r.at < src.brti + src.size) keep_reloc(r.section, at + (r.at - src.brti));
         }
     }
     // BRTD: header + old data at the same relative place
@@ -273,10 +280,16 @@ QByteArray AddCopies(const QByteArray& b, const QString& like_name, const QStrin
     P32(out, data + 4, 0);
     P32(out, data + 8, static_cast<quint32>(rlt - data));
     std::memcpy(out.data() + data + 0x10, b.constData() + m.data + 0x10, static_cast<size_t>(old_data_len));
+    for (qint64 i = 0; i < k; ++i) { // the added textures' images
+        const NewTex& a = adds[static_cast<int>(i)];
+        if (!a.copy_data || a.src.mips.isEmpty()) continue;
+        const qint64 from = a.src.mips.first(), len = std::min<qint64>(new_data_len[static_cast<int>(i)], a.file->size() - from);
+        if (len > 0) std::memcpy(out.data() + new_data_at[static_cast<int>(i)], a.file->constData() + from, static_cast<size_t>(len));
+    }
     // dictionary
     QList<QByteArray> all;
     for (const auto& t : m.tex) all << t.name;
-    for (const QString& nm : names) all << nm.toLatin1();
+    for (const NewTex& a : adds) all << a.name;
     const std::vector<DicEntry> d = BuildDic(all);
     std::memcpy(out.data() + dic, "_DIC", 4);
     P32(out, dic + 4, static_cast<quint32>(n));
@@ -361,6 +374,41 @@ QByteArray AddCopies(const QByteArray& b, const QString& like_name, const QStrin
     out += rl;
     P32(out, 0x1c, static_cast<quint32>(out.size()));
     return out;
+}
+
+} // namespace Bntx
+
+namespace Bntx {
+
+QByteArray AddCopies(const QByteArray& b, const QString& like_name, const QStringList& names, quint32 format, QString* error) {
+    Model m;
+    if (!Parse(b, m, error)) return {};
+    int like = -1;
+    for (int i = 0; i < m.tex.size(); ++i)
+        if (m.tex[i].name == like_name.toLatin1()) like = i;
+    if (like < 0) return Fail(error, QStringLiteral("texture %1 not found").arg(like_name)), QByteArray();
+    QList<NewTex> adds;
+    for (const QString& nm : names) adds << NewTex{&b, &m, m.tex[like], nm.toLatin1(), false, format};
+    return Add(b, m, adds, error);
+}
+
+QByteArray AddFrom(const QByteArray& b, const QByteArray& from, const QStringList& names, QString* error) {
+    Model m, f;
+    if (!Parse(b, m, error) || !Parse(from, f, error)) return {};
+    QList<NewTex> adds;
+    for (const QString& nm : names) {
+        const QByteArray want = nm.toLatin1();
+        bool have = false;
+        for (const Texture& t : m.tex) have = have || t.name == want;
+        if (have) continue; // already there
+        int at = -1;
+        for (int i = 0; i < f.tex.size(); ++i)
+            if (f.tex[i].name == want) at = i;
+        if (at < 0) return Fail(error, QStringLiteral("texture %1 not found").arg(nm)), QByteArray();
+        adds << NewTex{&from, &f, f.tex[at], want, true, 0};
+    }
+    if (adds.isEmpty()) return b;
+    return Add(b, m, adds, error);
 }
 
 } // namespace Bntx

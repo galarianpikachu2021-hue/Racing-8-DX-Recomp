@@ -24,7 +24,9 @@ struct MenuCup {
 /// The cup screen draws its cup icons from the texture archive of the layout mn_L_CupSlctBtn_00 (CTGP DX's version holds 40: cup n is
 /// animation frame n). Writes `out_menu` = `source_menu` (the menu.sarc the game would load otherwise, normally CTGP DX's) with one
 /// more icon and frame per cup: cups[i] is shown for the cup id 40 + i, the order of the cup+ lines of the extra tables.
-bool MakeMenu(const QString& source_menu, const QString& out_menu, const QList<MenuCup>& cups, QString* error);
+/// With `arena_paging` the battle arena screen (mn_BattleCourseSlct_00) also gets the cup screen's L / R hint (as N_ArenaPage_00, with its
+/// materials and textures), smaller and above the arena board, hidden: the engine shows it while there are extra arena pages.
+bool MakeMenu(const QString& source_menu, const QString& out_menu, const QList<MenuCup>& cups, bool arena_paging, QString* error);
 
 /// The default emblem (also what the More tab shows when no picture was chosen).
 QImage DefaultEmblem(int size);

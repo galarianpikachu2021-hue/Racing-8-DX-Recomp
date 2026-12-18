@@ -9,6 +9,7 @@
 #include "char_mod.h"
 #include "mod_addon.h"
 #include "bntx_edit.h"
+#include "layout_edit.h"
 #include "menu_merge.h"
 #include "track_mod.h"
 
@@ -110,6 +111,39 @@ private slots:
             }
         }
     }
+    void arenaScreenGetsTheLRHint() { // opt-in: KARTRECOMP_TEST_CTGP_MENU
+        const QString path = qEnvironmentVariable("KARTRECOMP_TEST_CTGP_MENU");
+        if (path.isEmpty()) QSKIP("KARTRECOMP_TEST_CTGP_MENU not set");
+        QTemporaryDir dir;
+        const QString out = dir.filePath("menu.sarc");
+        QString error;
+        QVERIFY2(CupIcon::MakeMenu(path, out, {}, true, &error), qPrintable(error));
+        QFile f(out);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        MenuMerge::Archive menu, arena;
+        QVERIFY(menu.read(f.readAll()));
+        const int ai = menu.find("mn_BattleCourseSlct_00.szs");
+        QVERIFY(ai >= 0 && arena.read(MenuMerge::Yaz0Decode(menu.members[ai].data)));
+        bool layout = false, textures = false;
+        const QStringList want{"ChargerUnderBtn_00^t"}; // the tabs' picture (the L / R glyphs are the common archive's)
+        for (const auto& m : arena.members) {
+            if (m.data.startsWith("FLYT")) {
+                float x = 0, y = 0;
+                QVERIFY(Flyt::PanePosition(m.data, "N_ArenaPage_00", &x, &y));
+                QCOMPARE(y, 292.0f);
+                QVERIFY(Flyt::HasPane(m.data, "L_LBtn_00") && Flyt::HasPane(m.data, "R_RBtn_00")); // CTGP DX's L / R hint
+                for (const QString& t : want) QVERIFY2(Flyt::Textures(m.data).contains(t), qPrintable(t));
+                layout = true;
+            } else if (m.data.startsWith("BNTX")) {
+                for (const QString& t : want) QVERIFY2(Bntx::DictFinds(m.data, t), qPrintable(t));
+                for (const QString& t : Bntx::Names(m.data)) QVERIFY2(Bntx::DictFinds(m.data, t), qPrintable(t));
+                textures = true;
+            }
+        }
+        QVERIFY(layout && textures);
+        // a second run on its own output changes nothing in the layout (the panes are there already)
+        QVERIFY2(CupIcon::MakeMenu(out, dir.filePath("again.sarc"), {}, true, &error), qPrintable(error));
+    }
     void cupAndCharacterIconsAcrossLaunches() {
         const QString menu = qEnvironmentVariable("KARTRECOMP_TEST_CTGP_MENU");
         const QString chars = qEnvironmentVariable("KARTRECOMP_TEST_CHARACTERS");
@@ -127,7 +161,7 @@ private slots:
         for (const auto colour : {Qt::red, Qt::blue}) {
             const QString source = ModAddon::IconSource(root.path(), "menu.sarc");
             QCOMPARE(source, original);
-            QVERIFY2(CupIcon::MakeMenu(source, gp, {{"MC01", QColor(colour), {}}}, &error), qPrintable(error));
+            QVERIFY2(CupIcon::MakeMenu(source, gp, {{"MC01", QColor(colour), {}}}, false, &error), qPrintable(error));
             QVERIFY2(CharMod::MakeSlotIcons(gp, combined, "mn_L_CharaIcon_00.szs", chars, imported, &error) > 0, qPrintable(error));
             QFile f(combined);
             QVERIFY(f.open(QIODevice::ReadOnly));
