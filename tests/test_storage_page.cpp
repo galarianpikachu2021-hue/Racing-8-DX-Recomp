@@ -18,9 +18,18 @@ private slots:
         StoragePage page;
         page.resize(900, 700);
         page.show();
-        QVERIFY(QTest::qWaitFor([&] { return page.findChild<QGroupBox*>() != nullptr; }, 2000));
-        auto* box = page.findChild<QGroupBox*>();
-        QVERIFY(box->title().contains("another emulator"));
+        const auto box_titled = [&](const QString& text) -> QGroupBox* {
+            for (QGroupBox* b : page.findChildren<QGroupBox*>())
+                if (b->title().contains(text)) return b;
+            return nullptr;
+        };
+        QVERIFY(QTest::qWaitFor([&] { return box_titled("another emulator") != nullptr; }, 2000));
+        auto* box = box_titled("another emulator");
+        // the save folder box (GitHub #75): the default folder is shown, nothing to reset
+        QGroupBox* saves = box_titled("Save folder");
+        QVERIFY(saves);
+        for (QPushButton* b : saves->findChildren<QPushButton*>())
+            if (b->text().startsWith("Reset")) QVERIFY(!b->isEnabled());
         const auto buttons = box->findChildren<QPushButton*>();
         QVERIFY(buttons.size() >= 2);
         // Nothing found in a temp home: the copy button must not be offered.
