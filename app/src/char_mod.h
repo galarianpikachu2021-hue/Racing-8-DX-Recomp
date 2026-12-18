@@ -80,16 +80,39 @@ QString SlotTextureName(const QString& name, const QString& base, const QString&
 /// The name a driver's icon textures use: two differ from the model files ("Jugem" -> "Jugemu", "MetalPeach" -> "PGoldPeach").
 QString IconDriverName(const QString& driver);
 
-/// Adds the slots' own icons to the icon archive `member` (mn_L_CharaIcon_00.szs in menu.sarc: character screen; cm_L_CharaIcon_00.szs in
-/// common.sarc: race, results) of `archive_in`, written to `archive_out`: for every icon of the base that the slot's mod changes (in its
-/// own copy of that archive), a copy named SlotTextureName() with the mod's picture. Icons the mod does not change get no copy: the
-/// engine then keeps the base's. Returns the number of icons added (0 = nothing written), or -1 with `error`. `made` gets the names
-/// added per slot (the launcher lists them for the engine in CharSlot/<slot>/icons_<menu|common>.txt).
 /// Reads a PNG into RGBA8 for loose slot icons (set by the launcher, which has Qt Gui; without one loose icons are skipped).
 using PngLoader = std::function<bool(const QString& path, CtgpCeremony::Rgba* out)>;
 void SetPngLoader(PngLoader loader);
 
+/// Adds the slots' own icons to the icon archive `member` (mn_L_CharaIcon_00.szs in menu.sarc: character screen; cm_L_CharaIcon_00.szs in
+/// common.sarc: race, results) of `archive_in`, written to `archive_out`: for every icon of the base that the slot's mod changes (in its
+/// own copy of that archive, or a loose picture from its icons/ folder), a copy named SlotTextureName() with the mod's picture. Icons the
+/// mod does not change get no copy: the engine then keeps the base's. Returns the number of icons added (0 = nothing written), or -1
+/// with `error`. `made` gets the names added per slot (the launcher lists them for the engine in CharSlot/<slot>/icons_<menu|common>.txt).
 int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const QString& member, const QString& chars_dir,
                   const QList<Imported>& slot_list, QString* error, QHash<QString, QStringList>* made = nullptr);
+
+/// The slots' icon mod (`mod_dir`, "!More Char icons"): romfs/UI/cmn/{menu,common}.sarc from MakeSlotIcons plus the name lists for the
+/// engine. Planned first (cheap: each archive is made again only when its source or a slot changed, recorded in <file>.stamp beside
+/// romfs), written after (seconds for a big pack: run it off the UI thread).
+struct SlotIconFile {
+    QString file;      ///< "menu.sarc" / "common.sarc"
+    QString member;    ///< the icon archive inside it
+    QString source;    ///< the archive the icons are added to
+    QString stamp;     ///< what the result was made from
+    bool fresh = false; ///< made from the same, nothing to do
+    bool drop = false;  ///< no slots or no source: removed
+};
+struct SlotIconPlan {
+    QString chars_dir, mod_dir;
+    QList<Imported> slot_list;
+    QList<SlotIconFile> files;
+    bool UpToDate() const;
+};
+/// `menu_source` / `common_source`: the archives the game would load without this mod.
+SlotIconPlan PlanSlotIcons(const QString& chars_dir, const QString& mod_dir, const QList<Imported>& slot_list, const QString& menu_source,
+                           const QString& common_source);
+/// Carries the plan out; removes the mod when no archive got an icon. False with `error` when an archive could not be made.
+bool WriteSlotIcons(const SlotIconPlan& plan, QString* error);
 
 } // namespace CharMod

@@ -4,6 +4,7 @@
 #include <QDir>
 #include <cmath>
 #include <memory>
+#include <tuple>
 #include <algorithm>
 #include <QTemporaryDir>
 #include <QStandardPaths>
@@ -743,6 +744,85 @@ int MakeSlotIcons(const QString& archive_in, const QString& archive_out, const Q
         return -1;
     }
     return added;
+}
+
+namespace {
+const QString kIconLists = QStringLiteral("romfs/CharSlot");
+QString IconListName(const QString& file) { // icons_menu.txt / icons_common.txt
+    return QStringLiteral("icons_%1.txt").arg(QFileInfo(file).completeBaseName());
+}
+} // namespace
+
+bool SlotIconPlan::UpToDate() const {
+    return std::all_of(files.begin(), files.end(), [](const SlotIconFile& f) { return f.fresh || f.drop; });
+}
+
+SlotIconPlan PlanSlotIcons(const QString& chars_dir, const QString& mod_dir, const QList<Imported>& slot_list, const QString& menu_source,
+                           const QString& common_source) {
+    SlotIconPlan plan{chars_dir, mod_dir, slot_list, {}};
+    for (const auto& [file, member, source] : {std::tuple{QStringLiteral("menu.sarc"), QStringLiteral("mn_L_CharaIcon_00.szs"), menu_source},
+                                               std::tuple{QStringLiteral("common.sarc"), QStringLiteral("cm_L_CharaIcon_00.szs"), common_source}}) {
+        SlotIconFile f{file, member, source};
+        const QFileInfo si(source);
+        f.stamp = QStringLiteral("6|%1|%2|%3").arg(source).arg(si.size()).arg(si.lastModified().toMSecsSinceEpoch());
+        for (const Imported& c : slot_list) {
+            const QFileInfo mi(QDir(chars_dir).filePath(c.slug + QStringLiteral("/romfs/UI/cmn/") + file));
+            const QFileInfo li(QDir(chars_dir).filePath(c.slug + QStringLiteral("/icons")));
+            f.stamp += QStringLiteral("|%1:%2:%3:%4:%5").arg(c.slug, c.characters.join(QLatin1Char(','))).arg(mi.size())
+                           .arg(mi.exists() ? mi.lastModified().toMSecsSinceEpoch() : 0).arg(li.exists() ? li.lastModified().toMSecsSinceEpoch() : 0);
+        }
+        QFile sf(QDir(mod_dir).filePath(file + QStringLiteral(".stamp")));
+        f.drop = slot_list.isEmpty() || !si.exists();
+        f.fresh = !f.drop && QFileInfo::exists(QDir(mod_dir).filePath(QStringLiteral("romfs/UI/cmn/") + file)) &&
+                  sf.open(QIODevice::ReadOnly) && sf.readAll() == f.stamp.toUtf8();
+        plan.files << f;
+    }
+    return plan;
+}
+
+bool WriteSlotIcons(const SlotIconPlan& plan, QString* error) {
+    int archives = 0;
+    bool ok = true;
+    const QDir lists(QDir(plan.mod_dir).filePath(kIconLists));
+    for (const SlotIconFile& f : plan.files) {
+        const QString out = QDir(plan.mod_dir).filePath(QStringLiteral("romfs/UI/cmn/") + f.file);
+        const QString stamp_file = QDir(plan.mod_dir).filePath(f.file + QStringLiteral(".stamp"));
+        if (f.drop) {
+            QFile::remove(out);
+            QFile::remove(stamp_file);
+            continue;
+        }
+        if (f.fresh) {
+            ++archives;
+            continue;
+        }
+        QFile::remove(out);
+        for (const QString& d : lists.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) QFile::remove(lists.filePath(d + QLatin1Char('/') + IconListName(f.file)));
+        QHash<QString, QStringList> made;
+        QString e;
+        const int n = MakeSlotIcons(f.source, out, f.member, plan.chars_dir, plan.slot_list, &e, &made);
+        if (n < 0) {
+            ok = false;
+            if (error) *error += e + QLatin1Char('\n');
+            continue;
+        }
+        if (n > 0) ++archives;
+        for (auto it = made.constBegin(); it != made.constEnd(); ++it) { // the names made, per slot, one per line
+            QDir().mkpath(lists.filePath(it.key()));
+            QSaveFile lf(lists.filePath(it.key() + QLatin1Char('/') + IconListName(f.file)));
+            if (lf.open(QIODevice::WriteOnly)) {
+                lf.write((it.value().join(QLatin1Char('\n')) + QLatin1Char('\n')).toUtf8());
+                lf.commit();
+            }
+        }
+        QSaveFile sf(stamp_file);
+        if (sf.open(QIODevice::WriteOnly)) {
+            sf.write(f.stamp.toUtf8());
+            sf.commit();
+        }
+    }
+    if (archives == 0) QDir(plan.mod_dir).removeRecursively();
+    return ok;
 }
 
 } // namespace CharMod

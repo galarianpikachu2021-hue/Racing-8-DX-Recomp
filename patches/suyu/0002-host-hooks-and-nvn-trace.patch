@@ -299,7 +299,7 @@ index 88bf023008..7044ca660e 100644
              eden_path_cache = eden_path / CACHE_DIR;
              eden_path_config = eden_path / CONFIG_DIR;
 diff --git a/src/common/host_memory.cpp b/src/common/host_memory.cpp
-index 0ae108d9c1..db97c91684 100644
+index 0ae108d9c1..2fef0b19c3 100644
 --- a/src/common/host_memory.cpp
 +++ b/src/common/host_memory.cpp
 @@ -7,10 +7,14 @@
@@ -675,15 +675,14 @@ index 0ae108d9c1..db97c91684 100644
          }
      } else {
          impl.reset();
-@@ -784,9 +1036,74 @@ void HostMemory::Protect(size_t virtual_offset, size_t length, MemoryPermission
+@@ -784,9 +1036,73 @@ void HostMemory::Protect(size_t virtual_offset, size_t length, MemoryPermission
  }
  
  void HostMemory::ClearBackingRegion(size_t physical_offset, size_t length, u32 fill_value) {
 +#if defined(__linux__)
 +    // kart-recomp: a zero fill of whole pages frees them instead (74% of the game's resident guest memory was pages the
 +    // kernel had zero-filled and the game never wrote). Unaligned edges are still written.
-+    static const bool punch = std::getenv("KARTRECOMP_NO_CLEAR_PUNCH") == nullptr; // experiments: plain fills
-+    if (punch && fill_value == 0 && impl && length >= PageAlignment) {
++    if (fill_value == 0 && impl && length >= PageAlignment) {
 +        const size_t begin = Common::AlignUp(physical_offset, PageAlignment);
 +        const size_t end = Common::AlignDown(physical_offset + length, PageAlignment);
 +        if (end > begin && impl->PunchHole(begin, end - begin)) {
@@ -882,6 +881,38 @@ index 0000000000..5d285fee33
 +    if (out.back() != '/' && out.back() != '\\') out += '/';
 +    return out + name;
 +}
+diff --git a/src/common/kart_env.h b/src/common/kart_env.h
+new file mode 100644
+index 0000000000..8f775c19d0
+--- /dev/null
++++ b/src/common/kart_env.h
+@@ -0,0 +1,26 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart-recomp: reading the engine's KARTRECOMP_* switches, one way everywhere. Call once and keep the answer (static) where it is
++// read often: the environment does not change while the game runs.
++#pragma once
++
++#include <cstdlib>
++
++namespace KartEnv {
++
++/// "=0" turns a feature that is on by default off.
++inline bool Off(const char* name) {
++    const char* v = std::getenv(name);
++    return v && v[0] == '0';
++}
++/// A whole number, or `fallback` when unset.
++inline long Int(const char* name, long fallback) {
++    const char* v = std::getenv(name);
++    return v && *v ? std::strtol(v, nullptr, 10) : fallback;
++}
++/// A number, or `fallback` when unset.
++inline float Real(const char* name, float fallback) {
++    const char* v = std::getenv(name);
++    return v && *v ? std::strtof(v, nullptr) : fallback;
++}
++
++} // namespace KartEnv
 diff --git a/src/common/kart_layout.h b/src/common/kart_layout.h
 new file mode 100644
 index 0000000000..378f8717d5
@@ -932,10 +963,10 @@ index 0000000000..378f8717d5
 +} // namespace KartLayout
 diff --git a/src/common/kart_native_fns.h b/src/common/kart_native_fns.h
 new file mode 100644
-index 0000000000..1504006eb6
+index 0000000000..e622c1edc4
 --- /dev/null
 +++ b/src/common/kart_native_fns.h
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,111 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: where the game functions that have host rewrites (core/arm/recomp/native_game_fns.cpp) start, found by their
 +// instruction pattern. Shared by the exporter (which keeps a hook check at their start, also inside hot regions) and the engine
@@ -975,7 +1006,7 @@ index 0000000000..1504006eb6
 +}
 +
 +/// Functions known by their whole code: the rewrite copies the algorithm, so it may only stand in for exactly that code.
-+enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial, MsgLabelIndex };
++enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial, MsgLabelIndex, ButtonIcon };
 +struct Function {
 +    Id id;
 +    const char* name;
@@ -998,6 +1029,7 @@ index 0000000000..1504006eb6
 +    {Id::BindTexture, "bind-texture", {0xa9bc5ff8, 0xa90157f6}, 63, 0xbf124b53e24e3865},  // 0x6296ac
 +    {Id::BindMaterial, "bind-material", {0xf81c0ff7, 0xa90157f6}, 38, 0xf35885b22679d580}, // 0xad0858
 +    {Id::MsgLabelIndex, "msg-label-index", {0xa9ba6ffc, 0xa90167fa}, 66, 0x219400b38675e109}, // 0xa92c20 (msbt label -> index)
++    {Id::ButtonIcon, "button-icon", {0xd10203ff, 0xa90557f6}, 220, 0x75070c794391e93d}, // 0x43acf0 (character button: id + icon)
 +};
 +
 +/// FNV-1a over the instructions with everything that depends on where code and data lie taken out: branch targets outside the
@@ -2841,7 +2873,7 @@ index 1a42742556..00842faedb 100644
          if (svc_mem_info.permission == Kernel::Svc::MemoryPermission::ReadExecute &&
              (svc_mem_info.state == Kernel::Svc::MemoryState::Code ||
 diff --git a/src/core/arm/recomp/arm_recomp.cpp b/src/core/arm/recomp/arm_recomp.cpp
-index 67a55424e9..2aaec48202 100644
+index 67a55424e9..33381d601d 100644
 --- a/src/core/arm/recomp/arm_recomp.cpp
 +++ b/src/core/arm/recomp/arm_recomp.cpp
 @@ -17,9 +17,19 @@
@@ -2864,8 +2896,11 @@ index 67a55424e9..2aaec48202 100644
  #include "core/arm/recomp/guest_fp_env.h"
  #include "core/arm/recomp/recomp_gap_session.h"
  #include "core/arm/recomp/recomp_diagnostic_sampler.h"
-@@ -38,6 +48,9 @@
+@@ -36,8 +46,12 @@
+ #endif
+ #include "core/arm/exclusive_monitor.h"
  #include "core/memory.h"
++#include "common/kart_env.h"
  
  namespace Core {
 +namespace {
@@ -2874,7 +2909,7 @@ index 67a55424e9..2aaec48202 100644
  
  namespace {
  // Mirrors the prefix of the GuestContext the recompiler emits. Only the fields
-@@ -209,6 +222,8 @@ const int kChainBudgetOverride = [] {
+@@ -209,6 +223,8 @@ const int kChainBudgetOverride = [] {
  }();
  std::atomic<int> g_recomp_chain_budget{32};
  
@@ -2883,7 +2918,7 @@ index 67a55424e9..2aaec48202 100644
  int RecompChainBudget() {
      return kChainBudgetOverride ? kChainBudgetOverride
                                  : g_recomp_chain_budget.load(std::memory_order_relaxed);
-@@ -473,7 +488,14 @@ struct RecompCounters {
+@@ -473,7 +489,14 @@ struct RecompCounters {
  };
  
  RecompCounters g_counters;
@@ -2899,7 +2934,7 @@ index 67a55424e9..2aaec48202 100644
  std::atomic<int> g_live_instances{0};
  std::mutex g_snapshot_lock;
  std::map<std::pair<u64, std::size_t>, std::string> g_diagnostic_snapshots;
-@@ -775,6 +797,149 @@ bool IsRecompFastmemReady() {
+@@ -775,6 +798,149 @@ bool IsRecompFastmemReady() {
      return g_fastmem_ready.load(std::memory_order_acquire);
  }
  
@@ -3049,7 +3084,7 @@ index 67a55424e9..2aaec48202 100644
  namespace {
  
  const char* PinCauseName(RecompGuardGen::PinCause cause) {
-@@ -912,8 +1077,54 @@ struct ArmRecomp::Impl {
+@@ -912,8 +1078,54 @@ struct ArmRecomp::Impl {
      // so no fallback either) these degrade to plain accesses with STXR always
      // succeeding - the old behaviour, and wrong under threads, but that
      // configuration cannot run a real title anyway.
@@ -3059,7 +3094,7 @@ index 67a55424e9..2aaec48202 100644
 +    // game's locks and reference counts). A competing STXR still fails (the first CAS changes the value); the only difference is
 +    // a store of the very same value in between, which a real monitor would notice and value-based lock code does not care about.
 +    static bool FastExclusives() {
-+        static const bool on = [] { const char* v = std::getenv("KARTRECOMP_FAST_EXCLUSIVE"); return !(v && *v == '0'); }();
++        static const bool on = !KartEnv::Off("KARTRECOMP_FAST_EXCLUSIVE");
 +        return on;
 +    }
 +    /// Host address of a game address for a fast exclusive: the arena itself with direct memory (what the game's own loads and stores
@@ -3104,7 +3139,7 @@ index 67a55424e9..2aaec48202 100644
          if (!self->exclusive_monitor) {
              return HostLoad(user, va, size);
          }
-@@ -931,6 +1142,19 @@ struct ArmRecomp::Impl {
+@@ -931,6 +1143,19 @@ struct ArmRecomp::Impl {
      /// status register STXR writes.
      static u32 HostExclusiveStore(void* user, u64 va, u32 size, u64 value) {
          auto* self = static_cast<Impl*>(user);
@@ -3124,7 +3159,7 @@ index 67a55424e9..2aaec48202 100644
          if (!self->exclusive_monitor) {
              HostStore(user, va, size, value);
              return 0;
-@@ -1002,6 +1226,7 @@ struct ArmRecomp::Impl {
+@@ -1002,6 +1227,7 @@ struct ArmRecomp::Impl {
          bridge.page_bits = view.page_bits;
          bridge.pointer_mask = view.pointer_mask;
          bridge.address_space_max = view.address_space_max;
@@ -3132,7 +3167,7 @@ index 67a55424e9..2aaec48202 100644
          if (kSlowPathAbove != 0 && kSlowPathAbove < bridge.address_space_max &&
              TotalStaticBlocks() >= kSlowPathAfterBlocks) {
              bridge.address_space_max = kSlowPathAbove;
-@@ -1031,7 +1256,8 @@ struct ArmRecomp::Impl {
+@@ -1031,7 +1257,8 @@ struct ArmRecomp::Impl {
      void ActivateGuardGen(Kernel::KProcess& process, u64 key) {
          // Watch every page of each stable module's span: GG1 stores there go to
          // HostStore, and Core::Memory reports writes and raw pointers there.
@@ -3142,7 +3177,7 @@ index 67a55424e9..2aaec48202 100644
          const auto watch = [&entries](u64 va, u64 size) {
              const u64 first = va >> Memory::YUZU_PAGEBITS;
              const u64 last = (va + size - 1) >> Memory::YUZU_PAGEBITS;
-@@ -1060,6 +1286,7 @@ struct ArmRecomp::Impl {
+@@ -1060,6 +1287,7 @@ struct ArmRecomp::Impl {
  
      static void HostClearExclusive(void* user) {
          auto* self = static_cast<Impl*>(user);
@@ -3150,7 +3185,7 @@ index 67a55424e9..2aaec48202 100644
          if (self->exclusive_monitor) {
              self->exclusive_monitor->ClearExclusive(self->core_index);
          }
-@@ -1168,7 +1395,7 @@ struct ArmRecomp::Impl {
+@@ -1168,7 +1396,7 @@ struct ArmRecomp::Impl {
      u64 ModuleBaseFor(Kernel::KThread* thread, u64 pc) {
          if (!modules_read) {
              modules_read = true;
@@ -3159,7 +3194,7 @@ index 67a55424e9..2aaec48202 100644
                  modules = FindModules(process);
                  g_counters.RecordModules(modules);
                  // Now that the loader has placed everything, tell each image
-@@ -1179,6 +1406,7 @@ struct ArmRecomp::Impl {
+@@ -1179,6 +1407,7 @@ struct ArmRecomp::Impl {
                      for (const auto& [module_base, name] : modules) {
                          setter(index++, name.c_str(), module_base);
                      }
@@ -3167,7 +3202,7 @@ index 67a55424e9..2aaec48202 100644
                  }
              }
          }
-@@ -1585,7 +1813,7 @@ struct ArmRecomp::Impl {
+@@ -1585,7 +1814,7 @@ struct ArmRecomp::Impl {
      }
  
      void SampleDiagnostics(Kernel::KThread* thread) {
@@ -3176,7 +3211,7 @@ index 67a55424e9..2aaec48202 100644
          auto* process = thread->GetOwnerProcess();
          if (!process) return;
          auto& memory = process->GetMemory();
-@@ -1604,6 +1832,9 @@ struct ArmRecomp::Impl {
+@@ -1604,6 +1833,9 @@ struct ArmRecomp::Impl {
  
      RecompDiagnosticSampler diagnostics;
      System& system;
@@ -3186,7 +3221,7 @@ index 67a55424e9..2aaec48202 100644
      RecompLookupFn lookup{};
      GuestContextView ctx{};
      RecompHostMem bridge{};
-@@ -1626,7 +1857,7 @@ struct ArmRecomp::Impl {
+@@ -1626,7 +1858,7 @@ struct ArmRecomp::Impl {
      ExclusiveMonitor* exclusive_monitor{};
      // Last guest thread run on this core, so a reservation is voided on a real
      // context switch and left alone on an ordinary return to the host.
@@ -3195,7 +3230,7 @@ index 67a55424e9..2aaec48202 100644
      std::size_t core_index{};
      bool uses_wall_clock{};
  #ifndef SUYU_NO_JIT
-@@ -1636,6 +1867,24 @@ struct ArmRecomp::Impl {
+@@ -1636,6 +1868,24 @@ struct ArmRecomp::Impl {
      bool fallback_unavailable{false};
  };
  
@@ -3220,7 +3255,7 @@ index 67a55424e9..2aaec48202 100644
  ArmRecomp::ArmRecomp(System& system, bool uses_wall_clock, RecompLookupFn lookup,
                       Kernel::KProcess* process, ExclusiveMonitor* exclusive_monitor,
                       std::size_t core_index)
-@@ -1789,6 +2038,10 @@ HaltReason ArmRecomp::RunFallback(Kernel::KThread* thread) {
+@@ -1789,6 +2039,10 @@ HaltReason ArmRecomp::RunFallback(Kernel::KThread* thread) {
  #endif
  }
  
@@ -3231,7 +3266,7 @@ index 67a55424e9..2aaec48202 100644
  HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
      // A context switch voids any outstanding reservation. A thread preempted
      // between its LDXR and STXR would otherwise have the STXR succeed against a
-@@ -1798,8 +2051,10 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1798,8 +2052,10 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
      // Only on an actual switch: this backend returns to the host constantly
      // (chain budget, SVCs), so clearing on every entry would void reservations
      // the same thread is still in the middle of.
@@ -3244,7 +3279,7 @@ index 67a55424e9..2aaec48202 100644
          if (impl->exclusive_monitor) {
              impl->exclusive_monitor->ClearExclusive(impl->core_index);
          }
-@@ -1870,7 +2125,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1870,7 +2126,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
      // their per-entry check. Module bases are set by now (above, or by the
      // explicit prepare callback), and no block of this process has run yet.
      if (RecompGuardGen::Watching()) {
@@ -3253,7 +3288,7 @@ index 67a55424e9..2aaec48202 100644
              const u64 key = process->GetProcessId() | (u64{1} << 63);
              if (!RecompGuardGen::IsActive(key)) {
                  impl->ActivateGuardGen(*process, key);
-@@ -1904,18 +2159,24 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1904,18 +2160,24 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          impl->in_fallback = false;
      }
      if (impl->in_fallback) {
@@ -3284,7 +3319,7 @@ index 67a55424e9..2aaec48202 100644
          }
          impl->SampleDiagnostics(thread);
          if (impl->core_index < g_current_pcs.size()) {
-@@ -1929,6 +2190,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1929,6 +2191,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          // resumed, so clear it before continuing.
          if (impl->ctx.pending_svc != kNoPendingSvc) {
              impl->ctx.pending_svc = kNoPendingSvc;
@@ -3292,7 +3327,7 @@ index 67a55424e9..2aaec48202 100644
          }
  
          // A recompiled image is keyed by each block's offset within its own
-@@ -1948,6 +2210,26 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1948,6 +2211,26 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          // computed it; without the predecessors there is no way to tell a bad
          // GOT read from a bad emitted branch.
          impl->trail[impl->trail_pos++ & (Impl::kTrail - 1)] = impl->ctx.pc;
@@ -3319,7 +3354,7 @@ index 67a55424e9..2aaec48202 100644
  
          if (impl->ctx.pc == kUnresolvedImportTrap) {
              // Landed here via a BLR through a GOT/JUMP_SLOT slot patched by
-@@ -1968,13 +2250,82 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -1968,13 +2251,82 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
              continue;
          }
  
@@ -3403,7 +3438,7 @@ index 67a55424e9..2aaec48202 100644
          if (first_run) {
              LOG_INFO(Core_ARM, "First static lookup: pc={:#x}, covered={}", impl->ctx.pc,
                       block != nullptr);
-@@ -2246,9 +2597,21 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2246,9 +2598,21 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
                               "recomp: no JIT fallback available at PC {:#x}; thread cannot "
                               "continue",
                               impl->ctx.pc);
@@ -3426,7 +3461,7 @@ index 67a55424e9..2aaec48202 100644
          }
  
          // Dump periodically: teardown is not guaranteed to run (the emulated
-@@ -2258,6 +2621,9 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2258,6 +2622,9 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          t_blocks.slot->n.store(seen, std::memory_order_relaxed);
          if ((seen & 0x3FFFFULL) == 0x3FFFFULL) {
              WriteRecompCoverageFile(FormatRecompCoverage());
@@ -3436,7 +3471,7 @@ index 67a55424e9..2aaec48202 100644
              // Time-limited inside; teardown is not guaranteed, as above.
              RecompGaps::Flush(true, false);
          }
-@@ -2271,7 +2637,32 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2271,7 +2638,32 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
          if (first_run) {
              LOG_INFO(Core_ARM, "Calling first signed static block at pc={:#x}", impl->ctx.pc);
          }
@@ -3469,7 +3504,7 @@ index 67a55424e9..2aaec48202 100644
          if (early_dispatch < 64) {
              LOG_INFO(Core_ARM, "Early static return #{}: pc={:#x}, svc={}, halted={}",
                       early_dispatch, impl->ctx.pc, impl->ctx.pending_svc, impl->ctx.halted);
-@@ -2306,7 +2697,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2306,7 +2698,7 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
              impl->ctx.pending_svc = kNoPendingSvc;
              // Forward the guest instruction-cache operation to each CPU interface.
              for (size_t core = 0; core < Hardware::NUM_CPU_CORES; ++core) {
@@ -3478,7 +3513,7 @@ index 67a55424e9..2aaec48202 100644
              }
              impl->ctx.pc += 4;
              impl->ctx.halted = 0;
-@@ -2350,7 +2741,8 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
+@@ -2350,7 +2742,8 @@ HaltReason ArmRecomp::RunThread(Kernel::KThread* thread) {
                               unsupported_opcode, impl->ctx.pc);
                  return HaltReason::PrefetchAbort;
              }
@@ -3488,7 +3523,7 @@ index 67a55424e9..2aaec48202 100644
          }
  
          if (impl->ctx.pending_svc != kNoPendingSvc) {
-@@ -2404,7 +2796,7 @@ HaltReason ArmRecomp::StepThread(Kernel::KThread* thread) {
+@@ -2404,7 +2797,7 @@ HaltReason ArmRecomp::StepThread(Kernel::KThread* thread) {
          const u64 address = impl->ctx.pending_svc;
          impl->ctx.pending_svc = kNoPendingSvc;
          for (size_t core = 0; core < Hardware::NUM_CPU_CORES; ++core) {
@@ -3497,7 +3532,7 @@ index 67a55424e9..2aaec48202 100644
          }
          impl->ctx.pc += 4;
          impl->ctx.halted = 0;
-@@ -2537,3 +2929,55 @@ void ArmRecomp::RewindBreakpointInstruction() {
+@@ -2537,3 +2930,55 @@ void ArmRecomp::RewindBreakpointInstruction() {
  }
  
  } // namespace Core
@@ -3598,10 +3633,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..f44eaad78b
+index 0000000000..cd6a044153
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3364 @@
+@@ -0,0 +1,3318 @@
 +#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
@@ -3634,6 +3669,7 @@ index 0000000000..f44eaad78b
 +#include "core/arm/recomp/host_hooks.h"
 +#include "core/arm/recomp/kart_hook_trace.h"
 +#include "core/arm/recomp/native_game_fns.h"
++#include "kart_runtime/button_icon.h"
 +#include "kart_runtime/driver_loader.h"
 +#include "kart_runtime/part_cache.h"
 +#include "core/core.h"
@@ -4623,13 +4659,12 @@ index 0000000000..f44eaad78b
 +    // The plugin skips its third call ever (FUN_1745c counter): the menu heap has room for two pages' extra icons only (on the
 +    // 64-bit builds, where an icon with its animations takes 0x1118 bytes, the third set made the next page's allocations fail).
 +    // The menu heaps are 1 MB larger with CTGP (heap-create hook in Install), so every cup page gets the icons, like the plugin
-+    // (which skips only its third). KARTRECOMP_CTGP_ICON_PAGES=<n> limits it (tests).
++    // (which skips only its third).
 +    // One menu build constructs its cup pages within a few seconds; a page seen again later is a new page at an old address (the
 +    // menu is rebuilt after every race), so its old entry goes and the per-build page count starts again.
 +    const auto now = std::chrono::steady_clock::now();
 +    static std::chrono::steady_clock::time_point last_build{};
 +    static int calls = 0;
-+    static const int max_pages = [] { const char* v = std::getenv("KARTRECOMP_CTGP_ICON_PAGES"); return v ? std::atoi(v) : 99; }();
 +    {
 +        std::scoped_lock lk{g_pages_lock};
 +        if (const auto it = g_pages.find(page); it != g_pages.end()) {
@@ -4638,7 +4673,7 @@ index 0000000000..f44eaad78b
 +        }
 +        if (now - last_build > std::chrono::seconds(3)) calls = 0;
 +        last_build = now;
-+        if (++calls == 3 || calls > max_pages) {
++        if (++calls == 3) {
 +            LOG_INFO(Core_ARM, "CTGP: cup page {:#x}: no extra icons (page {} of this menu)", page, calls);
 +            return false;
 +        }
@@ -4682,17 +4717,6 @@ index 0000000000..f44eaad78b
 +                return false;
 +            }
 +        }
-+        static const bool find_only = std::getenv("KARTRECOMP_CTGP_ICON_FINDONLY") != nullptr; // debug: lookups only
-+        if (find_only && sc->icon < 8) {
-+            if (sc->step == 4) { ++sc->icon; sc->step = 0; }
-+            if (sc->icon < 8) {
-+                sc->step = 5;
-+                next = {Fn(ui.find_pane), {layout, sc->names[static_cast<size_t>(sc->icon)]}};
-+                sc->step = 4;
-+                sc->obj = 0;
-+                return true;
-+            }
-+        }
 +        if (sc->icon == 8) { // all icons made: the hint pane
 +            sc->step = 4;
 +            next = {Fn(ui.find_pane), {layout, sc->names[8]}};
@@ -4701,17 +4725,6 @@ index 0000000000..f44eaad78b
 +        switch (sc->step) {
 +        case 0: {
 +            sc->step = 1;
-+            // KARTRECOMP_CTGP_ICON_ARENA=1 (test): the icon objects from CTGP's own guest memory instead of the menu heap
-+            static const bool arena = std::getenv("KARTRECOMP_CTGP_ICON_ARENA") != nullptr;
-+            if (arena) {
-+                const u64 obj = g_arena.Alloc(*sys, 0x3e0, 16);
-+                if (obj) {
-+                    sc->obj = obj;
-+                    sc->step = 2;
-+                    next = {Fn(ui.icon_ctor), {sc->obj, 1}};
-+                    return true;
-+                }
-+            }
 +            next = {Fn(ui.alloc), {0x3e0, 4}};
 +            return true;
 +        }
@@ -5636,6 +5649,11 @@ index 0000000000..f44eaad78b
 +};
 +
 +std::mutex g_char_lock;
++/// KARTRECOMP_CHAR_LOG=1 (debug): logs the character slots' events, icons and files.
++bool CharLog() {
++    static const bool on = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++    return on;
++}
 +std::vector<CharSlot> g_char_slots;
 +bool g_char_loaded = false;
 +int g_char_page = 0;           ///< page shown: 0 = the game's grid, 1.. = slots
@@ -5700,8 +5718,8 @@ index 0000000000..f44eaad78b
 +        for (auto [file, list] : {std::pair{"icons_menu.txt", &c.menu_icons}, std::pair{"icons_common.txt", &c.common_icons}}) {
 +            const std::vector<u8> names = g_romfs_reader(std::string("CharSlot/") + slug + "/" + file);
 +            std::istringstream lines{std::string(names.begin(), names.end())};
-+            for (std::string n; std::getline(lines, n);)
-+                if (!n.empty() && n.size() < 40) list->push_back(n);
++            for (std::string line; std::getline(lines, line);)
++                if (!line.empty() && line.size() < 40) list->push_back(line);
 +        }
 +        c.base_id = DriverId(c.base);
 +        if (c.base_id >= 0) c.base_id = CellId(c.base_id);
@@ -5824,7 +5842,7 @@ index 0000000000..f44eaad78b
 +            m.Write64(base + 0x10, m.Read64(own + 0x10));
 +        }
 +    }
-+    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++    static const bool log = CharLog();
 +    if (log) LOG_INFO(Core_ARM, "character slots {}: {} {} icons in place", key, saved.size(), arc ? "race" : "menu");
 +}
 +
@@ -5878,7 +5896,7 @@ index 0000000000..f44eaad78b
 +/// be released (2026-12-17 freeze: after many cursor moves every entry was in use under a forgotten key and the loader waited for ever);
 +/// 0x90b8 releases by index.
 +void ForgetPartCaches(Core::Memory::Memory& m) {
-+    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++    static const bool log = CharLog();
 +    std::string keys;
 +    int busy = 0;
 +    const u64 caches = PartCaches(m);
@@ -5952,7 +5970,7 @@ index 0000000000..f44eaad78b
 +struct CharLoaderEvents final : KartRuntime::DriverLoaderEvents {
 +    void Step(KartRuntime::GuestMemory& m, u64 mgr, u64 stage) override {
 +        g_driver_loader.store(mgr, std::memory_order_relaxed);
-+        static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++        static const bool log = CharLog();
 +        if (!log) return;
 +        const auto d = [&](u64 a) { return a ? fmt::format("{:x}/{:x}", m.U32(a + 0xc), m.U16(a + 0x10)) : std::string("-"); };
 +        const u64 b0 = m.U64(mgr + 0x160), b1 = m.U64(mgr + 0x168), f8 = m.U64(mgr + 0xf8);
@@ -5968,7 +5986,7 @@ index 0000000000..f44eaad78b
 +        std::scoped_lock lk{g_char_lock};
 +        LoadCharSlots();
 +        if (g_char_slots.empty()) return;
-+        static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++        static const bool log = CharLog();
 +        bool changed = false;
 +        for (int i = 0; i < 12; ++i) {
 +            if (gm.S32(mgr + 0x2d8 + 4 * static_cast<u64>(i)) == -1) continue;
@@ -6036,7 +6054,7 @@ index 0000000000..f44eaad78b
 +    if (!mgr || p < 0 || p >= 8 || !g_char_hover[static_cast<size_t>(p)]) return;
 +    const std::string& want = *g_char_hover[static_cast<size_t>(p)];
 +    if (want == g_racer_identity[static_cast<size_t>(p)]) return;
-+    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++    static const bool log = CharLog();
 +    if (log) LOG_INFO(Core_ARM, "character slots: player {} preview '{}' -> '{}' (buffers marked empty)", p + 1, g_racer_identity[static_cast<size_t>(p)], want);
 +    ResetRacerBuffers(m, mgr, static_cast<u64>(p));
 +}
@@ -6106,13 +6124,44 @@ index 0000000000..f44eaad78b
 +            m.Write32(base->second, m.Read32(text));
 +        }
 +    }
-+    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++    static const bool log = CharLog();
 +    if (log) LOG_INFO(Core_ARM, "character slots {}: {} names in place (text archive {:#x}, {} labels)", key, g_name_swaps.size(), g_msg_at, entries.size());
 +}
 +
++/// The character screen's page object (event handler main+0x4bbd18's x0): its buttons are page+0x740[0..47].
++std::atomic<u64> g_char_page_obj{0};
++
++/// The native character button setter (main+0x43acf0) asks which texture a button shows: a button on a slot page showing a slot gets
++/// the slot's own icon (the engine's holder; the game's icon list is too small for big packs), every other button the game's own. So
++/// every way the game sets a button (page refresh, focus, return from the kart screen) shows the slot's icon, not only the page flip.
++struct CharButtonIcons final : KartRuntime::ButtonIconEvents {
++    u64 Texture(KartRuntime::GuestMemory& m, u64 button, s32, u32 style, u64 game_tex) override {
++        std::unique_lock lk{g_char_lock, std::try_to_lock};
++        if (!lk.owns_lock() || g_char_page == 0) return game_tex;
++        const u64 page = g_char_page_obj.load(std::memory_order_relaxed);
++        if (!page) return game_tex;
++        for (int i = 0; i < 48; ++i) {
++            if (m.U64(page + 0x740 + 8 * static_cast<u64>(i)) != button) continue;
++            const CharSlot* c = CharSlotAt(i);
++            if (!c) return game_tex;
++            const std::string want = style ? fmt::format("tc_Chara_{}{:02}^l.bntx", c->slug, style) : c->GridIcon() + ".bntx";
++            const auto mine = g_own_holders[0].find(want);
++            if (mine != g_own_holders[0].end()) return mine->second;
++            if (style) { // no own picture for that style: its grid icon
++                const auto grid = g_own_holders[0].find(c->GridIcon() + ".bntx");
++                if (grid != g_own_holders[0].end()) return grid->second;
++            }
++            return game_tex;
++        }
++        return game_tex;
++    }
++};
++CharButtonIcons g_char_button_icons;
++
 +void InstallCharSlots(u64 main_base) {
 +    NativeGameFns::SetDriverLoaderEvents(&g_char_loader_events); // per-racer files
-+    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++    NativeGameFns::SetButtonIconEvents(&g_char_button_icons);    // slot icons on the character buttons
++    static const bool log = CharLog();
 +    // Per-player driver names on the character screen: each player's panel gets its name through main+0x4b43b4(page, player, &id, x3)
 +    // (focus/pick of a character), which looks the name label up from main+0x4b4cb4; the native label lookup asks here and gets the
 +    // label of the slot that player is on ("MC_00_1034"), so two players on the same base each see their own name.
@@ -6281,7 +6330,7 @@ index 0000000000..f44eaad78b
 +                        run->step = 14;
 +                        continue;
 +                    }
-+                    if (std::getenv("KARTRECOMP_CHAR_LOG")) LOG_INFO(Core_ARM, "character slots: race icons are in the list of kind {}", run->kind);
++                    if (CharLog()) LOG_INFO(Core_ARM, "character slots: race icons are in the list of kind {}", run->kind);
 +                    run->lists[1] = run->list;
 +                    run->step = 11;
 +                    continue;
@@ -6307,12 +6356,12 @@ index 0000000000..f44eaad78b
 +                        return true;
 +                    }
 +                    if (g_own_holders_list[run->arc] != run->list) { // a new list (game restarted the menus): holders made again
-+                        std::scoped_lock lk{g_char_lock};
++                        std::scoped_lock held{g_char_lock};
 +                        g_own_holders[run->arc].clear();
 +                        g_own_holders_list[run->arc] = run->list;
 +                    }
 +                    {
-+                        std::scoped_lock lk{g_char_lock};
++                        std::scoped_lock held{g_char_lock};
 +                        const auto mine = g_own_holders[run->arc].find(entries[run->k].name);
 +                        if (mine != g_own_holders[run->arc].end()) { // made on an earlier visit
 +                            run->own = mine->second;
@@ -6324,8 +6373,6 @@ index 0000000000..f44eaad78b
 +                    next = {main_base + 0x8b6714, {run->list, objs[run->k][0]}};
 +                    return true;
 +                case 4: // r = texture holder when known
-+                    if (std::getenv("KARTRECOMP_CHAR_LOG"))
-+                        std::fprintf(stderr, "ICON %s arc %d known %#llx\n", entries[run->k].name.c_str(), run->arc, (unsigned long long)r);
 +                    if (r) {
 +                        run->own = r;
 +                        run->step = 12;
@@ -6341,14 +6388,11 @@ index 0000000000..f44eaad78b
 +                    return true;
 +                case 5: // r = found in the archive
 +                    if (!(r & 1)) {
-+                        std::fprintf(stderr, "ICON %s NOT IN %s\n", entries[run->k].name.c_str(), kArcNames[run->arc]);
++                        LOG_WARNING(Core_ARM, "character slots: icon {} is not in {}", entries[run->k].name, kArcNames[run->arc]);
 +                        ++run->k;
 +                        run->step = 3;
 +                        continue;
 +                    }
-+                    if (std::getenv("KARTRECOMP_CHAR_LOG"))
-+                        std::fprintf(stderr, "ICON %s arc %d fill %u of %u\n", entries[run->k].name.c_str(), run->arc,
-+                                     m.Read32(run->list + 0x50), m.Read32(run->list + 0x54));
 +                    if (const u32 n = m.Read32(run->list + 0x50); n < m.Read32(run->list + 0x54)) {
 +                        m.Write64(m.Read64(run->list + 0x58) + 8 * u64{n}, run->acc);
 +                        m.Write32(run->list + 0x50, n + 1);
@@ -6363,7 +6407,6 @@ index 0000000000..f44eaad78b
 +                case 6: // inserted: give the holder its descriptor slot the way the game's registering pass over the list does
 +                        // (main+0x8b6af4(list, register function [main+0x1308208]) keeps the function in [list+0x90]; per entry
 +                        // main+0x8b6b70(list, 0, holder): when holder.slot is -1, register(&holder.slot, holder view, 0))
-+                    if (std::getenv("KARTRECOMP_CHAR_LOG")) std::fprintf(stderr, "ICON insert %#llx\n", (unsigned long long)r);
 +                    if (!run->callback_set) {
 +                        run->old_callback = m.Read64(run->list + 0x90);
 +                        m.Write64(run->list + 0x90, m.Read64(main_base + 0x1308208));
@@ -6376,7 +6419,7 @@ index 0000000000..f44eaad78b
 +                    ++run->added;
 +                    run->own = run->holder;
 +                    {
-+                        std::scoped_lock lk{g_char_lock};
++                        std::scoped_lock held{g_char_lock};
 +                        g_own_holders[run->arc][entries[run->k].name] = run->holder;
 +                    }
 +                    run->step = 12;
@@ -6387,7 +6430,7 @@ index 0000000000..f44eaad78b
 +                    return true;
 +                case 13:
 +                    if (r && r != run->own) {
-+                        std::scoped_lock lk{g_char_lock};
++                        std::scoped_lock held{g_char_lock};
 +                        g_icon_pairs[entries[run->k].arc][entries[run->k].slug].push_back({r, run->own});
 +                        ++run->swaps;
 +                    } else if (!r) {
@@ -6412,7 +6455,7 @@ index 0000000000..f44eaad78b
 +                    if (run->added || run->swaps)
 +                        LOG_INFO(Core_ARM, "character slots: {} own icons added to the textures, {} stand in for the base's", run->added, run->swaps);
 +                    {
-+                        std::scoped_lock lk{g_char_lock};
++                        std::scoped_lock held{g_char_lock};
 +                        g_icon_active = {"-", "-"}; // applied again for the slot on screen / racing
 +                        ApplySlotNames(m);
 +                    }
@@ -6451,6 +6494,7 @@ index 0000000000..f44eaad78b
 +        if (Resuming(ctx)) return false;
 +        auto& mem = ctx.system.ApplicationMemory();
 +        const u64 page = ctx.x[0], ev = ctx.x[1];
++        g_char_page_obj.store(page, std::memory_order_relaxed);
 +        const s32 idx = static_cast<s32>(mem.Read32(ev + 8));
 +        const u32 phase = mem.Read32(ev + 0x28);
 +        const s32 kind = static_cast<s32>(mem.Read32(ev + 0x2c));
@@ -6549,24 +6593,12 @@ index 0000000000..f44eaad78b
 +        g_char_page = (g_char_page + flip + CharPages()) % CharPages();
 +        SetCharBadges(mem, button);
 +        // Each button gets its new character through the button's own setter main+0x43acf0(button, &id, 0, &look) (look 5 = normal,
-+        // 4 = locked: the "?" icon, used for the empty cells of a slot page). The id/look pairs live on the guest stack below the
++        // 4 = locked: the "?" icon, used for the empty cells of a slot page). The setter is native (kart_runtime/button_icon.h) and asks
++        // CharButtonIcons for the icon, so a slot's own picture comes with it. The id/look pairs live on the guest stack below the
 +        // handler's frame (sp lowered for the calls, put back after).
 +        const u64 sp = ctx.x[31];
-+        const u64 scratch = (sp - 0x1000) & ~u64{0xf}; // 48 id/look pairs, the kind, then per button a string object + name (48 bytes)
-+        // Steps: per button its setter; per slot button with an own icon the icon lookup and the pane's texture. The icon goes through
-+        // the game's own path (main+0x4157b8): resource manager of kind 4 = main+0x8bf0b0(&kind), texture info by name =
-+        // main+0x8b6714([manager+0x18], &string{vtable, char*}) (null when the archive has no such texture: the base's icon stays),
-+        // then main+0x8ada44(picture pane = [button+0x3d0], info, 0).
-+        struct Step {
-+            int what; // 0 call as is, 1 manager, 2 lookup (string at arg), 3 set the found texture on pane arg
-+            GuestCall call;
-+            u64 arg = 0;
-+            u64 holder = 0; ///< what 3: the texture holder to set (else the one the lookup before found)
-+        };
-+        auto steps = std::make_shared<std::vector<Step>>();
-+        const u64 kind_at = scratch + 0x180;
-+        mem.Write32(kind_at, 4);
-+        bool any_icon = false;
++        const u64 scratch = (sp - 0x200) & ~u64{0xf}; // 48 id/look pairs
++        auto calls = std::make_shared<std::vector<GuestCall>>();
 +        for (int i = 0; i < 48; ++i) {
 +            const u64 b = button(i);
 +            if (!b) continue;
@@ -6576,24 +6608,7 @@ index 0000000000..f44eaad78b
 +            const u64 at = scratch + 8 * static_cast<u64>(i);
 +            mem.Write32(at, static_cast<u32>(id));
 +            mem.Write32(at + 4, empty ? 4u : 5u);
-+            steps->push_back({0, GuestCall{main_base + 0x43acf0, {b, at, 0, at + 4, 0, 0, 0, 0}}});
-+            if (c && !c->GridIcon().empty()) {
-+                const auto mine = g_own_holders[0].find(c->GridIcon() + ".bntx");
-+                if (mine != g_own_holders[0].end()) { // the engine's own holder: no lookup by name
-+                    steps->push_back({3, GuestCall{main_base + 0x8ada44, {}}, mem.Read64(b + 0x3d0), mine->second});
-+                    continue;
-+                }
-+                if (!any_icon) steps->push_back({1, GuestCall{main_base + 0x8bf0b0, {kind_at, 0, 0, 0, 0, 0, 0, 0}}});
-+                any_icon = true;
-+                std::string name = c->GridIcon() + ".bntx";
-+                const u64 obj = scratch + 0x190 + 48 * static_cast<u64>(i); // {vtable, char*} then the name
-+                const u64 str = obj + 16;
-+                mem.WriteBlock(str, name.c_str(), std::min<size_t>(name.size() + 1, 32));
-+                mem.Write64(obj, mem.Read64(main_base + 0x12f9e28) + 0x10);
-+                mem.Write64(obj + 8, str);
-+                steps->push_back({2, GuestCall{main_base + 0x8b6714, {}}, obj});
-+                steps->push_back({3, GuestCall{main_base + 0x8ada44, {}}, mem.Read64(b + 0x3d0)});
-+            }
++            calls->push_back(GuestCall{main_base + 0x43acf0, {b, at, 0, at + 4, 0, 0, 0, 0}});
 +        }
 +        const CharSlot* c = CharSlotAt(idx);
 +        g_char_preview = c ? c->slug : std::string{};
@@ -6612,40 +6627,14 @@ index 0000000000..f44eaad78b
 +        for (int q = 0; q < 8; ++q) KickPreview(mem, q);
 +        LOG_INFO(Core_ARM, "character screen: page {} of {}", g_char_page + 1, CharPages());
 +        ctx.x[31] = scratch;
-+        struct Run {
-+            size_t k = 0;
-+            u64 manager = 0;
-+            int last = -1;
-+        };
-+        auto run = std::make_shared<Run>();
-+        Core::System* sys = &ctx.system;
-+        return CallGuestSeq(ctx, [steps, run, sys](u64 r, GuestCall& next) {
-+            auto& m = sys->ApplicationMemory();
-+            if (run->last == 1) run->manager = r;
-+            u64 found = run->last == 2 ? r : 0;
-+            if (log && (run->last == 1 || run->last == 2))
-+                LOG_INFO(Core_ARM, "character icon: step {} result {:#x} ({})", run->last, r,
-+                         run->last == 2 && run->k >= 1 ? m.ReadCString((*steps)[run->k - 1].arg + 16, 40) : std::string{});
-+            while (run->k < steps->size()) {
-+                Step& st = (*steps)[run->k++];
-+                if (st.what == 2) {
-+                    if (!run->manager) { ++run->k; continue; } // no manager: skip the lookup and its setter
-+                    st.call.args[0] = m.Read64(run->manager + 0x18);
-+                    st.call.args[1] = st.arg;
-+                } else if (st.what == 3) {
-+                    const u64 tex = st.holder ? st.holder : found;
-+                    if (!tex || !st.arg) continue; // texture not in the archive: the base's icon stays
-+                    st.call.args[0] = st.arg;
-+                    st.call.args[1] = tex;
-+                }
-+                run->last = st.what;
-+                next = st.call;
-+                return true;
-+            }
-+            return false;
++        auto k = std::make_shared<size_t>(0);
++        return CallGuestSeq(ctx, [calls, k](u64, GuestCall& next) {
++            if (*k >= calls->size()) return false;
++            next = (*calls)[(*k)++];
++            return true;
 +        }, [sp, page](RecompHooks::HookContext& r) {
 +            r.x[31] = sp;
-+            std::scoped_lock lk{g_char_lock}; // after the setters (in case they touch the badge)
++            std::scoped_lock held{g_char_lock}; // after the setters (in case they touch the badge)
 +            auto& m = r.system.ApplicationMemory();
 +            SetCharBadges(m, [&](int i) { return m.Read64(page + 0x740 + 8 * static_cast<u64>(i)); });
 +        });
@@ -6812,7 +6801,7 @@ index 0000000000..f44eaad78b
 +        if (!str) return false;
 +        const std::string name = mem.ReadCString(str, 32);
 +        if (name != "UIHeap_Menu" && name != "UIHeap_MenuSub") return false;
-+        static const u64 extra = [] { const char* v = std::getenv("KARTRECOMP_CTGP_MENU_HEAP_MB"); return (v ? std::strtoull(v, nullptr, 10) : 1ull) << 20; }(); // the parent heap has little room; a set of 8 icons takes ~35 KB
++        constexpr u64 extra = 1ull << 20; // 1 MB: the parent heap has little room; a set of 8 icons takes ~35 KB
 +        LOG_INFO(Core_ARM, "CTGP: {} {} MB -> {} MB", name, ctx.x[0] >> 20, (ctx.x[0] + extra) >> 20);
 +        ctx.x[0] += extra;
 +        return false;
@@ -6919,7 +6908,7 @@ index 0000000000..f44eaad78b
 +    std::scoped_lock lk{g_char_lock};
 +    LoadCharSlots();
 +    if (g_char_slots.empty()) return {};
-+    static const bool log = std::getenv("KARTRECOMP_CHAR_LOG") != nullptr;
++    static const bool log = CharLog();
 +    const auto serve = [&](const std::string& slug) -> std::string {
 +        const std::string cand = "CharSlot/" + slug + "/" + path;
 +        if (!exists(cand)) return {};
@@ -7246,10 +7235,10 @@ index 0000000000..5147ae6eb0
 +CTGP_SITE(0x87b1c, 0x88a74, Call, 0, 0x38, 0x0, "page_id", "0x8fcfc (after 'str w8, [x19,")
 diff --git a/src/core/arm/recomp/guest_task_adapter.cpp b/src/core/arm/recomp/guest_task_adapter.cpp
 new file mode 100644
-index 0000000000..cd1521ef1c
+index 0000000000..aeb2d23784
 --- /dev/null
 +++ b/src/core/arm/recomp/guest_task_adapter.cpp
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,65 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/guest_task_adapter.h"
 +
@@ -7287,6 +7276,10 @@ index 0000000000..cd1521ef1c
 +    }
 +    for (size_t i = 0; i < 8; ++i) ctx.x[i] = call->x[i];
 +    ctx.x[8] = call->x8;
++    if (call->set_v0 && ctx.v) {
++        ctx.v[0][0] = call->v0;
++        ctx.v[0][1] = 0;
++    }
 +    ctx.x[30] = run->lr; // saved by TrapReturn as the trap's "real" return; never used (the trap always sets pc)
 +    RecompHooks::TrapReturn(ctx, [run](RecompHooks::HookContext& r) { Continue(r, run, r.x[0]); });
 +    ctx.pc = call->fn;
@@ -8111,7 +8104,7 @@ index 0000000000..5530fbab86
 +} // namespace Core::KartHookTrace
 diff --git a/src/core/arm/recomp/native_fs.cpp b/src/core/arm/recomp/native_fs.cpp
 new file mode 100644
-index 0000000000..f73605f48a
+index 0000000000..361503a2db
 --- /dev/null
 +++ b/src/core/arm/recomp/native_fs.cpp
 @@ -0,0 +1,312 @@
@@ -8308,9 +8301,9 @@ index 0000000000..f73605f48a
 +            LOG_ERROR(Core_ARM, "native fs: no content to mount; the SDK mounts it");
 +            return false;
 +        }
-+        const std::string name = Path(*sys, ctx.x[0]);
-+        Fs().Mount(name, std::move(tree));
-+        LOG_INFO(Core_ARM, "native fs: '{}:' is the game's content, read on the host", name);
++        const std::string mount = Path(*sys, ctx.x[0]);
++        Fs().Mount(mount, std::move(tree));
++        LOG_INFO(Core_ARM, "native fs: '{}:' is the game's content, read on the host", mount);
 +        return Return(ctx, NativeFs::ResultSuccess);
 +    });
 +    hook("_ZN2nn2fs22QueryMountRomCacheSizeEPm", [sys](HookContext& ctx) {
@@ -8462,10 +8455,10 @@ index 0000000000..276599a0bb
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..b8a5efac27
+index 0000000000..d0d4d1cdf7
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,1631 @@
+@@ -0,0 +1,1655 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -8499,6 +8492,7 @@ index 0000000000..b8a5efac27
 +#include "core/memory.h"
 +#include "core/nvn_host/nvn_host.h"
 +#include "core/arm/recomp/guest_task_adapter.h"
++#include "kart_runtime/button_icon.h"
 +#include "kart_runtime/direct_memory.h"
 +#include "kart_runtime/driver_loader.h"
 +#include "kart_runtime/part_cache.h"
@@ -9716,6 +9710,21 @@ index 0000000000..b8a5efac27
 +    return true;
 +}
 +
++// A character button's setter (4.0.1 main+0x43acf0, kart_runtime/button_icon.h): always native; a plugin picks the icon texture.
++u64 g_button_icon_main = 0;
++std::atomic<KartRuntime::ButtonIconEvents*> g_button_icon_events{nullptr};
++bool ButtonIcon(RecompHooks::HookContext& ctx, size_t, bool) {
++    KartRuntime::ButtonIconAddrs a;
++    a.main = g_button_icon_main;
++    Core::System* sys = &ctx.system;
++    const u64 button = ctx.x[0], id_ptr = ctx.x[1], look_ptr = ctx.x[3];
++    const u32 style = static_cast<u32>(ctx.x[2]);
++    return GuestTasks::Run(ctx, 0x80, [&](u64 frame) {
++        return KartRuntime::ButtonIconSet(GuestTasks::Memory(*sys), a, button, id_ptr, style, look_ptr, frame,
++                                          g_button_icon_events.load(std::memory_order_acquire));
++    });
++}
++
 +void InstallWhole(std::span<const u8> image, u64 load_base) {
 +    // KARTRECOMP_NATIVE_FNS_SKIP=<name,...> leaves single ones to the game (tests).
 +    const char* skip_env = std::getenv("KARTRECOMP_NATIVE_FNS_SKIP");
@@ -9740,6 +9749,10 @@ index 0000000000..b8a5efac27
 +        case KartNativeFns::Id::BindTexture: handler = DrawHelperHook<BindTexture>; break;
 +        case KartNativeFns::Id::BindMaterial: handler = DrawHelperHook<BindMaterial>; break;
 +        case KartNativeFns::Id::MsgLabelIndex: handler = MsgLabelIndex; break;
++        case KartNativeFns::Id::ButtonIcon:
++            handler = ButtonIcon;
++            g_button_icon_main = load_base;
++            break;
 +        }
 +        if (!LocateDraw(image, load_base, hit.fn->id, hit.offset)) {
 +            LOG_INFO(Core_ARM, "native {}: the code around it is not as expected; the game's code runs", hit.fn->name);
@@ -10092,6 +10105,10 @@ index 0000000000..b8a5efac27
 +    g_msg_label_hook = hook;
 +}
 +
++void SetButtonIconEvents(KartRuntime::ButtonIconEvents* events) {
++    g_button_icon_events.store(events, std::memory_order_release);
++}
++
 +void SetDriverLoaderEvents(KartRuntime::DriverLoaderEvents* events) {
 +    g_loader_events.store(events, std::memory_order_release);
 +}
@@ -10099,10 +10116,10 @@ index 0000000000..b8a5efac27
 +} // namespace Core::NativeGameFns
 diff --git a/src/core/arm/recomp/native_game_fns.h b/src/core/arm/recomp/native_game_fns.h
 new file mode 100644
-index 0000000000..c0549fc16e
+index 0000000000..5bcd64eb8e
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.h
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,43 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code, one at a time (docs/NATIVE_PERF.md, "Native game functions").
 +//
@@ -10128,6 +10145,7 @@ index 0000000000..c0549fc16e
 +}
 +namespace KartRuntime {
 +class DriverLoaderEvents;
++class ButtonIconEvents;
 +}
 +
 +namespace Core::NativeGameFns {
@@ -10137,6 +10155,8 @@ index 0000000000..c0549fc16e
 +
 +/// The driver loader step (main+0x882a1c, always native on 4.0.1) reports to this (a plugin's per-racer files); null = nobody.
 +void SetDriverLoaderEvents(KartRuntime::DriverLoaderEvents* events);
++/// The character button setter (main+0x43acf0, always native on 4.0.1) asks this which icon a button shows; null = the game's own.
++void SetButtonIconEvents(KartRuntime::ButtonIconEvents* events);
 +/// Called by the native message label lookup (main+0xa92c20) with the label wanted; returns another label to use instead when the
 +/// message file has it: candidates in order, the first the file has wins (none: the label itself). For per-player texts (character names).
 +using MsgLabelHook = std::vector<std::string> (*)(Core::RecompHooks::HookContext& ctx, std::string_view label);
@@ -10455,10 +10475,10 @@ index 0000000000..bf85c754dc
 +} // namespace Core::NativeHid
 diff --git a/src/core/arm/recomp/native_libc.cpp b/src/core/arm/recomp/native_libc.cpp
 new file mode 100644
-index 0000000000..9cb4f4a2ef
+index 0000000000..dca7df6319
 --- /dev/null
 +++ b/src/core/arm/recomp/native_libc.cpp
-@@ -0,0 +1,335 @@
+@@ -0,0 +1,336 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/arm/recomp/native_libc.h"
 +#if defined(__linux__)
@@ -10482,6 +10502,7 @@ index 0000000000..9cb4f4a2ef
 +#include "core/memory.h"
 +#include "kart_runtime/direct_memory.h"
 +#include "kart_runtime/guest_libc.h"
++#include "common/kart_env.h"
 +
 +namespace Core::NativeLibc {
 +namespace {
@@ -10623,7 +10644,7 @@ index 0000000000..9cb4f4a2ef
 +}
 +
 +RecompHooks::DirectFn Find(std::string_view name) {
-+    static const bool on = [] { const char* v = std::getenv("KARTRECOMP_LIBC_DIRECT"); return !(v && *v == '0'); }();
++    static const bool on = !KartEnv::Off("KARTRECOMP_LIBC_DIRECT");
 +    if (!on) return nullptr;
 +    if (name == "memcpy" || name == "__memcpy_device" || name == "memmove" || name == "__memmove_device") return Call<Copy>;
 +    if (name == "memset") return Call<Fill>;
@@ -30104,7 +30125,7 @@ index 0000000000..1dbc105bb4
 +} // namespace Kernel::NativeServices
 diff --git a/src/core/hle/kernel/native_bsd.cpp b/src/core/hle/kernel/native_bsd.cpp
 new file mode 100644
-index 0000000000..e1eacc7ed6
+index 0000000000..8d616bb4e2
 --- /dev/null
 +++ b/src/core/hle/kernel/native_bsd.cpp
 @@ -0,0 +1,167 @@
@@ -30235,9 +30256,9 @@ index 0000000000..e1eacc7ed6
 +    s->On(17, [&t](Context& c) { // GetSockOpt(fd, level, name) -> value
 +        const s32 fd = c.Pop<s32>();
 +        const u32 level = c.Pop<u32>();
-+        const auto name = static_cast<OptName>(c.Pop<u32>());
++        const auto opt = static_cast<OptName>(c.Pop<u32>());
 +        auto value = OutBuffer(c);
-+        const Errno err = t.GetSockOptImpl(fd, level, name, value);
++        const Errno err = t.GetSockOptImpl(fd, level, opt, value);
 +        if (!value.empty()) c.WriteBuffer(value.data(), value.size(), 0);
 +        PushErrno(c, err);
 +        c.Push<u32>(static_cast<u32>(value.size()));
@@ -30254,10 +30275,10 @@ index 0000000000..e1eacc7ed6
 +    s->On(21, [&t](Context& c) { // SetSockOpt(fd, level, name; value)
 +        const s32 fd = c.Pop<s32>();
 +        const u32 level = c.Pop<u32>();
-+        const auto name = static_cast<OptName>(c.Pop<u32>());
++        const auto opt = static_cast<OptName>(c.Pop<u32>());
 +        const auto value = c.ReadBuffer(0);
 +        if (value.size() < sizeof(u32) && level == static_cast<u32>(SocketLevel::SOCKET)) return PushErrno(c, Errno::INVAL);
-+        PushErrno(c, t.SetSockOptImpl(fd, level, name, value));
++        PushErrno(c, t.SetSockOptImpl(fd, level, opt, value));
 +    });
 +    s->On(22, [&t](Context& c) { // Shutdown(fd, how)
 +        const s32 fd = c.Pop<s32>(), how = c.Pop<s32>();
@@ -30588,7 +30609,7 @@ index 0000000000..b5a824350a
 +} // namespace Kernel::NativeServices
 diff --git a/src/core/hle/kernel/native_game.cpp b/src/core/hle/kernel/native_game.cpp
 new file mode 100644
-index 0000000000..5f9f3e0298
+index 0000000000..efa9033c74
 --- /dev/null
 +++ b/src/core/hle/kernel/native_game.cpp
 @@ -0,0 +1,455 @@
@@ -31008,7 +31029,7 @@ index 0000000000..5f9f3e0298
 +                    else if (!session->state->objects.empty()) name = "domain:" + session->state->objects.begin()->second->name;
 +                }
 +                std::fprintf(trace, "   %s %s:", entering ? "req" : "rep", name.c_str());
-+                for (u32 v : w) std::fprintf(trace, " %08x", v);
++                for (u32 word : w) std::fprintf(trace, " %08x", word);
 +                std::fprintf(trace, "\n");
 +            }
 +            std::fflush(trace);
@@ -111412,10 +111433,10 @@ index a7dc92a2e3..6a761feb42 100644
                      "Attempted to read input state, but applet resource is not initialized!");
 diff --git a/src/core/nvn_host/nvn_host.cpp b/src/core/nvn_host/nvn_host.cpp
 new file mode 100644
-index 0000000000..e98d9a7501
+index 0000000000..192760d874
 --- /dev/null
 +++ b/src/core/nvn_host/nvn_host.cpp
-@@ -0,0 +1,2242 @@
+@@ -0,0 +1,2241 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/nvn_host/nvn_host.h"
 +#include "common/settings.h"
@@ -111455,6 +111476,7 @@ index 0000000000..e98d9a7501
 +#include "core/memory.h"
 +#include "core/nvn_host/shader_translate.h"
 +#include "kart_runtime/direct_memory.h"
++#include "common/kart_env.h"
 +
 +#if defined(_MSC_VER) && !defined(__clang__)
 +#define FORCE_INLINE __forceinline
@@ -112271,7 +112293,7 @@ index 0000000000..e98d9a7501
 +    // faces black). A finalized pool that has CPU bytes stays readable for a short while; its entry goes when it is old or a new pool
 +    // is created over the same GPU addresses. KARTRECOMP_RETIRE_POOLS=0 drops pools at once (the old behaviour).
 +    h["nvnMemoryPoolFinalize"] = [](HookContext& ctx, State& s) {
-+        static const bool retire = [] { const char* v = std::getenv("KARTRECOMP_RETIRE_POOLS"); return !(v && *v == '0'); }();
++        static const bool retire = !KartEnv::Off("KARTRECOMP_RETIRE_POOLS");
 +        bool changed = s.ranges_stale;
 +        if (const auto it = s.pools.find(ctx.x[0]); it != s.pools.end()) {
 +            MemoryPool pool = it->second;
@@ -112910,10 +112932,8 @@ index 0000000000..e98d9a7501
 +/// the guest driver, so neither the driver (pushbuffer encoding) nor the
 +/// emulated GPU (decoding it, to draw nothing) does the work. Sync, queries,
 +/// conditional rendering, copies and recording begin/end stay on the driver.
-+/// KARTRECOMP_NATIVE_KEEP_NVN=1 keeps everything on the driver.
 +bool Replaced(const std::string& name) {
-+    static const bool keep = std::getenv("KARTRECOMP_NATIVE_KEEP_NVN") != nullptr;
-+    if (keep || !Exclusive()) {
++    if (!Exclusive()) {
 +        return false;
 +    }
 +    if (NativeQueue()) {
@@ -116474,6 +116494,125 @@ index 0000000000..b37aeccf40
 +};
 +
 +} // namespace KartRuntime
+diff --git a/src/kart_runtime/button_icon.h b/src/kart_runtime/button_icon.h
+new file mode 100644
+index 0000000000..10afe30235
+--- /dev/null
++++ b/src/kart_runtime/button_icon.h
+@@ -0,0 +1,113 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart-recomp: native rewrite of a character button's setter (4.0.1 main+0x43acf0, whole function, always native): stores the
++// character id on the button and puts the matching icon texture on its picture pane. Plugins decide the texture through
++// ButtonIconEvents (e.g. a character slot's own icon on a button that shows a base character's id); without one the game's own
++// texture is used, exactly as the game's code does.
++//
++//   f(button, const s32* id, u32 style, const u32* look)
++//     button+0x3cc = *id
++//     look 4 (locked "?"):           tex = icons(list, &0, &-1, 0, 0)
++//     look 5, id 0x34 or 0x1d:       tex = special(list)                              (main+0x4158c8)
++//     look 5, unlock check passes:   tex = icons(list, &0, &button.id, 0, 1)
++//     look 5, otherwise:             tex = icons(list, &0, &button.id, style, 0)
++//     other looks: nothing more
++//   then picture(button+0x3d0 pane, tex, 0) and a refresh of the button's layout part ((button+0x68 > 12 ? [button+0x70]+0x60 :
++//   [button+0x70]) -> main+0x8ad3c4(part, 0.0f, 0)).
++//   list = resource manager of kind 3 (main+0x8bf0b0(&3)), checked to be of the expected type (its vt+0 with the type object),
++//   + 0x298; icons = main+0x4157b8. The unlock check is main+0x863924(main+0x8acdf0(), &5) -> s32 (struct result through x8), then
++//   main+0x420108(&id) & 1.
++#pragma once
++
++#include <cstdint>
++
++#include "guest_task.h"
++
++namespace KartRuntime {
++
++struct ButtonIconAddrs {
++    std::uint64_t main = 0;
++    std::uint64_t got_guard = 0x12fae70, got_vtable = 0x12fae78, got_type = 0x12fae80; ///< GOT entries of the type object
++    std::uint64_t guard_acquire = 0xb52ac0, guard_release = 0xb52ad0;
++    std::uint64_t manager = 0x8bf0b0, icons = 0x4157b8, special = 0x4158c8, unlock_ctx = 0x8acdf0, unlock_state = 0x863924,
++                  unlocked = 0x420108, picture = 0x8ada44, refresh = 0x8ad3c4;
++};
++
++class ButtonIconEvents {
++public:
++    virtual ~ButtonIconEvents() = default;
++    /// The texture (holder) `button` should show for the game's choice `game_tex` (look 5 only); return game_tex to keep it.
++    virtual std::uint64_t Texture(GuestMemory&, std::uint64_t /*button*/, std::int32_t /*id*/, std::uint32_t /*style*/,
++                                  std::uint64_t game_tex) {
++        return game_tex;
++    }
++};
++
++/// `frame` = 0x80 bytes of guest stack (the game's frame size) for the values passed by address.
++inline GuestTask ButtonIconSet(GuestMemory& m, ButtonIconAddrs a, std::uint64_t button, std::uint64_t id_ptr, std::uint32_t style,
++                               std::uint64_t look_ptr, std::uint64_t frame, ButtonIconEvents* ev) {
++    const auto call = [&](std::uint64_t off, std::uint64_t a0 = 0, std::uint64_t a1 = 0, std::uint64_t a2 = 0, std::uint64_t a3 = 0,
++                          std::uint64_t a4 = 0) {
++        GuestCall c;
++        c.fn = a.main + off;
++        c.x = {a0, a1, a2, a3, a4, 0, 0, 0};
++        return c;
++    };
++    const std::int32_t id = m.S32(id_ptr);
++    m.Set<std::int32_t>(button + 0x3cc, id);
++    const std::uint32_t look = m.U32(look_ptr);
++    if (look != 4 && look != 5) co_return button; // x0 is still the button there
++
++    // look 5 of an ordinary character: the unlock check first (as the game does), then the icon list
++    bool special_look = false;
++    if (look == 5 && id != 0x34 && id != 0x1d) {
++        const std::uint64_t ctx = co_await call(a.unlock_ctx);
++        m.Set<std::uint32_t>(frame + 0x58, 5);
++        GuestCall st = call(a.unlock_state, ctx, frame + 0x58);
++        st.x8 = frame + 0x50;
++        co_await st;
++        if (m.S32(frame + 0x50) != 0) {
++            m.Set<std::int32_t>(frame + 0x28, id);
++            special_look = (co_await call(a.unlocked, frame + 0x28)) & 1;
++        }
++    }
++    const std::uint64_t pane = m.U64(button + 0x3d0);
++    // the icon list: resource manager of kind 3, when it is of the expected type (the type object is set up once, under its guard)
++    m.Set<std::uint32_t>(frame + 0x48, 3);
++    const std::uint64_t mgr = co_await call(a.manager, frame + 0x48);
++    const std::uint64_t guard = m.U64(a.main + a.got_guard);
++    if (!(m.U8(guard) & 1) && (co_await call(a.guard_acquire, guard)) != 0) {
++        m.Set<std::uint64_t>(m.U64(a.main + a.got_type), m.U64(a.main + a.got_vtable) + 0x10);
++        co_await call(a.guard_release, guard);
++    }
++    std::uint64_t typed = 0;
++    if (mgr) {
++        GuestCall c;
++        c.fn = m.U64(m.U64(mgr));
++        c.x[0] = mgr;
++        c.x[1] = m.U64(a.main + a.got_type);
++        typed = (co_await c) & 1 ? mgr : 0;
++    }
++    const std::uint64_t list = typed + 0x298;
++    std::uint64_t tex = 0;
++    if (look == 4) {
++        m.Set<std::uint32_t>(frame + 0x38, 0);
++        m.Set<std::int32_t>(frame + 0x30, -1);
++        tex = co_await call(a.icons, list, frame + 0x38, frame + 0x30, 0, 0);
++    } else if (id == 0x34 || id == 0x1d) {
++        tex = co_await call(a.special, list);
++    } else {
++        m.Set<std::uint32_t>(frame + 0x10, 0);
++        m.Set<std::int32_t>(frame + 0x8, m.S32(button + 0x3cc));
++        tex = special_look ? co_await call(a.icons, list, frame + 0x10, frame + 0x8, 0, 1)
++                           : co_await call(a.icons, list, frame + 0x10, frame + 0x8, style, 0);
++        if (ev) tex = ev->Texture(m, button, id, special_look ? 0 : style, tex);
++    }
++    co_await call(a.picture, pane, tex, 0);
++    const std::uint64_t part_at = m.U32(button + 0x68) > 0xc ? m.U64(button + 0x70) + 0x60 : m.U64(button + 0x70);
++    GuestCall r = call(a.refresh, m.U64(part_at), 0);
++    r.v0 = 0; // s0 = 0.0f
++    r.set_v0 = true;
++    co_return co_await r;
++}
++
++} // namespace KartRuntime
 diff --git a/src/kart_runtime/core_scheduler.h b/src/kart_runtime/core_scheduler.h
 new file mode 100644
 index 0000000000..d0e9266e24
@@ -118395,10 +118534,10 @@ index 0000000000..d452c84b48
 +} // namespace KartRuntime::GuestLibc
 diff --git a/src/kart_runtime/guest_task.h b/src/kart_runtime/guest_task.h
 new file mode 100644
-index 0000000000..0b3b20771c
+index 0000000000..661c2c3b1f
 --- /dev/null
 +++ b/src/kart_runtime/guest_task.h
-@@ -0,0 +1,125 @@
+@@ -0,0 +1,127 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as native code that still calls other game functions.
 +//
@@ -118451,6 +118590,8 @@ index 0000000000..0b3b20771c
 +    std::uint64_t fn = 0;
 +    std::array<std::uint64_t, 8> x{};
 +    std::uint64_t x8 = 0;
++    std::uint64_t v0 = 0;  ///< low half of v0 (a float/double argument), when set_v0
++    bool set_v0 = false;
 +};
 +
 +/// A native rewrite running as a coroutine (see the file comment). Move-only; owns its coroutine frame.
@@ -126234,266 +126375,6 @@ index 46cc782716..4733dbed13 100644
 +    REQUIRE(stats.retry_giveups.load() == giveups);
 +}
 +#endif
-diff --git a/src/video_core/engines/draw_manager.cpp b/src/video_core/engines/draw_manager.cpp
-index dabd7bb558..1e1ce04a0b 100644
---- a/src/video_core/engines/draw_manager.cpp
-+++ b/src/video_core/engines/draw_manager.cpp
-@@ -5,10 +5,18 @@
- // SPDX-License-Identifier: GPL-2.0-or-later
- 
- #include <cstring>
-+#include <array>
-+#include <cstdlib>
-+#include <map>
-+#include <mutex>
-+#include <set>
-+#include <string>
- 
-+#include "common/kart_re_log.h"
- #include "common/settings.h"
- #include "video_core/dirty_flags.h"
- #include "video_core/engines/maxwell_3d.h"
-+#include "video_core/memory_manager.h"
- #include "video_core/rasterizer_interface.h"
- 
- namespace Tegra::Engines {
-@@ -274,6 +282,146 @@ void Maxwell3D::DrawManager::UpdateTopology(Maxwell3D& maxwell3d) {
- }
- 
- void Maxwell3D::DrawManager::ProcessDraw(Maxwell3D& maxwell3d, bool draw_indexed, u32 instance_count) {
-+    if (KartRe::Enabled()) {
-+        // kart-recomp: the emulated winding state per render target, as ground
-+        // truth for the native backend's front-face / viewport mapping.
-+        static std::mutex m;
-+        static std::set<std::string> seen;
-+        const auto& r = maxwell3d.regs;
-+        const auto& vp = r.viewport_transform[0];
-+        const auto key = fmt::format(
-+            "gpu-winding rt0={}x{} fmt={:#x} origin_mode={} flip_y={} vp_scale_y={} vp_scale_x={} "
-+            "front={:#x} cull_en={} cull={:#x} y_negate_fs={} depth_mode={} vp_z scale={} translate={} zeta={:#x}",
-+            r.rt[0].width, r.rt[0].height, static_cast<u32>(r.rt[0].format),
-+            static_cast<u32>(r.window_origin.mode.Value()), r.window_origin.flip_y.Value(),
-+            vp.scale_y > 0 ? "+" : "-", vp.scale_x > 0 ? "+" : "-",
-+            static_cast<u32>(r.gl_front_face), r.gl_cull_test_enabled,
-+            static_cast<u32>(r.gl_cull_face), 0, static_cast<u32>(r.depth_mode), vp.scale_z, vp.translate_z,
-+            static_cast<u32>(r.zeta.format)) + fmt::format(" clip 0to1={} minz={} maxz={} gclip={}", r.viewport_clip_control.depth_0_to_1.Value(),
-+                                          r.viewport_clip_control.pixel_min_z.Value(),
-+                                          r.viewport_clip_control.pixel_max_z.Value(),
-+                                          static_cast<u32>(r.viewport_clip_control.geometry_clip.Value()));
-+        std::scoped_lock lk{m};
-+        if (seen.size() < 600 && seen.insert(key).second) {
-+            KartRe::Log("{}", key);
-+        }
-+        {
-+            static std::map<std::string, u64> offsets;
-+            static u64 draws = 0;
-+            const auto okey = fmt::format("gpu-offset fill={} units={} slope={} clamp={} zeta={:#x} rt0={:#x} {}x{}",
-+                                          r.polygon_offset_fill_enable, r.depth_bias, r.slope_scale_depth_bias,
-+                                          r.depth_bias_clamp, static_cast<u32>(r.zeta.format),
-+                                          static_cast<u32>(r.rt[0].format), r.rt[0].width, r.rt[0].height);
-+            ++offsets[okey];
-+            if (++draws % 200000 == 0) {
-+                for (const auto& [k, n] : offsets) KartRe::Log("{} x{}", k, n);
-+                offsets.clear();
-+            }
-+        }
-+        // KARTRECOMP_TRACE_FS=<NVN shader data address>: log the constant buffers
-+        // the emulated GPU binds for draws with that fragment shader (the program
-+        // starts 0x30 past the NVN data address).
-+        static const u64 trace_fs = [] {
-+            const char* v = std::getenv("KARTRECOMP_TRACE_FS");
-+            return v ? std::strtoull(v, nullptr, 16) : 0ull;
-+        }();
-+        static int traced = 0;
-+        const u64 fs = r.program_region.Address() + r.pipelines[5].offset;
-+        const u64 vsa = r.program_region.Address() + r.pipelines[1].offset;
-+        // KARTRECOMP_TRACE_SHADOW: vertex cbufs of draws into Z16 targets (shadow maps).
-+        static const bool trace_shadow = std::getenv("KARTRECOMP_TRACE_SHADOW") != nullptr;
-+        static int shadow_traced = 0;
-+        if (trace_shadow && r.zeta.format == Tegra::DepthFormat::Z16_UNORM && r.viewport_transform[0].scale_x == 512.0f && shadow_traced < 400) {
-+            ++shadow_traced;
-+            const auto& cbs = maxwell3d.state.shader_stages[0].const_buffers;
-+            std::string v;
-+            for (size_t i = 3; i < 6 && i < cbs.size(); ++i) {
-+                if (!cbs[i].enabled) continue;
-+                std::array<float, 16> f{};
-+                maxwell3d.memory_manager.ReadBlockUnsafe(cbs[i].address, f.data(), std::min<size_t>(sizeof(f), cbs[i].size));
-+                v += fmt::format(" | c{} {:#x}:", i, cbs[i].address);
-+                for (float x : f) v += fmt::format(" {:.4g}", x);
-+            }
-+            KartRe::Log("shadow-draw emu vs={:#x} zeta={:#x} layer={} vp={}x{}{}", vsa, r.zeta.Address(),
-+                        r.rt_layer.layer.Value(), r.viewport_transform[0].scale_x * 2,
-+                        r.viewport_transform[0].scale_y * 2, v);
-+        }
-+        {
-+            // Ground truth for blends that use the constant color.
-+            static int bc_logged = 0;
-+            const bool per_rt = r.blend_per_target_enabled != 0;
-+            const auto dst = static_cast<u32>(per_rt ? r.blend_per_target[0].color_dest : r.blend.color_dest);
-+            static int chain_logged = 0;
-+            const u32 w = r.rt[0].width, h = r.rt[0].height;
-+            if (KartRe::Enabled() && chain_logged < 60 &&
-+                ((w == 60 && h == 34) || (w == 120 && h == 68) || (w == 240 && h == 136) || (w == 30 && h == 17))) {
-+                ++chain_logged;
-+                const auto& b = r.blend;
-+                const auto& bp = r.blend_per_target[0];
-+                KartRe::Log("gpu-chain rt0={}x{} fmt={:#x} blend_en0={} per_rt={} src={:#x} dst={:#x} op={:#x} | const {} {} {} {} | vs={:#x} fs={:#x}",
-+                            w, h, static_cast<u32>(r.rt[0].format), b.enable[0], per_rt,
-+                            static_cast<u32>(per_rt ? bp.color_source : b.color_source),
-+                            static_cast<u32>(per_rt ? bp.color_dest : b.color_dest),
-+                            static_cast<u32>(per_rt ? bp.color_op : b.color_op), r.blend_color.r, r.blend_color.g,
-+                            r.blend_color.b, r.blend_color.a, r.program_region.Address() + r.pipelines[1].offset,
-+                            r.program_region.Address() + r.pipelines[5].offset);
-+            }
-+            if (KartRe::Enabled() && r.blend.enable[0] && (dst == 0x8001 || dst == 0xc001) && bc_logged < 60) {
-+                ++bc_logged;
-+                KartRe::Log("gpu-blend-constant rt0={}x{} color {} {} {} {}", r.rt[0].width, r.rt[0].height,
-+                            r.blend_color.r, r.blend_color.g, r.blend_color.b, r.blend_color.a);
-+            }
-+        }
-+        static const bool trace_all = std::getenv("KARTRECOMP_TRACE_ALL_FS") != nullptr;
-+        static std::set<u64> traced_set;
-+        const bool first_all = trace_all && traced_set.size() < 4000 && traced_set.insert(fs).second;
-+        if (first_all || (trace_fs && (fs == trace_fs || fs == trace_fs + 0x30) && traced < 8)) {
-+            ++traced;
-+            KartRe::Log("trace-fs emulated draw: fs={:#x} vs={:#x}", fs, vsa);
-+            {
-+                const bool per_rt = r.blend_per_target_enabled != 0;
-+                const auto& b = r.blend;
-+                const auto& bp = r.blend_per_target[0];
-+                KartRe::Log("trace-fs   state poly_offset fill={} line={} point={} units={} slope={} clamp={} "
-+                            "| blend en0={} per_rt={} rgb op={:#x} src={:#x} dst={:#x} a op={:#x} src={:#x} dst={:#x} "
-+                            "| mask0={:#x} | logic en={} op={:#x}",
-+                            r.polygon_offset_fill_enable, r.polygon_offset_line_enable,
-+                            r.polygon_offset_point_enable, r.depth_bias, r.slope_scale_depth_bias,
-+                            r.depth_bias_clamp, b.enable[0], per_rt,
-+                            static_cast<u32>(per_rt ? bp.color_op : b.color_op),
-+                            static_cast<u32>(per_rt ? bp.color_source : b.color_source),
-+                            static_cast<u32>(per_rt ? bp.color_dest : b.color_dest),
-+                            static_cast<u32>(per_rt ? bp.alpha_op : b.alpha_op),
-+                            static_cast<u32>(per_rt ? bp.alpha_source : b.alpha_source),
-+                            static_cast<u32>(per_rt ? bp.alpha_dest : b.alpha_dest), r.color_mask[0].raw,
-+                            r.logic_op.enable, static_cast<u32>(r.logic_op.op));
-+            }
-+            for (size_t stage : {size_t{0}, size_t{4}}) {
-+                const auto& cbs = maxwell3d.state.shader_stages[stage].const_buffers;
-+                for (size_t i = 0; i < cbs.size(); ++i) {
-+                    if (!cbs[i].enabled) continue;
-+                    std::array<float, 32> f{};
-+                    maxwell3d.memory_manager.ReadBlockUnsafe(
-+                        cbs[i].address, f.data(), std::min<size_t>(sizeof(f), cbs[i].size));
-+                    std::string v;
-+                    for (float x : f) v += fmt::format(" {:.4g}", x);
-+                    KartRe::Log("trace-fs   stage{} cbuf{} gpu={:#x} size={:#x}:{}", stage, i,
-+                                cbs[i].address, cbs[i].size, v);
-+                    if (i == 0) {
-+                        // Driver constants: storage buffer descriptors live here.
-+                        std::array<u32, 0x100> w{};
-+                        maxwell3d.memory_manager.ReadBlockUnsafe(cbs[i].address, w.data(),
-+                                                                 std::min<size_t>(sizeof(w), cbs[i].size));
-+                        std::string hx;
-+                        for (size_t k = 0; k < w.size(); ++k) {
-+                            if (w[k]) hx += fmt::format(" +{:#x}={:08x}", k * 4, w[k]);
-+                        }
-+                        KartRe::Log("trace-fs   stage{} cbuf0 0x0..0x400:{}", stage, hx);
-+                    }
-+                }
-+            }
-+        }
-+    }
-     LOG_TRACE(HW_GPU, "called, topology={}, count={}", draw_state.topology, draw_indexed ? draw_state.index_buffer.count : draw_state.vertex_buffer.count);
-     UpdateTopology(maxwell3d);
-     if (maxwell3d.ShouldExecute()) {
-diff --git a/src/video_core/engines/kepler_compute.cpp b/src/video_core/engines/kepler_compute.cpp
-index 71f5a6cb2f..55bb805026 100644
---- a/src/video_core/engines/kepler_compute.cpp
-+++ b/src/video_core/engines/kepler_compute.cpp
-@@ -4,11 +4,13 @@
- // SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project
- // SPDX-License-Identifier: GPL-2.0-or-later
- 
-+#include <set>
- #include <bitset>
- #include "common/assert.h"
- #include "common/logging.h"
- #include "core/core.h"
- #include "video_core/engines/kepler_compute.h"
-+#include "common/kart_re_log.h"
- #include "video_core/engines/maxwell_3d.h"
- #include "video_core/memory_manager.h"
- #include "video_core/rasterizer_interface.h"
-@@ -97,6 +99,36 @@ void KeplerCompute::ProcessLaunch() {
-     const GPUVAddr launch_desc_loc = regs.launch_desc_loc.Address();
-     memory_manager.ReadBlockUnsafe(launch_desc_loc, &launch_description,
-                                    LaunchParams::NUM_LAUNCH_PARAMETERS * sizeof(u32));
-+    if (KartRe::Enabled()) {
-+        // kart-recomp RE: compute launch ground truth for the native NVN backend.
-+        const auto& q = launch_description;
-+        std::string cbufs;
-+        for (u32 i = 0; i < 8; ++i) {
-+            if (q.const_buffer_enable_mask & (1u << i)) {
-+                cbufs += fmt::format(" c{}={:#x}/{:#x}", i, q.const_buffer_config[i].Address(),
-+                                     q.const_buffer_config[i].size.Value());
-+            }
-+        }
-+        KartRe::Log("gpu-compute code={:#x} grid={}x{}x{} block={}x{}x{} shared={:#x} local={:#x} "
-+                    "tex_cb={}{}",
-+                    regs.code_loc.Address() + q.program_start, q.grid_dim_x.Value(),
-+                    q.grid_dim_y.Value(), q.grid_dim_z.Value(), q.block_dim_x.Value(),
-+                    q.block_dim_y.Value(), q.block_dim_z.Value(), q.shared_alloc.Value(),
-+                    q.local_pos_alloc.Value(), regs.tex_cb_index, cbufs);
-+        static std::set<u64> dumped;
-+        const u64 code = regs.code_loc.Address() + q.program_start;
-+        if ((q.const_buffer_enable_mask & 1) && dumped.size() < 64 && dumped.insert(code).second) {
-+            // Driver cbuf 0: storage buffer descriptors (address lo/hi, size).
-+            std::array<u32, 0x100> w{};
-+            memory_manager.ReadBlockUnsafe(q.const_buffer_config[0].Address(), w.data(),
-+                                           std::min<size_t>(sizeof(w), q.const_buffer_config[0].size.Value()));
-+            std::string hx;
-+            for (size_t k = 0; k < w.size(); ++k) {
-+                if (w[k]) hx += fmt::format(" +{:#x}={:08x}", k * 4, w[k]);
-+            }
-+            KartRe::Log("gpu-compute-cbuf0 code={:#x}:{}", code, hx);
-+        }
-+    }
-     rasterizer->DispatchCompute();
- }
- 
-diff --git a/src/video_core/engines/maxwell_3d.cpp b/src/video_core/engines/maxwell_3d.cpp
-index caa105dc61..a234b7baff 100644
---- a/src/video_core/engines/maxwell_3d.cpp
-+++ b/src/video_core/engines/maxwell_3d.cpp
-@@ -1,3 +1,6 @@
-+#include <atomic>
-+#include "common/kart_re_log.h"
-+#include <cstdlib>
- // SPDX-FileCopyrightText: Copyright 2026 suyu Emulator Project
- // SPDX-License-Identifier: GPL-3.0-or-later
- 
-@@ -607,6 +610,23 @@ void Maxwell3D::ProcessCBBind(size_t stage_index) {
-     }
-     const GPUVAddr gpu_addr = regs.const_buffer.Address();
-     const u32 size = regs.const_buffer.size;
-+    {
-+        // kart-recomp RE (KARTRECOMP_NVN_RE=1): hardware cbuf binds, to map NVN UBO slots.
-+        static const bool re = std::getenv("KARTRECOMP_NVN_RE") != nullptr;
-+        static std::atomic<int> logged{0};
-+        if (re && logged.fetch_add(1) < 200000) {
-+            KartRe::Log("gpu-cbuf stage={} hw_slot={} gpu={:#x} size={:#x}", stage_index,
-+                     bind_data.shader_slot.Value(), gpu_addr, size);
-+            if (bind_data.shader_slot.Value() == 1 || bind_data.shader_slot.Value() == 2) {
-+                std::array<u32, 64> words{};
-+                memory_manager.ReadBlockUnsafe(gpu_addr, words.data(), sizeof(words));
-+                std::string hex;
-+                for (u32 w : words) hex += fmt::format(" {:08x}", w);
-+                KartRe::Log("gpu-cbuf-data hw_slot={} stage={}{}", bind_data.shader_slot.Value(),
-+                            stage_index, hex);
-+            }
-+        }
-+    }
-     rasterizer->BindGraphicsUniformBuffer(stage_index, bind_data.shader_slot, gpu_addr, size);
- }
- 
 diff --git a/src/video_core/memory_manager.cpp b/src/video_core/memory_manager.cpp
 index 6d592d1960..7f19f7d584 100644
 --- a/src/video_core/memory_manager.cpp
@@ -126616,31 +126497,3 @@ index 6d592d1960..7f19f7d584 100644
          page_stash2.clear();
      }
  }
-diff --git a/src/video_core/shader_cache.cpp b/src/video_core/shader_cache.cpp
-index 9c31896bde..6e59ab40b1 100644
---- a/src/video_core/shader_cache.cpp
-+++ b/src/video_core/shader_cache.cpp
-@@ -1,3 +1,6 @@
-+#include <atomic>
-+#include "common/kart_re_log.h"
-+#include <cstdlib>
- // SPDX-FileCopyrightText: Copyright 2025 suyu Emulator Project
- // SPDX-License-Identifier: GPL-3.0-or-later
- 
-@@ -71,6 +74,16 @@ bool ShaderCache::RefreshStages(std::array<u64, 6>& unique_hashes) {
-             last_shaders_valid = false;
-             return false;
-         }
-+        // kart-recomp RE: ground truth for the native NVN backend (KARTRECOMP_NVN_RE=1).
-+        {
-+            static const bool re = std::getenv("KARTRECOMP_NVN_RE") != nullptr;
-+            static std::atomic<int> logged{0};
-+            if (re && logged.fetch_add(1) < 200000) {
-+                KartRe::Log("gpu-shader stage={} gpu={:#x} cpu={:#x} region={:#x} bindless_slot={}",
-+                         index, shader_addr, *cpu_shader_addr, base_addr,
-+                         maxwell3d->regs.bindless_texture_const_buffer_slot);
-+            }
-+        }
-         const ShaderInfo* shader_info{TryGet(*cpu_shader_addr)};
-         if (!shader_info) {
-             const u32 start_address{shader_config.offset};

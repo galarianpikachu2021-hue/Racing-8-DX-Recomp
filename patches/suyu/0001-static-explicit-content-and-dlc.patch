@@ -76,10 +76,10 @@ index 0000000000..9cb62faa28
 +#endif
 diff --git a/src/frontend_common/kart_static_recomp.cpp b/src/frontend_common/kart_static_recomp.cpp
 new file mode 100644
-index 0000000000..5b356dc14f
+index 0000000000..2fefc0a099
 --- /dev/null
 +++ b/src/frontend_common/kart_static_recomp.cpp
-@@ -0,0 +1,596 @@
+@@ -0,0 +1,593 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +// kart-recomp: registration of the statically linked recompiled modules with ArmRecomp, shared by the desktop static build
 +// (suyu_cmd/suyu.cpp) and the Android app (android/app/src/main/jni/native.cpp). Compiled into each of those targets (with
@@ -478,13 +478,10 @@ index 0000000000..5b356dc14f
 +    if (!s_recomp_modules.empty()) {
 +        // Combined lookup: try each module's lookup until one returns non-null.
 +        Core::SetRecompLookup([](u64 pc) -> Core::RecompBlockFn {
-+            static const bool slow = std::getenv("KARTRECOMP_SLOW_LOOKUP") != nullptr;
-+            if (!slow) {
-+                for (const auto& m : s_recomp_modules) {
-+                    if (m.idx && pc >= m.idx_lo && pc <= m.idx_hi && ((pc - m.idx_lo) & 3) == 0) {
-+                        if (auto fn = m.idx[(pc - m.idx_lo) >> 2]) return m.run_slice ? m.run_slice : fn;
-+                        break; // inside this module's index but not a block start: the per-module lookups decide
-+                    }
++            for (const auto& m : s_recomp_modules) {
++                if (m.idx && pc >= m.idx_lo && pc <= m.idx_hi && ((pc - m.idx_lo) & 3) == 0) {
++                    if (auto fn = m.idx[(pc - m.idx_lo) >> 2]) return m.run_slice ? m.run_slice : fn;
++                    break; // inside this module's index but not a block start: the per-module lookups decide
 +                }
 +            }
 +            for (const auto& m : s_recomp_modules) {
@@ -18731,10 +18728,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..5f5733e64f
+index 0000000000..2abcc3219a
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,12195 @@
+@@ -0,0 +1,12157 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#ifdef _MSC_VER
 +#pragma warning(disable : 4458) // locals named like members (e.g. `bound`) are fine here
@@ -18812,6 +18809,7 @@ index 0000000000..5f5733e64f
 +#include "video_core/texture_cache/util.h"
 +#include "video_core/textures/astc.h"
 +#include "video_core/textures/texture.h"
++#include "common/kart_env.h"
 +
 +namespace KartRecomp {
 +namespace {
@@ -19224,7 +19222,7 @@ index 0000000000..5f5733e64f
 +    std::array<Entry, 8192> tic{};
 +};
 +bool CachedDescriptor(bool texture, u32 id, void* out32) {
-+    static const bool on = [] { const char* v = std::getenv("KARTRECOMP_DESC_CACHE"); return !(v && *v == '0'); }();
++    static const bool on = !KartEnv::Off("KARTRECOMP_DESC_CACHE");
 +    if (!on) return texture ? Core::NvnHost::ReadTextureDescriptor(id, out32) : Core::NvnHost::ReadSamplerDescriptor(id, out32);
 +    thread_local std::unique_ptr<DescCache> cache = std::make_unique<DescCache>();
 +    const u64 gen = g_desc_generation.load(std::memory_order_relaxed);
@@ -20658,16 +20656,6 @@ index 0000000000..5f5733e64f
 +            frame.commands = std::move(spare_commands);
 +            ExpandCommands(frame);
 +            Render(frame);
-+            // KARTRECOMP_RENDER_PAD_MS=<ms>: experiment, makes every frame take that much longer on the render thread.
-+            static const double pad_ms = [] {
-+                const char* v = std::getenv("KARTRECOMP_RENDER_PAD_MS");
-+                return v ? std::atof(v) : 0.0;
-+            }();
-+            if (pad_ms > 0) {
-+                const auto until = std::chrono::steady_clock::now() + std::chrono::duration<double, std::milli>(pad_ms);
-+                while (std::chrono::steady_clock::now() < until) {
-+                }
-+            }
 +            // KARTRECOMP_FRAME_TRACE=<first frame>[,<frames>]: one line per frame for 240 (or that many) frames - when the guest presented it
 +            // relative to the last one, how long it sat queued, and how long the render thread took.
 +            static const long trace_from = [] {
@@ -21120,7 +21108,7 @@ index 0000000000..5f5733e64f
 +    /// Per render scale: a scene rendered at a fraction of the output picks mip levels for the lower resolution, so a temporal
 +    /// upscaler gets less detail than the output could hold; shift by log2(ratio), and half a step more with jitter.
 +    float SceneLodBias() const {
-+        static const bool res_steps = [] { const char* v = std::getenv("KARTRECOMP_LOD_RES"); return !v || *v != '0'; }();
++        static const bool res_steps = !KartEnv::Off("KARTRECOMP_LOD_RES");
 +        if (post_phase) return 0.0f;
 +        float bias = 0.0f;
 +        if (res_steps && out_height > 1080) {
@@ -21558,7 +21546,7 @@ index 0000000000..5f5733e64f
 +        // Rescaled like suyu: single-level 2D/array targets taller than 288 rows.
 +        // The bloom chain (480x272, rendered level by level) is rescaled too: at the game's size it is a blocky, shimmering
 +        // 1/4-resolution image, which shows up as aliasing around bright edges.
-+        static const bool scale_bloom = [] { const char* v = std::getenv("KARTRECOMP_BLOOM_SCALE"); return !v || *v != '0'; }();
++        static const bool scale_bloom = !KartEnv::Off("KARTRECOMP_BLOOM_SCALE");
 +        const bool bloom_chain = scale_bloom && render_target && t.target == 1 && t.width == 480 && t.height == 272;
 +        img.scalable = render_target && (t.target == 1 || t.target == 4) && ((t.levels <= 1 && t.height > 288) || bloom_chain);
 +        // Shadow maps (depth-only targets drawn from the light; their size has nothing to do with the screen) - which ones the
@@ -21566,7 +21554,7 @@ index 0000000000..5f5733e64f
 +        // wrongly sized shadows at 1440p).
 +        if (img.scalable && (info->format == VK_FORMAT_D16_UNORM || info->format == VK_FORMAT_D32_SFLOAT ||
 +                             info->format == VK_FORMAT_D24_UNORM_S8_UINT || info->format == VK_FORMAT_D32_SFLOAT_S8_UINT)) {
-+            static const bool scale_shadow = [] { const char* v = std::getenv("KARTRECOMP_SCALE_SHADOWMAPS"); return !v || *v != '0'; }();
++            static const bool scale_shadow = !KartEnv::Off("KARTRECOMP_SCALE_SHADOWMAPS");
 +            const bool screen_size = current_frame && t.width == current_frame->present.width && t.height == current_frame->present.height;
 +            // The game's shadow maps are square (1024, 1536, 2048). Every other depth target goes with a colour picture of the same
 +            // size and has to scale with it: a split-screen player's view (960x1080, 480x540) or a half-size effect buffer is not
@@ -22117,7 +22105,7 @@ index 0000000000..5f5733e64f
 +        if (!offset) {
 +            return std::nullopt;
 +        }
-+        static const bool defer_on = [] { const char* v = std::getenv("KARTRECOMP_DEFER_UPLOADS"); return !(v && *v == '0'); }();
++        static const bool defer_on = !KartEnv::Off("KARTRECOMP_DEFER_UPLOADS");
 +        if (defer && defer_on) {
 +            upload_stream.SetBase(ring_ptr);
 +            upload_stream.Push({gpu, *offset, size});
@@ -22136,7 +22124,7 @@ index 0000000000..5f5733e64f
 +    /// shorter one is part of a longer one: the first use in a frame copies the most the buffer needed in the last frame (never past
 +    /// `limit`, the size it was bound with; 0 = unknown), so all of them share that copy. KARTRECOMP_VERTEX_SHARE=0: one per length.
 +    std::optional<u64> UploadVertices(u64 gpu, u64 size, u64 limit) {
-+        static const bool share = [] { const char* v = std::getenv("KARTRECOMP_VERTEX_SHARE"); return !(v && *v == '0'); }();
++        static const bool share = !KartEnv::Off("KARTRECOMP_VERTEX_SHARE");
 +        if (!share) return UploadGpu(gpu, size, 16, true);
 +        VertexCopy& copy = vertex_copies[gpu];
 +        if (copy.frame == flight_no && copy.size >= size) {
@@ -22693,13 +22681,11 @@ index 0000000000..5f5733e64f
 +                break;
 +            }
 +        }
-+        static const bool no_prefetch = std::getenv("KARTRECOMP_NATIVE_NOPREFETCH") != nullptr;
-+        if (!no_prefetch) {
++        {
 +            Profile::Scope ps{prof, Profile::PrebuildTextures};
 +            PrefetchTextures(tex_jobs);
 +        }
-+        static const bool no_parallel = std::getenv("KARTRECOMP_NATIVE_NOPARALLEL") != nullptr;
-+        if (jobs.size() < 2 || no_parallel) {
++        if (jobs.size() < 2) {
 +            return; // one program: building it inline costs the same
 +        }
 +        const u32 workers = std::clamp<u32>(std::thread::hardware_concurrency() / 2, 1, 8);
@@ -22787,8 +22773,7 @@ index 0000000000..5f5733e64f
 +            default: break;
 +            }
 +        }
-+        static const bool no_parallel = std::getenv("KARTRECOMP_NATIVE_NOPARALLEL") != nullptr;
-+        if (jobs.size() < 2 || no_parallel) {
++        if (jobs.size() < 2) {
 +            return;
 +        }
 +        std::vector<VkPipeline> results(jobs.size());
@@ -22840,10 +22825,7 @@ index 0000000000..5f5733e64f
 +        // A course's first frame wants ~600 textures (500 MB decoded). Taking them all in one frame is a 150 ms stall, so a
 +        // burst is spread over a few frames: about `budget_ms` of work per frame, the rest shown with a stand-in for now and
 +        // decoded in the background meanwhile (KARTRECOMP_NATIVE_TEX_BUDGET_MS, 0 = everything at once).
-+        static const double budget_ms = [] {
-+            const char* v = std::getenv("KARTRECOMP_NATIVE_TEX_BUDGET_MS");
-+            return v ? std::atof(v) : 20.0;
-+        }();
++        static const double budget_ms = KartEnv::Real("KARTRECOMP_NATIVE_TEX_BUDGET_MS", 20.0);
 +        const auto start = std::chrono::steady_clock::now();
 +        const auto elapsed_ms = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(); };
 +        const u32 count = std::clamp<u32>(std::thread::hardware_concurrency(), 1, 16);
@@ -24417,22 +24399,9 @@ index 0000000000..5f5733e64f
 +        bool pillar = !UiWide() && pass_wide > 1.0001f && (post_phase || !frame_has_scene) && !draw_samples_wide && draw_textures > 0 && !solid_fill;
 +        // Ultrawide UI: the Grand Prix award coin (VRAward, before the ceremony) is a 3D model drawn after the scene with the game's 16:9
 +        // projection, so in a wide frame it came out twice as wide. While the coin can be on screen, draws with its shaders are pillared
-+        // (16:9 in the middle; KartAward). 4.0.1 shader addresses, found with KARTRECOMP_NATIVE_DUMP_TRIGGERED; KARTRECOMP_PILLAR_SHADERS=<hex>,..
-+        // replaces the list (empty = off).
++        // (16:9 in the middle; KartAward). 4.0.1 shader addresses, found with KARTRECOMP_NATIVE_DUMP_TRIGGERED.
 +        if (!pillar && UiWide() && pass_wide > 1.0001f && post_phase && !st.program.empty() && KartAward::g_active.load(std::memory_order_relaxed)) {
-+            static const std::vector<u64> pillar_shaders = [] {
-+                std::vector<u64> v;
-+                const char* e = std::getenv("KARTRECOMP_PILLAR_SHADERS");
-+                if (!e) return std::vector<u64>{0x400be0b00ull, 0x400be1b00ull, 0x400be4f00ull, 0x400be5900ull};
-+                for (const char* p = e; *p;) {
-+                    char* end = nullptr;
-+                    const u64 a = std::strtoull(p, &end, 16);
-+                    if (end == p) break;
-+                    v.push_back(a);
-+                    p = *end ? end + 1 : end;
-+                }
-+                return v;
-+            }();
++            static constexpr std::array<u64, 4> pillar_shaders{0x400be0b00ull, 0x400be1b00ull, 0x400be4f00ull, 0x400be5900ull};
 +            if (std::find(pillar_shaders.begin(), pillar_shaders.end(), st.program[0]) != pillar_shaders.end()) pillar = true;
 +        }
 +        // Ultrawide UI: the quit confirmation (common.sarc cm_Page_Dialog) holds cm_Window_00 as a part, and a part's own root scale is
@@ -24555,7 +24524,7 @@ index 0000000000..5f5733e64f
 +            // characters, worst in the character select preview), so shadow-map passes use a stronger offset. Decal
 +            // offsets (colour passes) stay as the game sets them. KARTRECOMP_BIAS_MUL=<n> sets the factor (default 4;
 +            // 1 is the game's own value, 0 none).
-+            static const float bias_mul = [] { const char* v = std::getenv("KARTRECOMP_BIAS_MUL"); return v ? std::strtof(v, nullptr) : 4.0f; }();
++            static const float bias_mul = KartEnv::Real("KARTRECOMP_BIAS_MUL", 4.0f);
 +            const bool depth_only = st.colors.empty() || !st.colors[0];
 +            const float m = depth_only ? bias_mul : 1.0f;
 +            draw_bias[0] = st.bias_units * m;
@@ -26632,7 +26601,7 @@ index 0000000000..5f5733e64f
 +        // Test switch KARTRECOMP_MENU_SPEED=<percent>: the game runs at this speed whenever the frame has no game camera (menus,
 +        // title, loading), and at the normal speed limit in a race. Needs the camera scan (an upscaler or frame generation on).
 +        {
-+            static const int menu_speed = [] { const char* v = std::getenv("KARTRECOMP_MENU_SPEED"); return v ? std::atoi(v) : 0; }();
++            static const int menu_speed = KartEnv::Int("KARTRECOMP_MENU_SPEED", 0);
 +            static int applied = -1;
 +            if (menu_speed > 0 && cam_scan && overlay) {
 +                const int wanted = cam_prev_ok ? overlay->SpeedLimitPercent() : menu_speed;
@@ -27267,10 +27236,7 @@ index 0000000000..5f5733e64f
 +        ri.renderArea = {{0, 0}, {hook_depth->width, hook_depth->height}};
 +        ri.layerCount = 1;
 +        vk.vkCmdBeginRendering(cmd, &ri);
-+        static const float tolerance = [] {
-+            const char* v = std::getenv("KARTRECOMP_OBJMV_TOL");
-+            return v ? std::strtof(v, nullptr) : 4e-7f;
-+        }();
++        static const float tolerance = KartEnv::Real("KARTRECOMP_OBJMV_TOL", 4e-7f);
 +        ObjMvPush op{};
 +        op.depth_scale[0] = static_cast<float>(hook_depth->width) / static_cast<float>(std::max(1u, low->width));
 +        op.depth_scale[1] = static_cast<float>(hook_depth->height) / static_cast<float>(std::max(1u, low->height));
@@ -27438,15 +27404,9 @@ index 0000000000..5f5733e64f
 +        static const bool no_match = std::getenv("KARTRECOMP_MV_NOMATCH") != nullptr;
 +        push.use_match = (mv_prev_stamp != 0 && mv_prev_stamp + 1 == mv_frame_counter && !no_match) ? 1.0f : 0.0f;
 +        push.debug_vis = vis ? static_cast<float>(mv_debug_mode_value) : 0.0f;
-+        static const float min_bad = [] {
-+            const char* v = std::getenv("KARTRECOMP_MV_MINBAD");
-+            return v ? static_cast<float>(std::atof(v)) : 36.0f;
-+        }();
++        static const float min_bad = KartEnv::Real("KARTRECOMP_MV_MINBAD", 36.0f);
 +        push.pad = min_bad;
-+        static const float max_dist = [] {
-+            const char* v = std::getenv("KARTRECOMP_MV_MAXDIST");
-+            return v ? static_cast<float>(std::atof(v)) : 4000.0f; // game units (about centimetres): 40 m; the crowd and gates sit beyond
-+        }();
++        constexpr float max_dist = 4000.0f; // game units (about centimetres): 40 m; the crowd and gates sit beyond
 +        push.near_plane = std::max(cam_cur[15] - cam_cur[11], 0.01f);
 +        push.max_dist = max_dist;
 +        static const float vis_gain = [] {
@@ -28607,7 +28567,7 @@ index 0000000000..5f5733e64f
 +        const bool lut_before = lut_now && hdr_lut_prev_valid && hdr_lut_prev.image && hdr_lut_prev.width == hdr_lut.width && hdr_lut_prev.height == hdr_lut.height;
 +        fg_lut_state = lut_before ? 2.0f : lut_now ? 1.0f : 0.0f;
 +        fg_depth_ok = hook_depth && hook_depth->sample_view;
-+        static const bool use_masks = [] { const char* v = std::getenv("KARTRECOMP_FG_SHADOWS"); return !v || *v != '0'; }();
++        static const bool use_masks = !KartEnv::Off("KARTRECOMP_FG_SHADOWS");
 +        fg_masks = use_masks && fg_mask_ok && fg_mask_prev_ok && fg_mask.image && fg_mask_prev.image;
 +        const VkImageView any = hdr_clean.sample_view; // bound where the shader is told not to read
 +        const VkDescriptorImageInfo infos[kFgBindings] = {
@@ -28962,11 +28922,10 @@ index 0000000000..5f5733e64f
 +        vk.vkCmdSetScissor(cmd, 0, 1, &sc);
 +        vk.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, hdr_layout, 0, 1, &hdr_sets[slot], 0, nullptr);
 +        // KARTRECOMP_HDR_LUT_OFFSET: the table coordinate of black (the game's tables are 32 texels: half a texel).
-+        static const float lut_offset = [] { const char* v = std::getenv("KARTRECOMP_HDR_LUT_OFFSET"); return v ? std::strtof(v, nullptr) : 1.0f / 64.0f; }();
-+        static const bool no_mask = std::getenv("KARTRECOMP_HDR_NO_MASK") != nullptr; // diagnostics: no HUD mask
++        static const float lut_offset = KartEnv::Real("KARTRECOMP_HDR_LUT_OFFSET", 1.0f / 64.0f);
 +        const float push[12] = {px, py, pw, ph,
 +                                overlay->HdrPaperNits(), std::max(overlay->HdrPeakNits(), overlay->HdrPaperNits()),
-+                                !mask_ok || no_mask ? 0.0f : mask_mode > 1.5f ? mask_mode : HoldsLinear(*mask) ? 1.25f : 1.0f, hdr_expand,
++                                !mask_ok ? 0.0f : mask_mode > 1.5f ? mask_mode : HoldsLinear(*mask) ? 1.25f : 1.0f, hdr_expand,
 +                                overlay->HdrHighlightStrength(), overlay->HdrVivid() ? 1.0f : 0.0f, lut_ok ? 1.0f : 0.0f, lut_offset};
 +        vk.vkCmdPushConstants(cmd, hdr_layout, VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT, 0, 48, push);
 +        vk.vkCmdDraw(cmd, 3, 1, 0, 0);
@@ -30716,8 +30675,8 @@ index 0000000000..5f5733e64f
 +    VkQueryPool mv_queries = VK_NULL_HANDLE;
 +    const bool each_pass_barrier = [] { const char* v = std::getenv("KARTRECOMP_PASS_BARRIER"); return v && *v == 'e'; }(); // "each": after every pass
 +    const bool full_pass_barrier = [] { const char* v = std::getenv("KARTRECOMP_PASS_BARRIER"); return v && *v == 'f'; }();
-+    const bool pass_clears = [] { const char* v = std::getenv("KARTRECOMP_PASS_CLEARS"); return !(v && *v == '0'); }();
-+    const bool format_lists = [] { const char* v = std::getenv("KARTRECOMP_FORMAT_LISTS"); return !(v && *v == '0'); }();
++    const bool pass_clears = !KartEnv::Off("KARTRECOMP_PASS_CLEARS");
++    const bool format_lists = !KartEnv::Off("KARTRECOMP_FORMAT_LISTS");
 +    std::set<std::tuple<VkFormat, VkFormat, u32, u32>> opened_formats;
 +    double split_ms_sum = 0;
 +    u32 split_ms_count = 0;
@@ -30828,7 +30787,7 @@ index 0000000000..5f5733e64f
 +        VkIndexType index_type = VK_INDEX_TYPE_UINT16;
 +        std::vector<VkDeviceSize> vb_offsets;
 +    } bound;
-+    const bool state_memo = [] { const char* v = std::getenv("KARTRECOMP_STATE_MEMO"); return !(v && *v == '0'); }();
++    const bool state_memo = !KartEnv::Off("KARTRECOMP_STATE_MEMO");
 +    void ForgetBoundState() {
 +        bound.pipeline = VK_NULL_HANDLE;
 +        bound.layout = VK_NULL_HANDLE;
@@ -30838,7 +30797,7 @@ index 0000000000..5f5733e64f
 +    }
 +    template <typename T>
 +    static bool SameBytes(const T& a, const T& b) { return std::memcmp(&a, &b, sizeof(T)) == 0; }
-+    const bool index_caching = [] { const char* v = std::getenv("KARTRECOMP_INDEX_CACHE"); return !(v && *v == '0'); }();
++    const bool index_caching = !KartEnv::Off("KARTRECOMP_INDEX_CACHE");
 +    SnapTable snap_seen; ///< guest thread, under the submit lock
 +    std::vector<SnapshotCopyPool::Job> snap_jobs;     ///< Submit(): copies queued for the end of the submit
 +    SnapshotCopyPool snap_pool;

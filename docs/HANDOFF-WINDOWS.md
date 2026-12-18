@@ -45,7 +45,7 @@ static vertex buffers, mimalloc: on-time frames about 25% -> 65% on the test PC)
 
 ## Useful environment variables (set in `userdata\config\kartrecomp\launch.env`, `KEY=value` per line, or in a console before starting the engine)
 `KARTRECOMP_NATIVE_GPU=native` (default via launcher), `KARTRECOMP_NATIVE_HEIGHT=<720|1080|1440|2160>`, `KARTRECOMP_UPSCALER=<fsr1|fsr3|fsr4|dlss|passthrough>`,
-`KARTRECOMP_FRAME_TRACE=<frame>`, `KARTRECOMP_RENDER_PAD_MS=<ms>` (adds render time, an experiment), `KARTRECOMP_NATIVE_SHOTS=<n>` (+ `KARTRECOMP_OVERLAY_SHOTS=1`),
+`KARTRECOMP_FRAME_TRACE=<frame>`, `KARTRECOMP_NATIVE_SHOTS=<n>` (+ `KARTRECOMP_OVERLAY_SHOTS=1`),
 `KARTRECOMP_OVERLAY_SCRIPT=toggle,down,right,...`, `KARTRECOMP_FSR3_DEBUG/KARTRECOMP_FSR4_DEBUG=1`, `KARTRECOMP_PIN_PCORES=0`. Overlay settings persist in
 `userdata\config\kartrecomp\kartrecomp_overlay.ini` (keys: upscaler, model, quality, framegen, present, ...). The engine rewrites `sdl2-config.ini` on exit: back it up before tests
 that touch controllers.

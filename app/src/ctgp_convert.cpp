@@ -410,7 +410,7 @@ bool Convert(const QString& zip_path, const QString& vanilla_ui_dir, const QStri
         MenuMerge::Baseline base;
         if (!base.load(options.baseline_path)) return fail(QCoreApplication::translate("Messages", "The menu merge data (%1) is missing.").arg(options.baseline_path));
         static const QStringList kSkip{QStringLiteral("mn_Background_00.szs"), QStringLiteral("mn_TitleScene_00.szs"), QStringLiteral("mn_TopMenuNX_00.szs")};
-        for (const QString name : {QStringLiteral("menu.sarc"), QStringLiteral("common.sarc"), QStringLiteral("race.sarc")}) {
+        for (const QString& name : {QStringLiteral("menu.sarc"), QStringLiteral("common.sarc"), QStringLiteral("race.sarc")}) {
             const ZipEntry* e = names.value(QStringLiteral("UI/cmn/") + name, nullptr);
             if (!e) continue;
             const QString tmp = QDir(out_dir).filePath(name + QStringLiteral(".pack"));

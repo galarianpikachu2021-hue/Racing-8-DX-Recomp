@@ -353,7 +353,7 @@ BuildResult BuildRunner::Build(const BuildPlan& plan, const std::function<void(i
                 for (const QString& a : j.args) {
                     if (a.startsWith(QLatin1String("-I")) || a.startsWith(QLatin1String("--sysroot="))) continue;
                     key.addData(a.toUtf8());
-                    key.addData("\0", 1);
+                    key.addData(QByteArrayView("\0", 1));
                 }
                 j.key = key.result().toHex();
                 wanted << QFileInfo(j.object).fileName();

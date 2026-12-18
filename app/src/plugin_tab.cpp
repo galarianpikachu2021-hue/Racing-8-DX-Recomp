@@ -165,7 +165,7 @@ QWidget* PluginTab::build(const QJsonObject& w) {
             clear->setEnabled(!img.isNull());
         };
         show();
-        connect(pick, &QPushButton::clicked, this, [=] {
+        connect(pick, &QPushButton::clicked, this, [=, this] {
             const QString file = QFileDialog::getOpenFileName(this, tr("Choose an image"), {}, tr("Images (*.png *.jpg *.jpeg *.bmp *.webp)"));
             if (file.isEmpty()) return;
             QImage img(file);
@@ -177,7 +177,7 @@ QWidget* PluginTab::build(const QJsonObject& w) {
             const_cast<PluginTab*>(this)->set(key, stored);
             show();
         });
-        connect(clear, &QPushButton::clicked, this, [=] {
+        connect(clear, &QPushButton::clicked, this, [=, this] {
             QFile::remove(stored);
             const_cast<PluginTab*>(this)->set(key, QString());
             show();

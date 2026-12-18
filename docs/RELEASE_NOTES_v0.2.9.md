@@ -44,6 +44,9 @@ Needs CTGP DX (Mods tab). It adds a **More** tab:
 - **Ultrawide** (#59): the quit confirmation over a race and the Grand Prix award coin keep their shape.
 - **HDR** (#61): highlights no longer jump during the white fades at the start and end of a race.
 - The in-game **Mods** page no longer lists folders the launcher or a plugin makes by itself.
+- **Character packs with many costumes**: every slot keeps its own icon (pointing at one costume no longer changed the icons of all
+  costumes of that character), Play no longer stalls while the icons are made, and a pack asks once whether its characters are new
+  slots (the default) or replace the originals.
 
 ## Checked
 

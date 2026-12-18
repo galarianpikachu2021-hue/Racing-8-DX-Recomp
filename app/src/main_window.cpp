@@ -908,86 +908,27 @@ bool MainWindow::syncMorePlugin() {
     }
     // the new character slots' own icons: character screen (menu.sarc) and race/results (common.sarc). Each starts from the archive
     // that would win otherwise (for menu.sarc the cup icons' one, else a mod's, else the game's own) with one more icon per icon of
-    // the base that the slot's mod changes (none: the engine shows the base character's icon)
+    // the base that the slot's mod changes (none: the engine shows the base character's icon). Made in the background when something
+    // changed (seconds for a big pack); Play waits for it.
     bool queued = false;
     {
-        const QString chars_mod = QDir(mods).filePath(QLatin1String(ModAddon::kCharIcons));
-        const QList<CharMod::Imported> slot_list = on ? CharMod::Slots(chars, settings) : QList<CharMod::Imported>();
-        struct IconFile {
-            QString file, member, src, out, stamp, list_name;
-            bool fresh = false, drop = false;
-        };
-        QList<IconFile> files;
-        for (const auto& [file, member] : {std::pair{QStringLiteral("menu.sarc"), QStringLiteral("mn_L_CharaIcon_00.szs")},
-                                           std::pair{QStringLiteral("common.sarc"), QStringLiteral("cm_L_CharaIcon_00.szs")}}) {
-            IconFile f{file, member};
-            f.out = QDir(chars_mod).filePath(QStringLiteral("romfs/UI/cmn/") + file);
-            if (file == QLatin1String("menu.sarc")) f.src = QFileInfo::exists(menu_out) ? menu_out : menu_src;
-            if (f.src.isEmpty() && file != QLatin1String("menu.sarc")) f.src = ModAddon::IconSource(root, file);
-            if (f.src.isEmpty()) f.src = QDir(ModAddon::VanillaUiDir(root)).filePath(QStringLiteral("UI/cmn/") + file);
-            f.stamp = QStringLiteral("5|%1|%2|%3").arg(f.src).arg(QFileInfo(f.src).size()).arg(QFileInfo(f.src).lastModified().toMSecsSinceEpoch());
-            for (const CharMod::Imported& c : slot_list) {
-                const QFileInfo mi(QDir(chars).filePath(c.slug + QStringLiteral("/romfs/UI/cmn/") + file));
-                const QFileInfo li(QDir(chars).filePath(c.slug + QStringLiteral("/icons")));
-                f.stamp += QStringLiteral("|%1:%2:%3:%4:%5").arg(c.slug, c.characters.join(QLatin1Char(','))).arg(mi.size()).arg(mi.exists() ? mi.lastModified().toMSecsSinceEpoch() : 0)
-                               .arg(li.exists() ? li.lastModified().toMSecsSinceEpoch() : 0);
-            }
-            QFile sf(QDir(chars_mod).filePath(file + QStringLiteral(".stamp")));
-            f.fresh = QFileInfo::exists(f.out) && sf.open(QIODevice::ReadOnly) && sf.readAll() == f.stamp.toUtf8();
-            f.drop = slot_list.isEmpty() || !QFileInfo::exists(f.src);
-            // the names made, per slot, for the engine: romfs/CharSlot/<slot>/icons_<menu|common>.txt (one per line)
-            f.list_name = QStringLiteral("icons_%1.txt").arg(QFileInfo(file).completeBaseName());
-            files << f;
-        }
-        // The icons are made again only when something changed. That can take seconds (one picture per icon the slots change, e.g.
-        // 440 for a 132-character pack), so it runs in the background like the text merge; Play waits for it.
-        const auto make = [chars_mod, chars, slot_list, files](QString* error) {
-            int archives = 0;
-            for (const IconFile& f : files) {
-                const QString stamp_file = QDir(chars_mod).filePath(f.file + QStringLiteral(".stamp"));
-                if (f.drop) {
-                    QFile::remove(f.out);
-                    QFile::remove(stamp_file);
-                    continue;
-                }
-                if (f.fresh) {
-                    ++archives;
-                    continue;
-                }
-                QFile::remove(f.out);
-                QDir slot_lists(QDir(chars_mod).filePath(QStringLiteral("romfs/CharSlot")));
-                for (const QString& d : slot_lists.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) QFile::remove(slot_lists.filePath(d + QLatin1Char('/') + f.list_name));
-                QHash<QString, QStringList> made;
-                QString e;
-                const int n = CharMod::MakeSlotIcons(f.src, f.out, f.member, chars, slot_list, &e, &made);
-                if (n < 0 && error) *error += e + QLatin1Char('\n');
-                if (n > 0) ++archives;
-                for (auto it = made.constBegin(); it != made.constEnd(); ++it) {
-                    QDir().mkpath(slot_lists.filePath(it.key()));
-                    QSaveFile lf(slot_lists.filePath(it.key() + QLatin1Char('/') + f.list_name));
-                    if (lf.open(QIODevice::WriteOnly)) {
-                        lf.write((it.value().join(QLatin1Char('\n')) + QLatin1Char('\n')).toUtf8());
-                        lf.commit();
-                    }
-                }
-                QFile sf(stamp_file);
-                if (n >= 0 && sf.open(QIODevice::WriteOnly)) sf.write(f.stamp.toUtf8());
-            }
-            if (archives == 0) QDir(chars_mod).removeRecursively();
-            return true;
-        };
-        const bool all_fresh = std::all_of(files.begin(), files.end(), [](const IconFile& f) { return f.fresh || f.drop; });
-        if (all_fresh || importing) {
+        const QString menu_icons_src = QFileInfo::exists(menu_out) ? menu_out : menu_src; // the cup icons' menu, when there is one
+        QString common_icons_src = ModAddon::IconSource(root, QStringLiteral("common.sarc"));
+        const QString vanilla_cmn = QDir(ModAddon::VanillaUiDir(root)).filePath(QStringLiteral("UI/cmn/"));
+        if (common_icons_src.isEmpty()) common_icons_src = vanilla_cmn + QStringLiteral("common.sarc");
+        const CharMod::SlotIconPlan plan = CharMod::PlanSlotIcons(
+            chars, QDir(mods).filePath(QLatin1String(ModAddon::kCharIcons)), on ? CharMod::Slots(chars, settings) : QList<CharMod::Imported>(),
+            menu_icons_src.isEmpty() ? vanilla_cmn + QStringLiteral("menu.sarc") : menu_icons_src, common_icons_src);
+        if (plan.UpToDate() || importing) {
             QString e;
-            make(&e);
-            if (!e.isEmpty()) QMessageBox::warning(this, tr("Character icons"), e);
+            if (!CharMod::WriteSlotIcons(plan, &e)) QMessageBox::warning(this, tr("Character icons"), e);
         } else {
             queued = true;
-            runImport([make](QString* error, const std::function<bool(int, int, const QString&)>& progress) {
+            runImport([plan](QString* job_error, const std::function<bool(int, int, const QString&)>& progress) {
                 progress(0, 1, QStringLiteral("making the character icons"));
-                make(error);
+                const bool ok = CharMod::WriteSlotIcons(plan, job_error);
                 progress(1, 1, QStringLiteral("done"));
-                return error->isEmpty();
+                return ok;
             });
         }
     }
