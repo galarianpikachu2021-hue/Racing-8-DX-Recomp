@@ -1286,8 +1286,8 @@ QWidget* MainWindow::buildGraphicsTab() {
     speed_row->addStretch();
     form->addRow(tr("Game speed:"), speed_row);
 
-    auto* note = new QLabel(tr("The same settings as the in-game menu (F10): a change in game is saved here too. 3-4 player split-screen "
-                               "draws each view at 30 fps unless the game was built with \"60 fps split-screen\" (Setup)."));
+    auto* note = new QLabel(tr("The same settings as the in-game menu (F10): a change in game is saved here too. Split-screen races run at "
+                               "60 fps for every player, also with 3-4 players (the console's own draws each view at 30 fps there)."));
     note->setWordWrap(true);
     form->addRow(note);
 

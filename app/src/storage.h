@@ -39,6 +39,9 @@ qint64 SizeOf(const QString& dir, const std::atomic<bool>* cancel = nullptr);
 qint64 FreeBytes(const QString& dir);
 /// Game data is there already (a folder used before).
 bool HoldsData(const DataLayout& layout);
+/// The storage folder a picked folder stands for when it already holds the game's data: the folder itself, or the root above a
+/// picked "<root>/data" or "<root>/data/kartrecomp" (RecompLauncher keeps the game in <its folder>/data/kartrecomp). Else "".
+QString ExistingRoot(const QString& picked);
 
 /// The engine's config keeps some folders as full paths (its NAND, SD card, mods, dump and TAS folders): those inside `from`'s data folder
 /// are changed to `to`'s. False when the file could not be saved. No config yet is fine.

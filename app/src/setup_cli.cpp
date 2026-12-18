@@ -70,7 +70,7 @@ int main(int argc, char** argv) {
     const bool decrypted = !in.exefs.isEmpty() && !in.romfs.isEmpty();
     if (!nsp && !decrypted) {
         std::fprintf(stderr, "or (decrypted files, no keys or firmware): kartrecomp-setup --exefs <code folder> --romfs <data folder or romfs.bin>\n");
-        std::fprintf(stderr, "usage: kartrecomp-setup --base <base.nsp> --update <update.nsp> --keys <prod.keys> --firmware <dir|zip> [--dlc <x.nsp>]... [--patch split60] [--recomplauncher]\n");
+        std::fprintf(stderr, "usage: kartrecomp-setup --base <base.nsp> --update <update.nsp> --keys <prod.keys> --firmware <dir|zip> [--dlc <x.nsp>]... [--recomplauncher]\n");
         return 1;
     }
     if (Storage::Missing()) {

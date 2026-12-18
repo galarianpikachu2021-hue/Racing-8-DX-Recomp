@@ -78,3 +78,11 @@ Frame rate row (launcher Graphics tab): 60, or 120 / 180 / 240 with generated fr
 vectors); the game still simulates 60 steps a second. 60 fps in 3-4 player split-screen is the Setup page's build option
 (`split60`). A real game rate above 60 is still not done, for the reason above (frame-counted timers everywhere). The new
 tuning points (docs/NATIVE_ENGINE.md) make single values adjustable at run time, but a frame rate change is hundreds of them.
+
+## 2026-12-18: 60 fps split-screen is standard (native)
+
+The view-mode function (4.0.1 main+0xafecc8, 29 instructions, leaf) is a native function in the engine ("split-views" in
+common/kart_native_fns.h, `SplitViews` in core/arm/recomp/native_game_fns.cpp): the game's own logic with the 3-4 player branch fixed
+to "every view every frame". The Setup checkbox and the `split60` build patch are gone from the launcher (the patch table entry stays
+so an old `--patch split60` still builds; the native function then does not match and the patched code does the same).
+`KARTRECOMP_NATIVE_FNS_SKIP=split-views` runs the game's code (30 fps per view) for comparisons.

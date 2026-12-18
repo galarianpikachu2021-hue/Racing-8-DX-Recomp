@@ -909,10 +909,10 @@ index 0000000000..9d59600fe7
 +} // namespace KartAward
 diff --git a/src/common/kart_code_patches.h b/src/common/kart_code_patches.h
 new file mode 100644
-index 0000000000..7d4a017150
+index 0000000000..31cab46a4f
 --- /dev/null
 +++ b/src/common/kart_code_patches.h
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,63 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: optional game changes made when the game is built, never at run time (no JIT). The exporter
 +// (`kartrecomp-export --patch <name>`) changes the instruction before translating the user's own code and lists what it changed in
@@ -941,6 +941,8 @@ index 0000000000..7d4a017150
 +// +0x19 of the view list): fewer than 2 groups = every view drawn every frame (as in 1-2 player races); otherwise only one group
 +// is drawn per frame and the others show a kept copy (30 fps per view). The branch "cmp w10,#2; b.lo <mode 0>" becomes "b <mode 0>".
 +// The 4.0.1 counterpart of the 3.0.3 "60FPS in Split Screen" patch (bne -> b at main+0xbc0b1c). See docs/FRAMERATE.md.
++// No longer offered (2026-12-18): the whole function is native and always draws every view every frame ("split-views" in
++// common/kart_native_fns.h, core/arm/recomp/native_game_fns.cpp). Kept so an old "--patch split60" still builds.
 +inline constexpr Patch kPatches[] = {
 +    {"split60", 0x158c0c7399aabd7bULL, 0xafece8, 0x540001a3, 0x1400000d}, // 4.0.1: b.lo 0xafed1c -> b 0xafed1c
 +    {"split60", 0x2452c49bc26ec159ULL, 0xafa2b0, 0x540001a3, 0x1400000d}, // 3.0.4: b.lo 0xafa2e4 -> b 0xafa2e4
@@ -1077,10 +1079,10 @@ index 0000000000..378f8717d5
 +} // namespace KartLayout
 diff --git a/src/common/kart_native_fns.h b/src/common/kart_native_fns.h
 new file mode 100644
-index 0000000000..69ee7dcc55
+index 0000000000..fbb306fa7a
 --- /dev/null
 +++ b/src/common/kart_native_fns.h
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,116 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: where the game functions that have host rewrites (core/arm/recomp/native_game_fns.cpp) start, found by their
 +// instruction pattern. Shared by the exporter (which keeps a hook check at their start, also inside hot regions) and the engine
@@ -1120,7 +1122,7 @@ index 0000000000..69ee7dcc55
 +}
 +
 +/// Functions known by their whole code: the rewrite copies the algorithm, so it may only stand in for exactly that code.
-+enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial, MsgLabelIndex, ButtonIcon, ArenaFill, ArenaTick };
++enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial, MsgLabelIndex, ButtonIcon, ArenaFill, ArenaTick, SplitViews };
 +struct Function {
 +    Id id;
 +    const char* name;
@@ -1147,6 +1149,7 @@ index 0000000000..69ee7dcc55
 +    {Id::ButtonIcon, "button-icon", {0xd10203ff, 0xa90557f6}, 220, 0x75070c794391e93d, 0x43acf0}, // character button: id + icon
 +    {Id::ArenaFill, "arena-fill", {0xf81a0ffb, 0xa90167fa}, 58, 0x7dab24fe0517ce8d, 0x49890c},     // battle arena buttons
 +    {Id::ArenaTick, "arena-tick", {0xd65f03c0, 0x17ffff9e}, 1, 0x0a617cf82a9ee51f, 0x498e88},      // battle arena page tick (empty)
++    {Id::SplitViews, "split-views", {0x39406008, 0x11000508}, 29, 0x3531bbe5dc652db9},             // 0xafecc8: split-screen view modes
 +};
 +
 +/// FNV-1a over the instructions with everything that depends on where code and data lie taken out: branch targets outside the
@@ -8795,10 +8798,10 @@ index 0000000000..276599a0bb
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..312ca53941
+index 0000000000..d056bcb41c
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,1695 @@
+@@ -0,0 +1,1722 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -10093,6 +10096,32 @@ index 0000000000..312ca53941
 +    return GuestTasks::Run(ctx, 0x10, [&](u64) { return KartRuntime::ArenaTick(GuestTasks::Memory(*sys), a, page, ev); });
 +}
 +
++// Split-screen view modes (4.0.1 main+0xafecc8, a whole leaf function, always native). Once per frame the game counts a frame
++// (+0x18) and gives each view of the list (count +8, views +0x10, 0x410 bytes each) a draw mode at view+0x408: 0 = drawn every frame,
++// 2 = drawn this frame (its group's turn, or a view with nothing to show), 1 = not drawn, its kept picture shown. With fewer than 2
++// groups (+0x19: 1-2 players) every view gets 0. In 3-4 player races the console draws one group per frame (30 fps per view); here
++// every view is drawn every frame, always (60 fps split-screen; the 3.0.3 "60FPS in Split Screen" patch did the same with one branch).
++constexpr bool kEveryViewEveryFrame = true;
++bool SplitViews(RecompHooks::HookContext& ctx, size_t, bool) {
++    auto& m = ctx.system.ApplicationMemory();
++    const u64 list = ctx.x[0];
++    const u8 frame = static_cast<u8>(m.Read8(list + 0x18) + 1);
++    m.Write8(list + 0x18, frame);
++    const u32 count = m.Read32(list + 8);
++    u64 view = count ? m.Read64(list + 0x10) : 0;
++    for (u32 i = 0; i < count; ++i, view += 0x410) {
++        const u32 groups = m.Read8(list + 0x19);
++        u8 mode = 0;
++        if (!kEveryViewEveryFrame && groups >= 2) {
++            const s8 group = static_cast<s8>(m.Read8(view + 0x409));
++            if (group != -1) mode = (frame % groups == static_cast<u32>(static_cast<s32>(group)) || m.Read64(view) == 0) ? 2 : 1;
++        }
++        m.Write8(view + 0x408, mode);
++    }
++    ctx.pc = ctx.x[30];
++    return true;
++}
++
 +void InstallWhole(std::span<const u8> image, u64 load_base) {
 +    // KARTRECOMP_NATIVE_FNS_SKIP=<name,...> leaves single ones to the game (tests).
 +    const char* skip_env = std::getenv("KARTRECOMP_NATIVE_FNS_SKIP");
@@ -10129,6 +10158,7 @@ index 0000000000..312ca53941
 +            handler = ArenaTick;
 +            g_arena_fill_main = load_base;
 +            break;
++        case KartNativeFns::Id::SplitViews: handler = SplitViews; break;
 +        }
 +        if (!LocateDraw(image, load_base, hit.fn->id, hit.offset)) {
 +            LOG_INFO(Core_ARM, "native {}: the code around it is not as expected; the game's code runs", hit.fn->name);
@@ -113832,7 +113862,7 @@ index 699980238b..2247079fcc 100644
  }
  
 diff --git a/src/hid_core/frontend/emulated_controller.cpp b/src/hid_core/frontend/emulated_controller.cpp
-index 1b328796c9..555e398a22 100644
+index 1b328796c9..93aa52c8c3 100644
 --- a/src/hid_core/frontend/emulated_controller.cpp
 +++ b/src/hid_core/frontend/emulated_controller.cpp
 @@ -9,6 +9,7 @@
@@ -113876,7 +113906,20 @@ index 1b328796c9..555e398a22 100644
  
      if (!is_connected) {
          if (npad_type == NpadStyleIndex::Handheld) {
-@@ -1498,11 +1511,14 @@ bool EmulatedController::ReadAmiiboData(std::vector<u8>& data) {
+@@ -1361,8 +1374,10 @@ Common::Input::DriverResult EmulatedController::SetPollingMode(
+         const auto virtual_nfc_result = nfc_output_device->SetPollingMode(polling_mode);
+         const auto mapped_nfc_result = right_output_device->SetPollingMode(polling_mode);
+ 
+-        // Restore previous state
+-        if (mapped_nfc_result != Common::Input::DriverResult::Success) {
++        // Restore previous state (kart-recomp: not when the device has no such mode - nothing was changed, and every command to a
++        // controller costs the calling (game) thread a round trip)
++        if (mapped_nfc_result != Common::Input::DriverResult::Success &&
++            mapped_nfc_result != Common::Input::DriverResult::NotSupported) {
+             right_output_device->SetPollingMode(Common::Input::PollingMode::Active);
+         }
+ 
+@@ -1498,11 +1513,14 @@ bool EmulatedController::ReadAmiiboData(std::vector<u8>& data) {
      auto& nfc_output_device = output_devices[static_cast<std::size_t>(DeviceIndex::Right)];
      auto& nfc_virtual_output_device = output_devices[3];
  
@@ -113894,7 +113937,7 @@ index 1b328796c9..555e398a22 100644
  }
  
  bool EmulatedController::ReadMifareData(const Common::Input::MifareRequest& request,
-@@ -1545,7 +1561,8 @@ bool EmulatedController::WriteNfc(const std::vector<u8>& data) {
+@@ -1545,7 +1563,8 @@ bool EmulatedController::WriteNfc(const std::vector<u8>& data) {
      auto& nfc_output_device = output_devices[static_cast<std::size_t>(DeviceIndex::Right)];
      auto& nfc_virtual_output_device = output_devices[3];
  

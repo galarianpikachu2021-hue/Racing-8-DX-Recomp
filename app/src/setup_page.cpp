@@ -99,11 +99,6 @@ SetupPage::SetupPage(QWidget* parent)
         if (!dir.isEmpty()) { firmware.edit->setText(dir); revalidate(); return; }
         pick(firmware, false, tr("Select the firmware zip"), tr("Zip files (*.zip)"));
     });
-    split60 = new QCheckBox(tr("60 fps split-screen in 3-4 player races (needs a fast CPU)"));
-    split60->setToolTip(tr("The game's own is 30 fps per player in 3-4 player races. This is built into the game when it is compiled "
-                           "(no JIT): every player's view is drawn every frame. When the PC can't keep 60, the race slows down. "
-                           "Changing it needs Rebuild game, which only rebuilds the part that changes."));
-    top->addWidget(split60);
     delete_build_files = new QCheckBox(tr("Delete the build files after building (saves about 5 GB)"));
     delete_build_files->setToolTip(tr("The game runs from the built module alone. The read game code and the compiled pieces are kept only "
                                       "so that a later build can reuse them; without them the next build takes a few minutes longer."));
@@ -149,7 +144,6 @@ SetupPage::SetupPage(QWidget* parent)
         showMode();
         revalidate();
     });
-    split60->setChecked(s.value("setup/split60", false).toBool());
     delete_build_files->setChecked(s.value("setup/delete_build_files", false).toBool());
     dlcRow.edit->setText(dlc.join("; "));
     QString missing;
@@ -215,7 +209,6 @@ SetupInputs SetupPage::inputs() const {
         in.keys = decKeys.edit->text();
         in.firmware = decFirmware.edit->text();
     }
-    if (split60->isChecked()) in.patches << QStringLiteral("split60");
     in.deleteBuildFiles = delete_build_files->isChecked();
     return in;
 }
@@ -351,7 +344,6 @@ void SetupPage::saveInputs() const {
     s.setValue("setup/keys", keys.edit->text());
     s.setValue("setup/firmware", firmware.edit->text());
     s.setValue("setup/dlc", dlc);
-    s.setValue("setup/split60", split60->isChecked());
     s.setValue("setup/delete_build_files", delete_build_files->isChecked());
     s.setValue("setup/exefs", exefs.edit->text());
     s.setValue("setup/romfs", romfs.edit->text());

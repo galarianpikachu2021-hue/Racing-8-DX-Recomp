@@ -33,9 +33,13 @@ Needs CTGP DX (Mods tab). It adds a **More** tab:
 
 ## New
 
+- **60 fps split-screen is standard** (#39): 3-4 player races draw every player's view every frame (the console's own draws each view
+  at 30 fps there). It is no longer a Setup choice, and Setup no longer has to be run again to get it.
 - **amiibo** (main menu → amiibo, for Mii racing suits):
-  - **Real amiibo**: hold one to a Pro Controller or a right Joy-Con (wired or Bluetooth), as on a Switch. The Pro Controller is now read
-    by the engine's own Switch-controller driver, which can read NFC (`KARTRECOMP_PROCON_DRIVER=0` hands it back to SDL).
+  - **Real amiibo**: hold one to a Pro Controller or a right Joy-Con **connected over Bluetooth**, as on a Switch. (Over a USB cable the
+    reader stays off: a wired Pro Controller stopped answering as soon as its reader was switched on. `KARTRECOMP_WIRED_NFC=1` tries anyway.) The Pro Controller is now read
+    by the engine's own Switch-controller driver, which can read NFC (`KARTRECOMP_PROCON_DRIVER=0` hands it back to SDL). Switching the
+    reader on and off happens in the background, so the amiibo screen never waits for the controller.
   - **amiibo files** (.bin dumps): in-game menu (F10) → *Amiibo* → *Choose file...*. The file is scanned when the game asks for an amiibo.
     Choosing another file takes the first one off the reader and scans the new one, so you can collect several suits in one visit.
     A file never gets written to a real amiibo, and a real one never to a file.
@@ -49,6 +53,8 @@ Needs CTGP DX (Mods tab). It adds a **More** tab:
 
 ## Fixed
 
+- **Storage folder after RecompLauncher** (#39): choosing RecompLauncher's folder (or its data/kartrecomp folder) under Storage →
+  *Keep the game on* now uses the game data already there, instead of making a new KartRecomp folder inside it.
 - **Popup that could not be closed** when changing settings before the game was built (#73).
 - **Ultrawide** (#59): the quit confirmation over a race and the Grand Prix award coin keep their shape.
 - **HDR** (#61): highlights no longer jump during the white fades at the start and end of a race.

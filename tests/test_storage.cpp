@@ -135,6 +135,15 @@ private slots:
         QVERIFY(text.contains(("load_directory=" + r + "/a/kartrecomp2/mods\n").toUtf8())); // a folder whose name only starts the same
         QVERIFY(Storage::Repoint(d.filePath("none.ini"), from, to));
     }
+    void existingRoot() { // #39: picking RecompLauncher's folder (data in <root>/data/kartrecomp) uses it as it is
+        QTemporaryDir d;
+        const QString root = QDir::cleanPath(d.filePath("RL"));
+        Write(root + "/data/kartrecomp/system/x.txt", "x");
+        QCOMPARE(Storage::ExistingRoot(root), root);
+        QCOMPARE(Storage::ExistingRoot(root + "/data"), root);
+        QCOMPARE(Storage::ExistingRoot(root + "/data/kartrecomp"), root);
+        QVERIFY(Storage::ExistingRoot(d.filePath("empty")).isEmpty()); // a new place: the caller adds its own KartRecomp folder
+    }
 };
 QTEST_GUILESS_MAIN(TestStorage)
 #include "test_storage.moc"

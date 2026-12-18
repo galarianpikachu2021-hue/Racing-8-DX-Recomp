@@ -24,7 +24,7 @@ QString HotListFor(const QString& list304, const QString& updateName);
 struct SetupInputs {
     QString base, update, keys, firmware;
     QStringList dlc;
-    QStringList patches; ///< optional game changes built in (kartrecomp-export --patch), e.g. "split60"
+    QStringList patches; ///< optional game changes built in (kartrecomp-export --patch), none at the moment (60 fps split-screen is built in: the engine draws every view every frame)
     /// "Decrypted files" instead of the NSPs, keys and firmware: the game's code folder (main, main.npdm, rtld, sdk, subsdk0, with
     /// the update applied) and its data (a folder of the RomFS files, or a romfs.bin image). Used when `exefs` is set.
     QString exefs, romfs;

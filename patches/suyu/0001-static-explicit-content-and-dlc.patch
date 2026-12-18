@@ -701,6 +701,114 @@ index 0000000000..11663ca04e
 +void ForceHleApplets();
 +
 +} // namespace KartStaticRecomp
+diff --git a/src/input_common/drivers/joycon.cpp b/src/input_common/drivers/joycon.cpp
+index 60e96942fd..4423bf50a4 100644
+--- a/src/input_common/drivers/joycon.cpp
++++ b/src/input_common/drivers/joycon.cpp
+@@ -298,6 +298,10 @@ Common::Input::NfcState Joycons::StartNfcPolling(const PadIdentifier& identifier
+     if (handle == nullptr) {
+         return Common::Input::NfcState::Unknown;
+     }
++    if (const auto job = JobOf(handle); job->busy.load()) { // NFC is being switched on: scan when it is
++        job->start_polling = true;
++        return Common::Input::NfcState::Success;
++    }
+     return TranslateDriverResult(handle->StartNfcPolling());
+ };
+ 
+@@ -306,9 +310,40 @@ Common::Input::NfcState Joycons::StopNfcPolling(const PadIdentifier& identifier)
+     if (handle == nullptr) {
+         return Common::Input::NfcState::Unknown;
+     }
++    if (const auto job = JobOf(handle); job->busy.load()) {
++        job->start_polling = false;
++        return Common::Input::NfcState::Success;
++    }
+     return TranslateDriverResult(handle->StopNfcPolling());
+ };
+ 
++std::shared_ptr<Joycons::ModeJob> Joycons::JobOf(const std::shared_ptr<Joycon::JoyconDriver>& handle) {
++    std::scoped_lock lk{mode_jobs_lock};
++    auto& job = mode_jobs[handle.get()];
++    if (!job) job = std::make_shared<ModeJob>();
++    return job;
++}
++
++Common::Input::DriverResult Joycons::SetModeInBackground(std::shared_ptr<Joycon::JoyconDriver> handle, bool nfc) {
++    const auto job = JobOf(handle);
++    const u64 seq = ++job->seq;
++    job->busy = true;
++    if (!nfc) job->start_polling = false;
++    std::thread([handle, job, seq, nfc] {
++        std::scoped_lock lk{job->lock};
++        if (seq != job->seq.load()) return; // a newer request follows
++        auto result = nfc ? handle->SetNfcMode() : handle->SetActiveMode();
++        if (nfc && result != Common::Input::DriverResult::Success) {
++            LOG_ERROR(Input, "kart-recomp: the controller's NFC could not be switched on ({}); amiibo files still work", result);
++            handle->SetActiveMode();
++        } else if (nfc && job->start_polling.exchange(false) && seq == job->seq.load()) {
++            handle->StartNfcPolling();
++        }
++        if (seq == job->seq.load()) job->busy = false;
++    }).detach();
++    return Common::Input::DriverResult::Success;
++}
++
+ Common::Input::NfcState Joycons::ReadAmiiboData(const PadIdentifier& identifier,
+                                                 std::vector<u8>& out_data) {
+     auto handle = GetHandle(identifier);
+@@ -404,13 +439,15 @@ Common::Input::DriverResult Joycons::SetPollingMode(const PadIdentifier& identif
+ 
+     switch (polling_mode) {
+     case Common::Input::PollingMode::Active:
++        if (handle->CanReadNfc()) return SetModeInBackground(handle, false); // may be leaving NFC mode: slow
+         return handle->SetActiveMode();
+     case Common::Input::PollingMode::Passive:
+         return handle->SetPassiveMode();
+     case Common::Input::PollingMode::IR:
+         return handle->SetIrMode();
+     case Common::Input::PollingMode::NFC:
+-        return handle->SetNfcMode();
++        if (!handle->CanReadNfc()) return Common::Input::DriverResult::NotSupported;
++        return SetModeInBackground(handle, true);
+     case Common::Input::PollingMode::Ring:
+         return handle->SetRingConMode();
+     default:
+diff --git a/src/input_common/drivers/joycon.h b/src/input_common/drivers/joycon.h
+index 74da188be1..6e95fb69d3 100644
+--- a/src/input_common/drivers/joycon.h
++++ b/src/input_common/drivers/joycon.h
+@@ -7,6 +7,10 @@
+ #pragma once
+ 
+ #include <array>
++#include <atomic>
++#include <map>
++#include <memory>
++#include <mutex>
+ #include <span>
+ #include <thread>
+ #include <SDL3/SDL_hidapi.h>
+@@ -118,6 +122,19 @@ private:
+ 
+     std::jthread scan_thread;
+ 
++    /// kart-recomp: NFC on / off takes a controller several commands (seconds when it does not answer), so it runs on a background
++    /// thread instead of the game's; only the latest request is applied, and a scan asked for meanwhile starts once NFC is on.
++    struct ModeJob {
++        std::mutex lock;
++        std::atomic<u64> seq{0};
++        std::atomic<bool> busy{false};
++        std::atomic<bool> start_polling{false};
++    };
++    std::shared_ptr<ModeJob> JobOf(const std::shared_ptr<Joycon::JoyconDriver>& handle);
++    Common::Input::DriverResult SetModeInBackground(std::shared_ptr<Joycon::JoyconDriver> handle, bool nfc);
++    std::mutex mode_jobs_lock;
++    std::map<const Joycon::JoyconDriver*, std::shared_ptr<ModeJob>> mode_jobs;
++
+     // Joycon types are split by type to ease supporting dualjoycon configurations
+     std::array<std::shared_ptr<Joycon::JoyconDriver>, MaxSupportedControllers> left_joycons{};
+     std::array<std::shared_ptr<Joycon::JoyconDriver>, MaxSupportedControllers> right_joycons{};
 diff --git a/src/input_common/drivers/sdl_driver.cpp b/src/input_common/drivers/sdl_driver.cpp
 index bc82572582..53da6c96a7 100644
 --- a/src/input_common/drivers/sdl_driver.cpp
@@ -1045,6 +1153,59 @@ index 5a7c97ceeb..cb743746da 100644
              SetTasAxis(identifier, TasAxis::StickX, command.l_axis.x);
              SetTasAxis(identifier, TasAxis::StickY, command.l_axis.y);
              SetTasAxis(identifier, TasAxis::SubstickX, command.r_axis.x);
+diff --git a/src/input_common/helpers/joycon_driver.cpp b/src/input_common/helpers/joycon_driver.cpp
+index 05af4afd47..c7b8646f85 100644
+--- a/src/input_common/helpers/joycon_driver.cpp
++++ b/src/input_common/helpers/joycon_driver.cpp
+@@ -4,6 +4,7 @@
+ // SPDX-FileCopyrightText: Copyright 2022 yuzu Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include "common/kart_env.h"
+ #include "common/input.h"
+ #include "common/logging.h"
+ #include "common/scope_exit.h"
+@@ -50,6 +51,7 @@ Common::Input::DriverResult JoyconDriver::RequestDeviceAccess(SDL_hid_device_inf
+         return Common::Input::DriverResult::HandleInUse;
+     }
+     SDL_hid_set_nonblocking(hidapi_handle->handle, 1);
++    wired = device_info->bus_type == SDL_HID_API_BUS_USB && KartEnv::Int("KARTRECOMP_WIRED_NFC", 0) == 0;
+     return Common::Input::DriverResult::Success;
+ }
+ 
+@@ -378,6 +380,11 @@ JoyconDriver::SupportedFeatures JoyconDriver::GetSupportedFeatures() {
+     if (device_type == ControllerType::Pro) {
+         features.nfc = true;
+     }
++    if (wired) {
++        if (features.nfc) LOG_INFO(Input, "kart-recomp: controller on USB: its amiibo reader stays off (connect it over Bluetooth for amiibo)");
++        features.nfc = false;
++        features.irs = false;
++    }
+     return features;
+ }
+ 
+diff --git a/src/input_common/helpers/joycon_driver.h b/src/input_common/helpers/joycon_driver.h
+index 5355780fbb..b252d34fcb 100644
+--- a/src/input_common/helpers/joycon_driver.h
++++ b/src/input_common/helpers/joycon_driver.h
+@@ -55,6 +55,7 @@ public:
+     Common::Input::DriverResult SetNfcMode();
+     Common::Input::DriverResult SetRingConMode();
+     Common::Input::DriverResult StartNfcPolling();
++    bool CanReadNfc() const { return supported_features.nfc; } ///< kart-recomp
+     Common::Input::DriverResult StopNfcPolling();
+     Common::Input::DriverResult ReadAmiiboData(std::vector<u8>& out_data);
+     Common::Input::DriverResult WriteNfcData(std::span<const u8> data);
+@@ -126,6 +127,8 @@ private:
+     u8 leds{};
+     ReportMode mode{};
+     bool input_only_device{};
++    bool wired{}; ///< kart-recomp: on USB: no NFC. Seen on a wired Pro Controller (2026-12-18): it answers every command until it is
++                  ///< put in NFC/IR report mode, then none (MCU on fails, 5 s of timeouts). KARTRECOMP_WIRED_NFC=1 tries anyway.
+     bool passive_enabled{};   // Low power mode, Ideal for multiple controllers at the same time
+     bool hidbus_enabled{};    // External device support
+     bool irs_enabled{};       // Infrared camera input
 diff --git a/src/input_common/main.cpp b/src/input_common/main.cpp
 index d65a6a1eec..13178c6ac9 100644
 --- a/src/input_common/main.cpp

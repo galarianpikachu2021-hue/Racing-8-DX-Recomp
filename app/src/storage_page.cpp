@@ -253,8 +253,10 @@ QString StoragePage::target() const { return drives->currentData().toString(); }
 void StoragePage::chooseFolder() {
     const QString dir = QFileDialog::getExistingDirectory(this, tr("Where should the game be kept?"), target().isEmpty() ? QDir::homePath() : QFileInfo(target()).absolutePath());
     if (dir.isEmpty()) return;
-    // A "KartRecomp" folder of its own, unless one was picked.
-    custom = QDir::cleanPath(QFileInfo(dir).fileName() == QLatin1String("KartRecomp") ? dir : dir + "/KartRecomp");
+    // A folder that already holds the game's data is used as it is (#39: RecompLauncher's folder, whose data is in data/kartrecomp,
+    // or that data folder itself); otherwise a "KartRecomp" folder of its own, unless one was picked.
+    custom = Storage::ExistingRoot(dir);
+    if (custom.isEmpty()) custom = QDir::cleanPath(QFileInfo(dir).fileName() == QLatin1String("KartRecomp") ? dir : dir + "/KartRecomp");
     if (drives->findData(custom) < 0) drives->addItem(tr("%1, %2 free").arg(QDir::toNativeSeparators(custom), Gb(Storage::FreeBytes(custom))), custom);
     drives->setCurrentIndex(drives->findData(custom));
     targetChanged();

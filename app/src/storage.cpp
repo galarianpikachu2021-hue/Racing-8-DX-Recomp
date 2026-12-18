@@ -185,6 +185,18 @@ qint64 SizeOf(const QString& dir, const std::atomic<bool>* cancel) {
 
 qint64 FreeBytes(const QString& dir) { return QStorageInfo(Existing(dir)).bytesAvailable(); }
 
+QString ExistingRoot(const QString& picked) {
+    QString dir = QDir::cleanPath(QDir::fromNativeSeparators(picked));
+    QStringList candidates{dir};
+    if (QFileInfo(dir).fileName().compare(QLatin1String("kartrecomp"), Qt::CaseInsensitive) == 0 &&
+        QFileInfo(QFileInfo(dir).path()).fileName() == QLatin1String("data"))
+        candidates << QFileInfo(QFileInfo(dir).path()).path(); // <root>/data/kartrecomp picked
+    if (QFileInfo(dir).fileName() == QLatin1String("data")) candidates << QFileInfo(dir).path(); // <root>/data picked
+    for (const QString& c : candidates)
+        if (HoldsData(LayoutFor(c))) return QDir::cleanPath(c);
+    return {};
+}
+
 bool HoldsData(const DataLayout& l) {
     return !QDir(l.dataRoot).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).isEmpty();
 }
