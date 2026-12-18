@@ -778,6 +778,120 @@ index 0657a78e32..1d59d89169 100644
  private:
      size_t backing_size{};
      size_t virtual_size{};
+diff --git a/src/common/kart_amiibo.h b/src/common/kart_amiibo.h
+new file mode 100644
+index 0000000000..1d7b55784b
+--- /dev/null
++++ b/src/common/kart_amiibo.h
+@@ -0,0 +1,108 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart-recomp: amiibo from a file, shared between the in-game menu (window thread: the file picker), the amiibo service (core:
++// knows when the game scans) and the input layer (the frontend registers `Loader`, which puts the file on the virtual reader).
++// A chosen file is "tapped" once: at once when the game is scanning, otherwise at its next scan. A real NFC reader (a right
++// Joy-Con / Pro Controller) works the whole time, without any of this.
++#pragma once
++
++#include <algorithm>
++#include <functional>
++#include <mutex>
++#include <string>
++#include <vector>
++
++namespace KartAmiibo {
++
++struct State {
++    std::mutex lock;
++    bool scanning = false;      ///< the game's amiibo screen waits for a tag
++    std::string pending;        ///< a picked file not yet tapped
++    std::vector<std::string> queue; ///< tests (KARTRECOMP_AMIIBO_FILE="a.bin;b.bin"): picked one after another by the window tick
++    std::string last;           ///< the last file tapped (menu text)
++    std::string message;        ///< the menu's note: what happened last
++    /// Puts `path` on the virtual reader (replaces a tag that is there); returns "" or an error text. Set by the frontend.
++    std::function<std::string(const std::string& path)> loader;
++    /// Takes a file's tag off the virtual reader; true if one was there. Set by the frontend.
++    std::function<bool()> lift;
++};
++inline State& Get() {
++    static State s;
++    return s;
++}
++
++inline std::string FileName(const std::string& path) {
++    const size_t slash = path.find_last_of("/\\");
++    return slash == std::string::npos ? path : path.substr(slash + 1);
++}
++
++/// Taps the pending file if the game scans. Called with the lock held.
++inline void TapLocked(State& s) {
++    if (!s.scanning || s.pending.empty() || !s.loader) return;
++    const std::string path = std::move(s.pending);
++    s.pending.clear();
++    const std::string error = s.loader(path);
++    if (error.empty()) {
++        s.last = path;
++        s.message = "scanned " + FileName(path);
++    } else {
++        s.message = FileName(path) + ": " + error;
++    }
++}
++
++/// The menu picked a file. A file's tag still on the reader is lifted first, like taking an amiibo off: the game ends that scan
++/// and starts the next one, and the new file is tapped then (the game reads only one tag per scan).
++inline void Pick(const std::string& path) {
++    State& s = Get();
++    std::scoped_lock lk{s.lock};
++    s.pending = path;
++    if (s.lift && s.lift()) {
++        s.scanning = false; // that scan is over for the game: wait for its next StartDetection
++        s.message = FileName(path) + " is tapped at the game's next scan";
++        return;
++    }
++    s.message = s.scanning ? "" : FileName(path) + " is tapped when the game asks for an amiibo";
++    TapLocked(s);
++}
++
++/// The amiibo service: the game started / stopped scanning.
++inline void Scanning(bool on) {
++    State& s = Get();
++    std::scoped_lock lk{s.lock};
++    s.scanning = on; // the tap itself comes from the window tick (Tick): the game is ready for a tag a moment after asking
++}
++
++/// The window thread's tick (every 750 ms): taps a waiting file while the game scans.
++inline void Tick() {
++    State& s = Get();
++    std::scoped_lock lk{s.lock};
++    TapLocked(s);
++}
++
++/// Tests: files picked one after another (NextTest).
++inline void Queue(const std::string& list) {
++    State& s = Get();
++    std::scoped_lock lk{s.lock};
++    for (size_t at = 0; at <= list.size();) {
++        const size_t end = std::min(list.find(';', at), list.size());
++        if (end > at) s.queue.push_back(list.substr(at, end - at));
++        at = end + 1;
++    }
++}
++
++/// Tests: the next queued file, or "".
++inline std::string NextTest() {
++    State& s = Get();
++    std::scoped_lock lk{s.lock};
++    if (s.queue.empty()) return {};
++    std::string path = s.queue.front();
++    s.queue.erase(s.queue.begin());
++    return path;
++}
++
++inline std::string Note() {
++    State& s = Get();
++    std::scoped_lock lk{s.lock};
++    return s.message;
++}
++
++} // namespace KartAmiibo
 diff --git a/src/common/kart_award_state.h b/src/common/kart_award_state.h
 new file mode 100644
 index 0000000000..9d59600fe7
@@ -1084,10 +1198,10 @@ index 0000000000..69ee7dcc55
 +} // namespace KartNativeFns
 diff --git a/src/common/kart_overlay.h b/src/common/kart_overlay.h
 new file mode 100644
-index 0000000000..74fbeb9a40
+index 0000000000..021caa338e
 --- /dev/null
 +++ b/src/common/kart_overlay.h
-@@ -0,0 +1,226 @@
+@@ -0,0 +1,230 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: input path to the in-game overlay menu (suyu_cmd/native_gpu/overlay_menu.h).
 +// The window and controller drivers push navigation events here; while the menu is open the
@@ -1239,6 +1353,10 @@ index 0000000000..74fbeb9a40
 +    return n;
 +}
 +inline std::atomic<bool>& QuitRequest() { // the overlay's "Quit game": the window closes like its close button
++    static std::atomic<bool> v{false};
++    return v;
++}
++inline std::atomic<bool>& AmiiboPickRequest() { // the overlay's "amiibo" row: the window thread opens the file picker
 +    static std::atomic<bool> v{false};
 +    return v;
 +}
@@ -1815,7 +1933,7 @@ index af26bfff5b..6a098a7bbd 100644
  #else
      ASSERT(munmap(base, size) == 0);
 diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
-index 408daa6839..ee1e691180 100644
+index 408daa6839..e624b2fdc0 100644
 --- a/src/core/CMakeLists.txt
 +++ b/src/core/CMakeLists.txt
 @@ -12,6 +12,31 @@ add_library(core STATIC
@@ -2415,7 +2533,7 @@ index 408daa6839..ee1e691180 100644
      hle/service/mii/mii.h
      hle/service/mii/mii_database.cpp
      hle/service/mii/mii_database.h
-@@ -782,81 +454,34 @@ add_library(core STATIC
+@@ -782,12 +454,6 @@ add_library(core STATIC
      hle/service/mii/types/store_data.h
      hle/service/mii/types/ver3_store_data.cpp
      hle/service/mii/types/ver3_store_data.h
@@ -2425,19 +2543,22 @@ index 408daa6839..ee1e691180 100644
 -    hle/service/mnpp/mnpp_app.h
 -    hle/service/ncm/ncm.cpp
 -    hle/service/ncm/ncm.h
--    hle/service/nfc/common/amiibo_crypto.cpp
--    hle/service/nfc/common/amiibo_crypto.h
--    hle/service/nfc/common/device.cpp
-     hle/service/nfc/common/device.h
--    hle/service/nfc/common/device_manager.cpp
--    hle/service/nfc/common/device_manager.h
--    hle/service/nfc/mifare_result.h
-     hle/service/nfc/mifare_types.h
+     hle/service/nfc/common/amiibo_crypto.cpp
+     hle/service/nfc/common/amiibo_crypto.h
+     hle/service/nfc/common/device.cpp
+@@ -795,68 +461,36 @@ add_library(core STATIC
+     hle/service/nfc/common/device_manager.cpp
+     hle/service/nfc/common/device_manager.h
+     hle/service/nfc/mifare_result.h
+-    hle/service/nfc/mifare_types.h
 -    hle/service/nfc/nfc.cpp
 -    hle/service/nfc/nfc.h
 -    hle/service/nfc/nfc_interface.cpp
 -    hle/service/nfc/nfc_interface.h
--    hle/service/nfc/nfc_result.h
++    hle/service/nfc/native_amiibo.cpp
++    hle/service/nfc/native_amiibo.h
+     hle/service/nfc/nfc_result.h
++    hle/service/nfc/mifare_types.h
      hle/service/nfc/nfc_types.h
 -    hle/service/nfp/nfp.cpp
 -    hle/service/nfp/nfp.h
@@ -2497,7 +2618,7 @@ index 408daa6839..ee1e691180 100644
      hle/service/ns/vulnerability_manager_interface.h
      hle/service/nvdrv/core/container.cpp
      hle/service/nvdrv/core/container.h
-@@ -894,67 +519,17 @@ add_library(core STATIC
+@@ -894,67 +528,17 @@ add_library(core STATIC
      hle/service/nvdrv/nvdrv_interface.h
      hle/service/nvdrv/nvmemp.cpp
      hle/service/nvdrv/nvmemp.h
@@ -2565,7 +2686,7 @@ index 408daa6839..ee1e691180 100644
      hle/service/os/event.cpp
      hle/service/os/event.h
      hle/service/os/multi_wait.cpp
-@@ -966,100 +541,17 @@ add_library(core STATIC
+@@ -966,100 +550,17 @@ add_library(core STATIC
      hle/service/os/mutex.h
      hle/service/os/process.cpp
      hle/service/os/process.h
@@ -2668,7 +2789,7 @@ index 408daa6839..ee1e691180 100644
      hle/service/set/firmware_debug_settings_server.h
      hle/service/set/key_code_map.h
      hle/service/set/setting_formats/appln_settings.cpp
-@@ -1070,7 +562,6 @@ add_library(core STATIC
+@@ -1070,7 +571,6 @@ add_library(core STATIC
      hle/service/set/setting_formats/private_settings.h
      hle/service/set/setting_formats/system_settings.cpp
      hle/service/set/setting_formats/system_settings.h
@@ -2676,7 +2797,7 @@ index 408daa6839..ee1e691180 100644
      hle/service/set/settings.h
      hle/service/set/settings_server.cpp
      hle/service/set/settings_server.h
-@@ -1081,66 +572,14 @@ add_library(core STATIC
+@@ -1081,66 +581,14 @@ add_library(core STATIC
      hle/service/sm/sm.h
      hle/service/sm/sm_controller.cpp
      hle/service/sm/sm_controller.h
@@ -2745,7 +2866,7 @@ index 408daa6839..ee1e691180 100644
      internal_network/emu_net_state.cpp
      internal_network/emu_net_state.h
      internal_network/network.cpp
-@@ -1187,6 +626,7 @@ add_library(core STATIC
+@@ -1187,6 +635,7 @@ add_library(core STATIC
      tools/renderdoc.cpp
      tools/renderdoc.h)
  
@@ -2753,7 +2874,7 @@ index 408daa6839..ee1e691180 100644
  if (ENABLE_WIFI_SCAN)
      target_sources(core PRIVATE internal_network/wifi_scanner.cpp)
      if (PLATFORM_LINUX)
-@@ -1226,7 +666,7 @@ else()
+@@ -1226,7 +675,7 @@ else()
  endif()
  
  target_include_directories(core PRIVATE ${OPUS_INCLUDE_DIRS})
@@ -2762,7 +2883,7 @@ index 408daa6839..ee1e691180 100644
  
  if (BOOST_NO_HEADERS)
      target_link_libraries(core PUBLIC Boost::container Boost::heap Boost::asio Boost::crc)
-@@ -1285,11 +725,6 @@ if ((ARCHITECTURE_x86_64 OR ARCHITECTURE_arm64 OR ARCHITECTURE_riscv64 OR ARCHIT
+@@ -1285,11 +734,6 @@ if ((ARCHITECTURE_x86_64 OR ARCHITECTURE_arm64 OR ARCHITECTURE_riscv64 OR ARCHIT
          arm/dynarmic/dynarmic_cp15.h
          arm/dynarmic/dynarmic_exclusive_monitor.cpp
          arm/dynarmic/dynarmic_exclusive_monitor.h
@@ -2774,7 +2895,7 @@ index 408daa6839..ee1e691180 100644
          hle/service/jit/jit.h)
      target_link_libraries(core PRIVATE dynarmic::dynarmic)
  endif()
-@@ -1335,3 +770,9 @@ endif()
+@@ -1335,3 +779,9 @@ endif()
  # endif()
  
  create_target_directory_groups(core)
@@ -32707,10 +32828,10 @@ index 0000000000..a43679a38f
 +} // namespace Kernel::NativeServices
 diff --git a/src/core/hle/kernel/native_services_list.cpp b/src/core/hle/kernel/native_services_list.cpp
 new file mode 100644
-index 0000000000..3c5d331e79
+index 0000000000..7a23f2cd34
 --- /dev/null
 +++ b/src/core/hle/kernel/native_services_list.cpp
-@@ -0,0 +1,436 @@
+@@ -0,0 +1,438 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "core/hle/kernel/native_services_list.h"
 +#include <nlohmann/json.hpp>
@@ -32737,6 +32858,8 @@ index 0000000000..3c5d331e79
 +#include "core/hle/kernel/kernel.h"
 +#include "core/hle/kernel/native_game.h"
 +#include "core/hle/kernel/native_services.h"
++#include "core/hle/service/nfc/native_amiibo.h"
++#include "kart_runtime/services/amiibo.h"
 +#include "core/hle/service/acc/profile_manager.h"
 +#include "common/fs/fs.h"
 +#include "common/kart_overlay.h"
@@ -33115,7 +33238,7 @@ index 0000000000..3c5d331e79
 +        {"nifm:a", [&] { return MakeNetwork(runtime, "nifm:a", LanNetwork()); }},
 +        {"nifm:s", [&] { return MakeNetwork(runtime, "nifm:s", LanNetwork()); }},
 +        {"mm:u", [] { return MakeMultimedia(); }},
-+        {"nfp:user", [&] { return MakeAmiibo(runtime, "nfp:user"); }},
++        {"nfp:user", [&] { return KartRuntime::MakeAmiiboService(runtime, "nfp:user", Service::NFC::MakeNativeAmiiboBackend(system)); }},
 +        {"acc:u0", [&] { auto cfg = MakeAccountConfig(system); cfg.kernel = &runtime; return MakeAccount("acc:u0", cfg); }},
 +        {"acc:u1", [&] { auto cfg = MakeAccountConfig(system); cfg.kernel = &runtime; return MakeAccount("acc:u1", cfg); }},
 +        {"aoc:u", [&] { return MakeAddOnContent(runtime, MakeAddOnConfig(system)); }},
@@ -81479,577 +81602,45 @@ index b78efdcd79..0000000000
 -void LoopProcess(Core::System& system);
 -
 -} // namespace Service::NCM
-diff --git a/src/core/hle/service/nfc/common/amiibo_crypto.cpp b/src/core/hle/service/nfc/common/amiibo_crypto.cpp
-deleted file mode 100644
-index 6efacceaf8..0000000000
---- a/src/core/hle/service/nfc/common/amiibo_crypto.cpp
-+++ /dev/null
-@@ -1,404 +0,0 @@
--// SPDX-FileCopyrightText: Copyright 2026 suyu Emulator Project
--// SPDX-License-Identifier: GPL-3.0-or-later
--
--// SPDX-FileCopyrightText: Copyright 2022 yuzu Emulator Project
--// SPDX-License-Identifier: GPL-3.0-or-later
--
--// SPDX-FileCopyrightText: Copyright 2017 socram8888/amiitool
--// SPDX-License-Identifier: MIT
--
--#include <array>
--
--#include <openssl/evp.h>
--#include <openssl/core_names.h>
--
--#include "common/fs/file.h"
--#include "common/fs/fs.h"
--#include "common/fs/path_util.h"
--#include "common/logging.h"
--#include "core/hle/service/nfc/common/amiibo_crypto.h"
--
--namespace Service::NFP::AmiiboCrypto {
--
--bool IsAmiiboValid(const EncryptedNTAG215File& ntag_file) {
--    const auto& amiibo_data = ntag_file.user_memory;
--    LOG_DEBUG(Service_NFP, "uuid_lock=0x{0:x}", ntag_file.static_lock);
--    LOG_DEBUG(Service_NFP, "compatibility_container=0x{0:x}", ntag_file.compatibility_container);
--    LOG_DEBUG(Service_NFP, "write_count={}", static_cast<u16>(amiibo_data.write_counter));
--
--    LOG_DEBUG(Service_NFP, "character_id=0x{0:x}", amiibo_data.model_info.character_id);
--    LOG_DEBUG(Service_NFP, "character_variant={}", amiibo_data.model_info.character_variant);
--    LOG_DEBUG(Service_NFP, "amiibo_type={}", amiibo_data.model_info.amiibo_type);
--    LOG_DEBUG(Service_NFP, "model_number=0x{0:x}",
--              static_cast<u16>(amiibo_data.model_info.model_number));
--    LOG_DEBUG(Service_NFP, "series={}", amiibo_data.model_info.series);
--    LOG_DEBUG(Service_NFP, "tag_type=0x{0:x}", amiibo_data.model_info.tag_type);
--
--    LOG_DEBUG(Service_NFP, "tag_dynamic_lock=0x{0:x}", ntag_file.dynamic_lock);
--    LOG_DEBUG(Service_NFP, "tag_CFG0=0x{0:x}", ntag_file.CFG0);
--    LOG_DEBUG(Service_NFP, "tag_CFG1=0x{0:x}", ntag_file.CFG1);
--
--    // Validate UUID
--    constexpr u8 CT = 0x88; // As defined in `ISO / IEC 14443 - 3`
--    if ((CT ^ ntag_file.uuid.part1[0] ^ ntag_file.uuid.part1[1] ^ ntag_file.uuid.part1[2]) !=
--        ntag_file.uuid.crc_check1) {
--        return false;
--    }
--    if ((ntag_file.uuid.part2[0] ^ ntag_file.uuid.part2[1] ^ ntag_file.uuid.part2[2] ^
--         ntag_file.uuid.nintendo_id) != ntag_file.uuid_crc_check2) {
--        return false;
--    }
--
--    // Check against all know constants on an amiibo binary
--    if (ntag_file.static_lock != 0xE00F) {
--        return false;
--    }
--    if (ntag_file.compatibility_container != 0xEEFF10F1U) {
--        return false;
--    }
--    if (amiibo_data.model_info.tag_type != NFC::PackedTagType::Type2) {
--        return false;
--    }
--    if ((ntag_file.dynamic_lock & 0xFFFFFF) != 0x0F0001U) {
--        return false;
--    }
--    if (ntag_file.CFG0 != 0x04000000U) {
--        return false;
--    }
--    if (ntag_file.CFG1 != 0x5F) {
--        return false;
--    }
--    return true;
--}
--
--bool IsAmiiboValid(const NTAG215File& ntag_file) {
--    return IsAmiiboValid(EncodedDataToNfcData(ntag_file));
--}
--
--NTAG215File NfcDataToEncodedData(const EncryptedNTAG215File& nfc_data) {
--    NTAG215File encoded_data{};
--
--    encoded_data.uid = nfc_data.uuid;
--    encoded_data.uid_crc_check2 = nfc_data.uuid_crc_check2;
--    encoded_data.internal_number = nfc_data.internal_number;
--    encoded_data.static_lock = nfc_data.static_lock;
--    encoded_data.compatibility_container = nfc_data.compatibility_container;
--    encoded_data.hmac_data = nfc_data.user_memory.hmac_data;
--    encoded_data.constant_value = nfc_data.user_memory.constant_value;
--    encoded_data.write_counter = nfc_data.user_memory.write_counter;
--    encoded_data.amiibo_version = nfc_data.user_memory.amiibo_version;
--    encoded_data.settings = nfc_data.user_memory.settings;
--    encoded_data.owner_mii = nfc_data.user_memory.owner_mii;
--    encoded_data.application_id = nfc_data.user_memory.application_id;
--    encoded_data.application_write_counter = nfc_data.user_memory.application_write_counter;
--    encoded_data.application_area_id = nfc_data.user_memory.application_area_id;
--    encoded_data.application_id_byte = nfc_data.user_memory.application_id_byte;
--    encoded_data.unknown = nfc_data.user_memory.unknown;
--    encoded_data.mii_extension = nfc_data.user_memory.mii_extension;
--    encoded_data.unknown2 = nfc_data.user_memory.unknown2;
--    encoded_data.register_info_crc = nfc_data.user_memory.register_info_crc;
--    encoded_data.application_area = nfc_data.user_memory.application_area;
--    encoded_data.hmac_tag = nfc_data.user_memory.hmac_tag;
--    encoded_data.model_info = nfc_data.user_memory.model_info;
--    encoded_data.keygen_salt = nfc_data.user_memory.keygen_salt;
--    encoded_data.dynamic_lock = nfc_data.dynamic_lock;
--    encoded_data.CFG0 = nfc_data.CFG0;
--    encoded_data.CFG1 = nfc_data.CFG1;
--    encoded_data.password = nfc_data.password;
--
--    return encoded_data;
--}
--
--EncryptedNTAG215File EncodedDataToNfcData(const NTAG215File& encoded_data) {
--    EncryptedNTAG215File nfc_data{};
--
--    nfc_data.uuid = encoded_data.uid;
--    nfc_data.uuid_crc_check2 = encoded_data.uid_crc_check2;
--    nfc_data.internal_number = encoded_data.internal_number;
--    nfc_data.static_lock = encoded_data.static_lock;
--    nfc_data.compatibility_container = encoded_data.compatibility_container;
--    nfc_data.user_memory.hmac_data = encoded_data.hmac_data;
--    nfc_data.user_memory.constant_value = encoded_data.constant_value;
--    nfc_data.user_memory.write_counter = encoded_data.write_counter;
--    nfc_data.user_memory.amiibo_version = encoded_data.amiibo_version;
--    nfc_data.user_memory.settings = encoded_data.settings;
--    nfc_data.user_memory.owner_mii = encoded_data.owner_mii;
--    nfc_data.user_memory.application_id = encoded_data.application_id;
--    nfc_data.user_memory.application_write_counter = encoded_data.application_write_counter;
--    nfc_data.user_memory.application_area_id = encoded_data.application_area_id;
--    nfc_data.user_memory.application_id_byte = encoded_data.application_id_byte;
--    nfc_data.user_memory.unknown = encoded_data.unknown;
--    nfc_data.user_memory.mii_extension = encoded_data.mii_extension;
--    nfc_data.user_memory.unknown2 = encoded_data.unknown2;
--    nfc_data.user_memory.register_info_crc = encoded_data.register_info_crc;
--    nfc_data.user_memory.application_area = encoded_data.application_area;
--    nfc_data.user_memory.hmac_tag = encoded_data.hmac_tag;
--    nfc_data.user_memory.model_info = encoded_data.model_info;
--    nfc_data.user_memory.keygen_salt = encoded_data.keygen_salt;
--    nfc_data.dynamic_lock = encoded_data.dynamic_lock;
--    nfc_data.CFG0 = encoded_data.CFG0;
--    nfc_data.CFG1 = encoded_data.CFG1;
--    nfc_data.password = encoded_data.password;
--
--    return nfc_data;
--}
--
--HashSeed GetSeed(const NTAG215File& data) {
--    HashSeed seed{
--        .magic = data.write_counter,
--        .padding = {},
--        .uid_1 = data.uid,
--        .uid_2 = data.uid,
--        .keygen_salt = data.keygen_salt,
--    };
--
--    return seed;
--}
--
--std::vector<u8> GenerateInternalKey(const InternalKey& key, const HashSeed& seed) {
--    const std::size_t seedPart1Len = sizeof(key.magic_bytes) - key.magic_length;
--    const std::size_t string_size = key.type_string.size();
--    std::vector<u8> output(string_size + seedPart1Len);
--
--    // Copy whole type string
--    memccpy(output.data(), key.type_string.data(), '\0', string_size);
--
--    // Append (16 - magic_length) from the input seed
--    memcpy(output.data() + string_size, &seed, seedPart1Len);
--
--    // Append all bytes from magicBytes
--    output.insert(output.end(), key.magic_bytes.begin(),
--                  key.magic_bytes.begin() + key.magic_length);
--
--    std::array<u8, sizeof(NFP::TagUuid)> seed_uuid{};
--    memcpy(seed_uuid.data(), &seed.uid_1, sizeof(NFP::TagUuid));
--    output.insert(output.end(), seed_uuid.begin(), seed_uuid.end());
--    memcpy(seed_uuid.data(), &seed.uid_2, sizeof(NFP::TagUuid));
--    output.insert(output.end(), seed_uuid.begin(), seed_uuid.end());
--
--    for (std::size_t i = 0; i < sizeof(seed.keygen_salt); i++) {
--        output.emplace_back(static_cast<u8>(seed.keygen_salt[i] ^ key.xor_pad[i]));
--    }
--
--    return output;
--}
--
--void CryptoInit(CryptoCtx& ctx, EVP_MAC_CTX* hmac_ctx, const HmacKey& hmac_key,
--                std::span<const u8> seed) {
--    // Initialize context
--    ctx.used = false;
--    ctx.counter = 0;
--    ctx.buffer_size = sizeof(ctx.counter) + seed.size();
--    memcpy(ctx.buffer.data() + sizeof(u16), seed.data(), seed.size());
--
--    // Initialize HMAC context
--    OSSL_PARAM params[2];
--    params[0] = OSSL_PARAM_construct_utf8_string(OSSL_MAC_PARAM_DIGEST, (char*)"SHA256", 0);
--    params[1] = OSSL_PARAM_construct_end();
--
--    EVP_MAC_init(hmac_ctx, hmac_key.data(), hmac_key.size(), params);
--}
--
--void CryptoStep(CryptoCtx& ctx, EVP_MAC_CTX* hmac_ctx, DrgbOutput& output) {
--    // If used at least once, reinitialize the HMAC
--    if (ctx.used) {
--        EVP_MAC_init(hmac_ctx, nullptr, 0, nullptr);
--    }
--
--    ctx.used = true;
--
--    // Store counter in big endian, and increment it
--    ctx.buffer[0] = static_cast<u8>(ctx.counter >> 8);
--    ctx.buffer[1] = static_cast<u8>(ctx.counter >> 0);
--    ctx.counter++;
--
--    // Do HMAC magic
--    size_t out_len = 0;
--    EVP_MAC_update(hmac_ctx, reinterpret_cast<const unsigned char*>(ctx.buffer.data()),
--                   ctx.buffer_size);
--    EVP_MAC_final(hmac_ctx, output.data(), &out_len, output.size());
--}
--
--DerivedKeys GenerateKey(const InternalKey& key, const NTAG215File& data) {
--    const auto seed = GetSeed(data);
--
--    // Generate internal seed
--    const std::vector<u8> internal_key = GenerateInternalKey(key, seed);
--
--    // Initialize context
--    CryptoCtx ctx{};
--    EVP_MAC* mac = EVP_MAC_fetch(nullptr, "HMAC", nullptr);
--    EVP_MAC_CTX* hmac_ctx = EVP_MAC_CTX_new(mac);
--
--    CryptoInit(ctx, hmac_ctx, key.hmac_key, internal_key);
--
--    // Generate derived keys
--    DerivedKeys derived_keys{};
--    std::array<DrgbOutput, 2> temp{};
--    CryptoStep(ctx, hmac_ctx, temp[0]);
--    CryptoStep(ctx, hmac_ctx, temp[1]);
--    memcpy(&derived_keys, temp.data(), sizeof(DerivedKeys));
--
--    // Cleanup context
--    EVP_MAC_CTX_free(hmac_ctx);
--    EVP_MAC_free(mac);
--
--    return derived_keys;
--}
--
--void Cipher(const DerivedKeys& keys, const NTAG215File& in_data, NTAG215File& out_data) {
--    EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
--    EVP_EncryptInit_ex(ctx, EVP_aes_128_ctr(), nullptr, keys.aes_key.data(), keys.aes_iv.data());
--
--    constexpr std::size_t encrypted_data_size = HMAC_TAG_START - SETTINGS_START;
--    int out_len1 = 0;
--    int out_len2 = 0;
--
--    EVP_EncryptUpdate(ctx, reinterpret_cast<unsigned char*>(&out_data.settings), &out_len1,
--                      reinterpret_cast<const unsigned char*>(&in_data.settings), encrypted_data_size);
--    EVP_EncryptFinal_ex(ctx, reinterpret_cast<unsigned char*>(&out_data.settings) + out_len1, &out_len2);
--
--    EVP_CIPHER_CTX_free(ctx);
--
--    // Copy the rest of the data directly
--    out_data.uid = in_data.uid;
--    out_data.uid_crc_check2 = in_data.uid_crc_check2;
--    out_data.internal_number = in_data.internal_number;
--    out_data.static_lock = in_data.static_lock;
--    out_data.compatibility_container = in_data.compatibility_container;
--
--    out_data.constant_value = in_data.constant_value;
--    out_data.write_counter = in_data.write_counter;
--
--    out_data.model_info = in_data.model_info;
--    out_data.keygen_salt = in_data.keygen_salt;
--    out_data.dynamic_lock = in_data.dynamic_lock;
--    out_data.CFG0 = in_data.CFG0;
--    out_data.CFG1 = in_data.CFG1;
--    out_data.password = in_data.password;
--}
--
--bool LoadKeys(InternalKey& locked_secret, InternalKey& unfixed_info) {
--    const auto yuzu_keys_dir = Common::FS::GetSuyuPath(Common::FS::SuyuPath::KeysDir);
--
--    const Common::FS::IOFile keys_file{yuzu_keys_dir / "key_retail.bin",
--                                       Common::FS::FileAccessMode::Read,
--                                       Common::FS::FileType::BinaryFile};
--
--    if (!keys_file.IsOpen()) {
--        LOG_ERROR(Service_NFP, "Failed to open key file");
--        return false;
--    }
--
--    if (keys_file.Read(unfixed_info) != 1) {
--        LOG_ERROR(Service_NFP, "Failed to read unfixed_info");
--        return false;
--    }
--    if (keys_file.Read(locked_secret) != 1) {
--        LOG_ERROR(Service_NFP, "Failed to read locked-secret");
--        return false;
--    }
--
--    return true;
--}
--
--bool IsKeyAvailable() {
--    const auto yuzu_keys_dir = Common::FS::GetSuyuPath(Common::FS::SuyuPath::KeysDir);
--    return Common::FS::Exists(yuzu_keys_dir / "key_retail.bin");
--}
--
--bool DecodeAmiibo(const EncryptedNTAG215File& encrypted_tag_data, NTAG215File& tag_data) {
--    InternalKey locked_secret{};
--    InternalKey unfixed_info{};
--
--    if (!LoadKeys(locked_secret, unfixed_info)) {
--        return false;
--    }
--
--    // Generate keys
--    NTAG215File encoded_data = NfcDataToEncodedData(encrypted_tag_data);
--    const auto data_keys = GenerateKey(unfixed_info, encoded_data);
--    const auto tag_keys = GenerateKey(locked_secret, encoded_data);
--
--    // Decrypt
--    Cipher(data_keys, encoded_data, tag_data);
--
--    // Regenerate tag HMAC. Note: order matters, data HMAC depends on tag HMAC!
--    constexpr std::size_t input_length = DYNAMIC_LOCK_START - UUID_START;
--    size_t out_len = 0;
--    EVP_Q_mac(nullptr, "HMAC", nullptr, "SHA256", nullptr,
--              tag_keys.hmac_key.data(), sizeof(HmacKey),
--              reinterpret_cast<const unsigned char*>(&tag_data.uid), input_length,
--              reinterpret_cast<unsigned char*>(&tag_data.hmac_tag), sizeof(tag_data.hmac_tag), &out_len);
--
--    // Regenerate data HMAC
--    constexpr std::size_t input_length2 = DYNAMIC_LOCK_START - WRITE_COUNTER_START;
--    EVP_Q_mac(nullptr, "HMAC", nullptr, "SHA256", nullptr,
--              data_keys.hmac_key.data(), sizeof(HmacKey),
--              reinterpret_cast<const unsigned char*>(&tag_data.write_counter), input_length2,
--              reinterpret_cast<unsigned char*>(&tag_data.hmac_data), sizeof(tag_data.hmac_data), &out_len);
--
--    if (tag_data.hmac_data != encrypted_tag_data.user_memory.hmac_data) {
--        LOG_ERROR(Service_NFP, "hmac_data doesn't match");
--        return false;
--    }
--
--    if (tag_data.hmac_tag != encrypted_tag_data.user_memory.hmac_tag) {
--        LOG_ERROR(Service_NFP, "hmac_tag doesn't match");
--        return false;
--    }
--
--    return true;
--}
--
--bool EncodeAmiibo(const NTAG215File& tag_data, EncryptedNTAG215File& encrypted_tag_data) {
--    InternalKey locked_secret{};
--    InternalKey unfixed_info{};
--
--    if (!LoadKeys(locked_secret, unfixed_info)) {
--        return false;
--    }
--
--    // Generate keys
--    const auto data_keys = GenerateKey(unfixed_info, tag_data);
--    const auto tag_keys = GenerateKey(locked_secret, tag_data);
--
--    NTAG215File encoded_tag_data{};
--    size_t out_len = 0;
--
--    // Generate tag HMAC
--    constexpr std::size_t input_length = DYNAMIC_LOCK_START - UUID_START;
--    constexpr std::size_t input_length2 = HMAC_TAG_START - WRITE_COUNTER_START;
--    EVP_Q_mac(nullptr, "HMAC", nullptr, "SHA256", nullptr,
--              tag_keys.hmac_key.data(), sizeof(HmacKey),
--              reinterpret_cast<const unsigned char*>(&tag_data.uid), input_length,
--              reinterpret_cast<unsigned char*>(&encoded_tag_data.hmac_tag), sizeof(encoded_tag_data.hmac_tag), &out_len);
--
--    // Init OpenSSL HMAC context
--    EVP_MAC* mac = EVP_MAC_fetch(nullptr, "HMAC", nullptr);
--    EVP_MAC_CTX* ctx = EVP_MAC_CTX_new(mac);
--    OSSL_PARAM params[2];
--    params[0] = OSSL_PARAM_construct_utf8_string(OSSL_MAC_PARAM_DIGEST, (char*)"SHA256", 0);
--    params[1] = OSSL_PARAM_construct_end();
--
--    // Generate data HMAC
--    EVP_MAC_init(ctx, data_keys.hmac_key.data(), sizeof(HmacKey), params);
--    EVP_MAC_update(ctx, reinterpret_cast<const unsigned char*>(&tag_data.write_counter), input_length2); // data
--    EVP_MAC_update(ctx, reinterpret_cast<unsigned char*>(&encoded_tag_data.hmac_tag), sizeof(HashData)); // tag hmax
--    EVP_MAC_update(ctx, reinterpret_cast<const unsigned char*>(&tag_data.uid), input_length);
--    EVP_MAC_final(ctx, reinterpret_cast<unsigned char*>(&encoded_tag_data.hmac_data), &out_len, sizeof(encoded_tag_data.hmac_data));
--
--    // HMAC cleanup
--    EVP_MAC_CTX_free(ctx);
--    EVP_MAC_free(mac);
--
--    // Encrypt
--    Cipher(data_keys, tag_data, encoded_tag_data);
--
--    // Convert back to hardware
--    encrypted_tag_data = EncodedDataToNfcData(encoded_tag_data);
--
--    return true;
--}
--
--} // namespace Service::NFP::AmiiboCrypto
-diff --git a/src/core/hle/service/nfc/common/amiibo_crypto.h b/src/core/hle/service/nfc/common/amiibo_crypto.h
-deleted file mode 100644
-index 5932924573..0000000000
---- a/src/core/hle/service/nfc/common/amiibo_crypto.h
-+++ /dev/null
-@@ -1,106 +0,0 @@
--// SPDX-FileCopyrightText: Copyright 2026 suyu Emulator Project
--// SPDX-License-Identifier: GPL-3.0-or-later
--
--// SPDX-FileCopyrightText: Copyright 2022 yuzu Emulator Project
--// SPDX-License-Identifier: GPL-3.0-or-later
--
--#pragma once
--
--#include <array>
--#include <span>
--#include <openssl/err.h>
--
--#include "core/hle/service/nfp/nfp_types.h"
--
--typedef struct evp_mac_ctx_st EVP_MAC_CTX;
--
--namespace Service::NFP::AmiiboCrypto {
--// Byte locations in Service::NFP::NTAG215File
--constexpr std::size_t HMAC_DATA_START = 0x8;
--constexpr std::size_t SETTINGS_START = 0x2c;
--constexpr std::size_t WRITE_COUNTER_START = 0x29;
--constexpr std::size_t HMAC_TAG_START = 0x1B4;
--constexpr std::size_t UUID_START = 0x1D4;
--constexpr std::size_t DYNAMIC_LOCK_START = 0x208;
--
--using HmacKey = std::array<u8, 0x10>;
--using DrgbOutput = std::array<u8, 0x20>;
--
--struct HashSeed {
--    u16_be magic;
--    std::array<u8, 0xE> padding;
--    TagUuid uid_1;
--    TagUuid uid_2;
--    std::array<u8, 0x20> keygen_salt;
--};
--static_assert(sizeof(HashSeed) == 0x40, "HashSeed is an invalid size");
--
--struct InternalKey {
--    HmacKey hmac_key;
--    std::array<char, 0xE> type_string;
--    u8 reserved;
--    u8 magic_length;
--    std::array<u8, 0x10> magic_bytes;
--    std::array<u8, 0x20> xor_pad;
--};
--static_assert(sizeof(InternalKey) == 0x50, "InternalKey is an invalid size");
--static_assert(std::is_trivially_copyable_v<InternalKey>, "InternalKey must be trivially copyable.");
--
--struct CryptoCtx {
--    std::array<char, 480> buffer;
--    bool used;
--    std::size_t buffer_size;
--    s16 counter;
--};
--
--struct DerivedKeys {
--    std::array<u8, 0x10> aes_key;
--    std::array<u8, 0x10> aes_iv;
--    std::array<u8, 0x10> hmac_key;
--};
--static_assert(sizeof(DerivedKeys) == 0x30, "DerivedKeys is an invalid size");
--
--/// Validates that the amiibo file is not corrupted
--bool IsAmiiboValid(const EncryptedNTAG215File& ntag_file);
--
--/// Validates that the amiibo file is not corrupted
--bool IsAmiiboValid(const NTAG215File& ntag_file);
--
--/// Converts from encrypted file format to encoded file format
--NTAG215File NfcDataToEncodedData(const EncryptedNTAG215File& nfc_data);
--
--/// Converts from encoded file format to encrypted file format
--EncryptedNTAG215File EncodedDataToNfcData(const NTAG215File& encoded_data);
--
--// Generates Seed needed for key derivation
--HashSeed GetSeed(const NTAG215File& data);
--
--// Middle step on the generation of derived keys
--std::vector<u8> GenerateInternalKey(const InternalKey& key, const HashSeed& seed);
--
--// Initializes OpenSSL HMAC context
--void CryptoInit(CryptoCtx& ctx, EVP_MAC_CTX* hmac_ctx, const HmacKey& hmac_key,
--                std::span<const u8> seed);
--
--// Feeds data to OpenSSL context to generate the derived key
--void CryptoStep(CryptoCtx& ctx, EVP_MAC_CTX* hmac_ctx, DrgbOutput& output);
--
--// Generates the derived key from amiibo data
--DerivedKeys GenerateKey(const InternalKey& key, const NTAG215File& data);
--
--// Encodes or decodes amiibo data
--void Cipher(const DerivedKeys& keys, const NTAG215File& in_data, NTAG215File& out_data);
--
--/// Loads both amiibo keys from key_retail.bin
--bool LoadKeys(InternalKey& locked_secret, InternalKey& unfixed_info);
--
--/// Returns true if key_retail.bin exist
--bool IsKeyAvailable();
--
--/// Decodes encrypted amiibo data returns true if output is valid
--bool DecodeAmiibo(const EncryptedNTAG215File& encrypted_tag_data, NTAG215File& tag_data);
--
--/// Encodes plain amiibo data returns true if output is valid
--bool EncodeAmiibo(const NTAG215File& tag_data, EncryptedNTAG215File& encrypted_tag_data);
--
--} // namespace Service::NFP::AmiiboCrypto
 diff --git a/src/core/hle/service/nfc/common/device.cpp b/src/core/hle/service/nfc/common/device.cpp
-deleted file mode 100644
-index eb39fc564d..0000000000
+index eb39fc564d..0aac00e78e 100644
 --- a/src/core/hle/service/nfc/common/device.cpp
-+++ /dev/null
-@@ -1,1526 +0,0 @@
--// SPDX-FileCopyrightText: Copyright 2026 suyu Emulator Project
--// SPDX-License-Identifier: GPL-3.0-or-later
--
--// SPDX-FileCopyrightText: Copyright 2022 yuzu Emulator Project
--// SPDX-License-Identifier: GPL-2.0-or-later
--
++++ b/src/core/hle/service/nfc/common/device.cpp
+@@ -4,8 +4,6 @@
+ // SPDX-FileCopyrightText: Copyright 2022 yuzu Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
 -#include "core/hle/service/glue/time/static.h"
 -#include "core/hle/service/psc/time/steady_clock.h"
--#ifdef _MSC_VER
--#pragma warning(push)
--#pragma warning(disable : 4701) // Potentially uninitialized local variable 'result' used
--#endif
--
--#include <boost/crc.hpp>
--
--#ifdef _MSC_VER
--#pragma warning(pop)
--#endif
--
--#include <fmt/ranges.h>
--
--#include "common/fs/file.h"
--#include "common/fs/fs.h"
--#include "common/fs/path_util.h"
--#include "common/input.h"
--#include "common/logging.h"
--#include "common/string_util.h"
--#include "common/tiny_mt.h"
--#include "core/core.h"
+ #ifdef _MSC_VER
+ #pragma warning(push)
+ #pragma warning(disable : 4701) // Potentially uninitialized local variable 'result' used
+@@ -17,6 +15,7 @@
+ #pragma warning(pop)
+ #endif
+ 
++#include <ctime>
+ #include <fmt/ranges.h>
+ 
+ #include "common/fs/file.h"
+@@ -27,27 +26,18 @@
+ #include "common/string_util.h"
+ #include "common/tiny_mt.h"
+ #include "core/core.h"
 -#include "core/hle/kernel/k_event.h"
 -#include "core/hle/service/ipc_helpers.h"
--#include "core/hle/service/mii/mii_manager.h"
--#include "core/hle/service/nfc/common/amiibo_crypto.h"
--#include "core/hle/service/nfc/common/device.h"
--#include "core/hle/service/nfc/mifare_result.h"
--#include "core/hle/service/nfc/nfc_result.h"
+ #include "core/hle/service/mii/mii_manager.h"
+ #include "core/hle/service/nfc/common/amiibo_crypto.h"
+ #include "core/hle/service/nfc/common/device.h"
+ #include "core/hle/service/nfc/mifare_result.h"
+ #include "core/hle/service/nfc/nfc_result.h"
 -#include "core/hle/service/service.h"
 -#include "core/hle/service/sm/sm.h"
--#include "hid_core/frontend/emulated_controller.h"
--#include "hid_core/hid_core.h"
--#include "hid_core/hid_types.h"
--
--namespace Service::NFC {
+ #include "hid_core/frontend/emulated_controller.h"
+ #include "hid_core/hid_core.h"
+ #include "hid_core/hid_types.h"
+ 
+ namespace Service::NFC {
 -NfcDevice::NfcDevice(Core::HID::NpadIdType npad_id_, Core::System& system_,
 -                     KernelHelpers::ServiceContext& service_context_,
 -                     Kernel::KEvent* availability_change_event_)
@@ -82057,150 +81648,50 @@ index eb39fc564d..0000000000
 -      availability_change_event{availability_change_event_} {
 -    activate_event = service_context.CreateEvent("NFC:ActivateEvent");
 -    deactivate_event = service_context.CreateEvent("NFC:DeactivateEvent");
--    npad_device = system.HIDCore().GetEmulatedController(npad_id);
--
--    Core::HID::ControllerUpdateCallback engine_callback{
--        .on_change = [this](Core::HID::ControllerTriggerType type) { NpadUpdate(type); },
--        .is_npad_service = false,
--    };
--    is_controller_set = true;
--    callback_key = npad_device->SetCallback(engine_callback);
--}
--
--NfcDevice::~NfcDevice() {
++NfcDevice::NfcDevice(Core::HID::NpadIdType npad_id_, Core::System& system_, Events events_)
++    : npad_id{npad_id_}, system{system_}, events{std::move(events_)} {
+     npad_device = system.HIDCore().GetEmulatedController(npad_id);
+ 
+     Core::HID::ControllerUpdateCallback engine_callback{
+@@ -59,8 +49,6 @@ NfcDevice::NfcDevice(Core::HID::NpadIdType npad_id_, Core::System& system_,
+ }
+ 
+ NfcDevice::~NfcDevice() {
 -    service_context.CloseEvent(activate_event);
 -    service_context.CloseEvent(deactivate_event);
--    if (!is_controller_set) {
--        return;
--    }
--    npad_device->DeleteCallback(callback_key);
--    is_controller_set = false;
--};
--
--void NfcDevice::NpadUpdate(Core::HID::ControllerTriggerType type) {
--    if (type == Core::HID::ControllerTriggerType::Connected) {
--        Initialize();
+     if (!is_controller_set) {
+         return;
+     }
+@@ -71,13 +59,13 @@ NfcDevice::~NfcDevice() {
+ void NfcDevice::NpadUpdate(Core::HID::ControllerTriggerType type) {
+     if (type == Core::HID::ControllerTriggerType::Connected) {
+         Initialize();
 -        availability_change_event->Signal(system.Kernel());
--        return;
--    }
--
--    if (type == Core::HID::ControllerTriggerType::Disconnected) {
--        Finalize();
++        if (events.availability) events.availability();
+         return;
+     }
+ 
+     if (type == Core::HID::ControllerTriggerType::Disconnected) {
+         Finalize();
 -        availability_change_event->Signal(system.Kernel());
--        return;
--    }
--
--    if (!is_initialized) {
--        return;
--    }
--
--    if (!npad_device->IsConnected()) {
--        return;
--    }
--
--    // Ensure nfc mode is always active
--    if (npad_device->GetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex) ==
--        Common::Input::PollingMode::Active) {
--        npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
--                                    Common::Input::PollingMode::NFC);
--    }
--
--    if (type != Core::HID::ControllerTriggerType::Nfc) {
--        return;
--    }
--
--    const auto nfc_status = npad_device->GetNfc();
--    switch (nfc_status.state) {
--    case Common::Input::NfcState::NewAmiibo:
--        LoadNfcTag(nfc_status.protocol, nfc_status.tag_type, nfc_status.uuid_length,
--                   nfc_status.uuid);
--        break;
--    case Common::Input::NfcState::AmiiboRemoved:
--        if (device_state == DeviceState::Initialized || device_state == DeviceState::TagRemoved) {
--            break;
--        }
--        if (device_state != DeviceState::SearchingForTag) {
--            CloseNfcTag();
--        }
--        break;
--    default:
--        break;
--    }
--}
--
--bool NfcDevice::LoadNfcTag(u8 protocol, u8 tag_type, u8 uuid_length, UniqueSerialNumber uuid) {
--    if (device_state != DeviceState::SearchingForTag) {
--        LOG_ERROR(Service_NFC, "Game is not looking for nfc tag, current state {}", device_state);
--        return false;
--    }
--
--    if ((protocol & static_cast<u8>(allowed_protocols)) == 0) {
--        LOG_ERROR(Service_NFC, "Protocol not supported {}", protocol);
--        return false;
--    }
--
--    real_tag_info = {
--        .uuid = uuid,
--        .uuid_length = uuid_length,
--        .protocol = static_cast<NfcProtocol>(protocol),
--        .tag_type = static_cast<TagType>(tag_type),
--    };
--
--    device_state = DeviceState::TagFound;
++        if (events.availability) events.availability();
+         return;
+     }
+ 
+@@ -138,8 +126,7 @@ bool NfcDevice::LoadNfcTag(u8 protocol, u8 tag_type, u8 uuid_length, UniqueSeria
+     };
+ 
+     device_state = DeviceState::TagFound;
 -    deactivate_event->GetReadableEvent().Clear(system.Kernel());
 -    activate_event->Signal(system.Kernel());
--    return true;
--}
--
--bool NfcDevice::LoadAmiiboData() {
--    std::vector<u8> data{};
--
--    if (!npad_device->ReadAmiiboData(data)) {
--        return false;
--    }
--
--    if (data.size() < sizeof(NFP::EncryptedNTAG215File)) {
--        LOG_ERROR(Service_NFC, "Not an amiibo, size={}", data.size());
--        return false;
--    }
--
--    memcpy(&tag_data, data.data(), sizeof(NFP::EncryptedNTAG215File));
--    is_plain_amiibo = NFP::AmiiboCrypto::IsAmiiboValid(tag_data);
--    is_write_protected = false;
--
--    // Fallback for plain amiibos
--    if (is_plain_amiibo) {
--        LOG_INFO(Service_NFP, "Using plain amiibo");
--        encrypted_tag_data = NFP::AmiiboCrypto::EncodedDataToNfcData(tag_data);
--        return true;
--    }
--
--    // Fallback for encrypted amiibos without keys
--    if (!NFP::AmiiboCrypto::IsKeyAvailable()) {
--        LOG_INFO(Service_NFC, "Loading amiibo without keys");
--        memcpy(&encrypted_tag_data, data.data(), sizeof(NFP::EncryptedNTAG215File));
--        BuildAmiiboWithoutKeys(tag_data, encrypted_tag_data);
--        is_plain_amiibo = true;
--        is_write_protected = true;
--        return true;
--    }
--
--    LOG_INFO(Service_NFP, "Using encrypted amiibo");
--    tag_data = {};
--    memcpy(&encrypted_tag_data, data.data(), sizeof(NFP::EncryptedNTAG215File));
--    return true;
--}
--
--void NfcDevice::CloseNfcTag() {
--    LOG_INFO(Service_NFC, "Remove nfc tag");
--
--    if (device_state == DeviceState::TagMounted) {
--        Unmount();
--    }
--
--    device_state = DeviceState::TagRemoved;
--    encrypted_tag_data = {};
--    tag_data = {};
++    if (events.tag) events.tag(true);
+     return true;
+ }
+ 
+@@ -192,16 +179,7 @@ void NfcDevice::CloseNfcTag() {
+     device_state = DeviceState::TagRemoved;
+     encrypted_tag_data = {};
+     tag_data = {};
 -    activate_event->GetReadableEvent().Clear(system.Kernel());
 -    deactivate_event->Signal(system.Kernel());
 -}
@@ -82211,1208 +81702,14 @@ index eb39fc564d..0000000000
 -
 -Kernel::KReadableEvent& NfcDevice::GetDeactivateEvent() const {
 -    return deactivate_event->GetReadableEvent();
--}
--
--void NfcDevice::Initialize() {
--    device_state = npad_device->HasNfc() ? DeviceState::Initialized : DeviceState::Unavailable;
--    encrypted_tag_data = {};
--    tag_data = {};
--
--    if (device_state != DeviceState::Initialized) {
--        return;
--    }
--
--    is_initialized = npad_device->AddNfcHandle();
--}
--
--void NfcDevice::Finalize() {
--    if (npad_device->IsConnected()) {
--        if (device_state == DeviceState::TagMounted) {
--            Unmount();
--        }
--        if (device_state == DeviceState::SearchingForTag ||
--            device_state == DeviceState::TagRemoved) {
--            StopDetection();
--        }
--    }
--
--    if (device_state != DeviceState::Unavailable) {
--        npad_device->RemoveNfcHandle();
--    }
--
--    device_state = DeviceState::Unavailable;
--    is_initialized = false;
--}
--
--Result NfcDevice::StartDetection(NfcProtocol allowed_protocol) {
--    if (device_state != DeviceState::Initialized && device_state != DeviceState::TagRemoved) {
--        LOG_ERROR(Service_NFC, "Wrong device state {}", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    if (!npad_device->StartNfcPolling()) {
--        LOG_ERROR(Service_NFC, "Nfc polling not supported");
--        return ResultNfcDisabled;
--    }
--
--    device_state = DeviceState::SearchingForTag;
--    allowed_protocols = allowed_protocol;
--    return ResultSuccess;
--}
--
--Result NfcDevice::StopDetection() {
--    if (device_state == DeviceState::Initialized) {
--        return ResultSuccess;
--    }
--
--    if (device_state == DeviceState::TagFound || device_state == DeviceState::TagMounted) {
--        CloseNfcTag();
--    }
--
--    if (device_state == DeviceState::SearchingForTag || device_state == DeviceState::TagRemoved) {
--        npad_device->StopNfcPolling();
--        device_state = DeviceState::Initialized;
--        return ResultSuccess;
--    }
--
--    LOG_ERROR(Service_NFC, "Wrong device state {}", device_state);
--    return ResultWrongDeviceState;
--}
--
--Result NfcDevice::GetTagInfo(NFP::TagInfo& tag_info) const {
--    if (device_state != DeviceState::TagFound && device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFC, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    tag_info = real_tag_info;
--
--    // Generate random UUID to bypass amiibo load limits
--    if (real_tag_info.tag_type == TagType::Type2 && Settings::values.random_amiibo_id) {
--        Common::TinyMT rng{};
--        rng.Initialize(static_cast<u32>(GetCurrentPosixTime()));
--        rng.GenerateRandomBytes(tag_info.uuid.data(), tag_info.uuid_length);
--    }
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::ReadMifare(std::span<const MifareReadBlockParameter> parameters,
--                             std::span<MifareReadBlockData> read_block_data) const {
--    if (device_state != DeviceState::TagFound && device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFC, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    Result result = ResultSuccess;
--
--    TagInfo tag_info{};
--    result = GetTagInfo(tag_info);
--
--    if (result.IsError()) {
--        return result;
--    }
--
--    if (tag_info.protocol != NfcProtocol::TypeA || tag_info.tag_type != TagType::Mifare) {
--        return ResultInvalidTagType;
--    }
--
--    if (parameters.size() == 0) {
--        return ResultInvalidArgument;
--    }
--
--    Common::Input::MifareRequest request{};
--    Common::Input::MifareRequest out_data{};
--    const auto unknown = parameters[0].sector_key.unknown;
--    for (std::size_t i = 0; i < parameters.size(); i++) {
--        if (unknown != parameters[i].sector_key.unknown) {
--            return ResultInvalidArgument;
--        }
--    }
--
--    for (std::size_t i = 0; i < parameters.size(); i++) {
--        if (parameters[i].sector_key.command == MifareCmd::None) {
--            continue;
--        }
--        request.data[i].command = static_cast<u8>(parameters[i].sector_key.command);
--        request.data[i].sector = parameters[i].sector_number;
--        memcpy(request.data[i].key.data(), parameters[i].sector_key.sector_key.data(),
--               sizeof(KeyData));
--    }
--
--    if (!npad_device->ReadMifareData(request, out_data)) {
--        return ResultMifareError288;
--    }
--
--    for (std::size_t i = 0; i < read_block_data.size(); i++) {
--        if (static_cast<MifareCmd>(out_data.data[i].command) == MifareCmd::None) {
--            continue;
--        }
--
--        read_block_data[i] = {
--            .data = out_data.data[i].data,
--            .sector_number = out_data.data[i].sector,
--        };
--    }
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::WriteMifare(std::span<const MifareWriteBlockParameter> parameters) {
--    Result result = ResultSuccess;
--
--    TagInfo tag_info{};
--    result = GetTagInfo(tag_info);
--
--    if (result.IsError()) {
--        return result;
--    }
--
--    if (tag_info.protocol != NfcProtocol::TypeA || tag_info.tag_type != TagType::Mifare) {
--        return ResultInvalidTagType;
--    }
--
--    if (parameters.size() == 0) {
--        return ResultInvalidArgument;
--    }
--
--    const auto unknown = parameters[0].sector_key.unknown;
--    for (std::size_t i = 0; i < parameters.size(); i++) {
--        if (unknown != parameters[i].sector_key.unknown) {
--            return ResultInvalidArgument;
--        }
--    }
--
--    Common::Input::MifareRequest request{};
--    for (std::size_t i = 0; i < parameters.size(); i++) {
--        if (parameters[i].sector_key.command == MifareCmd::None) {
--            continue;
--        }
--        request.data[i].command = static_cast<u8>(parameters[i].sector_key.command);
--        request.data[i].sector = parameters[i].sector_number;
--        memcpy(request.data[i].key.data(), parameters[i].sector_key.sector_key.data(),
--               sizeof(KeyData));
--        memcpy(request.data[i].data.data(), parameters[i].data.data(), sizeof(KeyData));
--    }
--
--    if (!npad_device->WriteMifareData(request)) {
--        return ResultMifareError288;
--    }
--
--    return result;
--}
--
--Result NfcDevice::SendCommandByPassThrough(const s64& timeout, std::span<const u8> command_data,
--                                           std::span<u8> out_data) {
--    // Not implemented
--    return ResultSuccess;
--}
--
--Result NfcDevice::Mount(NFP::ModelType model_type, NFP::MountTarget mount_target_) {
--    bool is_corrupted = false;
--
--    if (model_type != NFP::ModelType::Amiibo) {
--        return ResultInvalidArgument;
--    }
--
--    if (device_state != DeviceState::TagFound) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    if (!LoadAmiiboData()) {
--        LOG_ERROR(Service_NFP, "Not an amiibo");
--        return ResultInvalidTagType;
--    }
--
--    if (!NFP::AmiiboCrypto::IsAmiiboValid(encrypted_tag_data)) {
--        LOG_ERROR(Service_NFP, "Not an amiibo");
--        return ResultInvalidTagType;
--    }
--
--    // The loaded amiibo is not encrypted
--    if (is_plain_amiibo) {
--        std::vector<u8> data(sizeof(NFP::NTAG215File));
--        memcpy(data.data(), &tag_data, sizeof(tag_data));
--    }
--
--    if (!is_plain_amiibo && !NFP::AmiiboCrypto::DecodeAmiibo(encrypted_tag_data, tag_data)) {
--        LOG_ERROR(Service_NFP, "Can't decode amiibo");
--        is_corrupted = true;
--    }
--
--    if (tag_data.settings.settings.amiibo_initialized && !tag_data.owner_mii.IsValid()) {
--        LOG_ERROR(Service_NFP, "Invalid mii data");
--        is_corrupted = true;
--    }
--
--    device_state = DeviceState::TagMounted;
--    mount_target = mount_target_;
--
--    const bool create_backup =
--        mount_target == NFP::MountTarget::All || mount_target == NFP::MountTarget::Ram ||
--        (mount_target == NFP::MountTarget::Rom && HasBackup(encrypted_tag_data.uuid).IsError());
--    if (!is_corrupted && create_backup) {
--        std::vector<u8> data(sizeof(NFP::EncryptedNTAG215File));
--        memcpy(data.data(), &encrypted_tag_data, sizeof(encrypted_tag_data));
--        WriteBackupData(encrypted_tag_data.uuid, data);
--    }
--
--    if (is_corrupted && mount_target != NFP::MountTarget::Rom) {
--        bool has_backup = HasBackup(encrypted_tag_data.uuid).IsSuccess();
--        return has_backup ? ResultCorruptedDataWithBackup : ResultCorruptedData;
--    }
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::Unmount() {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    // Save data before unloading the amiibo
--    if (is_data_moddified) {
--        Flush();
--    }
--
--    device_state = DeviceState::TagFound;
--    mount_target = NFP::MountTarget::None;
--    is_app_area_open = false;
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::Flush() {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFP, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    auto& settings = tag_data.settings;
--
--    const auto& current_date = GetAmiiboDate(GetCurrentPosixTime());
--    if (settings.write_date.raw_date != current_date.raw_date) {
--        settings.write_date = current_date;
--        UpdateSettingsCrc();
--    }
--
--    tag_data.write_counter++;
--
--    const auto result = FlushWithBreak(NFP::BreakType::Normal);
--
--    is_data_moddified = false;
--
--    return result;
--}
--
--Result NfcDevice::FlushDebug() {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFC, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFC, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    tag_data.write_counter++;
--
--    const auto result = FlushWithBreak(NFP::BreakType::Normal);
--
--    is_data_moddified = false;
--
--    return result;
--}
--
--Result NfcDevice::FlushWithBreak(NFP::BreakType break_type) {
--    if (break_type != NFP::BreakType::Normal) {
--        LOG_ERROR(Service_NFC, "Break type not implemented {}", break_type);
--        return ResultWrongDeviceState;
--    }
--
--    if (is_write_protected) {
--        LOG_ERROR(Service_NFP, "No keys available skipping write request");
--        return ResultSuccess;
--    }
--
--    std::vector<u8> data(sizeof(NFP::EncryptedNTAG215File));
--    if (is_plain_amiibo) {
--        memcpy(data.data(), &tag_data, sizeof(tag_data));
--        WriteBackupData(tag_data.uid, data);
--    } else {
--        if (!NFP::AmiiboCrypto::EncodeAmiibo(tag_data, encrypted_tag_data)) {
--            LOG_ERROR(Service_NFP, "Failed to encode data");
--            return ResultWriteAmiiboFailed;
--        }
--
--        memcpy(data.data(), &encrypted_tag_data, sizeof(encrypted_tag_data));
--        WriteBackupData(encrypted_tag_data.uuid, data);
--    }
--
--    if (!npad_device->WriteNfc(data)) {
--        LOG_ERROR(Service_NFP, "Error writing to file");
--        return ResultWriteAmiiboFailed;
--    }
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::Restore() {
--    if (device_state != DeviceState::TagFound) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    NFC::TagInfo tag_info{};
--    std::array<u8, sizeof(NFP::EncryptedNTAG215File)> data{};
--    Result result = GetTagInfo(tag_info);
--
--    if (result.IsError()) {
--        return result;
--    }
--
--    result = ReadBackupData(tag_info.uuid, tag_info.uuid_length, data);
--
--    if (result.IsError()) {
--        return result;
--    }
--
--    NFP::NTAG215File temporary_tag_data{};
--    NFP::EncryptedNTAG215File temporary_encrypted_tag_data{};
--
--    // Fallback for encrypted amiibos without keys
--    if (is_write_protected) {
--        return ResultWriteAmiiboFailed;
--    }
--
--    // Fallback for plain amiibos
--    if (is_plain_amiibo) {
--        LOG_INFO(Service_NFP, "Restoring backup of plain amiibo");
--        memcpy(&temporary_tag_data, data.data(), sizeof(NFP::EncryptedNTAG215File));
--        temporary_encrypted_tag_data = NFP::AmiiboCrypto::EncodedDataToNfcData(temporary_tag_data);
--    }
--
--    if (!is_plain_amiibo) {
--        LOG_INFO(Service_NFP, "Restoring backup of encrypted amiibo");
--        temporary_tag_data = {};
--        memcpy(&temporary_encrypted_tag_data, data.data(), sizeof(NFP::EncryptedNTAG215File));
--    }
--
--    if (!NFP::AmiiboCrypto::IsAmiiboValid(temporary_encrypted_tag_data)) {
--        return ResultInvalidTagType;
--    }
--
--    if (!is_plain_amiibo) {
--        if (!NFP::AmiiboCrypto::DecodeAmiibo(temporary_encrypted_tag_data, temporary_tag_data)) {
--            LOG_ERROR(Service_NFP, "Can't decode amiibo");
--            return ResultCorruptedData;
--        }
--    }
--
--    // Restore mii data in case is corrupted by previous instances of yuzu
--    if (tag_data.settings.settings.amiibo_initialized && !tag_data.owner_mii.IsValid()) {
--        LOG_ERROR(Service_NFP, "Regenerating mii data");
--        Mii::StoreData new_mii{};
--        new_mii.BuildRandom(Mii::Age::All, Mii::Gender::All, Mii::Race::All);
--        new_mii.SetNickname({u'y', u'u', u'z', u'u', u'\0'});
--
--        tag_data.owner_mii.BuildFromStoreData(new_mii);
--        tag_data.mii_extension.SetFromStoreData(new_mii);
--    }
--
--    // Overwrite tag contents with backup and mount the tag
--    tag_data = temporary_tag_data;
--    encrypted_tag_data = temporary_encrypted_tag_data;
--    device_state = DeviceState::TagMounted;
--    mount_target = NFP::MountTarget::All;
--    is_data_moddified = true;
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::GetCommonInfo(NFP::CommonInfo& common_info) const {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFP, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    const auto& settings = tag_data.settings;
--
--    // TODO: Validate this data
--    common_info = {
--        .last_write_date = settings.write_date.GetWriteDate(),
--        .write_counter = tag_data.application_write_counter,
--        .version = tag_data.amiibo_version,
--        .application_area_size = sizeof(NFP::ApplicationArea),
--    };
--    return ResultSuccess;
--}
--
--Result NfcDevice::GetModelInfo(NFP::ModelInfo& model_info) const {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    const auto& model_info_data = encrypted_tag_data.user_memory.model_info;
--
--    model_info = {
--        .character_id = model_info_data.character_id,
--        .character_variant = model_info_data.character_variant,
--        .amiibo_type = model_info_data.amiibo_type,
--        .model_number = model_info_data.model_number,
--        .series = model_info_data.series,
--    };
--    return ResultSuccess;
--}
--
--Result NfcDevice::GetRegisterInfo(NFP::RegisterInfo& register_info) const {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFP, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    if (tag_data.settings.settings.amiibo_initialized == 0) {
--        return ResultRegistrationIsNotInitialized;
--    }
--
--    Mii::CharInfo char_info{};
--    Mii::StoreData store_data{};
--    tag_data.owner_mii.BuildToStoreData(store_data);
--    char_info.SetFromStoreData(store_data);
--
--    const auto& settings = tag_data.settings;
--
--    // TODO: Validate this data
--    register_info = {
--        .mii_char_info = char_info,
--        .creation_date = settings.init_date.GetWriteDate(),
--        .amiibo_name = GetAmiiboName(settings),
--        .font_region = settings.settings.font_region,
--    };
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::GetRegisterInfoPrivate(NFP::RegisterInfoPrivate& register_info) const {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFP, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    if (tag_data.settings.settings.amiibo_initialized == 0) {
--        return ResultRegistrationIsNotInitialized;
--    }
--
--    Mii::StoreData store_data{};
--    const auto& settings = tag_data.settings;
--    tag_data.owner_mii.BuildToStoreData(store_data);
--
--    // TODO: Validate and complete this data
--    register_info = {
--        .mii_store_data = store_data,
--        .creation_date = settings.init_date.GetWriteDate(),
--        .amiibo_name = GetAmiiboName(settings),
--        .font_region = settings.settings.font_region,
--    };
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::GetAdminInfo(NFP::AdminInfo& admin_info) const {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFC, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFC, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    u8 flags = static_cast<u8>(tag_data.settings.settings.raw >> 0x4);
--    if (tag_data.settings.settings.amiibo_initialized == 0) {
--        flags = flags & 0xfe;
--    }
--
--    u64 application_id = 0;
--    u32 application_area_id = 0;
--    NFP::AppAreaVersion app_area_version = NFP::AppAreaVersion::NotSet;
--    if (tag_data.settings.settings.appdata_initialized != 0) {
--        application_id = tag_data.application_id;
--        app_area_version = static_cast<NFP::AppAreaVersion>(
--            application_id >> NFP::application_id_version_offset & 0xf);
--
--        // Restore application id to original value
--        if (application_id >> 0x38 != 0) {
--            const u8 application_byte = tag_data.application_id_byte & 0xf;
--            application_id =
--                RemoveVersionByte(application_id) |
--                (static_cast<u64>(application_byte) << NFP::application_id_version_offset);
--        }
--
--        application_area_id = tag_data.application_area_id;
--    }
--
--    // TODO: Validate this data
--    admin_info = {
--        .application_id = application_id,
--        .application_area_id = application_area_id,
--        .crc_change_counter = tag_data.settings.crc_counter,
--        .flags = flags,
--        .tag_type = PackedTagType::Type2,
--        .app_area_version = app_area_version,
--    };
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::DeleteRegisterInfo() {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFC, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFC, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    if (tag_data.settings.settings.amiibo_initialized == 0) {
--        return ResultRegistrationIsNotInitialized;
--    }
--
--    Common::TinyMT rng{};
--    rng.Initialize(static_cast<u32>(GetCurrentPosixTime()));
--    rng.GenerateRandomBytes(&tag_data.owner_mii, sizeof(tag_data.owner_mii));
--    rng.GenerateRandomBytes(&tag_data.settings.amiibo_name, sizeof(tag_data.settings.amiibo_name));
--    rng.GenerateRandomBytes(&tag_data.unknown, sizeof(u8));
--    rng.GenerateRandomBytes(&tag_data.unknown2[0], sizeof(u32));
--    rng.GenerateRandomBytes(&tag_data.unknown2[1], sizeof(u32));
--    rng.GenerateRandomBytes(&tag_data.register_info_crc, sizeof(u32));
--    rng.GenerateRandomBytes(&tag_data.settings.init_date, sizeof(u32));
--    tag_data.settings.settings.font_region.Assign(0);
--    tag_data.settings.settings.amiibo_initialized.Assign(0);
--
--    return Flush();
--}
--
--Result NfcDevice::SetRegisterInfoPrivate(const NFP::RegisterInfoPrivate& register_info) {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFP, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    auto& settings = tag_data.settings;
--
--    if (tag_data.settings.settings.amiibo_initialized == 0) {
--        settings.init_date = GetAmiiboDate(GetCurrentPosixTime());
--        settings.write_date.raw_date = 0;
--    }
--
--    SetAmiiboName(settings, register_info.amiibo_name);
--    tag_data.owner_mii.BuildFromStoreData(register_info.mii_store_data);
--    tag_data.mii_extension.SetFromStoreData(register_info.mii_store_data);
--    tag_data.unknown = 0;
--    tag_data.unknown2 = {};
--    settings.country_code_id = 0;
--    settings.settings.font_region.Assign(0);
--    settings.settings.amiibo_initialized.Assign(1);
--
--    UpdateRegisterInfoCrc();
--
--    return Flush();
--}
--
--Result NfcDevice::Format() {
--    Result result = ResultSuccess;
--
--    if (device_state == DeviceState::TagFound) {
--        result = Mount(NFP::ModelType::Amiibo, NFP::MountTarget::All);
--    }
--
--    // We are formatting all data. Corruption is not an issue.
--    if (result.IsError() &&
--        (result != ResultCorruptedData && result != ResultCorruptedDataWithBackup)) {
--        return result;
--    }
--
--    DeleteApplicationArea();
--    DeleteRegisterInfo();
--
--    return Flush();
--}
--
--Result NfcDevice::OpenApplicationArea(u32 access_id) {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFP, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    if (tag_data.settings.settings.appdata_initialized.Value() == 0) {
--        LOG_WARNING(Service_NFP, "Application area is not initialized");
--        return ResultApplicationAreaIsNotInitialized;
--    }
--
--    if (tag_data.application_area_id != access_id) {
--        LOG_WARNING(Service_NFP, "Wrong application area id");
--        return ResultWrongApplicationAreaId;
--    }
--
--    is_app_area_open = true;
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::GetApplicationAreaId(u32& application_area_id) const {
--    application_area_id = {};
--
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFP, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    if (tag_data.settings.settings.appdata_initialized.Value() == 0) {
--        LOG_WARNING(Service_NFP, "Application area is not initialized");
--        return ResultApplicationAreaIsNotInitialized;
--    }
--
--    application_area_id = tag_data.application_area_id;
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::GetApplicationArea(std::span<u8> data) const {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFP, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    if (!is_app_area_open) {
--        LOG_ERROR(Service_NFP, "Application area is not open");
--        return ResultWrongDeviceState;
--    }
--
--    if (tag_data.settings.settings.appdata_initialized.Value() == 0) {
--        LOG_ERROR(Service_NFP, "Application area is not initialized");
--        return ResultApplicationAreaIsNotInitialized;
--    }
--
--    memcpy(data.data(), tag_data.application_area.data(),
--           (std::min)(data.size(), sizeof(NFP::ApplicationArea)));
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::SetApplicationArea(std::span<const u8> data) {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFP, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    if (!is_app_area_open) {
--        LOG_ERROR(Service_NFP, "Application area is not open");
--        return ResultWrongDeviceState;
--    }
--
--    if (tag_data.settings.settings.appdata_initialized.Value() == 0) {
--        LOG_ERROR(Service_NFP, "Application area is not initialized");
--        return ResultApplicationAreaIsNotInitialized;
--    }
--
--    if (data.size() > sizeof(NFP::ApplicationArea)) {
--        LOG_ERROR(Service_NFP, "Wrong data size {}", data.size());
--        return ResultUnknown;
--    }
--
--    Common::TinyMT rng{};
--    rng.Initialize(static_cast<u32>(GetCurrentPosixTime()));
--    std::memcpy(tag_data.application_area.data(), data.data(), data.size());
--    // Fill remaining data with random numbers
--    rng.GenerateRandomBytes(tag_data.application_area.data() + data.size(),
--                            sizeof(NFP::ApplicationArea) - data.size());
--
--    if (tag_data.application_write_counter != NFP::counter_limit) {
--        tag_data.application_write_counter++;
--    }
--
--    is_data_moddified = true;
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::CreateApplicationArea(u32 access_id, std::span<const u8> data) {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (tag_data.settings.settings.appdata_initialized.Value() != 0) {
--        LOG_ERROR(Service_NFP, "Application area already exist");
--        return ResultApplicationAreaExist;
--    }
--
--    return RecreateApplicationArea(access_id, data);
--}
--
--Result NfcDevice::RecreateApplicationArea(u32 access_id, std::span<const u8> data) {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (is_app_area_open) {
--        LOG_ERROR(Service_NFP, "Application area is open");
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFP, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    if (data.size() > sizeof(NFP::ApplicationArea)) {
--        LOG_ERROR(Service_NFP, "Wrong data size {}", data.size());
--        return ResultWrongApplicationAreaSize;
--    }
--
--    Common::TinyMT rng{};
--    rng.Initialize(static_cast<u32>(GetCurrentPosixTime()));
--    std::memcpy(tag_data.application_area.data(), data.data(), data.size());
--    // Fill remaining data with random numbers
--    rng.GenerateRandomBytes(tag_data.application_area.data() + data.size(),
--                            sizeof(NFP::ApplicationArea) - data.size());
--
--    if (tag_data.application_write_counter != NFP::counter_limit) {
--        tag_data.application_write_counter++;
--    }
--
--    const u64 application_id = system.GetApplicationProcessProgramID();
--
--    tag_data.application_id_byte =
--        static_cast<u8>(application_id >> NFP::application_id_version_offset & 0xf);
--    tag_data.application_id =
--        RemoveVersionByte(application_id) | (static_cast<u64>(NFP::AppAreaVersion::NintendoSwitch)
--                                             << NFP::application_id_version_offset);
--    tag_data.settings.settings.appdata_initialized.Assign(1);
--    tag_data.application_area_id = access_id;
--    tag_data.unknown = {};
--    tag_data.unknown2 = {};
--
--    UpdateRegisterInfoCrc();
--
--    return Flush();
--}
--
--Result NfcDevice::DeleteApplicationArea() {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFP, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFP, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    if (tag_data.settings.settings.appdata_initialized == 0) {
--        return ResultApplicationAreaIsNotInitialized;
--    }
--
--    if (tag_data.application_write_counter != NFP::counter_limit) {
--        tag_data.application_write_counter++;
--    }
--
--    Common::TinyMT rng{};
--    rng.Initialize(static_cast<u32>(GetCurrentPosixTime()));
--    rng.GenerateRandomBytes(tag_data.application_area.data(), sizeof(NFP::ApplicationArea));
--    rng.GenerateRandomBytes(&tag_data.application_id, sizeof(u64));
--    rng.GenerateRandomBytes(&tag_data.application_area_id, sizeof(u32));
--    rng.GenerateRandomBytes(&tag_data.application_id_byte, sizeof(u8));
--    tag_data.settings.settings.appdata_initialized.Assign(0);
--    tag_data.unknown = {};
--    tag_data.unknown2 = {};
--    is_app_area_open = false;
--
--    UpdateRegisterInfoCrc();
--
--    return Flush();
--}
--
--Result NfcDevice::ExistsApplicationArea(bool& has_application_area) const {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFC, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFC, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    has_application_area = tag_data.settings.settings.appdata_initialized.Value() != 0;
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::GetAll(NFP::NfpData& data) const {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFC, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFC, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    NFP::CommonInfo common_info{};
--    const u64 application_id = tag_data.application_id;
--
--    GetCommonInfo(common_info);
--
--    data = {
--        .magic = tag_data.constant_value,
--        .write_counter = tag_data.write_counter,
--        .settings_crc = tag_data.settings.crc,
--        .common_info = common_info,
--        .mii_char_info = tag_data.owner_mii,
--        .mii_store_data_extension = tag_data.mii_extension,
--        .creation_date = tag_data.settings.init_date.GetWriteDate(),
--        .amiibo_name = tag_data.settings.amiibo_name,
--        .amiibo_name_null_terminated = 0,
--        .settings = tag_data.settings.settings,
--        .unknown1 = tag_data.unknown,
--        .register_info_crc = tag_data.register_info_crc,
--        .unknown2 = tag_data.unknown2,
--        .application_id = application_id,
--        .access_id = tag_data.application_area_id,
--        .settings_crc_counter = tag_data.settings.crc_counter,
--        .font_region = tag_data.settings.settings.font_region,
--        .tag_type = PackedTagType::Type2,
--        .console_type = static_cast<NFP::AppAreaVersion>(
--            application_id >> NFP::application_id_version_offset & 0xf),
--        .application_id_byte = tag_data.application_id_byte,
--        .application_area = tag_data.application_area,
--    };
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::SetAll(const NFP::NfpData& data) {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFC, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFC, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    tag_data.constant_value = data.magic;
--    tag_data.write_counter = data.write_counter;
--    tag_data.settings.crc = data.settings_crc;
--    tag_data.settings.write_date.SetWriteDate(data.common_info.last_write_date);
--    tag_data.write_counter = data.common_info.write_counter;
--    tag_data.amiibo_version = data.common_info.version;
--    tag_data.owner_mii = data.mii_char_info;
--    tag_data.mii_extension = data.mii_store_data_extension;
--    tag_data.settings.init_date.SetWriteDate(data.creation_date);
--    tag_data.settings.amiibo_name = data.amiibo_name;
--    tag_data.settings.settings = data.settings;
--    tag_data.unknown = data.unknown1;
--    tag_data.register_info_crc = data.register_info_crc;
--    tag_data.unknown2 = data.unknown2;
--    tag_data.application_id = data.application_id;
--    tag_data.application_area_id = data.access_id;
--    tag_data.settings.crc_counter = data.settings_crc_counter;
--    tag_data.settings.settings.font_region.Assign(data.font_region);
--    tag_data.application_id_byte = data.application_id_byte;
--    tag_data.application_area = data.application_area;
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::BreakTag(NFP::BreakType break_type) {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFC, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFC, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    // TODO: Complete this implementation
--
--    return FlushWithBreak(break_type);
--}
--
--Result NfcDevice::HasBackup(const UniqueSerialNumber& uid, std::size_t uuid_size) const {
--    ASSERT_MSG(uuid_size < sizeof(UniqueSerialNumber), "Invalid UUID size");
--    constexpr auto backup_dir = "backup";
--    const auto yuzu_amiibo_dir = Common::FS::GetSuyuPath(Common::FS::SuyuPath::AmiiboDir);
--    const auto file_name =
--        fmt::format("{0:02x}.bin", fmt::join(uid.begin(), uid.begin() + uuid_size, ""));
--
--    if (!Common::FS::Exists(yuzu_amiibo_dir / backup_dir / file_name)) {
--        return ResultUnableToAccessBackupFile;
--    }
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::HasBackup(const NFP::TagUuid& tag_uid) const {
--    UniqueSerialNumber uuid{};
--    memcpy(uuid.data(), &tag_uid, sizeof(NFP::TagUuid));
--    return HasBackup(uuid, sizeof(NFP::TagUuid));
--}
--
--Result NfcDevice::ReadBackupData(const UniqueSerialNumber& uid, std::size_t uuid_size,
--                                 std::span<u8> data) const {
--    ASSERT_MSG(uuid_size < sizeof(UniqueSerialNumber), "Invalid UUID size");
--    constexpr auto backup_dir = "backup";
--    const auto yuzu_amiibo_dir = Common::FS::GetSuyuPath(Common::FS::SuyuPath::AmiiboDir);
--    const auto file_name =
--        fmt::format("{0:02x}.bin", fmt::join(uid.begin(), uid.begin() + uuid_size, ""));
--
--    const Common::FS::IOFile keys_file{yuzu_amiibo_dir / backup_dir / file_name,
--                                       Common::FS::FileAccessMode::Read,
--                                       Common::FS::FileType::BinaryFile};
--
--    if (!keys_file.IsOpen()) {
--        LOG_ERROR(Service_NFP, "Failed to open amiibo backup");
--        return ResultUnableToAccessBackupFile;
--    }
--
--    if (keys_file.Read(data) != data.size()) {
--        LOG_ERROR(Service_NFP, "Failed to read amiibo backup");
--        return ResultUnableToAccessBackupFile;
--    }
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::ReadBackupData(const NFP::TagUuid& tag_uid, std::span<u8> data) const {
--    UniqueSerialNumber uuid{};
--    memcpy(uuid.data(), &tag_uid, sizeof(NFP::TagUuid));
--    return ReadBackupData(uuid, sizeof(NFP::TagUuid), data);
--}
--
--Result NfcDevice::WriteBackupData(const UniqueSerialNumber& uid, std::size_t uuid_size,
--                                  std::span<const u8> data) {
--    ASSERT_MSG(uuid_size < sizeof(UniqueSerialNumber), "Invalid UUID size");
--    constexpr auto backup_dir = "backup";
--    const auto yuzu_amiibo_dir = Common::FS::GetSuyuPath(Common::FS::SuyuPath::AmiiboDir);
--    const auto file_name =
--        fmt::format("{0:02x}.bin", fmt::join(uid.begin(), uid.begin() + uuid_size, ""));
--
--    if (HasBackup(uid, uuid_size).IsError()) {
--        if (!Common::FS::CreateDir(yuzu_amiibo_dir / backup_dir)) {
--            return ResultBackupPathAlreadyExist;
--        }
--
--        if (!Common::FS::NewFile(yuzu_amiibo_dir / backup_dir / file_name)) {
--            return ResultBackupPathAlreadyExist;
--        }
--    }
--
--    const Common::FS::IOFile keys_file{yuzu_amiibo_dir / backup_dir / file_name,
--                                       Common::FS::FileAccessMode::ReadWrite,
--                                       Common::FS::FileType::BinaryFile};
--
--    if (!keys_file.IsOpen()) {
--        LOG_ERROR(Service_NFP, "Failed to open amiibo backup");
--        return ResultUnableToAccessBackupFile;
--    }
--
--    if (keys_file.Write(data) != data.size()) {
--        LOG_ERROR(Service_NFP, "Failed to write amiibo backup");
--        return ResultUnableToAccessBackupFile;
--    }
--
--    return ResultSuccess;
--}
--
--Result NfcDevice::WriteBackupData(const NFP::TagUuid& tag_uid, std::span<const u8> data) {
--    UniqueSerialNumber uuid{};
--    memcpy(uuid.data(), &tag_uid, sizeof(NFP::TagUuid));
--    return WriteBackupData(uuid, sizeof(NFP::TagUuid), data);
--}
--
--Result NfcDevice::WriteNtf(std::span<const u8> data) {
--    if (device_state != DeviceState::TagMounted) {
--        LOG_ERROR(Service_NFC, "Wrong device state {}", device_state);
--        if (device_state == DeviceState::TagRemoved) {
--            return ResultTagRemoved;
--        }
--        return ResultWrongDeviceState;
--    }
--
--    if (mount_target == NFP::MountTarget::None || mount_target == NFP::MountTarget::Rom) {
--        LOG_ERROR(Service_NFC, "Amiibo is read only", device_state);
--        return ResultWrongDeviceState;
--    }
--
--    // Not implemented
--
--    return ResultSuccess;
--}
--
--NFP::AmiiboName NfcDevice::GetAmiiboName(const NFP::AmiiboSettings& settings) const {
--    std::array<char16_t, NFP::amiibo_name_length> settings_amiibo_name{};
--    NFP::AmiiboName amiibo_name{};
--
--    // Convert from big endian to little endian
--    for (std::size_t i = 0; i < NFP::amiibo_name_length; i++) {
--        settings_amiibo_name[i] = static_cast<u16>(settings.amiibo_name[i]);
--    }
--
--    // Convert from utf16 to utf8
--    const auto amiibo_name_utf8 = Common::UTF16ToUTF8(settings_amiibo_name.data());
--    memcpy(amiibo_name.data(), amiibo_name_utf8.data(), amiibo_name_utf8.size());
--
--    return amiibo_name;
--}
--
--void NfcDevice::SetAmiiboName(NFP::AmiiboSettings& settings,
--                              const NFP::AmiiboName& amiibo_name) const {
--    std::array<char16_t, NFP::amiibo_name_length> settings_amiibo_name{};
--
--    // Convert from utf8 to utf16
--    const auto amiibo_name_utf16 = Common::UTF8ToUTF16(amiibo_name.data());
--    memcpy(settings_amiibo_name.data(), amiibo_name_utf16.data(),
--           amiibo_name_utf16.size() * sizeof(char16_t));
--
--    // Convert from little endian to big endian
--    for (std::size_t i = 0; i < NFP::amiibo_name_length; i++) {
--        settings.amiibo_name[i] = static_cast<u16_be>(settings_amiibo_name[i]);
--    }
--}
--
--NFP::AmiiboDate NfcDevice::GetAmiiboDate(s64 posix_time) const {
++    if (events.tag) events.tag(false);
+ }
+ 
+ void NfcDevice::Initialize() {
+@@ -1404,41 +1382,28 @@ void NfcDevice::SetAmiiboName(NFP::AmiiboSettings& settings,
+ }
+ 
+ NFP::AmiiboDate NfcDevice::GetAmiiboDate(s64 posix_time) const {
 -    auto static_service =
 -        system.ServiceManager().GetService<Service::Glue::Time::StaticService>("time:u", true);
 -
@@ -83422,23 +81719,35 @@ index eb39fc564d..0000000000
 -    Service::PSC::Time::CalendarTime calendar_time{};
 -    Service::PSC::Time::CalendarAdditionalInfo additional_info{};
 -
--    NFP::AmiiboDate amiibo_date{};
++    // kart-recomp: the host's local calendar (the console's time zone service is not there)
+     NFP::AmiiboDate amiibo_date{};
 -
--    amiibo_date.SetYear(2000);
--    amiibo_date.SetMonth(1);
--    amiibo_date.SetDay(1);
+     amiibo_date.SetYear(2000);
+     amiibo_date.SetMonth(1);
+     amiibo_date.SetDay(1);
 -
 -    if (timezone_service->ToCalendarTimeWithMyRule(&calendar_time, &additional_info, posix_time) ==
 -        ResultSuccess) {
 -        amiibo_date.SetYear(calendar_time.year);
 -        amiibo_date.SetMonth(calendar_time.month);
 -        amiibo_date.SetDay(calendar_time.day);
--    }
++    const std::time_t t = static_cast<std::time_t>(posix_time);
++    std::tm tm{};
++#ifdef _WIN32
++    const bool ok = localtime_s(&tm, &t) == 0;
++#else
++    const bool ok = localtime_r(&t, &tm) != nullptr;
++#endif
++    if (ok) {
++        amiibo_date.SetYear(static_cast<u16>(tm.tm_year + 1900));
++        amiibo_date.SetMonth(static_cast<u8>(tm.tm_mon + 1));
++        amiibo_date.SetDay(static_cast<u8>(tm.tm_mday));
+     }
 -
--    return amiibo_date;
--}
--
--s64 NfcDevice::GetCurrentPosixTime() const {
+     return amiibo_date;
+ }
+ 
+ s64 NfcDevice::GetCurrentPosixTime() const {
 -    auto static_service =
 -        system.ServiceManager().GetService<Service::Glue::Time::StaticService>("time:u", true);
 -
@@ -83448,192 +81757,140 @@ index eb39fc564d..0000000000
 -    Service::PSC::Time::SteadyClockTimePoint time_point{};
 -    R_ASSERT(steady_clock->GetCurrentTimePoint(&time_point));
 -    return time_point.time_point;
--}
++    return static_cast<s64>(std::time(nullptr));
+ }
+ 
+ u64 NfcDevice::RemoveVersionByte(u64 application_id) const {
+diff --git a/src/core/hle/service/nfc/common/device.h b/src/core/hle/service/nfc/common/device.h
+index d59202d18f..520af8556f 100644
+--- a/src/core/hle/service/nfc/common/device.h
++++ b/src/core/hle/service/nfc/common/device.h
+@@ -6,11 +6,11 @@
+ #include <span>
+ 
+ #include "common/common_types.h"
+-#include "core/hle/service/kernel_helpers.h"
++#include <functional>
+ #include "core/hle/service/nfc/mifare_types.h"
+ #include "core/hle/service/nfc/nfc_types.h"
+ #include "core/hle/service/nfp/nfp_types.h"
+-#include "core/hle/service/service.h"
++#include "core/hle/result.h"
+ 
+ namespace Kernel {
+ class KEvent;
+@@ -30,9 +30,12 @@ enum class NpadIdType : u32;
+ namespace Service::NFC {
+ class NfcDevice {
+ public:
+-    NfcDevice(Core::HID::NpadIdType npad_id_, Core::System& system_,
+-              KernelHelpers::ServiceContext& service_context_,
+-              Kernel::KEvent* availability_change_event_);
++    /// kart-recomp: what the console signals with kernel events, as callbacks (the native amiibo service owns the events).
++    struct Events {
++        std::function<void(bool)> tag;      ///< true: a tag was found (activate), false: removed (deactivate)
++        std::function<void()> availability; ///< the controller connected / disconnected
++    };
++    NfcDevice(Core::HID::NpadIdType npad_id_, Core::System& system_, Events events_);
+     ~NfcDevice();
+ 
+     void Initialize();
+@@ -95,9 +98,6 @@ public:
+     DeviceState GetCurrentState() const;
+     Result GetNpadId(Core::HID::NpadIdType& out_npad_id) const;
+ 
+-    Kernel::KReadableEvent& GetActivateEvent() const;
+-    Kernel::KReadableEvent& GetDeactivateEvent() const;
 -
--u64 NfcDevice::RemoveVersionByte(u64 application_id) const {
--    return application_id & ~(0xfULL << NFP::application_id_version_offset);
--}
--
--void NfcDevice::UpdateSettingsCrc() {
--    auto& settings = tag_data.settings;
--
--    if (settings.crc_counter != NFP::counter_limit) {
--        settings.crc_counter++;
--    }
--
--    // TODO: this reads data from a global, find what it is
--    std::array<u8, 8> unknown_input{};
--    boost::crc_32_type crc;
--    crc.process_bytes(&unknown_input, sizeof(unknown_input));
--    settings.crc = crc.checksum();
--}
--
--void NfcDevice::UpdateRegisterInfoCrc() {
--#pragma pack(push, 1)
--    struct CrcData {
--        Mii::Ver3StoreData mii;
--        u8 application_id_byte;
--        u8 unknown;
--        Mii::NfpStoreDataExtension mii_extension;
--        std::array<u32, 0x5> unknown2;
--    };
--    static_assert(sizeof(CrcData) == 0x7e, "CrcData is an invalid size");
--#pragma pack(pop)
--
--    const CrcData crc_data{
--        .mii = tag_data.owner_mii,
--        .application_id_byte = tag_data.application_id_byte,
--        .unknown = tag_data.unknown,
--        .mii_extension = tag_data.mii_extension,
--        .unknown2 = tag_data.unknown2,
--    };
--
--    boost::crc_32_type crc;
--    crc.process_bytes(&crc_data, sizeof(CrcData));
--    tag_data.register_info_crc = crc.checksum();
--}
--
--void NfcDevice::BuildAmiiboWithoutKeys(NFP::NTAG215File& stubbed_tag_data,
--                                       const NFP::EncryptedNTAG215File& encrypted_file) const {
--    Service::Mii::StoreData store_data{};
--    auto& settings = stubbed_tag_data.settings;
--
--    stubbed_tag_data = NFP::AmiiboCrypto::NfcDataToEncodedData(encrypted_file);
--
--    // Common info
--    stubbed_tag_data.write_counter = 0;
--    stubbed_tag_data.amiibo_version = 0;
--    settings.write_date = GetAmiiboDate(GetCurrentPosixTime());
--
--    // Register info
--    SetAmiiboName(settings, {'y', 'u', 'z', 'u', 'A', 'm', 'i', 'i', 'b', 'o'});
--    settings.settings.font_region.Assign(0);
--    settings.init_date = GetAmiiboDate(GetCurrentPosixTime());
--    store_data.BuildBase(Mii::Gender::Male);
--    stubbed_tag_data.owner_mii.BuildFromStoreData(store_data);
--
--    // Admin info
--    settings.settings.amiibo_initialized.Assign(1);
--    settings.settings.appdata_initialized.Assign(0);
--}
--
--u64 NfcDevice::GetHandle() const {
--    // Generate a handle based of the npad id
--    return static_cast<u64>(npad_id);
--}
--
--DeviceState NfcDevice::GetCurrentState() const {
--    return device_state;
--}
--
--Result NfcDevice::GetNpadId(Core::HID::NpadIdType& out_npad_id) const {
--    // TODO: This should get the npad id from nn::hid::system::GetXcdHandleForNpadWithNfc
--    out_npad_id = npad_id;
--    return ResultSuccess;
--}
--
--} // namespace Service::NFC
+ private:
+     void NpadUpdate(Core::HID::ControllerTriggerType type);
+     bool LoadNfcTag(u8 protocol, u8 tag_type, u8 uuid_length, UniqueSerialNumber uuid);
+@@ -120,10 +120,7 @@ private:
+     const Core::HID::NpadIdType npad_id;
+     Core::System& system;
+     Core::HID::EmulatedController* npad_device = nullptr;
+-    KernelHelpers::ServiceContext& service_context;
+-    Kernel::KEvent* activate_event = nullptr;
+-    Kernel::KEvent* deactivate_event = nullptr;
+-    Kernel::KEvent* availability_change_event = nullptr;
++    Events events;
+ 
+     bool is_initialized{};
+     NfcProtocol allowed_protocols{};
 diff --git a/src/core/hle/service/nfc/common/device_manager.cpp b/src/core/hle/service/nfc/common/device_manager.cpp
-deleted file mode 100644
-index a40d72f4fb..0000000000
+index a40d72f4fb..7d52e5f716 100644
 --- a/src/core/hle/service/nfc/common/device_manager.cpp
-+++ /dev/null
-@@ -1,808 +0,0 @@
--// SPDX-FileCopyrightText: Copyright 2026 suyu Emulator Project
--// SPDX-License-Identifier: GPL-3.0-or-later
--
--// SPDX-FileCopyrightText: Copyright 2023 yuzu Emulator Project
--// SPDX-License-Identifier: GPL-3.0-or-later
--
--#include <algorithm>
--
--#include "common/logging.h"
--#include "core/core.h"
++++ b/src/core/hle/service/nfc/common/device_manager.cpp
+@@ -5,47 +5,46 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ 
+ #include <algorithm>
++#include <chrono>
+ 
+ #include "common/logging.h"
+ #include "core/core.h"
 -#include "core/hle/kernel/k_event.h"
 -#include "core/hle/service/glue/time/static.h"
 -#include "core/hle/service/ipc_helpers.h"
--#include "core/hle/service/nfc/common/device.h"
--#include "core/hle/service/nfc/common/device_manager.h"
--#include "core/hle/service/nfc/nfc_result.h"
+ #include "core/hle/service/nfc/common/device.h"
+ #include "core/hle/service/nfc/common/device_manager.h"
+ #include "core/hle/service/nfc/nfc_result.h"
 -#include "core/hle/service/psc/time/steady_clock.h"
 -#include "core/hle/service/service.h"
 -#include "core/hle/service/set/system_settings_server.h"
 -#include "core/hle/service/sm/sm.h"
--#include "hid_core/hid_types.h"
--#include "hid_core/hid_util.h"
--
--namespace Service::NFC {
--
+ #include "hid_core/hid_types.h"
+ #include "hid_core/hid_util.h"
+ 
+ namespace Service::NFC {
+ 
 -DeviceManager::DeviceManager(Core::System& system_, KernelHelpers::ServiceContext& service_context_)
 -    : system{system_}, service_context{service_context_} {
 -
 -    availability_change_event =
 -        service_context.CreateEvent("Nfc:DeviceManager:AvailabilityChangeEvent");
 -
--    for (u32 device_index = 0; device_index < devices.size(); device_index++) {
--        devices[device_index] =
++DeviceManager::DeviceManager(Core::System& system_, Events events)
++    : system{system_} {
+     for (u32 device_index = 0; device_index < devices.size(); device_index++) {
++        NfcDevice::Events device_events;
++        device_events.availability = events.availability;
++        if (events.tag) {
++            device_events.tag = [tag = events.tag, device_index](bool found) { tag(device_index, found); };
++        }
+         devices[device_index] =
 -            std::make_shared<NfcDevice>(HID::IndexToNpadIdType(device_index), system,
 -                                        service_context, availability_change_event);
--    }
--
--    is_initialized = false;
++            std::make_shared<NfcDevice>(HID::IndexToNpadIdType(device_index), system, device_events);
+     }
+ 
+     is_initialized = false;
 -
 -    m_set_sys =
 -        system.ServiceManager().GetService<Service::Set::ISystemSettingsServer>("set:sys", true);
--}
--
--DeviceManager ::~DeviceManager() {
--    if (is_initialized) {
--        Finalize();
--    }
+ }
+ 
+ DeviceManager ::~DeviceManager() {
+     if (is_initialized) {
+         Finalize();
+     }
 -    service_context.CloseEvent(availability_change_event);
--}
--
--Result DeviceManager::Initialize() {
--    for (auto& device : devices) {
--        device->Initialize();
--    }
--    is_initialized = true;
--    return ResultSuccess;
--}
--
--Result DeviceManager::Finalize() {
--    for (auto& device : devices) {
--        device->Finalize();
--    }
--    is_initialized = false;
--    return ResultSuccess;
--}
--
--Result DeviceManager::ListDevices(std::vector<u64>& nfp_devices, std::size_t max_allowed_devices,
--                                  bool skip_fatal_errors) const {
--    std::scoped_lock lock{mutex};
--    if (max_allowed_devices < 1) {
--        return ResultInvalidArgument;
--    }
--
--    Result result = IsNfcParameterSet();
--    if (result.IsError()) {
--        return result;
--    }
--
--    result = IsNfcEnabled();
--    if (result.IsError()) {
--        return result;
--    }
--
--    result = IsNfcInitialized();
--    if (result.IsError()) {
--        return result;
--    }
--
--    for (auto& device : devices) {
--        if (nfp_devices.size() >= max_allowed_devices) {
--            continue;
--        }
--        if (skip_fatal_errors) {
--            constexpr s64 MinimumRecoveryTime = 60;
--
++}
++
++// kart-recomp: seconds of the host's steady clock (the console's time services are not there)
++static s64 SteadySeconds() {
++    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
++}
++
++u64 DeviceManager::HandleOf(u32 index) const {
++    return index < devices.size() ? devices[index]->GetHandle() : 0;
+ }
+ 
+ Result DeviceManager::Initialize() {
+@@ -93,17 +92,7 @@ Result DeviceManager::ListDevices(std::vector<u64>& nfp_devices, std::size_t max
+         if (skip_fatal_errors) {
+             constexpr s64 MinimumRecoveryTime = 60;
+ 
 -            auto static_service =
 -                system.ServiceManager().GetService<Service::Glue::Time::StaticService>("time:u",
 -                                                                                       true);
@@ -83645,96 +81902,25 @@ index a40d72f4fb..0000000000
 -            R_ASSERT(steady_clock->GetCurrentTimePoint(&time_point));
 -
 -            const s64 elapsed_time = time_point.time_point - time_since_last_error;
--            if (time_since_last_error != 0 && elapsed_time < MinimumRecoveryTime) {
--                continue;
--            }
--        }
--        if (device->GetCurrentState() == DeviceState::Unavailable) {
--            continue;
--        }
--        nfp_devices.push_back(device->GetHandle());
--    }
--
--    if (nfp_devices.empty()) {
--        return ResultDeviceNotFound;
--    }
--
--    return result;
--}
--
--DeviceState DeviceManager::GetDeviceState(u64 device_handle) const {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    const auto result = GetDeviceFromHandle(device_handle, device, false);
--
--    if (result.IsSuccess()) {
--        return device->GetCurrentState();
--    }
--
--    return DeviceState::Finalized;
--}
--
--Result DeviceManager::GetNpadId(u64 device_handle, Core::HID::NpadIdType& npad_id) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->GetNpadId(npad_id);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
++            const s64 elapsed_time = SteadySeconds() - time_since_last_error;
+             if (time_since_last_error != 0 && elapsed_time < MinimumRecoveryTime) {
+                 continue;
+             }
+@@ -148,10 +137,6 @@ Result DeviceManager::GetNpadId(u64 device_handle, Core::HID::NpadIdType& npad_i
+     return result;
+ }
+ 
 -Kernel::KReadableEvent& DeviceManager::AttachAvailabilityChangeEvent() const {
 -    return availability_change_event->GetReadableEvent();
 -}
 -
--Result DeviceManager::StartDetection(u64 device_handle, NfcProtocol tag_protocol) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->StartDetection(tag_protocol);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::StopDetection(u64 device_handle) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->StopDetection();
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::GetTagInfo(u64 device_handle, TagInfo& tag_info) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->GetTagInfo(tag_info);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
+ Result DeviceManager::StartDetection(u64 device_handle, NfcProtocol tag_protocol) {
+     std::scoped_lock lock{mutex};
+ 
+@@ -194,48 +179,6 @@ Result DeviceManager::GetTagInfo(u64 device_handle, TagInfo& tag_info) {
+     return result;
+ }
+ 
 -Result DeviceManager::AttachActivateEvent(Kernel::KReadableEvent** out_event,
 -                                          u64 device_handle) const {
 -    std::vector<u64> nfp_devices;
@@ -83777,527 +81963,13 @@ index a40d72f4fb..0000000000
 -    return result;
 -}
 -
--Result DeviceManager::ReadMifare(u64 device_handle,
--                                 std::span<const MifareReadBlockParameter> read_parameters,
--                                 std::span<MifareReadBlockData> read_data) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->ReadMifare(read_parameters, read_data);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::WriteMifare(u64 device_handle,
--                                  std::span<const MifareWriteBlockParameter> write_parameters) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->WriteMifare(write_parameters);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::SendCommandByPassThrough(u64 device_handle, const s64& timeout,
--                                               std::span<const u8> command_data,
--                                               std::span<u8> out_data) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->SendCommandByPassThrough(timeout, command_data, out_data);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::Mount(u64 device_handle, NFP::ModelType model_type,
--                            NFP::MountTarget mount_target) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->Mount(model_type, mount_target);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::Unmount(u64 device_handle) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->Unmount();
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::OpenApplicationArea(u64 device_handle, u32 access_id) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->OpenApplicationArea(access_id);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::GetApplicationArea(u64 device_handle, std::span<u8> data) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->GetApplicationArea(data);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::SetApplicationArea(u64 device_handle, std::span<const u8> data) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->SetApplicationArea(data);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::Flush(u64 device_handle) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->Flush();
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::Restore(u64 device_handle) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->Restore();
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::CreateApplicationArea(u64 device_handle, u32 access_id,
--                                            std::span<const u8> data) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->CreateApplicationArea(access_id, data);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::GetRegisterInfo(u64 device_handle, NFP::RegisterInfo& register_info) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->GetRegisterInfo(register_info);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::GetCommonInfo(u64 device_handle, NFP::CommonInfo& common_info) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->GetCommonInfo(common_info);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::GetModelInfo(u64 device_handle, NFP::ModelInfo& model_info) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->GetModelInfo(model_info);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--u32 DeviceManager::GetApplicationAreaSize() const {
--    return sizeof(NFP::ApplicationArea);
--}
--
--Result DeviceManager::RecreateApplicationArea(u64 device_handle, u32 access_id,
--                                              std::span<const u8> data) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->RecreateApplicationArea(access_id, data);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::Format(u64 device_handle) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->Format();
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::GetAdminInfo(u64 device_handle, NFP::AdminInfo& admin_info) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->GetAdminInfo(admin_info);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::GetRegisterInfoPrivate(u64 device_handle,
--                                             NFP::RegisterInfoPrivate& register_info) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->GetRegisterInfoPrivate(register_info);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::SetRegisterInfoPrivate(u64 device_handle,
--                                             const NFP::RegisterInfoPrivate& register_info) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->SetRegisterInfoPrivate(register_info);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::DeleteRegisterInfo(u64 device_handle) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->DeleteRegisterInfo();
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::DeleteApplicationArea(u64 device_handle) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->DeleteApplicationArea();
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::ExistsApplicationArea(u64 device_handle, bool& has_application_area) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->ExistsApplicationArea(has_application_area);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::GetAll(u64 device_handle, NFP::NfpData& nfp_data) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->GetAll(nfp_data);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::SetAll(u64 device_handle, const NFP::NfpData& nfp_data) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->SetAll(nfp_data);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::FlushDebug(u64 device_handle) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->FlushDebug();
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::BreakTag(u64 device_handle, NFP::BreakType break_type) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->BreakTag(break_type);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::ReadBackupData(u64 device_handle, std::span<u8> data) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--    NFC::TagInfo tag_info{};
--
--    if (result.IsSuccess()) {
--        result = device->GetTagInfo(tag_info);
--    }
--
--    if (result.IsSuccess()) {
--        result = device->ReadBackupData(tag_info.uuid, tag_info.uuid_length, data);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::WriteBackupData(u64 device_handle, std::span<const u8> data) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--    NFC::TagInfo tag_info{};
--
--    if (result.IsSuccess()) {
--        result = device->GetTagInfo(tag_info);
--    }
--
--    if (result.IsSuccess()) {
--        result = device->WriteBackupData(tag_info.uuid, tag_info.uuid_length, data);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::WriteNtf(u64 device_handle, NFP::WriteType, std::span<const u8> data) {
--    std::scoped_lock lock{mutex};
--
--    std::shared_ptr<NfcDevice> device = nullptr;
--    auto result = GetDeviceHandle(device_handle, device);
--
--    if (result.IsSuccess()) {
--        result = device->WriteNtf(data);
--        result = VerifyDeviceResult(device, result);
--    }
--
--    return result;
--}
--
--Result DeviceManager::CheckHandleOnList(u64 device_handle,
--                                        const std::span<const u64> device_list) const {
--    if (device_list.size() < 1) {
--        return ResultDeviceNotFound;
--    }
--
--    if (std::find(device_list.begin(), device_list.end(), device_handle) != device_list.end()) {
--        return ResultSuccess;
--    }
--
--    return ResultDeviceNotFound;
--}
--
--Result DeviceManager::GetDeviceFromHandle(u64 handle, std::shared_ptr<NfcDevice>& nfc_device,
--                                          bool check_state) const {
--    if (check_state) {
--        const Result is_parameter_set = IsNfcParameterSet();
--        if (is_parameter_set.IsError()) {
--            return is_parameter_set;
--        }
--        const Result is_enabled = IsNfcEnabled();
--        if (is_enabled.IsError()) {
--            return is_enabled;
--        }
--        const Result is_nfc_initialized = IsNfcInitialized();
--        if (is_nfc_initialized.IsError()) {
--            return is_nfc_initialized;
--        }
--    }
--
--    for (auto& device : devices) {
--        if (device->GetHandle() == handle) {
--            nfc_device = device;
--            return ResultSuccess;
--        }
--    }
--
--    return ResultDeviceNotFound;
--}
--
--std::optional<std::shared_ptr<NfcDevice>> DeviceManager::GetNfcDevice(u64 handle) {
--    for (auto& device : devices) {
--        if (device->GetHandle() == handle) {
--            return device;
--        }
--    }
--    return std::nullopt;
--}
--
--const std::optional<std::shared_ptr<NfcDevice>> DeviceManager::GetNfcDevice(u64 handle) const {
--    for (auto& device : devices) {
--        if (device->GetHandle() == handle) {
--            return device;
--        }
--    }
--    return std::nullopt;
--}
--
--Result DeviceManager::GetDeviceHandle(u64 handle, std::shared_ptr<NfcDevice>& device) const {
--    const auto result = GetDeviceFromHandle(handle, device, true);
--    if (result.IsError()) {
--        return result;
--    }
--    return CheckDeviceState(device);
--}
--
--Result DeviceManager::VerifyDeviceResult(std::shared_ptr<NfcDevice> device,
--                                         Result operation_result) {
--    if (operation_result.IsSuccess()) {
--        return operation_result;
--    }
--
--    const Result is_parameter_set = IsNfcParameterSet();
--    if (is_parameter_set.IsError()) {
--        return is_parameter_set;
--    }
--    const Result is_enabled = IsNfcEnabled();
--    if (is_enabled.IsError()) {
--        return is_enabled;
--    }
--    const Result is_nfc_initialized = IsNfcInitialized();
--    if (is_nfc_initialized.IsError()) {
--        return is_nfc_initialized;
--    }
--    const Result device_state = CheckDeviceState(device);
--    if (device_state.IsError()) {
--        return device_state;
--    }
--
--    if (operation_result == ResultUnknown112 || operation_result == ResultUnknown114 ||
--        operation_result == ResultUnknown115) {
+ Result DeviceManager::ReadMifare(u64 device_handle,
+                                  std::span<const MifareReadBlockParameter> read_parameters,
+                                  std::span<MifareReadBlockData> read_data) {
+@@ -757,16 +700,7 @@ Result DeviceManager::VerifyDeviceResult(std::shared_ptr<NfcDevice> device,
+ 
+     if (operation_result == ResultUnknown112 || operation_result == ResultUnknown114 ||
+         operation_result == ResultUnknown115) {
 -        auto static_service =
 -            system.ServiceManager().GetService<Service::Glue::Time::StaticService>("time:u", true);
 -
@@ -84308,182 +81980,263 @@ index a40d72f4fb..0000000000
 -        R_ASSERT(steady_clock->GetCurrentTimePoint(&time_point));
 -
 -        time_since_last_error = time_point.time_point;
--    }
--
--    return operation_result;
--}
--
--Result DeviceManager::CheckDeviceState(std::shared_ptr<NfcDevice> device) const {
--    if (device == nullptr) {
--        return ResultInvalidArgument;
--    }
--
--    return ResultSuccess;
--}
--
--Result DeviceManager::IsNfcEnabled() const {
++        time_since_last_error = SteadySeconds();
+     }
+ 
+     return operation_result;
+@@ -781,12 +715,7 @@ Result DeviceManager::CheckDeviceState(std::shared_ptr<NfcDevice> device) const
+ }
+ 
+ Result DeviceManager::IsNfcEnabled() const {
 -    bool is_enabled{};
 -    R_TRY(m_set_sys->GetNfcEnableFlag(&is_enabled));
 -    if (!is_enabled) {
 -        return ResultNfcDisabled;
 -    }
 -    return ResultSuccess;
--}
--
--Result DeviceManager::IsNfcParameterSet() const {
--    // TODO: This calls checks against a bool on offset 0x450
--    const bool is_set = true;
--    if (!is_set) {
--        return ResultUnknown76;
--    }
--    return ResultSuccess;
--}
--
--Result DeviceManager::IsNfcInitialized() const {
--    if (!is_initialized) {
--        return ResultNfcNotInitialized;
--    }
--    return ResultSuccess;
--}
--
--} // namespace Service::NFC
++    return ResultSuccess; // kart-recomp: NFC is always on (no console setting)
+ }
+ 
+ Result DeviceManager::IsNfcParameterSet() const {
 diff --git a/src/core/hle/service/nfc/common/device_manager.h b/src/core/hle/service/nfc/common/device_manager.h
-deleted file mode 100644
-index 6c0e6b255e..0000000000
+index 6c0e6b255e..6da2494c1a 100644
 --- a/src/core/hle/service/nfc/common/device_manager.h
-+++ /dev/null
-@@ -1,108 +0,0 @@
--// SPDX-FileCopyrightText: Copyright 2023 yuzu Emulator Project
--// SPDX-License-Identifier: GPL-3.0-or-later
--
--#pragma once
--
--#include <array>
--#include <memory>
--#include <optional>
--#include <span>
--
++++ b/src/core/hle/service/nfc/common/device_manager.h
+@@ -8,11 +8,12 @@
+ #include <optional>
+ #include <span>
+ 
 -#include "core/hle/service/kernel_helpers.h"
--#include "core/hle/service/nfc/mifare_types.h"
--#include "core/hle/service/nfc/nfc_types.h"
--#include "core/hle/service/nfp/nfp_types.h"
++#include <functional>
++#include <mutex>
+ #include "core/hle/service/nfc/mifare_types.h"
+ #include "core/hle/service/nfc/nfc_types.h"
+ #include "core/hle/service/nfp/nfp_types.h"
 -#include "core/hle/service/service.h"
--#include "hid_core/hid_types.h"
--
--namespace Service::Set {
--class ISystemSettingsServer;
--}
--
--namespace Service::NFC {
--class NfcDevice;
--
--class DeviceManager {
--public:
++#include "core/hle/result.h"
+ #include "hid_core/hid_types.h"
+ 
+ namespace Service::Set {
+@@ -24,7 +25,14 @@ class NfcDevice;
+ 
+ class DeviceManager {
+ public:
 -    explicit DeviceManager(Core::System& system_, KernelHelpers::ServiceContext& service_context_);
--    ~DeviceManager();
--
--    // Nfc device manager
--    Result Initialize();
--    Result Finalize();
--    Result ListDevices(std::vector<u64>& nfp_devices, std::size_t max_allowed_devices,
--                       bool skip_fatal_errors) const;
--    DeviceState GetDeviceState(u64 device_handle) const;
--    Result GetNpadId(u64 device_handle, Core::HID::NpadIdType& npad_id);
++    /// kart-recomp: the events as callbacks (`tag`: device index 0..9, found / removed).
++    struct Events {
++        std::function<void(u32 device_index, bool found)> tag;
++        std::function<void()> availability;
++    };
++    DeviceManager(Core::System& system_, Events events);
++    /// kart-recomp: the handle of device `index` (as ListDevices gives it).
++    u64 HandleOf(u32 index) const;
+     ~DeviceManager();
+ 
+     // Nfc device manager
+@@ -34,12 +42,9 @@ public:
+                        bool skip_fatal_errors) const;
+     DeviceState GetDeviceState(u64 device_handle) const;
+     Result GetNpadId(u64 device_handle, Core::HID::NpadIdType& npad_id);
 -    Kernel::KReadableEvent& AttachAvailabilityChangeEvent() const;
--    Result StartDetection(u64 device_handle, NfcProtocol tag_protocol);
--    Result StopDetection(u64 device_handle);
--    Result GetTagInfo(u64 device_handle, NFP::TagInfo& tag_info);
+     Result StartDetection(u64 device_handle, NfcProtocol tag_protocol);
+     Result StopDetection(u64 device_handle);
+     Result GetTagInfo(u64 device_handle, NFP::TagInfo& tag_info);
 -    Result AttachActivateEvent(Kernel::KReadableEvent** event, u64 device_handle) const;
 -    Result AttachDeactivateEvent(Kernel::KReadableEvent** event, u64 device_handle) const;
--    Result ReadMifare(u64 device_handle,
--                      const std::span<const MifareReadBlockParameter> read_parameters,
--                      std::span<MifareReadBlockData> read_data);
--    Result WriteMifare(u64 device_handle,
--                       std::span<const MifareWriteBlockParameter> write_parameters);
--    Result SendCommandByPassThrough(u64 device_handle, const s64& timeout,
--                                    std::span<const u8> command_data, std::span<u8> out_data);
--
--    // Nfp device manager
--    Result Mount(u64 device_handle, NFP::ModelType model_type, NFP::MountTarget mount_target);
--    Result Unmount(u64 device_handle);
--    Result OpenApplicationArea(u64 device_handle, u32 access_id);
--    Result GetApplicationArea(u64 device_handle, std::span<u8> data);
--    Result SetApplicationArea(u64 device_handle, std::span<const u8> data);
--    Result Flush(u64 device_handle);
--    Result Restore(u64 device_handle);
--    Result CreateApplicationArea(u64 device_handle, u32 access_id, std::span<const u8> data);
--    Result GetRegisterInfo(u64 device_handle, NFP::RegisterInfo& register_info);
--    Result GetCommonInfo(u64 device_handle, NFP::CommonInfo& common_info);
--    Result GetModelInfo(u64 device_handle, NFP::ModelInfo& model_info);
--    u32 GetApplicationAreaSize() const;
--    Result RecreateApplicationArea(u64 device_handle, u32 access_id, std::span<const u8> data);
--    Result Format(u64 device_handle);
--    Result GetAdminInfo(u64 device_handle, NFP::AdminInfo& admin_info);
--    Result GetRegisterInfoPrivate(u64 device_handle, NFP::RegisterInfoPrivate& register_info);
--    Result SetRegisterInfoPrivate(u64 device_handle, const NFP::RegisterInfoPrivate& register_info);
--    Result DeleteRegisterInfo(u64 device_handle);
--    Result DeleteApplicationArea(u64 device_handle);
--    Result ExistsApplicationArea(u64 device_handle, bool& has_application_area);
--    Result GetAll(u64 device_handle, NFP::NfpData& nfp_data);
--    Result SetAll(u64 device_handle, const NFP::NfpData& nfp_data);
--    Result FlushDebug(u64 device_handle);
--    Result BreakTag(u64 device_handle, NFP::BreakType break_type);
--    Result ReadBackupData(u64 device_handle, std::span<u8> data);
--    Result WriteBackupData(u64 device_handle, std::span<const u8> data);
--    Result WriteNtf(u64 device_handle, NFP::WriteType, std::span<const u8> data);
--
--private:
--    Result IsNfcEnabled() const;
--    Result IsNfcParameterSet() const;
--    Result IsNfcInitialized() const;
--
--    Result CheckHandleOnList(u64 device_handle, std::span<const u64> device_list) const;
--
--    Result GetDeviceFromHandle(u64 handle, std::shared_ptr<NfcDevice>& device,
--                               bool check_state) const;
--
--    Result GetDeviceHandle(u64 handle, std::shared_ptr<NfcDevice>& device) const;
--    Result VerifyDeviceResult(std::shared_ptr<NfcDevice> device, Result operation_result);
--    Result CheckDeviceState(std::shared_ptr<NfcDevice> device) const;
--
--    std::optional<std::shared_ptr<NfcDevice>> GetNfcDevice(u64 handle);
--    const std::optional<std::shared_ptr<NfcDevice>> GetNfcDevice(u64 handle) const;
--
--    bool is_initialized = false;
--    s64 time_since_last_error = 0;
--    mutable std::mutex mutex;
--    std::array<std::shared_ptr<NfcDevice>, 10> devices{};
--
--    Core::System& system;
+     Result ReadMifare(u64 device_handle,
+                       const std::span<const MifareReadBlockParameter> read_parameters,
+                       std::span<MifareReadBlockData> read_data);
+@@ -100,9 +105,6 @@ private:
+     std::array<std::shared_ptr<NfcDevice>, 10> devices{};
+ 
+     Core::System& system;
 -    KernelHelpers::ServiceContext service_context;
 -    Kernel::KEvent* availability_change_event;
 -    std::shared_ptr<Service::Set::ISystemSettingsServer> m_set_sys;
--};
--
--} // namespace Service::NFC
-diff --git a/src/core/hle/service/nfc/mifare_result.h b/src/core/hle/service/nfc/mifare_result.h
-deleted file mode 100644
-index 16a9171e60..0000000000
---- a/src/core/hle/service/nfc/mifare_result.h
-+++ /dev/null
-@@ -1,17 +0,0 @@
--// SPDX-FileCopyrightText: Copyright 2023 yuzu Emulator Project
--// SPDX-License-Identifier: GPL-3.0-or-later
--
--#pragma once
--
--#include "core/hle/result.h"
--
--namespace Service::NFC::Mifare {
--
--constexpr Result ResultDeviceNotFound(ErrorModule::NFCMifare, 64);
--constexpr Result ResultInvalidArgument(ErrorModule::NFCMifare, 65);
--constexpr Result ResultWrongDeviceState(ErrorModule::NFCMifare, 73);
--constexpr Result ResultNfcDisabled(ErrorModule::NFCMifare, 80);
--constexpr Result ResultTagRemoved(ErrorModule::NFCMifare, 97);
--constexpr Result ResultNotAMifare(ErrorModule::NFCMifare, 288);
--
--} // namespace Service::NFC::Mifare
+ };
+ 
+ } // namespace Service::NFC
+diff --git a/src/core/hle/service/nfc/native_amiibo.cpp b/src/core/hle/service/nfc/native_amiibo.cpp
+new file mode 100644
+index 0000000000..28259064a8
+--- /dev/null
++++ b/src/core/hle/service/nfc/native_amiibo.cpp
+@@ -0,0 +1,151 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "core/hle/service/nfc/native_amiibo.h"
++
++#include <cstring>
++
++#include "common/kart_amiibo.h"
++#include "common/logging.h"
++#include "core/hle/service/nfc/common/device_manager.h"
++#include "core/hle/service/nfc/nfc_result.h"
++#include "core/hle/service/nfp/nfp_result.h"
++#include "kart_runtime/services/amiibo.h"
++
++namespace Service::NFC {
++namespace {
++
++/// The NFC module's results as the nfp service reports them (suyu's NfcInterface::TranslateResultToNfp).
++u32 ToNfp(Result result) {
++    if (result.IsSuccess()) return 0;
++    if (result.GetModule() != ErrorModule::NFC) return result.raw;
++    static const std::pair<Result, Result> table[] = {
++        {ResultDeviceNotFound, NFP::ResultDeviceNotFound},
++        {ResultInvalidArgument, NFP::ResultInvalidArgument},
++        {ResultWrongApplicationAreaSize, NFP::ResultWrongApplicationAreaSize},
++        {ResultWrongDeviceState, NFP::ResultWrongDeviceState},
++        {ResultUnknown74, NFP::ResultUnknown74},
++        {ResultNfcDisabled, NFP::ResultNfcDisabled},
++        {ResultNfcNotInitialized, NFP::ResultNfcDisabled},
++        {ResultWriteAmiiboFailed, NFP::ResultWriteAmiiboFailed},
++        {ResultTagRemoved, NFP::ResultTagRemoved},
++        {ResultRegistrationIsNotInitialized, NFP::ResultRegistrationIsNotInitialized},
++        {ResultApplicationAreaIsNotInitialized, NFP::ResultApplicationAreaIsNotInitialized},
++        {ResultCorruptedDataWithBackup, NFP::ResultCorruptedDataWithBackup},
++        {ResultCorruptedData, NFP::ResultCorruptedData},
++        {ResultWrongApplicationAreaId, NFP::ResultWrongApplicationAreaId},
++        {ResultApplicationAreaExist, NFP::ResultApplicationAreaExist},
++        {ResultInvalidTagType, NFP::ResultNotAnAmiibo},
++        {ResultUnableToAccessBackupFile, NFP::ResultUnableToAccessBackupFile},
++    };
++    for (const auto& [nfc, nfp] : table) {
++        if (result == nfc) return nfp.raw;
++    }
++    return result.raw;
++}
++
++template <typename T>
++void AsBytes(const T& v, std::vector<uint8_t>& out) {
++    out.resize(sizeof(T));
++    std::memcpy(out.data(), &v, sizeof(T));
++}
++
++class Backend final : public KartRuntime::AmiiboBackend {
++public:
++    explicit Backend(Core::System& system)
++        : manager{system, DeviceManager::Events{
++                              .tag = [this](u32 index, bool found) {
++                                  if (on_tag) on_tag(manager.HandleOf(index), found);
++                              },
++                              .availability = [this] {
++                                  if (on_availability) on_availability();
++                              },
++                          }} {}
++
++    uint32_t Initialize() override { return ToNfp(manager.Initialize()); }
++    void Finalize() override {
++        KartAmiibo::Scanning(false);
++        manager.Finalize();
++    }
++    uint32_t ListDevices(std::vector<uint64_t>& out, size_t max) override {
++        return ToNfp(manager.ListDevices(out, max, true));
++    }
++    uint32_t StartDetection(uint64_t device) override {
++        const u32 r = ToNfp(manager.StartDetection(device, NfcProtocol::All));
++        LOG_INFO(Service_NFP, "kart-recomp: the game scans for an amiibo (result {:#x})", r);
++        if (r == 0) KartAmiibo::Scanning(true); // after the manager's lock is released: a picked file lands on the reader now
++        return r;
++    }
++    uint32_t StopDetection(uint64_t device) override {
++        KartAmiibo::Scanning(false);
++        return ToNfp(manager.StopDetection(device));
++    }
++    uint32_t Mount(uint64_t device, uint32_t model_type, uint32_t mount_target) override {
++        const u32 r = ToNfp(manager.Mount(device, static_cast<NFP::ModelType>(model_type), static_cast<NFP::MountTarget>(mount_target)));
++        LOG_INFO(Service_NFP, "kart-recomp: amiibo mounted (result {:#x})", r);
++        return r;
++    }
++    uint32_t Unmount(uint64_t device) override { return ToNfp(manager.Unmount(device)); }
++    uint32_t OpenApplicationArea(uint64_t device, uint32_t access_id) override {
++        return ToNfp(manager.OpenApplicationArea(device, access_id));
++    }
++    uint32_t GetApplicationArea(uint64_t device, std::vector<uint8_t>& data) override {
++        return ToNfp(manager.GetApplicationArea(device, data));
++    }
++    uint32_t SetApplicationArea(uint64_t device, std::span<const uint8_t> data) override {
++        return ToNfp(manager.SetApplicationArea(device, data));
++    }
++    uint32_t Flush(uint64_t device) override { return ToNfp(manager.Flush(device)); }
++    uint32_t Restore(uint64_t device) override { return ToNfp(manager.Restore(device)); }
++    uint32_t CreateApplicationArea(uint64_t device, uint32_t access_id, std::span<const uint8_t> data) override {
++        return ToNfp(manager.CreateApplicationArea(device, access_id, data));
++    }
++    uint32_t RecreateApplicationArea(uint64_t device, uint32_t access_id, std::span<const uint8_t> data) override {
++        return ToNfp(manager.RecreateApplicationArea(device, access_id, data));
++    }
++    uint32_t GetTagInfo(uint64_t device, std::vector<uint8_t>& out) override {
++        NFP::TagInfo info{};
++        const u32 r = ToNfp(manager.GetTagInfo(device, info));
++        if (r == 0) AsBytes(info, out);
++        return r;
++    }
++    uint32_t GetRegisterInfo(uint64_t device, std::vector<uint8_t>& out) override {
++        NFP::RegisterInfo info{};
++        const u32 r = ToNfp(manager.GetRegisterInfo(device, info));
++        if (r == 0) AsBytes(info, out);
++        return r;
++    }
++    uint32_t GetCommonInfo(uint64_t device, std::vector<uint8_t>& out) override {
++        NFP::CommonInfo info{};
++        const u32 r = ToNfp(manager.GetCommonInfo(device, info));
++        if (r == 0) AsBytes(info, out);
++        return r;
++    }
++    uint32_t GetModelInfo(uint64_t device, std::vector<uint8_t>& out) override {
++        NFP::ModelInfo info{};
++        const u32 r = ToNfp(manager.GetModelInfo(device, info));
++        if (r == 0) {
++            AsBytes(info, out);
++            LOG_INFO(Service_NFP, "kart-recomp: amiibo character {:#x} variant {} series {}", static_cast<u32>(info.character_id),
++                     static_cast<u32>(info.character_variant), static_cast<u32>(info.series));
++        }
++        return r;
++    }
++    uint32_t GetDeviceState(uint64_t device) override { return static_cast<uint32_t>(manager.GetDeviceState(device)); }
++    uint32_t GetNpadId(uint64_t device, uint32_t& npad_id) override {
++        Core::HID::NpadIdType id{};
++        const u32 r = ToNfp(manager.GetNpadId(device, id));
++        npad_id = static_cast<uint32_t>(id);
++        return r;
++    }
++    uint32_t ApplicationAreaSize() const override { return manager.GetApplicationAreaSize(); }
++
++private:
++    DeviceManager manager;
++};
++
++} // namespace
++
++std::shared_ptr<KartRuntime::AmiiboBackend> MakeNativeAmiiboBackend(Core::System& system) {
++    return std::make_shared<Backend>(system);
++}
++
++} // namespace Service::NFC
+diff --git a/src/core/hle/service/nfc/native_amiibo.h b/src/core/hle/service/nfc/native_amiibo.h
+new file mode 100644
+index 0000000000..b90d25b5af
+--- /dev/null
++++ b/src/core/hle/service/nfc/native_amiibo.h
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart-recomp: the adapter behind the native amiibo service (kart_runtime/services/amiibo.h): suyu's NFC device code
++// (common/device*.cpp) reading the controllers' NFC - a right Joy-Con / Pro Controller - and the virtual reader the in-game menu
++// puts amiibo files on (common/kart_amiibo.h).
++#pragma once
++
++#include <memory>
++
++namespace Core {
++class System;
++}
++namespace KartRuntime {
++class AmiiboBackend;
++}
++
++namespace Service::NFC {
++std::shared_ptr<KartRuntime::AmiiboBackend> MakeNativeAmiiboBackend(Core::System& system);
++}
 diff --git a/src/core/hle/service/nfc/nfc.cpp b/src/core/hle/service/nfc/nfc.cpp
 deleted file mode 100644
 index b3b5004ea1..0000000000
@@ -85230,46 +82983,6 @@ index 5cc0d8ec04..0000000000
 -    std::shared_ptr<DeviceManager> device_manager = nullptr;
 -    std::shared_ptr<Service::Set::ISystemSettingsServer> m_set_sys;
 -};
--
--} // namespace Service::NFC
-diff --git a/src/core/hle/service/nfc/nfc_result.h b/src/core/hle/service/nfc/nfc_result.h
-deleted file mode 100644
-index 464b5fd69a..0000000000
---- a/src/core/hle/service/nfc/nfc_result.h
-+++ /dev/null
-@@ -1,34 +0,0 @@
--// SPDX-FileCopyrightText: Copyright 2023 yuzu Emulator Project
--// SPDX-License-Identifier: GPL-3.0-or-later
--
--#pragma once
--
--#include "core/hle/result.h"
--
--namespace Service::NFC {
--
--constexpr Result ResultDeviceNotFound(ErrorModule::NFC, 64);
--constexpr Result ResultInvalidArgument(ErrorModule::NFC, 65);
--constexpr Result ResultWrongApplicationAreaSize(ErrorModule::NFC, 68);
--constexpr Result ResultWrongDeviceState(ErrorModule::NFC, 73);
--constexpr Result ResultUnknown74(ErrorModule::NFC, 74);
--constexpr Result ResultUnknown76(ErrorModule::NFC, 76);
--constexpr Result ResultNfcNotInitialized(ErrorModule::NFC, 77);
--constexpr Result ResultNfcDisabled(ErrorModule::NFC, 80);
--constexpr Result ResultWriteAmiiboFailed(ErrorModule::NFC, 88);
--constexpr Result ResultTagRemoved(ErrorModule::NFC, 97);
--constexpr Result ResultUnknown112(ErrorModule::NFC, 112);
--constexpr Result ResultUnableToAccessBackupFile(ErrorModule::NFC, 113);
--constexpr Result ResultUnknown114(ErrorModule::NFC, 114);
--constexpr Result ResultUnknown115(ErrorModule::NFC, 115);
--constexpr Result ResultRegistrationIsNotInitialized(ErrorModule::NFC, 120);
--constexpr Result ResultApplicationAreaIsNotInitialized(ErrorModule::NFC, 128);
--constexpr Result ResultCorruptedDataWithBackup(ErrorModule::NFC, 136);
--constexpr Result ResultCorruptedData(ErrorModule::NFC, 144);
--constexpr Result ResultWrongApplicationAreaId(ErrorModule::NFC, 152);
--constexpr Result ResultApplicationAreaExist(ErrorModule::NFC, 168);
--constexpr Result ResultInvalidTagType(ErrorModule::NFC, 178);
--constexpr Result ResultBackupPathAlreadyExist(ErrorModule::NFC, 216);
--constexpr Result ResultMifareError288(ErrorModule::NFC, 288);
 -
 -} // namespace Service::NFC
 diff --git a/src/core/hle/service/nfp/nfp.cpp b/src/core/hle/service/nfp/nfp.cpp
@@ -116119,7 +113832,7 @@ index 699980238b..2247079fcc 100644
  }
  
 diff --git a/src/hid_core/frontend/emulated_controller.cpp b/src/hid_core/frontend/emulated_controller.cpp
-index 1b328796c9..a5bf25a9bd 100644
+index 1b328796c9..555e398a22 100644
 --- a/src/hid_core/frontend/emulated_controller.cpp
 +++ b/src/hid_core/frontend/emulated_controller.cpp
 @@ -9,6 +9,7 @@
@@ -116163,6 +113876,46 @@ index 1b328796c9..a5bf25a9bd 100644
  
      if (!is_connected) {
          if (npad_type == NpadStyleIndex::Handheld) {
+@@ -1498,11 +1511,14 @@ bool EmulatedController::ReadAmiiboData(std::vector<u8>& data) {
+     auto& nfc_output_device = output_devices[static_cast<std::size_t>(DeviceIndex::Right)];
+     auto& nfc_virtual_output_device = output_devices[3];
+ 
+-    if (nfc_output_device->ReadAmiiboData(data) == Common::Input::NfcState::Success) {
++    // kart-recomp: the virtual reader first: it has a tag only while an amiibo file chosen in the in-game menu is on it, and that
++    // choice wins over a tag lying on the real reader. Writes go back to the reader the tag came from (WriteNfc).
++    if (nfc_virtual_output_device->ReadAmiiboData(data) == Common::Input::NfcState::Success) {
++        nfc_read_from_virtual = true;
+         return true;
+     }
+-
+-    return nfc_virtual_output_device->ReadAmiiboData(data) == Common::Input::NfcState::Success;
++    nfc_read_from_virtual = false;
++    return nfc_output_device->ReadAmiiboData(data) == Common::Input::NfcState::Success;
+ }
+ 
+ bool EmulatedController::ReadMifareData(const Common::Input::MifareRequest& request,
+@@ -1545,7 +1561,8 @@ bool EmulatedController::WriteNfc(const std::vector<u8>& data) {
+     auto& nfc_output_device = output_devices[static_cast<std::size_t>(DeviceIndex::Right)];
+     auto& nfc_virtual_output_device = output_devices[3];
+ 
+-    if (nfc_output_device->SupportsNfc() != Common::Input::NfcState::NotSupported) {
++    // kart-recomp: never write a file's tag onto a real amiibo: the reader the last tag was read from gets the write.
++    if (!nfc_read_from_virtual && nfc_output_device->SupportsNfc() != Common::Input::NfcState::NotSupported) {
+         return nfc_output_device->WriteNfcData(data) == Common::Input::NfcState::Success;
+     }
+ 
+diff --git a/src/hid_core/frontend/emulated_controller.h b/src/hid_core/frontend/emulated_controller.h
+index 4fc5768338..09e0eb0144 100644
+--- a/src/hid_core/frontend/emulated_controller.h
++++ b/src/hid_core/frontend/emulated_controller.h
+@@ -582,6 +582,7 @@ private:
+     f32 motion_sensitivity{Core::HID::MotionInput::IsAtRestStandard};
+     u32 turbo_button_state{0};
+     std::size_t nfc_handles{0};
++    bool nfc_read_from_virtual{false}; ///< kart-recomp: the last amiibo came from a file (writes go back there)
+     std::array<VibrationValue, 2> last_vibration_value{DEFAULT_VIBRATION_VALUE,
+                                                        DEFAULT_VIBRATION_VALUE};
+     std::array<std::chrono::steady_clock::time_point, 2> last_vibration_timepoint{};
 diff --git a/src/hid_core/frontend/input_interpreter.cpp b/src/hid_core/frontend/input_interpreter.cpp
 index b6c8d8c5df..a9d0cc0022 100644
 --- a/src/hid_core/frontend/input_interpreter.cpp
@@ -120982,6 +118735,185 @@ index 0000000000..d0f240f716
 +}
 +
 +} // namespace KartRuntime::Services
+diff --git a/src/kart_runtime/services/amiibo.h b/src/kart_runtime/services/amiibo.h
+new file mode 100644
+index 0000000000..56d92a29dd
+--- /dev/null
++++ b/src/kart_runtime/services/amiibo.h
+@@ -0,0 +1,173 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart-recomp: the amiibo service "nfp:user" (IUser), native. The game's amiibo screen opens it, lists the readers, starts detection on
++// one and waits for its activate event, then mounts the tag and reads its model/common/register info. The tags come from the backend
++// (the adapter: the controllers' NFC readers - a right Joy-Con or Pro Controller - and an amiibo file chosen in the in-game menu).
++// Commands and their layouts as the console's (and suyu's) IUser; results are the backend's, already in the nfp module.
++#pragma once
++
++#include <cstdint>
++#include <functional>
++#include <map>
++#include <memory>
++#include <mutex>
++#include <span>
++#include <vector>
++
++#include "../native_kernel.h"
++
++namespace KartRuntime {
++
++/// The readers behind the service. Results: 0 = success, else the console's nfp result.
++class AmiiboBackend {
++public:
++    virtual ~AmiiboBackend() = default;
++    virtual uint32_t Initialize() = 0;
++    virtual void Finalize() = 0;
++    virtual uint32_t ListDevices(std::vector<uint64_t>& out, size_t max) = 0;
++    virtual uint32_t StartDetection(uint64_t device) = 0;
++    virtual uint32_t StopDetection(uint64_t device) = 0;
++    virtual uint32_t Mount(uint64_t device, uint32_t model_type, uint32_t mount_target) = 0;
++    virtual uint32_t Unmount(uint64_t device) = 0;
++    virtual uint32_t OpenApplicationArea(uint64_t device, uint32_t access_id) = 0;
++    virtual uint32_t GetApplicationArea(uint64_t device, std::vector<uint8_t>& data) = 0; ///< data sized to the game's buffer
++    virtual uint32_t SetApplicationArea(uint64_t device, std::span<const uint8_t> data) = 0;
++    virtual uint32_t Flush(uint64_t device) = 0;
++    virtual uint32_t Restore(uint64_t device) = 0;
++    virtual uint32_t CreateApplicationArea(uint64_t device, uint32_t access_id, std::span<const uint8_t> data) = 0;
++    virtual uint32_t RecreateApplicationArea(uint64_t device, uint32_t access_id, std::span<const uint8_t> data) = 0;
++    /// The info records, as the console's structures (TagInfo 0x58, RegisterInfo 0x100, CommonInfo 0x40, ModelInfo 0x40 bytes).
++    virtual uint32_t GetTagInfo(uint64_t device, std::vector<uint8_t>& out) = 0;
++    virtual uint32_t GetRegisterInfo(uint64_t device, std::vector<uint8_t>& out) = 0;
++    virtual uint32_t GetCommonInfo(uint64_t device, std::vector<uint8_t>& out) = 0;
++    virtual uint32_t GetModelInfo(uint64_t device, std::vector<uint8_t>& out) = 0;
++    virtual uint32_t GetDeviceState(uint64_t device) = 0;
++    virtual uint32_t GetNpadId(uint64_t device, uint32_t& npad_id) = 0;
++    virtual uint32_t ApplicationAreaSize() const { return 0xd8; }
++
++    /// Set by the service: the backend calls them when a tag arrives on / leaves a reader, and when readers come or go.
++    std::function<void(uint64_t device, bool found)> on_tag;
++    std::function<void()> on_availability;
++};
++
++inline std::shared_ptr<Service> MakeAmiiboService(NativeKernel& kernel, const char* name, std::shared_ptr<AmiiboBackend> backend) {
++    auto s = std::make_shared<Service>(name);
++    s->On(0, [&kernel, backend](Context& c) { // CreateUserInterface -> IUser
++        struct State {
++            std::mutex lock;
++            uint32_t state = 0; ///< NonInitialized / Initialized
++            std::shared_ptr<Event> availability;
++            std::map<uint64_t, std::pair<std::shared_ptr<Event>, std::shared_ptr<Event>>> events; ///< device -> activate, deactivate
++        };
++        auto st = std::make_shared<State>();
++        st->availability = std::make_shared<Event>(kernel, "nfp availability");
++        const auto events_of = [&kernel, st](uint64_t device) {
++            std::scoped_lock lk{st->lock};
++            auto& e = st->events[device];
++            if (!e.first) {
++                e.first = std::make_shared<Event>(kernel, "nfp activate");
++                e.second = std::make_shared<Event>(kernel, "nfp deactivate");
++            }
++            return e;
++        };
++        backend->on_tag = [events_of](uint64_t device, bool found) {
++            const auto e = events_of(device);
++            (found ? e.second : e.first)->Clear();
++            (found ? e.first : e.second)->Signal();
++        };
++        backend->on_availability = [st] { st->availability->Signal(); };
++        auto u = std::make_shared<Service>("nfp IUser");
++        const auto simple = [u](uint32_t cmd, uint32_t (AmiiboBackend::*fn)(uint64_t), std::shared_ptr<AmiiboBackend> b) {
++            u->On(cmd, [b, fn](Context& c2) { c2.SetResult(((*b).*fn)(c2.Pop<uint64_t>())); });
++        };
++        const auto info = [u](uint32_t cmd, uint32_t (AmiiboBackend::*fn)(uint64_t, std::vector<uint8_t>&), std::shared_ptr<AmiiboBackend> b) {
++            u->On(cmd, [b, fn](Context& c2) {
++                std::vector<uint8_t> out;
++                const uint32_t r = ((*b).*fn)(c2.Pop<uint64_t>(), out);
++                if (r == 0) c2.WriteBuffer(out.data(), out.size());
++                c2.SetResult(r);
++            });
++        };
++        u->On(0, [st, backend](Context& c2) { // Initialize(aruid, pid, versions)
++            const uint32_t r = backend->Initialize();
++            if (r == 0) st->state = 1;
++            else backend->Finalize();
++            c2.SetResult(r);
++        });
++        u->On(1, [st, backend](Context&) { // Finalize
++            if (st->state != 0) backend->Finalize();
++            st->state = 0;
++        });
++        u->On(2, [backend](Context& c2) { // ListDevices -> handles (buffer), count
++            std::vector<uint64_t> devices;
++            const size_t max = c2.WriteBufferSize() / sizeof(uint64_t);
++            const uint32_t r = backend->ListDevices(devices, max);
++            if (r != 0) {
++                c2.SetResult(r);
++                return;
++            }
++            c2.WriteBuffer(devices.data(), devices.size() * sizeof(uint64_t));
++            c2.Push<int32_t>(static_cast<int32_t>(devices.size()));
++        });
++        simple(3, &AmiiboBackend::StartDetection, backend);
++        simple(4, &AmiiboBackend::StopDetection, backend);
++        u->On(5, [backend](Context& c2) { // Mount(device, model type, mount target)
++            const uint64_t device = c2.Pop<uint64_t>();
++            const uint32_t model = c2.Pop<uint32_t>(), target = c2.Pop<uint32_t>();
++            c2.SetResult(backend->Mount(device, model, target));
++        });
++        simple(6, &AmiiboBackend::Unmount, backend);
++        u->On(7, [backend](Context& c2) { // OpenApplicationArea(device, access id)
++            const uint64_t device = c2.Pop<uint64_t>();
++            c2.SetResult(backend->OpenApplicationArea(device, c2.Pop<uint32_t>()));
++        });
++        u->On(8, [backend](Context& c2) { // GetApplicationArea(device) -> data (buffer), size
++            std::vector<uint8_t> data(c2.WriteBufferSize());
++            const uint32_t r = backend->GetApplicationArea(c2.Pop<uint64_t>(), data);
++            if (r != 0) {
++                c2.SetResult(r);
++                return;
++            }
++            c2.WriteBuffer(data.data(), data.size());
++            c2.Push<uint32_t>(static_cast<uint32_t>(data.size()));
++        });
++        u->On(9, [backend](Context& c2) { // SetApplicationArea(device, data)
++            const std::vector<uint8_t> data = c2.ReadBuffer();
++            c2.SetResult(backend->SetApplicationArea(c2.Pop<uint64_t>(), data));
++        });
++        simple(10, &AmiiboBackend::Flush, backend);
++        simple(11, &AmiiboBackend::Restore, backend);
++        u->On(12, [backend](Context& c2) { // CreateApplicationArea(device, access id, data)
++            const uint64_t device = c2.Pop<uint64_t>();
++            const uint32_t access = c2.Pop<uint32_t>();
++            c2.SetResult(backend->CreateApplicationArea(device, access, c2.ReadBuffer()));
++        });
++        info(13, &AmiiboBackend::GetTagInfo, backend);
++        info(14, &AmiiboBackend::GetRegisterInfo, backend);
++        info(15, &AmiiboBackend::GetCommonInfo, backend);
++        info(16, &AmiiboBackend::GetModelInfo, backend);
++        u->On(17, [events_of](Context& c2) { c2.PushCopyObject(events_of(c2.Pop<uint64_t>()).first); });  // AttachActivateEvent
++        u->On(18, [events_of](Context& c2) { c2.PushCopyObject(events_of(c2.Pop<uint64_t>()).second); }); // AttachDeactivateEvent
++        u->On(19, [st](Context& c2) { c2.Push<uint32_t>(st->state); }); // GetState
++        u->On(20, [backend](Context& c2) { c2.Push<uint32_t>(backend->GetDeviceState(c2.Pop<uint64_t>())); }); // GetDeviceState
++        u->On(21, [backend](Context& c2) { // GetNpadId
++            uint32_t npad = 0;
++            const uint32_t r = backend->GetNpadId(c2.Pop<uint64_t>(), npad);
++            if (r != 0) {
++                c2.SetResult(r);
++                return;
++            }
++            c2.Push<uint32_t>(npad);
++        });
++        u->On(22, [backend](Context& c2) { c2.Push<uint32_t>(backend->ApplicationAreaSize()); }); // GetApplicationAreaSize
++        u->On(23, [st](Context& c2) { c2.PushCopyObject(st->availability); }); // AttachAvailabilityChangeEvent
++        u->On(24, [backend](Context& c2) { // RecreateApplicationArea(device, access id, data)
++            const uint64_t device = c2.Pop<uint64_t>();
++            const uint32_t access = c2.Pop<uint32_t>();
++            c2.SetResult(backend->RecreateApplicationArea(device, access, c2.ReadBuffer()));
++        });
++        c.PushInterface(u);
++    });
++    return s;
++}
++
++} // namespace KartRuntime
 diff --git a/src/kart_runtime/services/applet.h b/src/kart_runtime/services/applet.h
 new file mode 100644
 index 0000000000..a1bec0ae4a
@@ -122111,10 +120043,10 @@ index 0000000000..42e6288b0d
 +} // namespace KartRuntime::Services
 diff --git a/src/kart_runtime/services/system.h b/src/kart_runtime/services/system.h
 new file mode 100644
-index 0000000000..1400a67d6c
+index 0000000000..e6e93ff183
 --- /dev/null
 +++ b/src/kart_runtime/services/system.h
-@@ -0,0 +1,444 @@
+@@ -0,0 +1,416 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp runtime: the small system services a game opens at boot (docs/NATIVE_ENGINE.md, "native services"): settings
 +// ("set"), performance mode ("apm"), parental controls ("pctl*"), play reports ("prepo:*"), friends ("friend:*"), the system
@@ -122330,35 +120262,7 @@ index 0000000000..1400a67d6c
 +/// result: the game shows its "can't connect" message and goes back to the main menu. (Without the service the game asked the
 +/// service manager for it, got "not registered" and froze on its communication-error screen.) Playing together over the internet
 +/// is the game's Wireless Play over a multiplayer room, which does not go through this service.
-+/// "nfp:user" (amiibo) on a console with no NFC reader: the game opens it for its amiibo screen and stops when nothing answers. Starting
-+/// works, no device is ever listed (2115-0064), so the game says it needs a controller that can read amiibo.
-+inline std::shared_ptr<Service> MakeAmiibo(NativeKernel& kernel, const char* name) {
-+    constexpr uint32_t DeviceNotFound = 115 | (64u << 9); // 2115-0064
-+    auto s = std::make_shared<Service>(name);
-+    s->On(0, [&kernel, DeviceNotFound](Context& c) { // CreateUserInterface -> IUser
-+        struct State {
-+            uint32_t state = 0; // NonInitialized / Initialized
-+            std::shared_ptr<Event> availability;
-+        };
-+        auto st = std::make_shared<State>();
-+        st->availability = std::make_shared<Event>(kernel, "nfp availability");
-+        auto u = std::make_shared<Service>("nfp IUser");
-+        u->On(0, [st](Context&) { st->state = 1; }); // Initialize
-+        u->On(1, [st](Context&) { st->state = 0; }); // Finalize
-+        u->On(2, [DeviceNotFound](Context& c2) {     // ListDevices -> handles, count
-+            c2.Push<int32_t>(0);
-+            c2.SetResult(DeviceNotFound);
-+        });
-+        for (const uint32_t cmd : {3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 22, 24}) // all need a device
-+            u->On(cmd, [DeviceNotFound](Context& c2) { c2.SetResult(DeviceNotFound); });
-+        u->On(19, [st](Context& c2) { c2.Push<uint32_t>(st->state); }); // GetState
-+        u->On(20, [](Context& c2) { c2.Push<uint32_t>(6); });           // GetDeviceState: Finalized
-+        u->On(23, [st](Context& c2) { c2.PushCopyObject(st->availability); }); // AttachAvailabilityChangeEvent
-+        c.PushInterface(u);
-+    });
-+    return s;
-+}
-+
++/// ("nfp:user", amiibo, is in services/amiibo.h.)
 +/// An online network: the network is "there" (off by default: no internet), so the game's Online Play reaches
 +/// its servers. `ip` / `mask` / `gateway`: the PC's own network.
 +struct NetworkOnline {

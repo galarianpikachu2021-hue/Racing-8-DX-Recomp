@@ -2007,10 +2007,10 @@ index 0000000000..7529a565d0
 +
 +} // namespace SuyuCmd
 diff --git a/src/suyu_cmd/emu_window/emu_window_sdl2.cpp b/src/suyu_cmd/emu_window/emu_window_sdl2.cpp
-index bca83ab630..567c2a0b6f 100644
+index bca83ab630..60b76c32fc 100644
 --- a/src/suyu_cmd/emu_window/emu_window_sdl2.cpp
 +++ b/src/suyu_cmd/emu_window/emu_window_sdl2.cpp
-@@ -1,7 +1,17 @@
+@@ -1,13 +1,26 @@
  // SPDX-FileCopyrightText: 2016 Citra Emulator Project
  // SPDX-License-Identifier: GPL-2.0-or-later
  
@@ -2028,7 +2028,16 @@ index bca83ab630..567c2a0b6f 100644
  #include <cstdlib>
  #include <cwchar>
  #include <set>
-@@ -27,10 +37,14 @@ static constexpr Uint8 SDL_RELEASED = 0;
+ #include <string>
+ #include <vector>
+ #include <SDL3/SDL.h>
++#include "suyu_cmd/kart_nfc.h"
++#include "common/kart_amiibo.h"
++#include "input_common/drivers/virtual_amiibo.h"
+ // SDL3 removed these constants; define compat shims
+ static constexpr Uint8 SDL_PRESSED = 1;
+ static constexpr Uint8 SDL_RELEASED = 0;
+@@ -27,10 +40,14 @@ static constexpr Uint8 SDL_RELEASED = 0;
  #include "common/param_package.h"
  #include "common/settings_input.h"
  #include "suyu_cmd/controller_assign.h"
@@ -2043,7 +2052,7 @@ index bca83ab630..567c2a0b6f 100644
  #include "video_core/gpu.h"
  #include "video_core/shader_notify.h"
  
-@@ -84,6 +98,24 @@ void MapDefault(InputCommon::InputSubsystem& input, const Common::ParamPackage&
+@@ -84,6 +101,24 @@ void MapDefault(InputCommon::InputSubsystem& input, const Common::ParamPackage&
      for (const auto& [motion, param] : input.GetMotionMappingForDevice(pad)) {
          player.motions[motion] = param.Serialize();
      }
@@ -2068,15 +2077,42 @@ index bca83ab630..567c2a0b6f 100644
  }
  } // namespace
  
-@@ -804,6 +836,7 @@ void ShowDevMenu(Core::System& system, InputCommon::InputSubsystem* input) {
+@@ -804,7 +839,34 @@ void ShowDevMenu(Core::System& system, InputCommon::InputSubsystem* input) {
  
  EmuWindow_SDL2::EmuWindow_SDL2(InputCommon::InputSubsystem* input_subsystem_, Core::System& system_)
      : input_subsystem{input_subsystem_}, system{system_} {
 +    KartShortcuts::Load(SuyuCmd::Profiles::ShortcutsPath());
++    SuyuCmd::UseNfcDrivers();
      input_subsystem->Initialize();
++    // Amiibo files (the in-game menu's "amiibo" row): put on the virtual reader; a tag already there is taken off first, so
++    // picking another file switches amiibo.
++    KartAmiibo::Get().loader = [input = input_subsystem](const std::string& path) -> std::string {
++        auto* reader = input->GetVirtualAmiibo();
++        if (!reader) return "no virtual reader";
++        reader->CloseAmiibo();
++        switch (reader->LoadAmiibo(path)) {
++        case InputCommon::VirtualAmiibo::Info::Success:
++            LOG_INFO(Frontend, "kart-recomp: amiibo file {} scanned", path);
++            return {};
++        case InputCommon::VirtualAmiibo::Info::UnableToLoad: return "could not be opened";
++        case InputCommon::VirtualAmiibo::Info::NotAnAmiibo: return "not an amiibo file (540 / 532 / 572 bytes)";
++        case InputCommon::VirtualAmiibo::Info::WrongDeviceState: return "the game is not scanning";
++        default: return "could not be loaded";
++        }
++    };
++    KartAmiibo::Get().lift = [input = input_subsystem] {
++        auto* reader = input->GetVirtualAmiibo();
++        if (!reader || reader->GetCurrentState() != InputCommon::VirtualAmiibo::State::TagNearby) return false;
++        reader->CloseAmiibo();
++        LOG_INFO(Frontend, "kart-recomp: amiibo file lifted off the reader");
++        return true;
++    };
++    // Tests: files picked one after another, the first at once, the next every KARTRECOMP_AMIIBO_EVERY seconds (default 8).
++    if (const char* files = std::getenv("KARTRECOMP_AMIIBO_FILE"); files && *files) KartAmiibo::Queue(files);
      if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD)) {
          LOG_CRITICAL(Frontend, "Failed to initialize SDL3: {}, Exiting...", SDL_GetError());
-@@ -833,6 +866,10 @@ InputCommon::MouseButton EmuWindow_SDL2::SDLButtonToMouseButton(u32 button) cons
+         exit(1);
+@@ -833,6 +895,10 @@ InputCommon::MouseButton EmuWindow_SDL2::SDLButtonToMouseButton(u32 button) cons
          return InputCommon::MouseButton::Backward;
      case SDL_BUTTON_X2:
          return InputCommon::MouseButton::Forward;
@@ -2087,7 +2123,7 @@ index bca83ab630..567c2a0b6f 100644
      default:
          return InputCommon::MouseButton::Undefined;
      }
-@@ -849,6 +886,14 @@ std::pair<float, float> EmuWindow_SDL2::MouseToTouchPos(s32 touch_x, s32 touch_y
+@@ -849,6 +915,14 @@ std::pair<float, float> EmuWindow_SDL2::MouseToTouchPos(s32 touch_x, s32 touch_y
  
  void EmuWindow_SDL2::OnMouseButton(u32 button, u8 state, s32 x, s32 y) {
      const auto mouse_button = SDLButtonToMouseButton(button);
@@ -2102,7 +2138,7 @@ index bca83ab630..567c2a0b6f 100644
      if (state == SDL_PRESSED) {
          const auto [touch_x, touch_y] = MouseToTouchPos(x, y);
          input_subsystem->GetMouse()->PressButton(x, y, mouse_button);
-@@ -885,6 +930,58 @@ void EmuWindow_SDL2::OnKeyEvent(int key, u8 state) {
+@@ -885,6 +959,58 @@ void EmuWindow_SDL2::OnKeyEvent(int key, u8 state) {
          return;
      }
  #endif
@@ -2161,7 +2197,7 @@ index bca83ab630..567c2a0b6f 100644
      if (state == SDL_PRESSED) {
          input_subsystem->GetKeyboard()->PressKey(static_cast<std::size_t>(key));
      } else if (state == SDL_RELEASED) {
-@@ -900,7 +997,101 @@ void EmuWindow_SDL2::EnableTasPlayback() {
+@@ -900,7 +1026,101 @@ void EmuWindow_SDL2::EnableTasPlayback() {
      tas_playback = true;
  }
  
@@ -2263,7 +2299,7 @@ index bca83ab630..567c2a0b6f 100644
      if (!tas_playback) {
          return;
      }
-@@ -1016,6 +1207,7 @@ void EmuWindow_SDL2::WaitEvent() {
+@@ -1016,6 +1236,7 @@ void EmuWindow_SDL2::WaitEvent() {
              LOG_ERROR(Frontend, "SDL_WaitEventTimeout failed: {}", error);
              SDL_ClearError();
          }
@@ -2271,7 +2307,7 @@ index bca83ab630..567c2a0b6f 100644
          const u64 idle_time = SDL_GetTicks();
          if (idle_time > last_time + kStatusRefreshMs) {
              last_time = idle_time;
-@@ -1090,6 +1282,7 @@ void EmuWindow_SDL2::WaitEvent() {
+@@ -1090,6 +1311,7 @@ void EmuWindow_SDL2::WaitEvent() {
          break;
      }
  
@@ -2279,12 +2315,13 @@ index bca83ab630..567c2a0b6f 100644
      const u64 current_time = SDL_GetTicks();
      if (current_time > last_time + kStatusRefreshMs) {
          last_time = current_time;
-@@ -1215,6 +1408,12 @@ void EmuWindow_SDL2::RefreshWindowStatus() {
+@@ -1215,6 +1437,13 @@ void EmuWindow_SDL2::RefreshWindowStatus() {
      if (gamepad_check_pending) {
          AutoAssignControllers();
      }
 +    ServicePadRequests();
 +    ServiceQuitRequests();
++    ServiceAmiiboRequests();
 +    if (std::getenv("KARTRECOMP_MEMSCAN")) MemScan::Service(system);
 +    // Faults on the game's direct memory (zero pages, dropped writes, opened pages): silent otherwise, and each one means the
 +    // game touched memory that was not mapped for it.
@@ -2292,7 +2329,7 @@ index bca83ab630..567c2a0b6f 100644
      if (controls_save_pending && SDL_GetTicks() >= last_controls_save + kControlsSaveMs) {
          controls_save_pending = false;
          last_controls_save = SDL_GetTicks();
-@@ -1227,7 +1426,7 @@ void EmuWindow_SDL2::RefreshWindowStatus() {
+@@ -1227,7 +1456,7 @@ void EmuWindow_SDL2::RefreshWindowStatus() {
  
      SuyuCmd::NativeStatusSnapshot display{};
      SuyuCmd::TryGetNativeStatusSnapshot(display);
@@ -2301,7 +2338,7 @@ index bca83ab630..567c2a0b6f 100644
          display.shaders_building = system.GPU().ShaderNotify().ShadersBuilding();
      }
      const std::string title = SuyuCmd::FormatNativeTitle(display);
-@@ -1243,7 +1442,7 @@ void EmuWindow_SDL2::AutoAssignControllers() {
+@@ -1243,7 +1472,7 @@ void EmuWindow_SDL2::AutoAssignControllers() {
      gamepad_check_pending = false;
      // A TAS replay drives the players itself; their mappings stay as configured.
      if (!g_export_package || !SdlConfig::auto_assign_controllers ||
@@ -2310,7 +2347,7 @@ index bca83ab630..567c2a0b6f 100644
          return;
      }
      const auto devices = input_subsystem->GetInputDevices();
-@@ -1268,23 +1467,32 @@ void EmuWindow_SDL2::AutoAssignControllers() {
+@@ -1268,23 +1497,32 @@ void EmuWindow_SDL2::AutoAssignControllers() {
          MapDefault(*input_subsystem, pad, player);
          LOG_INFO(Frontend, "Assigned {}", pad.Get("display", std::string{"a controller"}));
      };
@@ -2356,10 +2393,42 @@ index bca83ab630..567c2a0b6f 100644
          return;
      }
      SdlConfig::auto_assigned_pads = SuyuCmd::SerializePadBindings(bindings);
-@@ -1298,6 +1506,398 @@ void EmuWindow_SDL2::AutoAssignControllers() {
+@@ -1298,6 +1536,430 @@ void EmuWindow_SDL2::AutoAssignControllers() {
      controls_save_pending = true;
  }
  
++// The in-game menu's "amiibo" row: the system's file picker (on the window thread, as SDL wants); the picked file is tapped on the
++// virtual reader when the game scans (common/kart_amiibo.h).
++void EmuWindow_SDL2::ServiceAmiiboRequests() {
++    if (static const bool test = std::getenv("KARTRECOMP_AMIIBO_FILE") != nullptr; test) {
++        static u64 next = 0;
++        const u64 now = SDL_GetTicks();
++        if (now >= next) {
++            const char* every = std::getenv("KARTRECOMP_AMIIBO_EVERY");
++            next = now + 1000 * static_cast<u64>(every ? std::atoi(every) : 8);
++            if (const std::string file = KartAmiibo::NextTest(); !file.empty()) KartAmiibo::Pick(file);
++        }
++    }
++    KartAmiibo::Tick();
++    if (!KartOverlay::AmiiboPickRequest().exchange(false)) return;
++    static const SDL_DialogFileFilter filters[] = {{"amiibo files", "bin;nfc;amiibo"}, {"All files", "*"}};
++    std::string start = Common::FS::PathToUTF8String(Common::FS::GetSuyuPath(Common::FS::SuyuPath::AmiiboDir));
++    {
++        KartAmiibo::State& st = KartAmiibo::Get();
++        std::scoped_lock lk{st.lock};
++        if (!st.last.empty()) start = st.last.substr(0, st.last.find_last_of("/\\") + 1);
++    }
++    SDL_ShowOpenFileDialog(
++        [](void*, const char* const* files, int) {
++            if (!files) {
++                LOG_WARNING(Frontend, "kart-recomp: amiibo file picker failed: {}", SDL_GetError());
++                return;
++            }
++            if (files[0]) KartAmiibo::Pick(files[0]);
++        },
++        nullptr, render_window, filters, 2, start.c_str(), false);
++}
++
 +// The overlay's "Player N controller" rows (kart-recomp): publishes who plays on what, and applies
 +// a request to give a player a controller, the keyboard or nothing. A controller already in use
 +// by another player swaps places with the requesting player's old device, so no pad plays twice.
@@ -2755,7 +2824,7 @@ index bca83ab630..567c2a0b6f 100644
  // Credits to Samantas5855 and others for this function.
  void EmuWindow_SDL2::SetWindowIcon() {
  #ifdef _WIN32
-@@ -1351,6 +1951,13 @@ void EmuWindow_SDL2::SetWindowIcon() {
+@@ -1351,6 +2013,13 @@ void EmuWindow_SDL2::SetWindowIcon() {
                                 "falling back to suyu icon.");
      }
  #endif
@@ -2770,7 +2839,7 @@ index bca83ab630..567c2a0b6f 100644
      if (suyu_icon_stream == nullptr) {
          LOG_WARNING(Frontend, "Failed to create suyu icon stream.");
 diff --git a/src/suyu_cmd/emu_window/emu_window_sdl2.h b/src/suyu_cmd/emu_window/emu_window_sdl2.h
-index 257b06d5e7..526d7df3c8 100644
+index 257b06d5e7..213f9d6a3a 100644
 --- a/src/suyu_cmd/emu_window/emu_window_sdl2.h
 +++ b/src/suyu_cmd/emu_window/emu_window_sdl2.h
 @@ -8,6 +8,7 @@
@@ -2781,13 +2850,14 @@ index 257b06d5e7..526d7df3c8 100644
  #include "core/frontend/graphics_context.h"
  
  struct SDL_Window;
-@@ -45,6 +46,20 @@ public:
+@@ -45,6 +46,21 @@ public:
      void WaitEvent();
  
      void RefreshWindowStatus();
 +    /// Publishes the controllers to the overlay and applies its player-assignment requests.
 +    void ServicePadRequests();
 +    void ServiceQuitRequests();
++    void ServiceAmiiboRequests();
 +    void ServiceControls(); ///< the overlay's Controls page: captures, A/B-X/Y swap, standard layout, published bindings
 +    int captured_key = -1;  ///< SDL scancode pressed during a keyboard capture
 +    std::vector<int> stick_keys; ///< keyboard stick capture: up, down, left, right collected so far (#62)
@@ -2802,7 +2872,7 @@ index 257b06d5e7..526d7df3c8 100644
  
      /// Hand connected gamepads to player slots; see SuyuCmd::AssignControllers.
      void AutoAssignControllers();
-@@ -53,6 +68,11 @@ public:
+@@ -53,6 +69,11 @@ public:
      /// a hotkey, and quit once it runs out. Call before the system is run.
      void EnableTasPlayback();
  
@@ -2814,7 +2884,7 @@ index 257b06d5e7..526d7df3c8 100644
      // Sets the window icon from suyu.bmp
      void SetWindowIcon();
  
-@@ -113,6 +133,8 @@ protected:
+@@ -113,6 +134,8 @@ protected:
  
      /// Whether playback has been started. Set on the first displayed frame.
      bool tas_started = false;
@@ -3131,6 +3201,31 @@ index 0000000000..c7738e3737
 +}
 +
 +} // namespace KartMultiplayer
+diff --git a/src/suyu_cmd/kart_nfc.h b/src/suyu_cmd/kart_nfc.h
+new file mode 100644
+index 0000000000..fbe6546541
+--- /dev/null
++++ b/src/suyu_cmd/kart_nfc.h
+@@ -0,0 +1,19 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart-recomp: real amiibo readers always on. A Pro Controller's (and a right Joy-Con's) NFC reader is read by suyu's own
++// Joy-Con driver; SDL's driver gives only buttons. The Joy-Con part is suyu's default; the Pro Controller part is off in suyu
++// (it was "experimental"), so it is turned on here before the input layer starts. KARTRECOMP_PROCON_DRIVER=0: SDL drives the Pro
++// Controller again (no amiibo reading on it).
++#pragma once
++
++#include <cstdlib>
++#include <cstring>
++
++#include "common/settings.h"
++
++namespace SuyuCmd {
++inline void UseNfcDrivers() {
++    Settings::values.enable_joycon_driver.SetValue(true);
++    const char* env = std::getenv("KARTRECOMP_PROCON_DRIVER");
++    Settings::values.enable_procon_driver.SetValue(!(env && std::strcmp(env, "0") == 0));
++}
++} // namespace SuyuCmd
 diff --git a/src/suyu_cmd/kartrecomp_export.cpp b/src/suyu_cmd/kartrecomp_export.cpp
 new file mode 100644
 index 0000000000..4a7506723a
@@ -16861,12 +16956,13 @@ index 0000000000..292a550e85
 +} // namespace KartOverlay
 diff --git a/src/suyu_cmd/native_gpu/overlay_menu.cpp b/src/suyu_cmd/native_gpu/overlay_menu.cpp
 new file mode 100644
-index 0000000000..7d87e9bf43
+index 0000000000..81017cfc16
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/overlay_menu.cpp
-@@ -0,0 +1,690 @@
+@@ -0,0 +1,705 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include <cstdlib>
++#include "common/kart_amiibo.h"
 +#include "common/kart_data_path.h"
 +#include "suyu_cmd/native_gpu/overlay_menu.h"
 +
@@ -16964,6 +17060,7 @@ index 0000000000..7d87e9bf43
 +            if (line.rfind("speedo=", 0) == 0) items[kCtgpSpeedo].value = std::clamp(std::atoi(line.c_str() + 7), 0, 1);
 +        }
 +    }
++    items[kAmiibo] = {"Amiibo", {}, 0, true, "pick an amiibo file; a Pro Controller / right Joy-Con reads real ones"};
 +    items[kControls] = {"Controls", {}, 0, true, "every button of each player; rebind, swap A/B and X/Y"};
 +    items[kMods] = {"Mods", {}, 0, true, ""};
 +    items[kQuit] = {"Quit game", {}, 0, true, "closes the game (progress is saved by the game as usual)"};
@@ -17283,6 +17380,13 @@ index 0000000000..7d87e9bf43
 +            }
 +            return 0;
 +        }
++        if (selected == kAmiibo) {
++            if (nav != Nav::Left) { // the menu closes so the file picker can be seen; the file is tapped when the game scans
++                OpenFlag().store(false);
++                AmiiboPickRequest().store(true);
++            }
++            return 0;
++        }
 +        if (selected == kControls) {
 +            if (nav != Nav::Left) {
 +                page = 2;
@@ -17392,8 +17496,14 @@ index 0000000000..7d87e9bf43
 +                if (it.enabled) value = "< " + value + " >";
 +            } else if (i == kMods || i == kControls) {
 +                value = ">";
++            } else if (i == kAmiibo) {
++                value = "Choose file...";
 +            }
-+            list.push_back({it.label, value, it.enabled, i == selected, it.note, widest});
++            std::string note = it.note;
++            if (i == kAmiibo) {
++                if (const std::string last = KartAmiibo::Note(); !last.empty()) note = last;
++            }
++            list.push_back({it.label, value, it.enabled, i == selected, note, widest});
 +        }
 +    }
 +    // Wide enough for the longest row ("label   < value >"), the help line and the status line.
@@ -17557,7 +17667,7 @@ index 0000000000..7d87e9bf43
 +} // namespace KartOverlay
 diff --git a/src/suyu_cmd/native_gpu/overlay_menu.h b/src/suyu_cmd/native_gpu/overlay_menu.h
 new file mode 100644
-index 0000000000..43e3496167
+index 0000000000..1a23fe1e4b
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/overlay_menu.h
 @@ -0,0 +1,152 @@
@@ -17668,7 +17778,7 @@ index 0000000000..43e3496167
 +    void SetJitter(bool on) { live.jitter = on; items[kJitter].value = on ? 1 : 0; }
 +
 +    static constexpr int kSpeedDefault = 2; ///< 100%
-+    enum Row { kUpscaler, kModel, kGraphics, kResolution, kQuality, kSharp, kJitter, kFrameGen, kHdr, kHdrPaper, kHdrPeak, kHdrHighlights, kHdrColour, kPresent, kSpeed, kFps, kUltra, kRecord, kPlayer1, kPlayer2, kPlayer3, kPlayer4, kCtgpMusic, kCtgpTimer, kCtgpOnline, kCtgpSpeedo, kControls, kMods, kQuit, kClose, kRowCount };
++    enum Row { kUpscaler, kModel, kGraphics, kResolution, kQuality, kSharp, kJitter, kFrameGen, kHdr, kHdrPaper, kHdrPeak, kHdrHighlights, kHdrColour, kPresent, kSpeed, kFps, kUltra, kRecord, kPlayer1, kPlayer2, kPlayer3, kPlayer4, kCtgpMusic, kCtgpTimer, kCtgpOnline, kCtgpSpeedo, kAmiibo, kControls, kMods, kQuit, kClose, kRowCount };
 +    /// Sets a row's value (clamped) and applies it; returns the Change bits it caused.
 +    uint32_t Set(Row row, int value);
 +    int Get(Row row) const { return items[row].value; }
@@ -31206,7 +31316,7 @@ index aedbdd9285..1c6db4aafe 100644
  
  void SdlConfig::ReadSdlValues() {
 diff --git a/src/suyu_cmd/suyu.cpp b/src/suyu_cmd/suyu.cpp
-index 03f738eb63..350ef1f6e9 100644
+index 03f738eb63..253dae81d0 100644
 --- a/src/suyu_cmd/suyu.cpp
 +++ b/src/suyu_cmd/suyu.cpp
 @@ -1,6 +1,11 @@
@@ -31229,7 +31339,7 @@ index 03f738eb63..350ef1f6e9 100644
  #include <filesystem>
  #include <iostream>
  #include <memory>
-@@ -24,13 +30,18 @@
+@@ -24,13 +30,19 @@
  #include <stb_image_write.h>
  #include <SDL3/SDL_messagebox.h>
  #include <SDL3/SDL_misc.h>
@@ -31239,6 +31349,7 @@ index 03f738eb63..350ef1f6e9 100644
  #include "common/logging/backend.h"
  #include "suyu_cmd/native_status.h"
 +#include "suyu_cmd/cpu_topology.h"
++#include "suyu_cmd/kart_nfc.h"
 +#include "suyu_cmd/sampling_profiler.h"
  #include "common/logging/log.h"
  #include "common/microprofile.h"
@@ -31248,7 +31359,7 @@ index 03f738eb63..350ef1f6e9 100644
  #include "common/nvidia_flags.h"
  #include "common/scm_rev.h"
  #include "common/scope_exit.h"
-@@ -40,30 +51,52 @@
+@@ -40,30 +52,52 @@
  #include "core/arm/recomp/recomp_gap_session.h"
  #include "core/arm/recomp/recomp_image_features.h"
  #include "core/core.h"
@@ -31301,7 +31412,7 @@ index 03f738eb63..350ef1f6e9 100644
  #include "suyu_cmd/emu_window/emu_window_sdl2.h"
  #include "suyu_cmd/emu_window/emu_window_sdl2_gl.h"
  #ifdef __APPLE__
-@@ -173,56 +206,6 @@ DiscordPackageSettings ReadDiscordIni(const std::filesystem::path& exe_dir) {
+@@ -173,56 +207,6 @@ DiscordPackageSettings ReadDiscordIni(const std::filesystem::path& exe_dir) {
  } // namespace
  #endif
  
@@ -31358,7 +31469,7 @@ index 03f738eb63..350ef1f6e9 100644
  
  static void PrintHelp(const char* argv0) {
      std::cout << "Usage: " << argv0
-@@ -233,11 +216,16 @@ static void PrintHelp(const char* argv0) {
+@@ -233,11 +217,16 @@ static void PrintHelp(const char* argv0) {
                   "--app-name            Display name when the loader has no title metadata\n"
                   "--content-base        Read-only base XCI/NSP for an explicit update pair\n"
                   "--content-update      Read-only matching update NSP (both flags required)\n"
@@ -31377,7 +31488,7 @@ index 03f738eb63..350ef1f6e9 100644
                   "-p, --program         Pass following string as arguments to executable\n"
                   "-t, --tas             Replay the TAS script from the user tas directory,\n"
                   "                      starting at the first displayed frame and exiting\n"
-@@ -272,7 +260,7 @@ static void OnStateChanged(const Network::RoomMember::State& state) {
+@@ -272,7 +261,7 @@ static void OnStateChanged(const Network::RoomMember::State& state) {
          LOG_DEBUG(Network, "Connection sequence to room started");
          break;
      case Network::RoomMember::State::Joined:
@@ -31386,7 +31497,7 @@ index 03f738eb63..350ef1f6e9 100644
          break;
      case Network::RoomMember::State::Moderator:
          LOG_DEBUG(Network, "Successfully joined the room as a moderator");
-@@ -285,35 +273,29 @@ static void OnStateChanged(const Network::RoomMember::State& state) {
+@@ -285,35 +274,29 @@ static void OnStateChanged(const Network::RoomMember::State& state) {
  static void OnNetworkError(const Network::RoomMember::Error& error) {
      switch (error) {
      case Network::RoomMember::Error::LostConnection:
@@ -31423,7 +31534,7 @@ index 03f738eb63..350ef1f6e9 100644
          break;
      case Network::RoomMember::Error::HostKicked:
          LOG_ERROR(Network, "You have been kicked by the host");
-@@ -366,9 +348,43 @@ bool g_native_export_mode = false;
+@@ -366,9 +349,43 @@ bool g_native_export_mode = false;
  bool g_export_package = false;
  SdlConfig* g_sdl_config = nullptr;
  
@@ -31467,7 +31578,7 @@ index 03f738eb63..350ef1f6e9 100644
      }
  }
  
-@@ -799,7 +815,8 @@ static std::filesystem::path RecordedSuyuExecutable(const std::filesystem::path&
+@@ -799,7 +816,8 @@ static std::filesystem::path RecordedSuyuExecutable(const std::filesystem::path&
  // (Data Storage in qt-config.ini). Keys have no such setting. Like suyu's own
  // reader, any non-empty value counts, whatever its "\default" flag says.
  static std::filesystem::path InstalledNandDirectory(const std::filesystem::path& installed_root,
@@ -31477,7 +31588,7 @@ index 03f738eb63..350ef1f6e9 100644
      std::ifstream in(config_dir / "qt-config.ini");
      std::string line;
      bool in_section = false;
-@@ -917,7 +934,373 @@ static bool HasEntries(const std::filesystem::path& dir) {
+@@ -917,7 +935,374 @@ static bool HasEntries(const std::filesystem::path& dir) {
             std::filesystem::directory_iterator(dir, ec) != std::filesystem::directory_iterator();
  }
  
@@ -31744,6 +31855,7 @@ index 03f738eb63..350ef1f6e9 100644
 +}
 +
 +static int RunInputCapture(int argc, char** argv) {
++    SuyuCmd::UseNfcDrivers(); // the same drivers as the game, so a mapping made here matches the device the game sees
 +    InputCommon::InputSubsystem input;
 +    input.Initialize();
 +    WaitForControllers(input);
@@ -31851,7 +31963,7 @@ index 03f738eb63..350ef1f6e9 100644
  #ifdef SUYU_CMD_STATIC_RECOMP_STRICT
  #ifdef _WIN32
      _putenv_s("SUYU_RECOMP_STRICT", "1");
-@@ -933,8 +1316,13 @@ int main(int argc, char** argv) {
+@@ -933,8 +1318,13 @@ int main(int argc, char** argv) {
  #endif
  #ifdef _WIN32
      if (AttachConsole(ATTACH_PARENT_PROCESS)) {
@@ -31867,7 +31979,7 @@ index 03f738eb63..350ef1f6e9 100644
      }
  #endif
  
-@@ -978,7 +1366,16 @@ int main(int argc, char** argv) {
+@@ -978,7 +1368,16 @@ int main(int argc, char** argv) {
          const std::filesystem::path exe_dir =
              std::filesystem::canonical("/proc/self/exe", exe_ec).parent_path();
  #endif
@@ -31885,7 +31997,7 @@ index 03f738eb63..350ef1f6e9 100644
  #ifdef SUYU_CMD_STATIC_RECOMP
          // Never a "user" folder relative to wherever this was started from.
          if (exe_dir.empty()) {
-@@ -999,38 +1396,50 @@ int main(int argc, char** argv) {
+@@ -999,38 +1398,50 @@ int main(int argc, char** argv) {
              // whatever subsystem first writes into them, but LoadDir/TASDir are
              // read from (mod scan, TAS script lookup) before anything writes to
              // them, so create every subdir up front instead of relying on that.
@@ -31955,7 +32067,7 @@ index 03f738eb63..350ef1f6e9 100644
                  std::filesystem::is_directory(recorded_suyu.parent_path() / "user", portable_ec)) {
                  installed_root = recorded_suyu.parent_path() / "user";
                  installed_config = installed_root / "config";
-@@ -1039,21 +1448,21 @@ int main(int argc, char** argv) {
+@@ -1039,21 +1450,21 @@ int main(int argc, char** argv) {
                  installed_root = FS::GetAppDataRoamingDirectory() / "suyu";
                  installed_config = installed_root / "config";
  #else
@@ -31981,7 +32093,7 @@ index 03f738eb63..350ef1f6e9 100644
              export_user_root = user_root;
              g_export_package = true;
          }
-@@ -1091,12 +1500,14 @@ int main(int argc, char** argv) {
+@@ -1091,12 +1502,14 @@ int main(int argc, char** argv) {
      std::optional<std::string> config_path;
      std::optional<std::string> explicit_content_base;
      std::optional<std::string> explicit_content_update;
@@ -31996,7 +32108,7 @@ index 03f738eb63..350ef1f6e9 100644
      bool fullscreen = false;
      bool tas_playback = false;
      std::optional<u32> app_version_override;
-@@ -1116,6 +1527,7 @@ int main(int argc, char** argv) {
+@@ -1116,6 +1529,7 @@ int main(int argc, char** argv) {
          {"game", required_argument, 0, 'g'},
          {"applet-params", optional_argument, 0, 'l'},
          {"multiplayer", required_argument, 0, 'm'},
@@ -32004,7 +32116,7 @@ index 03f738eb63..350ef1f6e9 100644
          {"program", optional_argument, 0, 'p'},
          {"tas", no_argument, 0, 't'},
          {"user", required_argument, 0, 'u'},
-@@ -1126,12 +1538,13 @@ int main(int argc, char** argv) {
+@@ -1126,12 +1540,13 @@ int main(int argc, char** argv) {
          {"content-update", required_argument, 0, 'U'},
          {"content-probe", no_argument, 0, 'P'},
          {"content-dump", required_argument, 0, 'D'},
@@ -32019,7 +32131,7 @@ index 03f738eb63..350ef1f6e9 100644
          if (arg != -1) {
              switch (static_cast<char>(arg)) {
              case 'B':
-@@ -1158,6 +1571,9 @@ int main(int argc, char** argv) {
+@@ -1158,6 +1573,9 @@ int main(int argc, char** argv) {
              case 'P':
                  explicit_content_probe = true;
                  break;
@@ -32029,7 +32141,7 @@ index 03f738eb63..350ef1f6e9 100644
              case 'c':
                  config_path = optarg;
                  break;
-@@ -1195,34 +1611,28 @@ int main(int argc, char** argv) {
+@@ -1195,34 +1613,28 @@ int main(int argc, char** argv) {
                  break;
              }
              case 'm': {
@@ -32080,7 +32192,7 @@ index 03f738eb63..350ef1f6e9 100644
                      return 0;
                  }
                  break;
-@@ -1279,7 +1689,8 @@ int main(int argc, char** argv) {
+@@ -1279,7 +1691,8 @@ int main(int argc, char** argv) {
  
      if (explicit_content_base.has_value() != explicit_content_update.has_value() ||
          (explicit_content_probe && !explicit_content_base) ||
@@ -32090,7 +32202,7 @@ index 03f738eb63..350ef1f6e9 100644
          LOG_ERROR(Frontend, "Supply both --content-base and --content-update");
          return 2;
      }
-@@ -1291,13 +1702,36 @@ int main(int argc, char** argv) {
+@@ -1291,13 +1704,36 @@ int main(int argc, char** argv) {
          filepath = *explicit_content_base;
      }
  #ifdef SUYU_CMD_STATIC_RECOMP
@@ -32128,7 +32240,7 @@ index 03f738eb63..350ef1f6e9 100644
  
      // apply the log_filter setting
      // the logger was initialized before and doesn't pick up the filter on its own
-@@ -1383,6 +1817,16 @@ int main(int argc, char** argv) {
+@@ -1383,6 +1819,16 @@ int main(int argc, char** argv) {
          rom_found:;
      }
  
@@ -32145,7 +32257,7 @@ index 03f738eb63..350ef1f6e9 100644
      // Native recompiled CPU modules, in NSO load order: rtld(0), main(1),
      // subsdk0-N(2..N+1), sdk(last). Whichever way they arrive, registering any
      // of them makes ArmRecomp run the game's CPU natively instead of dynarmic.
-@@ -1427,94 +1871,6 @@ int main(int argc, char** argv) {
+@@ -1427,94 +1873,6 @@ int main(int argc, char** argv) {
      // Preferred path: modules compiled straight into this executable. Nothing
      // to find on disk, nothing to load, and no version skew between the exe and
      // its modules.
@@ -32240,7 +32352,7 @@ index 03f738eb63..350ef1f6e9 100644
      // Compatibility path for exports that ship recompiled_*.dll beside the exe:
      // recompiled_rtld.dll, recompiled_image.dll (main), recompiled_subsdk0.dll,
      // recompiled_sdk.dll. Skipped entirely when modules are already linked in.
-@@ -1682,6 +2038,7 @@ int main(int argc, char** argv) {
+@@ -1682,6 +2040,7 @@ int main(int argc, char** argv) {
                  Core::RecompGaps::NoteImage(base, s_recomp_modules[index].name);
              }
          });
@@ -32248,7 +32360,7 @@ index 03f738eb63..350ef1f6e9 100644
          // A window running native recompiled code is a standalone game export,
          // not the suyu dev frontend — the window chrome (title/icon) should
          // read as the game, not the emulator.
-@@ -1715,9 +2072,24 @@ int main(int argc, char** argv) {
+@@ -1715,9 +2074,24 @@ int main(int argc, char** argv) {
  #else
          const auto exe_dir = std::filesystem::path(argv[0]).parent_path();
  #endif
@@ -32274,7 +32386,7 @@ index 03f738eb63..350ef1f6e9 100644
          if (std::filesystem::is_directory(local_mods)) {
              Common::FS::SetSuyuPath(Common::FS::SuyuPath::LoadDir, local_mods);
              LOG_INFO(Frontend, "Using local mod directory: {}",
-@@ -1732,7 +2104,11 @@ int main(int argc, char** argv) {
+@@ -1732,7 +2106,11 @@ int main(int argc, char** argv) {
      // still reports keys that are present but unusable, handled further down.
      const std::filesystem::path suyu_exe =
          installed_nand.empty() ? std::filesystem::path{} : RecordedSuyuExecutable(export_user_root);
@@ -32287,7 +32399,7 @@ index 03f738eb63..350ef1f6e9 100644
          const auto keys_dir = Common::FS::GetSuyuPath(Common::FS::SuyuPath::KeysDir);
          std::error_code keys_ec;
          // The same two names KeyManager loads production keys from. There is no
-@@ -1752,7 +2128,7 @@ int main(int argc, char** argv) {
+@@ -1752,7 +2130,7 @@ int main(int argc, char** argv) {
          // Same rule as the filesystem fallback: this package's own NAND wins,
          // otherwise the installed one is read.
          const auto registered = std::filesystem::path("system") / "Contents" / "registered";
@@ -32296,7 +32408,7 @@ index 03f738eb63..350ef1f6e9 100644
              !HasEntries(installed_nand / registered)) {
              const auto firmware_dir = installed_nand / registered;
              const auto message = fmt::format(
-@@ -1767,6 +2143,19 @@ int main(int argc, char** argv) {
+@@ -1767,6 +2145,19 @@ int main(int argc, char** argv) {
          }
      }
  
@@ -32316,7 +32428,7 @@ index 03f738eb63..350ef1f6e9 100644
      LOG_INFO(Frontend, "suyu-cmd: Initializing system...");
      // The VFS and explicit provider outlive System, which retains their file references.
      const auto explicit_vfs = std::make_shared<FileSys::RealVfsFilesystem>();
-@@ -1778,12 +2167,44 @@ int main(int argc, char** argv) {
+@@ -1778,12 +2169,44 @@ int main(int argc, char** argv) {
      }
      LOG_INFO(Frontend, "suyu-cmd: System initialized.");
      if (explicit_content_base) {
@@ -32362,7 +32474,7 @@ index 03f738eb63..350ef1f6e9 100644
              return 2;
          }
          if (explicit_content_probe) {
-@@ -1797,6 +2218,31 @@ int main(int argc, char** argv) {
+@@ -1797,6 +2220,31 @@ int main(int argc, char** argv) {
      // Apply the command line arguments
      system.ApplySettings();
  
@@ -32394,7 +32506,7 @@ index 03f738eb63..350ef1f6e9 100644
      std::unique_ptr<EmuWindow_SDL2> emu_window;
      switch (Settings::values.renderer_backend.GetValue()) {
      case Settings::RendererBackend::OpenGL_GLSL:
-@@ -1825,6 +2271,46 @@ int main(int argc, char** argv) {
+@@ -1825,6 +2273,46 @@ int main(int argc, char** argv) {
  #endif
  
      LOG_INFO(Frontend, "suyu-cmd: Window created, loading game...");
@@ -32441,7 +32553,7 @@ index 03f738eb63..350ef1f6e9 100644
      if (!explicit_content_base) {
          system.SetContentProvider(std::make_unique<FileSys::ContentProviderUnion>());
          system.SetFilesystem(std::make_shared<FileSys::RealVfsFilesystem>());
-@@ -1857,8 +2343,45 @@ int main(int argc, char** argv) {
+@@ -1857,8 +2345,45 @@ int main(int argc, char** argv) {
                                               app_display_version_override);
      }
      system.GetFileSystemController().CreateFactories(*system.GetFilesystem());
@@ -32487,7 +32599,7 @@ index 03f738eb63..350ef1f6e9 100644
      if (static_cast<u32>(load_parameters.applet_id)) {
          // code below based off of suyu/main.cpp : GMainWindow::OnHomeMenu()
          // Inline minimal mapping (AppletIdToProgramId is in an anonymous namespace)
-@@ -1911,6 +2434,36 @@ int main(int argc, char** argv) {
+@@ -1911,6 +2436,36 @@ int main(int argc, char** argv) {
      const Core::SystemResultStatus load_result{system.Load(*emu_window, filepath, load_parameters)};
      LOG_INFO(Frontend, "suyu-cmd: system.Load returned: {}", static_cast<int>(load_result));
  
@@ -32524,7 +32636,7 @@ index 03f738eb63..350ef1f6e9 100644
      switch (load_result) {
      case Core::SystemResultStatus::ErrorGetLoader:
          LOG_CRITICAL(Frontend, "Failed to obtain loader for {}!", filepath);
-@@ -1925,6 +2478,9 @@ int main(int argc, char** argv) {
+@@ -1925,6 +2480,9 @@ int main(int argc, char** argv) {
          LOG_CRITICAL(Frontend, "Failed to initialize VideoCore!");
          return -1;
      case Core::SystemResultStatus::Success:
@@ -32534,7 +32646,7 @@ index 03f738eb63..350ef1f6e9 100644
          break; // Expected case
      default:
          if (static_cast<u32>(load_result) >
-@@ -2043,23 +2599,51 @@ int main(int argc, char** argv) {
+@@ -2043,23 +2601,51 @@ int main(int argc, char** argv) {
      };
  #endif
  
@@ -32595,7 +32707,7 @@ index 03f738eb63..350ef1f6e9 100644
      system.GetCpuManager().OnGpuReady();
  
      // A game export is launched over and over by a player, always for the same
-@@ -2075,7 +2659,7 @@ int main(int argc, char** argv) {
+@@ -2075,7 +2661,7 @@ int main(int argc, char** argv) {
          Settings::values.use_disk_shader_cache.SetValue(false);
      }
  
@@ -32604,7 +32716,7 @@ index 03f738eb63..350ef1f6e9 100644
          // Build the cached shaders on their own thread, as the Qt frontend does from its
          // emulation thread. The progress callback runs on the shader workers, so it only
          // records counts; the window belongs to this thread, which keeps it responding and
-@@ -2147,6 +2731,7 @@ int main(int argc, char** argv) {
+@@ -2147,6 +2733,7 @@ int main(int argc, char** argv) {
      // emulator stops making progress, which is the case worth seeing. The
      // status sampler hands these counters no sample at all while this owns
      // them, so there is still only one reader of them.
@@ -32612,7 +32724,7 @@ index 03f738eb63..350ef1f6e9 100644
      const bool perf_sampling = std::getenv("SUYU_CMD_PERF_SAMPLE") != nullptr;
      std::atomic<bool> perf_sampling_run{perf_sampling};
      std::thread perf_sampler;
-@@ -2171,6 +2756,30 @@ int main(int argc, char** argv) {
+@@ -2171,6 +2758,30 @@ int main(int argc, char** argv) {
                   "PERF sampling off: the window status refresh owns the perf counters");
      }
  
@@ -32643,7 +32755,7 @@ index 03f738eb63..350ef1f6e9 100644
      const char* capture_dir_env = std::getenv("SUYU_CMD_CAPTURE_DIR");
      const std::filesystem::path capture_dir = capture_dir_env ? capture_dir_env : "";
      if (!capture_dir.empty()) {
-@@ -2188,6 +2797,17 @@ int main(int argc, char** argv) {
+@@ -2188,6 +2799,17 @@ int main(int argc, char** argv) {
          // The wait is bounded (see EmuWindow_SDL2::WaitEvent), so this loop also
          // runs with no input, which keeps a NetPlay join or leave current in Discord.
          emu_window->WaitEvent();
@@ -32661,7 +32773,7 @@ index 03f738eb63..350ef1f6e9 100644
  #ifdef USE_DISCORD_PRESENCE
          if (discord_enabled) {
              std::string next_state = discord_title;
-@@ -2204,12 +2824,12 @@ int main(int argc, char** argv) {
+@@ -2204,12 +2826,12 @@ int main(int argc, char** argv) {
              }
          }
  #endif
@@ -32677,7 +32789,7 @@ index 03f738eb63..350ef1f6e9 100644
          auto pixels = std::make_shared<std::vector<u8>>(width * height * 4);
          const std::string output =
              (capture_dir / ("frame-" + std::to_string(++capture_index) + ".png")).string();
-@@ -2236,14 +2856,23 @@ int main(int argc, char** argv) {
+@@ -2236,14 +2858,23 @@ int main(int argc, char** argv) {
          next_capture += capture_interval;
      }
  

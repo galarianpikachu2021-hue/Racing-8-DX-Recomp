@@ -33,6 +33,12 @@ Needs CTGP DX (Mods tab). It adds a **More** tab:
 
 ## New
 
+- **amiibo** (main menu → amiibo, for Mii racing suits):
+  - **Real amiibo**: hold one to a Pro Controller or a right Joy-Con (wired or Bluetooth), as on a Switch. The Pro Controller is now read
+    by the engine's own Switch-controller driver, which can read NFC (`KARTRECOMP_PROCON_DRIVER=0` hands it back to SDL).
+  - **amiibo files** (.bin dumps): in-game menu (F10) → *Amiibo* → *Choose file...*. The file is scanned when the game asks for an amiibo.
+    Choosing another file takes the first one off the reader and scans the new one, so you can collect several suits in one visit.
+    A file never gets written to a real amiibo, and a real one never to a file.
 - **Achievements tab**: cups and classes won, read from your save (the save is only read, never written).
 - **Discord Rich Presence** (option on the Play tab): shows the course you are racing. It needs a Discord Application ID entered there.
 - **Separate save folder** (#75): Storage tab → *Save folder*, for example a cloud-synced folder. *Move my save there* copies it and

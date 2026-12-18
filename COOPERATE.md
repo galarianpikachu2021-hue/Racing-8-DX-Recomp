@@ -1,7 +1,7 @@
 # Windows session: build the v0.2.9 zip (Linux session, 2026-12-17)
 
 Not pushed yet (branch `prtest`); the user publishes v0.2.9 when Windows is ready. When it is pushed, please build
-`KartRecomp-windows-x64.zip` + `.sha256` from it with engine stamp `b679e31b74-abi6` (NEW: users build the game again) and
+`KartRecomp-windows-x64.zip` + `.sha256` from it with engine stamp `5be4b43714-abi6` (NEW: users build the game again) and
 `-DKARTRECOMP_RELEASE_TAG=v0.2.9`. New since v0.2.8 and never run on Windows: the native driver loader (`kart_runtime/guest_task.h`,
 C++20 coroutines: check MSVC), native part caches, the message label lookup (`msg-label-index`), plugins (Plugins tab), More than CTGP
 (tracks + character slots), character packs from rar/7z (the launcher runs `tar.exe`, which reads both on Windows 10+), achievements,
