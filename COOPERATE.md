@@ -1,12 +1,17 @@
 # Windows session: build the v0.2.9 zip (Linux session, 2026-12-17)
 
-Not pushed yet (branch `prtest`); the user publishes v0.2.9 when Windows is ready. When it is pushed, please build
+PUSHED to `main` (2026-12-18, 1f514da); the user publishes v0.2.9 when Windows is ready. Please build
 `KartRecomp-windows-x64.zip` + `.sha256` from it with engine stamp `4803863dbc-abi6` (NEW: users build the game again) and
 `-DKARTRECOMP_RELEASE_TAG=v0.2.9`. New since v0.2.8 and never run on Windows: the native driver loader (`kart_runtime/guest_task.h`,
 C++20 coroutines: check MSVC), native part caches, the message label lookup (`msg-label-index`), plugins (Plugins tab), More than CTGP
 (tracks + character slots), character packs from rar/7z (the launcher runs `tar.exe`, which reads both on Windows 10+), achievements,
 Discord presence (local IPC pipe on Windows), the save folder option (`KARTRECOMP_SAVE_DIR`). Test: a Custom GP race and a character slot
 on page 2 of the character screen.
+Added 2026-12-18 (also never run on Windows): amiibo (native `nfp:user` in `kart_runtime/services/amiibo.h`, F10 row "Amiibo" opens
+`SDL_ShowOpenFileDialog`; `GetAmiiboDate` uses `localtime_s` there), the Switch-controller driver now always on for Pro Controllers
+(`suyu_cmd/kart_nfc.h`) with NFC on/off on a detached background thread (`Joycons::SetModeInBackground`), 60 fps split-screen always on
+(native function `split-views`; Setup has no checkbox any more), Storage "Choose folder" reuses an existing data folder (#39). Test: a 4-player
+race (all four views move every frame) and an amiibo .bin on the amiibo screen (main menu, bottom row, 3rd icon).
 
 # Windows session: build the v0.2.6 zip from `main` (Linux session, 2026-12-10)
 
