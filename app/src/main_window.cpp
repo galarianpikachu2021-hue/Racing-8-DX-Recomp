@@ -936,8 +936,14 @@ bool MainWindow::syncMorePlugin() {
     if (!CharMod::WriteNamesMod(chars, on ? CharMod::Slots(chars, settings) : QList<CharMod::Imported>(), ModAddon::VanillaUiDir(root),
                                 QDir(mods).filePath(QStringLiteral("More char names")), &error))
         QMessageBox::warning(this, tr("Character names"), error);
-    if (!MoreCups::WriteNamesMod(QDir(mods).filePath(QStringLiteral("CTGP DX Cups")), QDir(mods).filePath(QStringLiteral("More GP names")),
-                                 on ? MoreCups::CupNames(settings) : QMap<int, QString>(), &error))
+    // the custom GPs' and extra arenas' names
+    QMap<int, QString> names;
+    if (on) {
+        names = MoreCups::CupNames(settings);
+        names.insert(MoreCups::ArenaNames(settings, TrackMod::List(tracks)));
+    }
+    if (!MoreCups::WriteNamesMod(QDir(mods).filePath(QStringLiteral("CTGP DX Cups")), QDir(mods).filePath(QStringLiteral("More GP names")), names,
+                                 &error))
         QMessageBox::warning(this, tr("Grand Prix names"), error);
     // the Grand Prix ceremony (More than CTGP's extra; CTGP DX alone keeps the game's sky and Mushroom trophy, as on a console):
     // the first track's picture as background for CTGP's cups, and the DLC trophy with each cup's emblem (CTGP's and the custom GPs)

@@ -14,6 +14,11 @@
 namespace MoreCups {
 constexpr int kCustomCups = 8;
 constexpr int kNameLabel = 700100; ///< text label of custom GP n's name = kNameLabel + n - 1 (CTGPText.msbt; CTGP's own end at 700015)
+/// Extra arenas (battle arena mods set to "extra"): arena k (0-based, in import order) is named by label kArenaLabel + k, and the arena
+/// screen shows its title form, label + 100 (the game's rule for course buttons). They are on the arena screen's pages after the game's
+/// eight (L / R turn the page), never in a Grand Prix.
+constexpr int kArenaLabel = 700300;
+constexpr int kMaxArenas = 100;
 
 struct Placed {
     QString slug;
@@ -27,10 +32,14 @@ QList<int> PlayableCups(const QList<Placed>& placed);
 QString IconName(int gp);
 
 /// The extra-tables text: "course+ <original folder> <picture> ... files=MT_<nn>" per placed track, "cup+ label= icon= courses=" per
-/// playable custom GP. `ctgp_tables` = CTGP DX's ctgp_tables.txt (course ids and the originals' fields).
+/// playable custom GP, and "course+ ... arena=1" per extra arena (own name label, no platform tag). `ctgp_tables` = CTGP DX's ctgp_tables.txt (course ids and the originals' fields).
 QString BuildExtraTables(const QJsonObject& settings, const QList<TrackMod::Imported>& imported, const QString& ctgp_tables);
 /// Every custom GP's name: text label -> name (typed on the tab, else "Custom Cup n").
 QMap<int, QString> CupNames(const QJsonObject& settings);
+/// The enabled extra arenas, in order (arena mods that are on and not set to replace).
+QList<TrackMod::Imported> ExtraArenas(const QJsonObject& settings, const QList<TrackMod::Imported>& imported);
+/// Every extra arena's name, both labels (kArenaLabel + k and its title form + 100): the mod's readable name.
+QMap<int, QString> ArenaNames(const QJsonObject& settings, const QList<TrackMod::Imported>& imported);
 /// Writes <out_dir>/romfs/UI/<lang>/message.sarc for every language CTGP DX has: CTGP's file with the names added as new labels (the
 /// launcher's text merge then combines it with CTGP's). No names = the folder is removed.
 bool WriteNamesMod(const QString& ctgp_mod_dir, const QString& out_dir, const QMap<int, QString>& names, QString* error);

@@ -963,10 +963,10 @@ index 0000000000..378f8717d5
 +} // namespace KartLayout
 diff --git a/src/common/kart_native_fns.h b/src/common/kart_native_fns.h
 new file mode 100644
-index 0000000000..e622c1edc4
+index 0000000000..69ee7dcc55
 --- /dev/null
 +++ b/src/common/kart_native_fns.h
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,115 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: where the game functions that have host rewrites (core/arm/recomp/native_game_fns.cpp) start, found by their
 +// instruction pattern. Shared by the exporter (which keeps a hook check at their start, also inside hot regions) and the engine
@@ -1006,13 +1006,14 @@ index 0000000000..e622c1edc4
 +}
 +
 +/// Functions known by their whole code: the rewrite copies the algorithm, so it may only stand in for exactly that code.
-+enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial, MsgLabelIndex, ButtonIcon };
++enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial, MsgLabelIndex, ButtonIcon, ArenaFill, ArenaTick };
 +struct Function {
 +    Id id;
 +    const char* name;
 +    std::uint32_t first[2]; ///< its first two instructions
 +    std::uint32_t count;    ///< instructions
 +    std::uint64_t hash;     ///< CodeHash over all of them
++    std::uint32_t only_at = 0; ///< non-zero: the rewrite calls game code at fixed 4.0.1 addresses, so it stands in only at this offset
 +};
 +inline constexpr Function kFunctions[] = {
 +    // 4.0.1 / 3.0.4 offsets in main
@@ -1029,7 +1030,9 @@ index 0000000000..e622c1edc4
 +    {Id::BindTexture, "bind-texture", {0xa9bc5ff8, 0xa90157f6}, 63, 0xbf124b53e24e3865},  // 0x6296ac
 +    {Id::BindMaterial, "bind-material", {0xf81c0ff7, 0xa90157f6}, 38, 0xf35885b22679d580}, // 0xad0858
 +    {Id::MsgLabelIndex, "msg-label-index", {0xa9ba6ffc, 0xa90167fa}, 66, 0x219400b38675e109}, // 0xa92c20 (msbt label -> index)
-+    {Id::ButtonIcon, "button-icon", {0xd10203ff, 0xa90557f6}, 220, 0x75070c794391e93d}, // 0x43acf0 (character button: id + icon)
++    {Id::ButtonIcon, "button-icon", {0xd10203ff, 0xa90557f6}, 220, 0x75070c794391e93d, 0x43acf0}, // character button: id + icon
++    {Id::ArenaFill, "arena-fill", {0xf81a0ffb, 0xa90167fa}, 58, 0x7dab24fe0517ce8d, 0x49890c},     // battle arena buttons
++    {Id::ArenaTick, "arena-tick", {0xd65f03c0, 0x17ffff9e}, 1, 0x0a617cf82a9ee51f, 0x498e88},      // battle arena page tick (empty)
 +};
 +
 +/// FNV-1a over the instructions with everything that depends on where code and data lie taken out: branch targets outside the
@@ -1069,6 +1072,7 @@ index 0000000000..e622c1edc4
 +        for (std::size_t at = 0; at + 4 * std::size_t{fn.count} <= size; at += 4) {
 +            if (std::memcmp(text + at, fn.first, sizeof(fn.first)) != 0) continue;
 +            if (CodeHash(text + at, fn.count) != fn.hash) continue;
++            if (fn.only_at && at != fn.only_at) continue; // the same code in another version, where its callees lie elsewhere
 +            hit = at;
 +            ++hits;
 +        }
@@ -3633,10 +3637,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..cd6a044153
+index 0000000000..0d7fc1683b
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3318 @@
+@@ -0,0 +1,3505 @@
 +#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
@@ -3669,6 +3673,7 @@ index 0000000000..cd6a044153
 +#include "core/arm/recomp/host_hooks.h"
 +#include "core/arm/recomp/kart_hook_trace.h"
 +#include "core/arm/recomp/native_game_fns.h"
++#include "kart_runtime/arena_fill.h"
 +#include "kart_runtime/button_icon.h"
 +#include "kart_runtime/driver_loader.h"
 +#include "kart_runtime/part_cache.h"
@@ -3786,8 +3791,10 @@ index 0000000000..cd6a044153
 +                c.bgm = IntField(t, "bgm", c.bgm);
 +                c.flag = IntField(t, "flag", c.flag);
 +                if (t.rfind("files=", 0) == 0) c.files = t.substr(6);
++                if (t == "arena=1") c.arena = true;
 +            }
 +            if (c.index < 0) c.index = c.id - 1;
++            if (c.arena) c.cup = -2; // a battle arena, as the game's own (the menu loads its picture with the arenas')
 +            c.plugin = true;
 +            // CTGP's per-course music (the in-race music switch, the now-playing banner) belongs to the course the track was made for
 +            for (const Course& o : g_courses)
@@ -4997,6 +5004,188 @@ index 0000000000..cd6a044153
 +    return true;
 +}
 +
++// ---- battle arena screen: extra arenas (More than CTGP) ---------------------------------------------------------------------
++// Plugin arenas (course+ lines with arena=1) are shown on more pages of the arena screen after the game's own eight: L and R turn
++// the page. The screen's fill (main+0x49890c) and its per-frame tick (main+0x498e88) are native (kart_runtime/arena_fill.h); the
++// tick hands the pad's presses to ArenaButtons. The battle only knows the game's own arenas, so an extra arena travels through the
++// game as its BASE arena (index and name label of the arena it was made for) marked by the platform field (ArenaMark, -2 - k; no
++// platform tag is shown below 1):
++//  * a page turn writes that page's arenas into the battle record of the game's cup table (record 24: what the screen's focus/decide
++//    handler 0x498e90 copies into the selection [mgr+0x30]+0x2088, then into the battle's course list +0x143c); page 1 and every new
++//    arena screen put the game's own entries back; places past the last plugin arena keep the game's arenas;
++//  * the button setter gets a copy with the arena's OWN index instead (Entry), as the title comes from the index (its own name via
++//    CTGP's name lookup) and the picture too (the base's, which the screen has loaded); each frame the tick turns that own index
++//    back into the base's where the game keeps it (the button +0x3cc, the selection, the race settings +0x1a0);
++//  * while the base arena is raced with the mark, the file layer serves the extra arena's files (PickedArena, PluginTrackPath).
++bool PageLog() { // KARTRECOMP_CTGP_PAGE_LOG=1 (debug): cup and arena page events
++    static const bool on = std::getenv("KARTRECOMP_CTGP_PAGE_LOG") != nullptr;
++    return on;
++}
++std::mutex g_arena_lock;
++int g_arena_page_no = 0;  ///< page shown: 0 = the game's arenas, 1.. = plugin arenas
++u64 g_arena_page_obj = 0; ///< the arena screen's page object (seen by the fill)
++u64 g_arena_page_vt = 0;  ///< its vtable (an address can later hold another page)
++u64 g_arena_record = 0;   ///< the battle record in the game's cup table (8 entries of 16 bytes)
++std::array<u8, 16 * KartRuntime::kArenaButtons> g_arena_game{}; ///< the game's own entries of that record
++std::map<int, u64> g_arena_copies; ///< course id -> guest entry {own index, platform, name, 0} for the button setter
++
++std::vector<const Course*> PluginArenas() {
++    std::vector<const Course*> out;
++    for (const Course& c : g_courses)
++        if (c.plugin && c.arena) out.push_back(&c);
++    return out;
++}
++
++/// Extra arena k is marked in the game's entries by its platform field: -2 - k (no platform tag is shown for values below 1). Its index
++/// and name label there are its base arena's, the only ones the battle knows.
++int ArenaMark(size_t k) { return -2 - static_cast<int>(k); }
++int ArenaBaseName(const Course& c) {
++    for (const Course& o : g_courses)
++        if (!o.plugin && o.index == c.base) return o.name;
++    return c.name;
++}
++
++int ArenaPages() {
++    return 1 + static_cast<int>((PluginArenas().size() + KartRuntime::kArenaButtons - 1) / KartRuntime::kArenaButtons);
++}
++
++class ArenaButtons final : public KartRuntime::ArenaFillEvents {
++public:
++    u64 Entry(KartRuntime::GuestMemory& m, u64 page, int slot, u64 game_entry) override {
++        std::scoped_lock lk{g_arena_lock};
++        if (slot == 0) {
++            if (PageLog())
++                LOG_INFO(Core_ARM, "arena screen: fill of page object {:#x} (vtable {:#x}), page {}", page, m.U64(page), g_arena_page_no + 1);
++            if (g_arena_record && g_arena_page_no != 0 && (page != g_arena_page_obj || m.U64(page) != g_arena_page_vt)) {
++                // a new arena screen: it starts on the game's page (the setter reads the entries after this)
++                for (size_t i = 0; i < g_arena_game.size(); ++i) m.Set<u8>(g_arena_record + i, g_arena_game[i]);
++                g_arena_page_no = 0;
++            }
++            g_arena_page_obj = page;
++            g_arena_page_vt = m.U64(page);
++            if (!g_arena_record) { // first sight: the game's own entries (nothing of ours written yet)
++                g_arena_record = game_entry;
++                for (size_t i = 0; i < g_arena_game.size(); ++i) g_arena_game[i] = m.U8(game_entry + i);
++            }
++        }
++        // The record holds the page's arenas with their base arena's index; the button gets the arena's own index (its own name)
++        const int mark = static_cast<int>(m.U32(game_entry + 4));
++        const std::vector<const Course*> arenas = PluginArenas();
++        for (size_t k = 0; k < arenas.size(); ++k) {
++            const Course* c = arenas[k];
++            if (mark != ArenaMark(k)) continue;
++            if (!g_arena_copies.contains(c->id)) {
++                const u64 at = g_arena.Alloc(*g_install_system, 16);
++                if (!at) break;
++                m.Set<u32>(at, static_cast<u32>(c->index)); // the title follows the index (CTGP's names): its own name
++                m.Set<u32>(at + 4, static_cast<u32>(ArenaMark(k)));
++                m.Set<u32>(at + 8, static_cast<u32>(ArenaBaseName(*c)));
++                m.Set<u32>(at + 12, 0);
++                g_arena_copies[c->id] = at;
++            }
++            return g_arena_copies[c->id];
++        }
++        return game_entry;
++    }
++    bool Active(KartRuntime::GuestMemory& m, u64 page) override {
++        std::scoped_lock lk{g_arena_lock};
++        return page != 0 && page == g_arena_page_obj && m.U64(page) == g_arena_page_vt && g_arena_record && ArenaPages() > 1;
++    }
++    bool Pressed(KartRuntime::GuestMemory& m, u64 page, u32 buttons) override {
++        std::scoped_lock lk{g_arena_lock};
++        const std::vector<const Course*> arenas = PluginArenas();
++        // The game's selection (what the screen's focus handler 0x498e90 copied from the focused button's entry: index, platform, name
++        // label, a byte), loaded by the battle. An extra arena's own course index is unknown to the battle: it gets the base arena's
++        // index; the name label tells the file layer which arena it is (PickedArena).
++        const u64 selection = g_arena_record - (u64{KartRuntime::kBattleRecord} << 7) + 0x2088;
++        // The focus handler also hands the index to the race settings (main+0x41fe64: singleton +0x1a0, what the battle loads).
++        const u64 raced = g_singleton ? g_singleton + 0x1a0 : 0;
++        const auto to_base = [&] {
++            std::array<u64, 2 + KartRuntime::kArenaButtons> fields{selection, raced}; // + each button's course (+0x3cc, read when picked)
++            for (int i = 0; i < KartRuntime::kArenaButtons; ++i) {
++                const u64 button = m.U64(page + 0x4d0 + 8 * static_cast<u64>(i));
++                fields[2 + i] = button ? button + 0x3cc : 0;
++            }
++            for (const u64 at : fields) {
++                if (!at) continue;
++                const int index = static_cast<int>(m.U32(at));
++                for (const Course* c : arenas)
++                    if (c->index == index) m.Set<u32>(at, static_cast<u32>(c->base));
++            }
++        };
++        if (PageLog()) {
++            static std::array<u32, 3> last{};
++            const std::array<u32, 3> now{m.U32(g_arena_record), m.U32(selection), raced ? m.U32(raced) : 0u};
++            if (now != last) LOG_INFO(Core_ARM, "arena tick: record[0] {} selection {} raced {}", now[0], now[1], now[2]);
++            last = now;
++        }
++        const int dir = (buttons & KartRuntime::kPadR) ? 1 : (buttons & KartRuntime::kPadL) ? -1 : 0;
++        if (dir == 0) {
++            to_base();
++            return false;
++        }
++        int focused = -1; // the focused button: its entry is the selection (platform + name label; they differ on a page)
++        for (int i = 0; i < KartRuntime::kArenaButtons; ++i) {
++            const u64 at = g_arena_record + 16 * static_cast<u64>(i);
++            if (m.U32(at + 4) == m.U32(selection + 4) && m.U32(at + 8) == m.U32(selection + 8)) focused = i;
++        }
++        const int pages = ArenaPages();
++        g_arena_page_no = (g_arena_page_no + dir + pages) % pages;
++        for (int i = 0; i < KartRuntime::kArenaButtons; ++i) {
++            const u64 at = g_arena_record + 16 * static_cast<u64>(i);
++            const size_t k = static_cast<size_t>(g_arena_page_no - 1) * KartRuntime::kArenaButtons + static_cast<size_t>(i);
++            if (g_arena_page_no == 0 || k >= arenas.size()) {
++                for (int b = 0; b < 16; ++b) m.Set<u8>(at + b, g_arena_game[16 * i + b]);
++                continue;
++            }
++            m.Set<u32>(at, static_cast<u32>(arenas[k]->base)); // the battle knows only its own arenas (see Entry for the button)
++            m.Set<u32>(at + 4, static_cast<u32>(ArenaMark(k)));
++            m.Set<u32>(at + 8, static_cast<u32>(ArenaBaseName(*arenas[k])));
++            m.Set<u32>(at + 12, 0);
++        }
++        if (focused >= 0) { // the focus stays on that button, which now shows another arena: the game sends no focus event for it
++            const u64 at = g_arena_record + 16 * static_cast<u64>(focused);
++            m.Set<u32>(selection, m.U32(at));
++            m.Set<u32>(selection + 4, m.U32(at + 4));
++            m.Set<u32>(selection + 8, m.U32(at + 8));
++            m.Set<u8>(selection + 12, m.U8(at + 12));
++            if (raced) m.Set<u32>(raced, m.U32(at)); // as 0x41fe64 does (its special case, index 0x34, is not an arena)
++            to_base();
++        }
++        LOG_INFO(Core_ARM, "arena screen: page {} of {}", g_arena_page_no + 1, pages);
++        return true;
++    }
++};
++ArenaButtons g_arena_buttons;
++
++/// The extra arena being played, or null: the game's selection ([mgr+0x30] + 0x2088: index, platform, name label, next to the cup
++/// table) holds the raced base arena with an extra arena's mark (see the block comment above).
++const Course* PickedArena(Core::System& system, int index) {
++    std::scoped_lock lk{g_arena_lock};
++    if (!g_arena_record) return nullptr;
++    const u64 selection = g_arena_record - (u64{KartRuntime::kBattleRecord} << 7) + 0x2088;
++    auto& m = system.ApplicationMemory();
++    if (PageLog()) {
++        static u64 last = 0;
++        const u64 now = (u64{static_cast<u32>(index)} << 32) ^ m.Read32(selection) ^ (u64{m.Read32(selection + 8)} << 12);
++        if (now != last)
++        {
++            const u64 base = selection - 0x2088;
++            const u32 round = m.Read32(base + 0x1a44);
++            LOG_INFO(Core_ARM, "arena pick: raced index {}, selection index {} platform {} name {}; round {} list {} {} / {} {}", index,
++                     m.Read32(selection), static_cast<s32>(m.Read32(selection + 4)), m.Read32(selection + 8), round,
++                     m.Read32(base + 0x143c), m.Read32(base + 0x1444), m.Read32(base + 0x144c), m.Read32(base + 0x1454));
++        }
++        last = now;
++    }
++    if (static_cast<int>(m.Read32(selection)) != index) return nullptr;
++    const int mark = static_cast<int>(m.Read32(selection + 4));
++    const std::vector<const Course*> arenas = PluginArenas();
++    for (size_t k = 0; k < arenas.size(); ++k)
++        if (arenas[k]->base == index && mark == ArenaMark(k)) return arenas[k];
++    return nullptr;
++}
++
 +bool H_CupUpdate(RecompHooks::HookContext& ctx, const Site&) {
 +    // Entry of the cup page update (x0 = page), plugin FUN_17190 + its stub: CTGP's paging runs first; in state 6 (CTGP's line
 +    // change) the game's update is skipped. Page fields (4.0.1 = 3.0.4): state +0x124, cursor +0x5a8, anims [+0x110] (the line
@@ -5006,7 +5195,7 @@ index 0000000000..cd6a044153
 +    {
 +        std::scoped_lock lk{g_pages_lock};
 +        const auto it = g_pages.find(page);
-+        if (std::getenv("KARTRECOMP_CTGP_PAGE_LOG")) {
++        if (PageLog()) {
 +            static std::set<u64> seen;
 +            if (seen.insert(page).second)
 +                LOG_INFO(Core_ARM, "CTGP: cup page update {:#x}: {}", page, it == g_pages.end() ? "unknown" : it->second.complete ? "with icons" : "incomplete");
@@ -5059,7 +5248,7 @@ index 0000000000..cd6a044153
 +        case 2: {
 +            const u32 trig = m.Read32(res + 0x10);
 +            const bool r = (trig & 0x1000) != 0, l = (trig & 0x800) != 0;
-+            if (std::getenv("KARTRECOMP_CTGP_PAGE_LOG") && trig)
++            if (PageLog() && trig)
 +                LOG_INFO(Core_ARM, "CTGP: cup page {:#x} trig {:#x} cursor {} cursor state {}", page, trig, cursor, m.Read32(cursor_obj + 0x28));
 +            if ((!r && !l) || m.Read32(cursor_obj + 0x28) == 5 || cursor > 0xb) {
 +                sc->step = 30; // just the hint visibility
@@ -6711,6 +6900,7 @@ index 0000000000..cd6a044153
 +    // KARTRECOMP_TEST_CEREMONY_PICK=<0-3> (debug, 4.0.1): the race the Grand Prix ceremony replays, counted from the last (0 = the last race);
 +    // the game picks it at random (w22 at main 0x53b250).
 +    if (KartHookTrace::BuildIs401(build_id)) InstallCharSlots(main_base);
++    if (KartHookTrace::BuildIs401(build_id)) NativeGameFns::SetArenaFillEvents(&g_arena_buttons); // extra arenas
 +    // Always (4.0.1): the chooser marks the start of the ceremony for the renderer (KartAward: the award coin's 3D draws stay 16:9 at
 +    // ultrawide until UI/cmn/ending.sarc opens).
 +    if (KartHookTrace::BuildIs401(build_id)) {
@@ -6835,7 +7025,8 @@ index 0000000000..cd6a044153
 +std::string PluginTrackPath(const std::string& path, const std::function<bool(const std::string&)>& exists) {
 +    if (!g_enabled || !g_install_system) return {};
 +    const int index = CurrentIndex(*g_install_system);
-+    const Course* c = index >= 0 ? CtgpCourseByIndex(static_cast<u32>(index)) : nullptr;
++    const Course* c = index >= 0 ? PickedArena(*g_install_system, index) : nullptr;
++    if (!c) c = index >= 0 ? CtgpCourseByIndex(static_cast<u32>(index)) : nullptr;
 +    if (!c || !c->plugin || c->files.empty()) return {};
 +    std::string cand;
 +    const std::string own = "Course/" + c->folder + "/";
@@ -6957,10 +7148,10 @@ index 0000000000..cd6a044153
 +} // namespace Core::CtgpDx
 diff --git a/src/core/arm/recomp/ctgp_dx.h b/src/core/arm/recomp/ctgp_dx.h
 new file mode 100644
-index 0000000000..be2cb8f969
+index 0000000000..bb79d9895c
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.h
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,101 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: CTGP Deluxe recreated for the 64-bit game builds (3.0.4, 4.0.1).
 +//
@@ -7013,6 +7204,7 @@ index 0000000000..be2cb8f969
 +    int cup = -1;        ///< cup id (0..39)
 +    int flag = -1;
 +    bool plugin = false;  ///< added by a plugin (course+ line)
++    bool arena = false;   ///< a battle arena (course+ ... arena=1): shown on the arena screen's extra pages, never in a cup
 +    std::string files;    ///< plugin track: folder under Course/ with its own files, served for `folder` while it is raced
 +    std::vector<MusicSet> music; ///< its music sets (0 CTGPDX OST, 1 Author's Pick), when it has its own
 +};
@@ -8455,10 +8647,10 @@ index 0000000000..276599a0bb
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..d0d4d1cdf7
+index 0000000000..312ca53941
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,1655 @@
+@@ -0,0 +1,1695 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -8492,6 +8684,7 @@ index 0000000000..d0d4d1cdf7
 +#include "core/memory.h"
 +#include "core/nvn_host/nvn_host.h"
 +#include "core/arm/recomp/guest_task_adapter.h"
++#include "kart_runtime/arena_fill.h"
 +#include "kart_runtime/button_icon.h"
 +#include "kart_runtime/direct_memory.h"
 +#include "kart_runtime/driver_loader.h"
@@ -9725,6 +9918,33 @@ index 0000000000..d0d4d1cdf7
 +    });
 +}
 +
++// The battle arena screen's button fill (4.0.1 main+0x49890c, kart_runtime/arena_fill.h): always native; a plugin may put other
++// courses on the buttons (extra arenas).
++u64 g_arena_fill_main = 0;
++std::atomic<KartRuntime::ArenaFillEvents*> g_arena_fill_events{nullptr};
++bool ArenaFill(RecompHooks::HookContext& ctx, size_t, bool) {
++    KartRuntime::ArenaFillAddrs a;
++    a.main = g_arena_fill_main;
++    Core::System* sys = &ctx.system;
++    const u64 page = ctx.x[0];
++    return GuestTasks::Run(ctx, 0x60, [&](u64 frame) {
++        return KartRuntime::ArenaFill(GuestTasks::Memory(*sys), a, page, frame, g_arena_fill_events.load(std::memory_order_acquire));
++    });
++}
++
++bool ArenaTick(RecompHooks::HookContext& ctx, size_t, bool) {
++    KartRuntime::ArenaFillAddrs a;
++    a.main = g_arena_fill_main;
++    KartRuntime::ArenaFillEvents* ev = g_arena_fill_events.load(std::memory_order_acquire);
++    if (!ev || !a.main) { // the game's: nothing
++        ctx.pc = ctx.x[30];
++        return true;
++    }
++    Core::System* sys = &ctx.system;
++    const u64 page = ctx.x[0];
++    return GuestTasks::Run(ctx, 0x10, [&](u64) { return KartRuntime::ArenaTick(GuestTasks::Memory(*sys), a, page, ev); });
++}
++
 +void InstallWhole(std::span<const u8> image, u64 load_base) {
 +    // KARTRECOMP_NATIVE_FNS_SKIP=<name,...> leaves single ones to the game (tests).
 +    const char* skip_env = std::getenv("KARTRECOMP_NATIVE_FNS_SKIP");
@@ -9752,6 +9972,14 @@ index 0000000000..d0d4d1cdf7
 +        case KartNativeFns::Id::ButtonIcon:
 +            handler = ButtonIcon;
 +            g_button_icon_main = load_base;
++            break;
++        case KartNativeFns::Id::ArenaFill:
++            handler = ArenaFill;
++            g_arena_fill_main = load_base;
++            break;
++        case KartNativeFns::Id::ArenaTick:
++            handler = ArenaTick;
++            g_arena_fill_main = load_base;
 +            break;
 +        }
 +        if (!LocateDraw(image, load_base, hit.fn->id, hit.offset)) {
@@ -10109,6 +10337,10 @@ index 0000000000..d0d4d1cdf7
 +    g_button_icon_events.store(events, std::memory_order_release);
 +}
 +
++void SetArenaFillEvents(KartRuntime::ArenaFillEvents* events) {
++    g_arena_fill_events.store(events, std::memory_order_release);
++}
++
 +void SetDriverLoaderEvents(KartRuntime::DriverLoaderEvents* events) {
 +    g_loader_events.store(events, std::memory_order_release);
 +}
@@ -10116,10 +10348,10 @@ index 0000000000..d0d4d1cdf7
 +} // namespace Core::NativeGameFns
 diff --git a/src/core/arm/recomp/native_game_fns.h b/src/core/arm/recomp/native_game_fns.h
 new file mode 100644
-index 0000000000..5bcd64eb8e
+index 0000000000..6692a91271
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.h
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,46 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code, one at a time (docs/NATIVE_PERF.md, "Native game functions").
 +//
@@ -10146,6 +10378,7 @@ index 0000000000..5bcd64eb8e
 +namespace KartRuntime {
 +class DriverLoaderEvents;
 +class ButtonIconEvents;
++class ArenaFillEvents;
 +}
 +
 +namespace Core::NativeGameFns {
@@ -10157,6 +10390,8 @@ index 0000000000..5bcd64eb8e
 +void SetDriverLoaderEvents(KartRuntime::DriverLoaderEvents* events);
 +/// The character button setter (main+0x43acf0, always native on 4.0.1) asks this which icon a button shows; null = the game's own.
 +void SetButtonIconEvents(KartRuntime::ButtonIconEvents* events);
++/// The battle arena screen's fill (main+0x49890c, always native on 4.0.1) asks this which course each button shows; null = the game's.
++void SetArenaFillEvents(KartRuntime::ArenaFillEvents* events);
 +/// Called by the native message label lookup (main+0xa92c20) with the label wanted; returns another label to use instead when the
 +/// message file has it: candidates in order, the first the file has wins (none: the label itself). For per-player texts (character names).
 +using MsgLabelHook = std::vector<std::string> (*)(Core::RecompHooks::HookContext& ctx, std::string_view label);
@@ -116492,6 +116727,109 @@ index 0000000000..b37aeccf40
 +    std::map<uint64_t, Block> blocks;
 +    uint64_t heap_size = 0;
 +};
++
++} // namespace KartRuntime
+diff --git a/src/kart_runtime/arena_fill.h b/src/kart_runtime/arena_fill.h
+new file mode 100644
+index 0000000000..669ef53d45
+--- /dev/null
++++ b/src/kart_runtime/arena_fill.h
+@@ -0,0 +1,97 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart-recomp: native rewrite of the battle arena screen's button fill (4.0.1 main+0x49890c, whole function, always native). Each
++// of the page's 8 arena buttons gets one 16-byte course entry {u32 course index (= enum id - 1), s32 platform label, u32 name
++// label, u32 0} through the course button setter (main+0x43c2e8: index, platform tag, title text = name label + 100, picture).
++// The game takes entry i of record 24 (the battle "cup") of its cup table; a plugin may hand any other entry per button through
++// ArenaFillEvents (extra arenas on more pages). Without one the game's own entries are used, exactly as the game's code does.
++//
++//   f(page)
++//     for i in 0..7:
++//       button = [page + 0x4d0 + 8 i]
++//       mgr = main+0x8bf0b0(&3), checked to be of the expected type (its vt+0 with the type object, set up once under its guard)
++//       table = [mgr + 0x30]
++//       entry = table + (min(24, 25) << 7) + 16 i        (the game clamps the record number below 25)
++//       main+0x43c2e8(button, entry)
++//
++// Also the page's per-frame tick (main+0x498e88, vtable slot 88 of the arena page, an empty function in the game): native too, so a
++// plugin can read the pad there (extra arena pages: L / R turn the page and the buttons are filled again).
++#pragma once
++
++#include <cstdint>
++
++#include "guest_task.h"
++
++namespace KartRuntime {
++
++struct ArenaFillAddrs {
++    std::uint64_t main = 0;
++    std::uint64_t got_guard = 0x12fae70, got_vtable = 0x12fae78, got_type = 0x12fae80; ///< GOT entries of the type object
++    std::uint64_t guard_acquire = 0xb52ac0, guard_release = 0xb52ad0;
++    std::uint64_t manager = 0x8bf0b0, button_set = 0x43c2e8;
++    std::uint64_t pad = 0x8bf158;  ///< ui pad(0): +0x10 = buttons pressed this frame
++    std::uint64_t fill = 0x49890c; ///< the fill above (called again after a page turn)
++};
++
++class ArenaFillEvents {
++public:
++    virtual ~ArenaFillEvents() = default;
++    /// The entry button `slot` (0..7) of the arena page `page` shows, given the game's own entry; return game_entry to keep it.
++    virtual std::uint64_t Entry(GuestMemory&, std::uint64_t /*page*/, int /*slot*/, std::uint64_t game_entry) { return game_entry; }
++    /// Whether the tick of `page` should read the pad (false = the tick does nothing, like the game's).
++    virtual bool Active(GuestMemory&, std::uint64_t /*page*/) { return false; }
++    /// Every frame of an active page: the buttons newly pressed (kPadL / kPadR ..., maybe none); true = the buttons must be filled again.
++    virtual bool Pressed(GuestMemory&, std::uint64_t /*page*/, std::uint32_t /*buttons*/) { return false; }
++};
++
++constexpr std::uint32_t kPadR = 0x1000, kPadL = 0x800;
++
++constexpr int kArenaButtons = 8;
++constexpr std::uint32_t kBattleRecord = 24; ///< record of the cup table that lists the arenas
++
++/// `frame` = 0x60 bytes of guest stack (the game's frame size) for the values passed by address.
++inline GuestTask ArenaFill(GuestMemory& m, ArenaFillAddrs a, std::uint64_t page, std::uint64_t frame, ArenaFillEvents* ev) {
++    const auto call = [&](std::uint64_t off, std::uint64_t a0 = 0, std::uint64_t a1 = 0) {
++        GuestCall c;
++        c.fn = a.main + off;
++        c.x = {a0, a1, 0, 0, 0, 0, 0, 0};
++        return c;
++    };
++    std::uint64_t last = 0;
++    for (int i = 0; i < kArenaButtons; ++i) {
++        const std::uint64_t button = m.U64(page + 0x4d0 + 8 * static_cast<std::uint64_t>(i));
++        m.Set<std::uint32_t>(frame + 8, 3);
++        const std::uint64_t mgr = co_await call(a.manager, frame + 8);
++        const std::uint64_t guard = m.U64(a.main + a.got_guard);
++        if (!(m.U8(guard) & 1) && (co_await call(a.guard_acquire, guard)) != 0) {
++            m.Set<std::uint64_t>(m.U64(a.main + a.got_type), m.U64(a.main + a.got_vtable) + 0x10);
++            co_await call(a.guard_release, guard);
++        }
++        GuestCall is_type;
++        is_type.fn = m.U64(m.U64(mgr));
++        is_type.x[0] = mgr;
++        is_type.x[1] = m.U64(a.main + a.got_type);
++        const std::uint64_t typed = (co_await is_type) & 1 ? mgr : 0;
++        const std::uint64_t game_entry = m.U64(typed + 0x30) + (std::uint64_t{kBattleRecord} << 7) + 16 * static_cast<std::uint64_t>(i);
++        const std::uint64_t entry = ev ? ev->Entry(m, page, i, game_entry) : game_entry;
++        last = co_await call(a.button_set, button, entry);
++    }
++    co_return last;
++}
++
++/// The arena page's tick: the game's does nothing; with a plugin that wants it, the pad's new presses go to it.
++inline GuestTask ArenaTick(GuestMemory& m, ArenaFillAddrs a, std::uint64_t page, ArenaFillEvents* ev) {
++    if (!ev || !ev->Active(m, page)) co_return 0;
++    GuestCall pad;
++    pad.fn = a.main + a.pad;
++    const std::uint64_t state = co_await pad;
++    if (!state) co_return 0;
++    if (ev->Pressed(m, page, m.U32(state + 0x10))) {
++        GuestCall fill;
++        fill.fn = a.main + a.fill;
++        fill.x[0] = page;
++        co_await fill;
++    }
++    co_return 0;
++}
 +
 +} // namespace KartRuntime
 diff --git a/src/kart_runtime/button_icon.h b/src/kart_runtime/button_icon.h

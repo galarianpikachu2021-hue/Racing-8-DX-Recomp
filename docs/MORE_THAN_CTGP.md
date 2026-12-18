@@ -98,6 +98,34 @@ icon=MCnn courses=...`); a GP with fewer tracks is left out. The launcher writes
 and passes it as `KARTRECOMP_CTGP_EXTRA_TABLES` (engine `LoadExtraTables` in `ctgp_dx.cpp`; new cups get the ids 40, 41, … in that order).
 Needs CTGP DX imported (its course table).
 
+### Battle arenas (extra arena or replace)
+
+A track mod whose course is one of the eight battle arenas (`Bu_BattleStadium`, `Bu_Sweets`, `Bu_Dojo`, `Bu_Moon`, `B3ds_WuhuTown`,
+`Bgc_LuigiMansion`, `Bsfc_Battle1`, `Bu_DekaLine`; `TrackMod::IsArena`) is never put into a Custom GP. On the tab it reads **Extra arena** /
+**Replace the original**:
+
+* **Extra arena** (default): files as for an extra track, and the line `course+ <arena folder> <base picture> base=... name=<700300+k>
+  platform=-1 files=MT_<nn> arena=1` (k = 0.. in import order; the later `name=`/`platform=` win). The arena gets its own name (labels
+  700300+k and the title form 700400+k in the names mod `More GP names`, from the zip's name without a download site's id) and shows
+  the picture of the arena it was made for (the arena screen loads only its eight arenas' pictures).
+  In the game the arena screen gets more pages: **L / R** turn the page; page 2 on shows the extra arenas (8 per page, the rest of the last page
+  keeps the game's arenas).
+* **Replace the original**: the arena's files overwrite the game's arena.
+
+Engine (4.0.1): the arena screen's button fill main+0x49890c and its per-frame tick main+0x498e88 (empty in the game) are native
+(`kart_runtime/arena_fill.h`, hook points `arena-fill` and `arena-tick`); the plugin side is `ArenaButtons` in ctgp_dx.cpp (block comment
+there). The battle only knows the game's arenas, so an extra arena goes through the game as its base arena, marked by the platform field
+(-2 - k): a page turn writes the page's arenas into the battle record (record 24) of the game's cup table, which the screen's focus/decide
+handler (main+0x498e90) copies into the selection ([mgr+0x30]+0x2088) and from there into the battle's course list (+0x143c). The
+buttons get copies with the arena's own course index (title and name come from the index). While the base arena is raced with the
+mark, the file layer serves the extra arena's files. Page 1 and every new arena screen put the game's entries back. 3.0.4 has no extra
+arenas (only replace).
+
+Checked 2026-12-18 with the GBA Battle Course 1 zip (TAS `local/exp/chars/btltas.py`, ARENA_AT=1300): page 2 shows "GBA Battle Course 1",
+picking it races the mod's arena (own layout and minimap; page 1's Battle Course 1 stays the original), R twice returns to the game's page,
+replace mode races the mod in place of Battle Course 1. A TAS that taps A while the arena screen opens picks Battle Stadium (slot 0): earlier
+"replace works" notes from runs ti-bt4/bt5 were that and are void.
+
 ## Names and icons of the Custom GPs
 
 Made by the launcher at each Play (`MainWindow::syncMorePlugin`), only when something changed:

@@ -307,7 +307,8 @@ QWidget* PluginTab::buildTrackMods() {
     auto* box = new QGroupBox(tr("Custom tracks"));
     auto* l = new QVBoxLayout(box);
     auto* note = new QLabel(tr("Track mods you add here are only listed here. Each one is added as an extra track by default (the original course stays); "
-                               "every four extra tracks make one of your Grand Prix cups below. The game's and CTGP's own tracks are never changed."));
+                               "every four extra tracks make one of your Grand Prix cups below. Battle arenas are added to the battle arena screen "
+                               "instead (press L or R there for the next page). The game's and CTGP's own tracks are never changed."));
     note->setWordWrap(true);
     l->addWidget(note);
     track_table = new QTableWidget(0, kTrackColumns);
@@ -436,11 +437,19 @@ void PluginTab::fillTrackMods() {
         course->setToolTip(t.folder);
         track_table->setItem(r, kTrackCourse, course);
         auto* mode = new QComboBox;
-        mode->addItems({tr("Extra track"), tr("Replace the original")});
+        mode->addItems({t.arena() ? tr("Extra arena") : tr("Extra track"), tr("Replace the original")});
         mode->setCurrentIndex(o.value(QStringLiteral("mode")).toString() == QLatin1String("replace") ? 1 : 0);
         connect(mode, &QComboBox::currentIndexChanged, this,
                 [this, slug](int i) { storeTrack(slug, QStringLiteral("mode"), i == 1 ? QStringLiteral("replace") : QStringLiteral("extra")); });
         track_table->setCellWidget(r, kTrackMode, mode);
+        if (t.arena()) { // battle arenas: the arena screen's next pages, not a Grand Prix
+            auto* where = new QTableWidgetItem(tr("Arenas (L / R)"));
+            where->setFlags(where->flags() & ~Qt::ItemIsEditable);
+            where->setToolTip(tr("Extra arenas are on more pages of the battle arena screen: press L or R there to turn the page."));
+            track_table->setItem(r, kTrackGp, where);
+            ++r;
+            continue;
+        }
         auto* gp = new QComboBox;
         gp->addItem(tr("Auto"));
         for (int i = 1; i <= MoreCups::kCustomCups; ++i) gp->addItem(QStringLiteral("Custom GP %1").arg(i));

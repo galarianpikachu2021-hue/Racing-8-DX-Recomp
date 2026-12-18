@@ -20,6 +20,8 @@ Needs CTGP DX (Mods tab). It adds a **More** tab:
 - **Your track mods as extra tracks.** They go into your own Grand Prix cups (Custom GP 1-8, four tracks each) after CTGP DX's cups,
   with their own names, colours and emblems, music, trophy and ceremony. Your normal courses are never replaced. A track can also be set
   to replace the course it was made for.
+- **Battle arena mods** are added as extra arenas: on the battle arena screen press **L / R** for more pages. An arena can also replace
+  the one it was made for.
 - **Your character mods as extra characters.** Each one is a **new slot** on extra pages of the character screen (move past the right or
   left edge of the grid) or **replaces** its character. A new slot has its own model, icons and name, and races as its own character
   (stats, voice and animations of the character it was made for). Computer racers may pick it (a switch per character).

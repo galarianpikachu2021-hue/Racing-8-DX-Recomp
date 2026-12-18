@@ -13,7 +13,8 @@
 #include "track_mod.h"
 
 namespace {
-const QString kTables = "course 0 Gu_A Gu_A_00 base=0 name=1\ncourse 1 Ggc_SherbetLand Ggc_SherbetLand_00 index=37 base=37 name=1449 platform=1467 slot=1 author=600001 bgm=37\n";
+const QString kTables = "course 0 Gu_A Gu_A_00 base=0 name=1\ncourse 1 Ggc_SherbetLand Ggc_SherbetLand_00 index=37 base=37 name=1449 platform=1467 slot=1 author=600001 bgm=37\n"
+                        "course 2 Bsfc_Battle1 Bsfc_Battle1_00 index=69 base=69 name=11403 platform=1466 slot=2 author=600001 bgm=69 cup=-2\n";
 QList<TrackMod::Imported> Four() {
     QList<TrackMod::Imported> list;
     for (int i = 0; i < 4; ++i) list.append({QString("MT_0%1").arg(i), "x", "Ggc_SherbetLand"});
@@ -28,7 +29,7 @@ private slots:
     void fourTracksMakeACup() {
         const QString t = MoreCups::BuildExtraTables({}, Four(), kTables);
         QVERIFY(t.contains("course+ Ggc_SherbetLand Ggc_SherbetLand_00 base=37 name=1449 platform=1467 author=600001 bgm=37 files=MT_00"));
-        QVERIFY(t.contains("cup+ label=700100 icon=MC01 courses=2,3,4,5")); // ids follow the two courses of kTables
+        QVERIFY(t.contains("cup+ label=700100 icon=MC01 courses=3,4,5,6")); // ids follow the three courses of kTables
     }
     void replacedTrackLeavesThree() {
         QJsonObject mods;
@@ -36,6 +37,27 @@ private slots:
         const QString t = MoreCups::BuildExtraTables(QJsonObject{{"track_mods", mods}}, Four(), kTables);
         QVERIFY(!t.contains("cup+"));
         QCOMPARE(t.count("course+"), 3);
+    }
+    void arenaGoesToTheArenaScreen() {
+        QList<TrackMod::Imported> list = Four();
+        TrackMod::Imported arena{"MT_04", "gba_battle_course_1_fa084", "Bsfc_Battle1"};
+        arena.own_picture = true;
+        list.append(arena);
+        QVERIFY(list.last().arena() && !list.first().arena());
+        const QString t = MoreCups::BuildExtraTables({}, list, kTables);
+        // never in a cup; its own name label (the later field wins), no platform tag, the base's picture
+        QVERIFY(t.contains("course+ Bsfc_Battle1 Bsfc_Battle1_00 base=69 name=11403 platform=1466 author=600001 bgm=69 name=700300 platform=-1 files=MT_04 arena=1"));
+        QVERIFY(t.contains("cup+ label=700100 icon=MC01 courses=3,4,5,6"));
+        for (const auto& p : MoreCups::Place({}, list)) QVERIFY(p.slug != "MT_04");
+        const auto names = MoreCups::ArenaNames({}, list);
+        QCOMPARE(names.value(700300), QString("GBA Battle Course 1"));
+        QCOMPARE(names.value(700400), QString("GBA Battle Course 1")); // the title form the arena screen shows
+        QJsonObject mods;
+        mods.insert("MT_04", QJsonObject{{"mode", "replace"}});
+        QVERIFY(!MoreCups::BuildExtraTables(QJsonObject{{"track_mods", mods}}, list, kTables).contains("arena=1"));
+        QVERIFY(MoreCups::ArenaNames(QJsonObject{{"track_mods", mods}}, list).isEmpty());
+        QCOMPARE(MoreCups::PrettyName("bob-omb_battlefield_crashfix_98566"), QString("Bob-omb Battlefield Crashfix")); // site ids dropped
+        QCOMPARE(MoreCups::PrettyName("gba_battle_course_1"), QString("GBA Battle Course 1"));
     }
     void chosenPlaces() {
         QJsonObject mods;
@@ -132,6 +154,8 @@ private slots:
         QCOMPARE(TrackMod::ExtraPath("Audio/Resource/Stream/pBGM_Cnsw_31_N.bfstm", "Cnsw_31", "MT_00"), QString("Audio/Resource/Stream/pBGM_MT_00_N.bfstm"));
         QVERIFY(TrackMod::ExtraPath("Audio/Resource/Stream/BGM_FINAL_LAP.bfstm", "Cnsw_31", "MT_00").isEmpty());
         QVERIFY(TrackMod::ExtraPath("UI/cmn/menu/ym_CoursePict_DLC17_00^u.bntx", "Cnsw_31", "MT_00").isEmpty());
+        QCOMPARE(TrackMod::ExtraPath("UI/cmn/menu/ym_CoursePict_Bsfc_Battle1_00^u.bntx", "Bsfc_Battle1", "MT_04"),
+                 QString("UI/cmn/menu/ym_CoursePict_MT_04_00^u.bntx")); // its own picture, under its own name
     }
     void realZips() { // opt-in: KARTRECOMP_TEST_TRACK_ZIPS=<a.zip:b.zip>, KARTRECOMP_TEST_TRACK_OUT=<dir>, KARTRECOMP_TEST_TRACK_TABLES=<ctgp_tables.txt>
         const QByteArray zips = qgetenv("KARTRECOMP_TEST_TRACK_ZIPS");

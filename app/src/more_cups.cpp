@@ -1,9 +1,12 @@
 #include "more_cups.h"
 
+#include <QRegularExpression>
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QRegularExpression>
 #include <algorithm>
 #include <QSaveFile>
 
@@ -51,6 +54,7 @@ QList<Placed> Place(const QJsonObject& settings, const QList<TrackMod::Imported>
     for (const TrackMod::Imported& t : imported) {
         const QJsonObject c = mods.value(t.slug).toObject();
         if (!c.value(QStringLiteral("on")).toBool(true) || c.value(QStringLiteral("mode")).toString() == QLatin1String("replace")) continue;
+        if (t.arena()) continue; // arenas go to the arena screen
         const QString cup = c.value(QStringLiteral("cup")).toString();
         int gp = cup.startsWith(QLatin1String("Custom GP ")) ? cup.mid(10).toInt() : 0;
         if (gp < 1 || gp > kCustomCups) gp = 0;
@@ -104,8 +108,19 @@ QString BuildExtraTables(const QJsonObject& settings, const QList<TrackMod::Impo
             if (i.slug == p.slug) t = &i;
         const auto it = t ? base.constFind(t->folder) : base.constEnd();
         if (it == base.constEnd()) continue;
-        lines << QStringLiteral("course+ %1 %2 %3 files=%4").arg(t->folder, it->picture, it->fields.join(QLatin1Char(' ')), t->slug);
+        lines << QStringLiteral("course+ %1 %2 %3 files=%4").arg(t->folder, t->own_picture ? t->slug + QStringLiteral("_00") : it->picture,
+                                                                 it->fields.join(QLatin1Char(' ')), t->slug);
         ids[p.gp - 1][p.slot - 1] = next++;
+    }
+    int k = -1; // arena k is named by kArenaLabel + k, as in ArenaNames
+    for (const TrackMod::Imported& t : ExtraArenas(settings, imported)) { // the later fields win: the arena's own name, no platform tag
+        ++k;
+        const auto it = base.constFind(t.folder);
+        if (it == base.constEnd()) continue;
+        lines << QStringLiteral("course+ %1 %2 %3 name=%4 platform=-1 files=%5 arena=1")
+                     .arg(t.folder, it->picture, it->fields.join(QLatin1Char(' '))) // the arena screen has only its arenas' pictures loaded
+                     .arg(kArenaLabel + k)
+                     .arg(t.slug);
     }
     for (int g = 1; g <= kCustomCups; ++g) {
         if (!ids[g - 1][0] || !ids[g - 1][1] || !ids[g - 1][2] || !ids[g - 1][3]) continue;
@@ -130,6 +145,29 @@ QMap<int, QString> CupNames(const QJsonObject& settings) {
     for (int gp = 1; gp <= kCustomCups; ++gp) {
         const QString n = cups.value(QStringLiteral("gp%1").arg(gp, 2, 10, QLatin1Char('0'))).toObject().value(QStringLiteral("name")).toString().trimmed();
         names.insert(kNameLabel + gp - 1, n.isEmpty() ? QStringLiteral("Custom Cup %1").arg(gp) : n);
+    }
+    return names;
+}
+
+QList<TrackMod::Imported> ExtraArenas(const QJsonObject& settings, const QList<TrackMod::Imported>& imported) {
+    const QJsonObject mods = settings.value(QStringLiteral("track_mods")).toObject();
+    QList<TrackMod::Imported> out;
+    for (const TrackMod::Imported& t : imported) {
+        const QJsonObject c = mods.value(t.slug).toObject();
+        if (t.arena() && c.value(QStringLiteral("on")).toBool(true) && c.value(QStringLiteral("mode")).toString() != QLatin1String("replace") &&
+            out.size() < kMaxArenas)
+            out << t;
+    }
+    return out;
+}
+
+QMap<int, QString> ArenaNames(const QJsonObject& settings, const QList<TrackMod::Imported>& imported) {
+    QMap<int, QString> names;
+    int k = 0;
+    for (const TrackMod::Imported& t : ExtraArenas(settings, imported)) {
+        names.insert(kArenaLabel + k, PrettyName(t.name));
+        names.insert(kArenaLabel + 100 + k, PrettyName(t.name));
+        ++k;
     }
     return names;
 }
@@ -223,6 +261,9 @@ QString PrettyName(const QString& raw) {
     QString s = raw;
     s.replace(QLatin1Char('_'), QLatin1Char(' '));
     QStringList words = s.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    // a download site's id at the end ("gba_battle_course_1_fa084", "bob-omb_battlefield_98566"): five hex characters with a digit
+    static const QRegularExpression kSiteId(QStringLiteral("^(?=.*[0-9])[0-9a-f]{5}$"));
+    if (words.size() > 1 && kSiteId.match(words.last()).hasMatch()) words.removeLast();
     for (QString& w : words) {
         const QString low = w.toLower();
         if (kUpper.contains(low)) w = low == QLatin1String("tour") ? QStringLiteral("Tour") : low.toUpper();
