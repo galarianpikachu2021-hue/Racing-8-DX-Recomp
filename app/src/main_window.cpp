@@ -2,6 +2,7 @@
 #include "launcher_chrome.h"
 #include "main_window.h"
 #include "kart_mod.h"
+#include "kart_picture.h"
 #ifndef KARTRECOMP_DISCORD_APP_ID
 #define KARTRECOMP_DISCORD_APP_ID ""
 #endif
@@ -788,6 +789,9 @@ QProcessEnvironment MainWindow::launchEnvironment() const {
                     kartSlots << k.slug + "=" + QString::number(body);
             }
             if (!kartSlots.isEmpty()) env.insert("KARTRECOMP_KART_SLOTS", kartSlots.join(','));
+            // karts drawn without wheels / glider (the mod ships empty ones, or the player chose it on the Karts page)
+            const QString hidden = KartMod::HiddenParts(QDir(config_dir).filePath("plugins/more-than-ctgp/karts"), plugin_settings);
+            if (!hidden.isEmpty()) env.insert("KARTRECOMP_KART_PARTS", hidden);
             const QString tracks_dir = QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/tracks"));
             QFile tf(QDir(Plugin::PluginsDir(root)).filePath(QStringLiteral("CTGP DX Cups/ctgp_tables.txt")));
             const QString tables = tf.open(QIODevice::ReadOnly) ? QString::fromUtf8(tf.readAll()) : QString();
@@ -1041,14 +1045,34 @@ bool MainWindow::syncMorePlugin() {
         const CharMod::SlotIconPlan plan = CharMod::PlanSlotIcons(
             chars, QDir(mods).filePath(QLatin1String(ModAddon::kCharIcons)), on ? CharMod::Slots(chars, settings) : QList<CharMod::Imported>(),
             menu_icons_src.isEmpty() ? vanilla_cmn + QStringLiteral("menu.sarc") : menu_icons_src, common_icons_src);
+        // the karts' pictures (Karts page, "Make picture"): into the menu that wins after the character icons (theirs, when made)
+        QList<KartMod::KartIcon> kart_icons;
+        if (on) {
+            const auto modes = settings.value(QStringLiteral("kart_mods")).toObject();
+            for (const auto& k : KartMod::List(karts)) {
+                const int mode = modes.value(k.slug).toInt();
+                if ((mode != 1 && mode != 2) || KartMod::BodyId(k.body) < 0) continue;
+                const QImage pic = QImage(KartMod::PicturePath(karts, k)).convertToFormat(QImage::Format_RGBA8888);
+                if (pic.isNull()) continue;
+                CtgpCeremony::Rgba rgba{pic.width(), pic.height(), QByteArray(reinterpret_cast<const char*>(pic.constBits()), pic.sizeInBytes())};
+                kart_icons << KartMod::KartIcon{k.slug, k.body, mode, rgba};
+            }
+        }
+        const QString char_menu = QDir(mods).filePath(QLatin1String(ModAddon::kCharIcons)) + QStringLiteral("/romfs/UI/cmn/menu.sarc");
+        const QString kart_menu_fallback = menu_icons_src.isEmpty() ? vanilla_cmn + QStringLiteral("menu.sarc") : menu_icons_src;
+        const auto write_kart_icons = [kart_icons, char_menu, kart_menu_fallback, vanilla_cmn, mods](QString* e) {
+            return KartMod::WriteIcons(kart_icons, QDir(mods).filePath(QLatin1String(ModAddon::kKartIcons)),
+                                       QFileInfo::exists(char_menu) ? char_menu : kart_menu_fallback, vanilla_cmn + QStringLiteral("menu"), e);
+        };
         if (plan.UpToDate() || importing) {
             QString e;
             if (!CharMod::WriteSlotIcons(plan, &e)) QMessageBox::warning(this, tr("Character icons"), e);
+            if (!write_kart_icons(&e)) QMessageBox::warning(this, tr("Kart pictures"), e);
         } else {
             queued = true;
-            runImport([plan](QString* job_error, const std::function<bool(int, int, const QString&)>& progress) {
+            runImport([plan, write_kart_icons](QString* job_error, const std::function<bool(int, int, const QString&)>& progress) {
                 progress(0, 1, QStringLiteral("making the character icons"));
-                const bool ok = CharMod::WriteSlotIcons(plan, job_error);
+                const bool ok = CharMod::WriteSlotIcons(plan, job_error) && write_kart_icons(job_error);
                 progress(1, 1, QStringLiteral("done"));
                 return ok;
             });
@@ -1095,7 +1119,7 @@ bool MainWindow::syncMorePlugin() {
     // "CTGP needs every other mod off" question switched them off with the user's own mods)
     const QStringList enabled_dirs = ModAddon::EnabledModDirs(root);
     for (const QString& name : QDir(mods).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
-        if (name.startsWith(QLatin1String("More track - ")) || name.startsWith(QLatin1String("More character - ")) || name == QLatin1String("More GP names") || name == QLatin1String("More char names") || name == QFileInfo(icons_mod).fileName() || name == QLatin1String("!More Char icons")) {
+        if (name.startsWith(QLatin1String("More track - ")) || name.startsWith(QLatin1String("More character - ")) || name == QLatin1String("More GP names") || name == QLatin1String("More char names") || name == QFileInfo(icons_mod).fileName() || name == QLatin1String("!More Char icons") || name == QLatin1String(ModAddon::kKartIcons)) {
             Plugin::MarkMade(QDir(mods).filePath(name), QStringLiteral("more-than-ctgp"));
             if (on && !enabled_dirs.contains(QDir(mods).filePath(name))) ModAddon::SetModEnabled(root, name, true, nullptr);
         }
@@ -1939,6 +1963,7 @@ void MainWindow::refreshPluginTabs() {
                 const QMap<QString, QString> names = MoreCups::CourseNames(QString::fromUtf8(tf.readAll()), messages);
                 page->setTrackModSource(QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/tracks")), folders, names);
                 page->setCharModSource(QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/characters")));
+                connect(page, &PluginTab::makePicturesRequested, this, [this, config_dir](const QStringList& slugs) { makeKartPictures(config_dir, slugs); });
                 const auto ctgp = ModAddon::CtgpState(root);
                 page->setNotice(ctgp == ModAddon::State::Enabled ? QString()
                                 : ctgp == ModAddon::State::NotImported
@@ -2137,6 +2162,21 @@ bool DumpVanillaMenus(const QString& exe, const QString& workDir, const QStringL
     return true;
 }
 
+// The game's kart files (Kart/: bodies, their paint, arms; ~150 MB) into `dir`/Kart, for drawing kart pictures.
+bool DumpVanillaKarts(const QString& exe, const QString& workDir, const QStringList& args, QProcessEnvironment env, const QString& dir, QString* error) {
+    QProcess dump;
+    env.insert(QStringLiteral("KARTRECOMP_ROMFS_DUMP"), QStringLiteral("tree=Kart=%1/Kart").arg(dir));
+    env.insert(QStringLiteral("KARTRECOMP_NO_MODS"), QStringLiteral("1"));
+    dump.setProcessEnvironment(env);
+    dump.setWorkingDirectory(workDir);
+    dump.start(exe, args);
+    if (!dump.waitForFinished(240000) || dump.exitCode() != 0 || !QFileInfo::exists(QDir(dir).filePath(QStringLiteral("Kart/Body")))) {
+        if (error) *error = QStringLiteral("Could not read the game's kart files (is the game package set up?)");
+        return false;
+    }
+    return true;
+}
+
 // The game's Booster Course Pass trophy (Trophy/C1_1, from the DLC) into `dir`/Trophy/C1_1, for CTGP's ceremony trophies.
 bool DumpVanillaTrophy(const QString& exe, const QString& workDir, const QStringList& args, QProcessEnvironment env, const QString& dir, QString* error) {
     QProcess dump;
@@ -2284,4 +2324,40 @@ void MainWindow::showTab(const QString& title_part) {
         if (tabs->tabText(i).compare(title_part, Qt::CaseInsensitive) == 0) return tabs->setCurrentIndex(i); // exact title first
     for (int i = 0; i < tabs->count(); ++i)
         if (tabs->tabText(i).contains(title_part, Qt::CaseInsensitive)) tabs->setCurrentIndex(i);
+}
+
+void MainWindow::makeKartPictures(const QString& config_dir, const QStringList& slugs) {
+    const QString root = package.root();
+    if (importing || root.isEmpty()) return;
+    if (!IsBuilt(DataLayout::Default(), BuilderPaths::Detect().engineVersion)) {
+        QMessageBox::information(this, tr("Kart pictures"), tr("The pictures are drawn from the game's own kart files: build the game on the Setup tab first."));
+        return;
+    }
+    const QString karts = QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/karts"));
+    QList<KartMod::Imported> chosen;
+    for (const auto& k : KartMod::List(karts))
+        if (slugs.contains(k.slug)) chosen << k;
+    const QStringList args = package.launchArguments(false);
+    const auto env = package.launchEnvironment();
+    const QString exe = package.executable(), workDir = package.workingDirectory();
+    // the Karts page shows the new pictures once the job is over (the tab is rebuilt from the files)
+    connect(this, &MainWindow::importFinished, this, [this] { refreshPluginTabs(); }, Qt::SingleShotConnection);
+    runImport([root, args, env, exe, workDir, karts, chosen](QString* error, const std::function<bool(int, int, const QString&)>& progress) {
+        // the game's own files, read once (no mods) into the cache shared with the menu merge
+        const QString game = ModAddon::VanillaUiDir(root);
+        progress(0, int(chosen.size()) + 1, QStringLiteral("reading the game's kart files"));
+        if (!QFileInfo::exists(QDir(game).filePath(QStringLiteral("Kart/Body"))) && !DumpVanillaKarts(exe, workDir, args, env, game, error)) return false;
+        if (!QFileInfo::exists(QDir(game).filePath(QStringLiteral("UI/cmn/menu.sarc"))) && !DumpVanillaMenus(exe, workDir, args, env, game, error)) return false;
+        QStringList failed;
+        for (int i = 0; i < chosen.size(); ++i) {
+            const KartMod::Imported& k = chosen[i];
+            if (!progress(i + 1, int(chosen.size()) + 1, k.name)) return false;
+            QString e;
+            const QImage picture = KartPicture::Make(QDir(karts).filePath(k.slug), game, k.body, KartPicture::BaseIcon(game, k.body), &e);
+            const QString path = KartMod::PicturePath(karts, k);
+            if (picture.isNull() || !QDir().mkpath(QFileInfo(path).path()) || !picture.save(path)) failed << k.name + QStringLiteral(": ") + (e.isEmpty() ? path : e);
+        }
+        if (!failed.isEmpty() && error) *error = failed.join('\n');
+        return failed.isEmpty();
+    });
 }

@@ -80,6 +80,8 @@ private:
     double wantedUiAspect() const;
     void importCtgp();
     void updateCtgpData();
+    /// Draws the pictures of the kart entries `slugs` (More than CTGP Karts page) in the background; the plugin tab is rebuilt after.
+    void makeKartPictures(const QString& config_dir, const QStringList& slugs);
     void runImport(const std::function<bool(QString*, const std::function<bool(int, int, const QString&)>&)>& job);
     void launch();
     void packageAppImage();

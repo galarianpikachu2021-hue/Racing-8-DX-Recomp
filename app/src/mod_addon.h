@@ -65,6 +65,8 @@ QStringList EnabledModDirs(const QString& root);
 
 inline constexpr char kGpIcons[] = "!More GP icons";
 inline constexpr char kCharIcons[] = "!More Char icons";
+/// The kart pictures (More than CTGP karts). Sorts before kCharIcons, so its menu.sarc (made from that one's) wins.
+inline constexpr char kKartIcons[] = "!More Body icons";
 /// First enabled source archive before either generated icon layer is applied.
 QString IconSource(const QString& root, const QString& file);
 /// The "High Resolution Models" pack, however its folder or zip is named ("High Resolution Models (v2.0.0b)",

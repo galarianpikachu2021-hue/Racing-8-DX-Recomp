@@ -350,7 +350,7 @@ QStringList EnabledModDirs(const QString& root) {
 QString IconSource(const QString& root, const QString& file) {
     for (const QString& dir : EnabledModDirs(root)) {
         const QString name = QFileInfo(dir).fileName();
-        if (name == QLatin1String(kGpIcons) || name == QLatin1String(kCharIcons)) continue;
+        if (name == QLatin1String(kGpIcons) || name == QLatin1String(kCharIcons) || name == QLatin1String(kKartIcons)) continue;
         const QString path = QDir(dir).filePath(QStringLiteral("romfs/UI/cmn/") + file);
         if (QFileInfo(path).isFile()) return path;
     }

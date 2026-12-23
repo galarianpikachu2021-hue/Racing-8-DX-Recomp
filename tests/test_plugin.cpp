@@ -8,6 +8,9 @@
 #include "plugin.h"
 #include "char_mod.h"
 #include "kart_mod.h"
+#include "bntx_edit.h"
+#include "ctgp_ceremony.h"
+#include "menu_merge.h"
 
 #include "plugin_tab.h"
 #include <QPushButton>
@@ -302,6 +305,80 @@ private slots:
         QVERIFY(!QFileInfo::exists(entry + "/romfs/Kart/Body/BodyK_Std.szs"));
         QVERIFY(now.seek(0));
         QCOMPARE(now.readAll(), QByteArray("STRPnewer-file-x"));
+    }
+    void hiddenPartsSpec() {
+        QTemporaryDir temp;
+        const QString lib = temp.path();
+        for (const auto& [slug, body] : {std::pair{"MK_00", "BodyK_Ten"}, std::pair{"MK_01", "BodyK_Spo"}, std::pair{"MK_02", "BodyB_Jet"}}) {
+            QDir().mkpath(lib + "/" + slug + "/romfs/Kart/Body");
+            QFile f(lib + "/" + slug + "/info.json");
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(QJsonDocument(QJsonObject{{"name", slug}, {"body", body}}).toJson());
+            f.close();
+            QFile b(lib + "/" + slug + "/romfs/Kart/Body/" + body + ".szs");
+            QVERIFY(b.open(QIODevice::WriteOnly));
+            b.write("x");
+        }
+        const QJsonObject settings{{"kart_mods", QJsonObject{{"MK_00", 1}, {"MK_01", 2}, {"MK_02", 0}}},
+                                   {"kart_wheels", QJsonObject{{"MK_00", "hidden"}, {"MK_01", "hidden"}, {"MK_02", "hidden"}}},
+                                   {"kart_glider", QJsonObject{{"MK_01", "hidden"}}}};
+        // Replace is named by the body it replaces, New kart by its slug; a kart that is off is left out
+        QCOMPARE(KartMod::HiddenParts(lib, settings), QStringLiteral("BodyK_Ten=w,MK_01=wg"));
+        QVERIFY(KartMod::HiddenParts(lib, QJsonObject{{"kart_mods", QJsonObject{{"MK_00", 1}}}}).isEmpty());
+    }
+    // The kart pictures go into the game's own menu files (KARTRECOMP_TEST_VANILLA_CMN = a UI/cmn folder with menu.sarc and menu/).
+    static QByteArray KartPartsBntx(const QString& menu_sarc) {
+        QFile f(menu_sarc);
+        if (!f.open(QIODevice::ReadOnly)) return {};
+        MenuMerge::Archive menu, layout;
+        if (!menu.read(f.readAll())) return {};
+        const int i = menu.find("mn_L_KartParts_00.szs");
+        if (i < 0 || !layout.read(MenuMerge::Yaz0Decode(menu.members[i].data))) return {};
+        for (const auto& m : layout.members)
+            if (m.data.startsWith("BNTX")) return m.data;
+        return {};
+    }
+    static CtgpCeremony::Rgba Solid(int w, int h, char r, char g, char b) {
+        CtgpCeremony::Rgba p{w, h, QByteArray(w * h * 4, '\0')};
+        for (int i = 0; i < w * h; ++i) p.px[i * 4] = r, p.px[i * 4 + 1] = g, p.px[i * 4 + 2] = b, p.px[i * 4 + 3] = char(255);
+        return p;
+    }
+    void kartIconsIntoTheGame() {
+        const QString cmn = qEnvironmentVariable("KARTRECOMP_TEST_VANILLA_CMN");
+        if (cmn.isEmpty()) QSKIP("set KARTRECOMP_TEST_VANILLA_CMN (the game's UI/cmn with menu.sarc and menu/)");
+        QTemporaryDir temp;
+        const QString mod = temp.filePath("!More Body icons");
+        QString error;
+        const QList<KartMod::KartIcon> icons{{"MK_01", "BodyK_Spo", 1, Solid(200, 128, char(250), 0, 0)},
+                                             {"MK_02", "BodyK_Pwc", 2, Solid(200, 128, 0, char(250), 0)},
+                                             {"MK_00", "BodyK_Ten", 1, Solid(200, 128, 0, 0, char(250))}};
+        QVERIFY2(KartMod::WriteIcons(icons, mod, cmn + "/menu.sarc", cmn + "/menu", &error), qPrintable(error));
+        const QByteArray before = KartPartsBntx(cmn + "/menu.sarc"), after = KartPartsBntx(mod + "/romfs/UI/cmn/menu.sarc");
+        QVERIFY(!after.isEmpty());
+        // replaceIconSwapsTexture: the body's own texture shows the picture, in its own format and size
+        const auto spo = CtgpCeremony::DecodeTexture(after, &error, "tc_KP_K_Spo^l");
+        QCOMPARE(spo.w, 200);
+        QCOMPARE(uchar(spo.px[0]), uchar(250));
+        QCOMPARE(uchar(spo.px[1]), uchar(0));
+        QCOMPARE(CtgpCeremony::DecodeTexture(after, &error, "tc_KP_K_Cat^l").px, CtgpCeremony::DecodeTexture(before, &error, "tc_KP_K_Cat^l").px);
+        // newKartAddsTexture: one more texture, named after the slot; the body it is based on keeps its picture
+        QCOMPARE(Bntx::Names(after).size(), Bntx::Names(before).size() + 1);
+        QVERIFY(Bntx::DictFinds(after, KartMod::SlotTexture("MK_02")));
+        QCOMPARE(uchar(CtgpCeremony::DecodeTexture(after, &error, "tc_KP_MK_02^l").px[1]), uchar(250));
+        QCOMPARE(CtgpCeremony::DecodeTexture(after, &error, "tc_KP_K_Pwc^l").px, CtgpCeremony::DecodeTexture(before, &error, "tc_KP_K_Pwc^l").px);
+        // a body painted per character: every one of its loose pictures is swapped
+        const QStringList loose = QDir(cmn + "/menu").entryList({"tc_KP_K_Ten_*^l.bntx"});
+        QVERIFY(!loose.isEmpty());
+        QCOMPARE(QDir(mod + "/romfs/UI/cmn/menu").entryList({"*.bntx"}), loose);
+        QFile one(mod + "/romfs/UI/cmn/menu/" + loose.first());
+        QVERIFY(one.open(QIODevice::ReadOnly));
+        QCOMPARE(uchar(CtgpCeremony::DecodeTexture(one.readAll(), &error).px[2]), uchar(250));
+        // unchanged: not written again; nothing chosen: the mod goes
+        const QDateTime made = QFileInfo(mod + "/.signature").lastModified();
+        QVERIFY2(KartMod::WriteIcons(icons, mod, cmn + "/menu.sarc", cmn + "/menu", &error), qPrintable(error));
+        QCOMPARE(QFileInfo(mod + "/.signature").lastModified(), made);
+        QVERIFY(KartMod::WriteIcons({}, mod, cmn + "/menu.sarc", cmn + "/menu", &error));
+        QVERIFY(!QFileInfo::exists(mod));
     }
     void versions() {
         QVERIFY(Plugin::NewerVersion("0.3.0", "0.2.0"));

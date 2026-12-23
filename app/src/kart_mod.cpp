@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "kart_mod.h"
+#include "bntx_edit.h"
+#include "menu_merge.h"
 #include "mod_addon.h"
 #include "zip_archive.h"
 
 #include <QDir>
+#include <QCryptographicHash>
 #include <QDirIterator>
 #include <QFile>
 #include <QJsonDocument>
@@ -12,6 +15,7 @@
 #include <QTemporaryDir>
 #include <QSet>
 
+#include <cstring>
 #include <iterator>
 
 namespace KartMod {
@@ -272,4 +276,125 @@ int KartMod::BodyId(const QString& body) {
     for (int i = 0; i < int(std::size(kBodies)); ++i)
         if (name == QLatin1String(kBodies[i])) return i;
     return -1;
+}
+
+QString KartMod::PicturePath(const QString& root, const Imported& kart) {
+    return QDir(root).filePath(kart.slug + "/icons/tc_KP_" + kart.body.mid(4) + "^l.png");
+}
+
+QString KartMod::SlotTexture(const QString& slug) { return "tc_KP_" + slug + "^l"; }
+
+QString KartMod::HiddenParts(const QString& root, const QJsonObject& settings) {
+    const auto modes = settings.value("kart_mods").toObject(), wheels = settings.value("kart_wheels").toObject(),
+               glider = settings.value("kart_glider").toObject();
+    QStringList out;
+    for (const auto& k : List(root)) {
+        const int mode = modes.value(k.slug).toInt();
+        if (mode != 1 && (mode != 2 || BodyId(k.body) < 0)) continue;
+        QString what;
+        if (wheels.value(k.slug).toString() == "hidden") what += 'w';
+        if (glider.value(k.slug).toString() == "hidden") what += 'g';
+        if (!what.isEmpty()) out << (mode == 2 ? k.slug : k.body) + '=' + what;
+    }
+    return out.join(',');
+}
+
+// The game's kart pictures (4.0.1): UI/cmn/menu.sarc -> mn_L_KartParts_00.szs (Yaz0 SARC) -> BNTX with one 200x128 RGBA8 texture
+// tc_KP_<K_Spo>^l per body. Bodies that are painted per character (K_Std, K_Ten, B_Std, V_Atv, ...) are not in it: their pictures are
+// loose files UI/cmn/menu/tc_KP_<K_Std>_<who>^l.bntx, one texture each.
+bool KartMod::WriteIcons(const QList<KartIcon>& icons, const QString& mod_dir, const QString& menu_source, const QString& loose_dir,
+                         QString* error) {
+    const QString marker = mod_dir + "/.made-by-plugin", sig_file = mod_dir + "/.signature";
+    if (QFileInfo::exists(mod_dir) && !QFileInfo::exists(marker)) return Fail(error, "A mod named \"" + QFileInfo(mod_dir).fileName() + "\" that the plugin did not make is in the way.");
+    if (icons.isEmpty()) return !QFileInfo::exists(mod_dir) || QDir(mod_dir).removeRecursively() || Fail(error, "Cannot remove the kart pictures.");
+    const QFileInfo src(menu_source);
+    QCryptographicHash hash(QCryptographicHash::Sha1);
+    hash.addData(QString("1|%1|%2|%3\n").arg(menu_source).arg(src.size()).arg(src.lastModified().toMSecsSinceEpoch()).toUtf8());
+    for (const KartIcon& k : icons) {
+        hash.addData(QString("%1|%2|%3|%4x%5\n").arg(k.slug, k.body).arg(k.mode).arg(k.picture.w).arg(k.picture.h).toUtf8());
+        hash.addData(k.picture.px);
+    }
+    const QByteArray sig = hash.result().toHex();
+    if (QFile f(sig_file); f.open(QIODevice::ReadOnly) && f.readAll() == sig) return true;
+
+    QFile in(menu_source);
+    if (!in.open(QIODevice::ReadOnly)) return Fail(error, "Cannot read " + menu_source);
+    QByteArray raw = in.readAll();
+    if (raw.startsWith("Yaz0")) raw = MenuMerge::Yaz0Decode(raw);
+    MenuMerge::Archive menu, layout;
+    const QString member = "mn_L_KartParts_00.szs";
+    const int at = menu.read(raw) ? menu.find(member) : -1;
+    if (at < 0 || !layout.read(MenuMerge::Yaz0Decode(menu.members[at].data))) return Fail(error, "No kart pictures in " + menu_source);
+    int tex = -1;
+    for (int i = 0; i < layout.members.size(); ++i)
+        if (layout.members[i].data.startsWith("BNTX")) tex = i;
+    if (tex < 0) return Fail(error, "No kart pictures in " + menu_source);
+    QByteArray bntx = layout.members[tex].data;
+    const QStringList names = Bntx::Names(bntx);
+    QString like_any;
+    for (const QString& n : names)
+        if (n.startsWith("tc_KP_")) { like_any = n; break; }
+
+    QTemporaryDir stage(QFileInfo(mod_dir).absolutePath() + "/.icons-XXXXXX");
+    if (!stage.isValid() || !QFile(stage.path() + "/.made-by-plugin").open(QIODevice::WriteOnly)) return Fail(error, "Cannot stage the kart pictures.");
+    const auto fit = [](const CtgpCeremony::Rgba& pic, const CtgpCeremony::Rgba& like) {
+        if (pic.w == like.w && pic.h == like.h) return pic;
+        CtgpCeremony::Rgba out{like.w, like.h, QByteArray(like.w * like.h * 4, '\0')}; // nearest: the pictures are made at the icons' size
+        for (int y = 0; y < like.h; ++y)
+            for (int x = 0; x < like.w; ++x) {
+                const int sx = x * pic.w / like.w, sy = y * pic.h / like.h;
+                std::memcpy(out.px.data() + (y * like.w + x) * 4, pic.px.constData() + (sy * pic.w + sx) * 4, 4);
+            }
+        return out;
+    };
+    bool archive_changed = false;
+    for (const KartIcon& k : icons) {
+        if (k.picture.isNull()) continue;
+        const QString like = "tc_KP_" + k.body.mid(4) + "^l";
+        QString e;
+        if (k.mode == 1 && names.contains(like)) {
+            if (!CtgpCeremony::EncodeTexture(bntx, fit(k.picture, CtgpCeremony::DecodeTexture(bntx, &e, like)), &e, like)) return Fail(error, e);
+            archive_changed = true;
+        } else if (k.mode == 1) {
+            const QString prefix = "tc_KP_" + k.body.mid(4) + "_";
+            for (const QString& file : QDir(loose_dir).entryList({prefix + "*^l.bntx"}, QDir::Files)) {
+                QFile lf(QDir(loose_dir).filePath(file));
+                if (!lf.open(QIODevice::ReadOnly)) return Fail(error, "Cannot read " + lf.fileName());
+                QByteArray one = lf.readAll();
+                if (!CtgpCeremony::EncodeTexture(one, fit(k.picture, CtgpCeremony::DecodeTexture(one, &e)), &e)) return Fail(error, e);
+                const QString out = stage.path() + "/romfs/UI/cmn/menu/" + file;
+                QDir().mkpath(QFileInfo(out).path());
+                QFile of(out);
+                if (!of.open(QIODevice::WriteOnly) || of.write(one) != one.size()) return Fail(error, "Cannot write " + out);
+            }
+        } else if (k.mode == 2) {
+            const QString template_name = names.contains(like) ? like : like_any, name = SlotTexture(k.slug);
+            if (template_name.isEmpty() || Bntx::Names(bntx).contains(name)) continue;
+            QByteArray next = Bntx::AddCopies(bntx, template_name, {name}, 0, &e);
+            if (next.isEmpty() || !CtgpCeremony::EncodeTexture(next, fit(k.picture, CtgpCeremony::DecodeTexture(bntx, &e, template_name)), &e, name))
+                return Fail(error, e);
+            bntx = next;
+            archive_changed = true;
+        }
+    }
+    if (archive_changed) {
+        layout.members[tex].data = bntx;
+        menu.members[at].data = MenuMerge::Yaz0Encode(layout.write());
+        const QString out = stage.path() + "/romfs/UI/cmn/menu.sarc";
+        QDir().mkpath(QFileInfo(out).path());
+        const QByteArray bytes = menu.write();
+        QFile of(out);
+        if (!of.open(QIODevice::WriteOnly) || of.write(bytes) != bytes.size()) return Fail(error, "Cannot write " + out);
+    }
+    if (QFile f(stage.path() + "/.signature"); !f.open(QIODevice::WriteOnly) || f.write(sig) != sig.size()) return Fail(error, "Cannot stage the kart pictures.");
+    const QString backup = stage.path() + "-old";
+    const bool existing = QFileInfo::exists(mod_dir);
+    if (existing && !QDir().rename(mod_dir, backup)) return Fail(error, "Cannot move the previous kart pictures.");
+    if (!QDir().rename(stage.path(), mod_dir)) {
+        if (existing) QDir().rename(backup, mod_dir);
+        return Fail(error, "Cannot activate the kart pictures.");
+    }
+    stage.setAutoRemove(false);
+    if (existing) QDir(backup).removeRecursively();
+    return true;
 }
