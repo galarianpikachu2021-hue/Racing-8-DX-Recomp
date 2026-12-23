@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Caches guest registers in C locals inside each recompiled block.
 
-    tools/recomp-regcache.py <exefs dir> [--module main] [--unit 29] [--check] [--revert-from <orig dir>]
+    tools/archive/recomp-regcache.py <exefs dir> [--module main] [--unit 29] [--check] [--revert-from <orig dir>]
 
 The exporter writes every guest register access as `c->x[N]`: a load or store through
 the GuestContext pointer. The compiler can't keep those in CPU registers, because `c`

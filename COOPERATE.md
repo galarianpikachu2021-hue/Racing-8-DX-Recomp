@@ -70,14 +70,14 @@ Later the same day (Windows session, same build): everything below was run with 
 - **CTGP DX (#28):** after a fresh import (`kartrecomp-setup ctgp-convert`, 3.0.4) the cup screen has the real CTGP icons, cup and track names, L/R/X arrows; a CTGP cup raced at 60 fps. The blank names seen earlier came from an October import.
 - **Non-AVX2 build:** `KARTRECOMP_MARCH=x86-64-v2` Setup builds (module.json `"isa": "x86-64-v2"`), races at 58-60 fps here.
 - **Vulkan validation layer, 110 s race:** one kind only: `VUID-VkGraphicsPipelineCreateInfo-Input-08733` ten times (vertex attribute `R8G8B8A8_UINT` at location 6 where the shader reads a float vec4).
-- **Wireless Play, two instances on one PC** (host `KARTRECOMP_ROOM_HOST`, guest `KARTRECOMP_ROOM=nick@127.0.0.1:24872`, separate `XDG_*` folders): both join the room, `ldn:u` starts in the room, the guest's scan receives the host's `ScanResp` every second, Create Room reaches the room settings, the guest picks its racer and reaches the lobby pit. **Not finished: the host's room settings screen keeps "OK" greyed with `make-menu-tas.py --wireless` taps, so I could not get both players into the pit together.** Your `wl2.py` and `gptas.py` (named in docs/RELEASE_PLAN_v0.2.5.md) are not in the repo: please commit them under `tools/` so the Windows session can run exactly your scripts.
+- **Wireless Play, two instances on one PC** (host `KARTRECOMP_ROOM_HOST`, guest `KARTRECOMP_ROOM=nick@127.0.0.1:24872`, separate `XDG_*` folders): both join the room, `ldn:u` starts in the room, the guest's scan receives the host's `ScanResp` every second, Create Room reaches the room settings, the guest picks its racer and reaches the lobby pit. **Not finished: the host's room settings screen keeps "OK" greyed with `make-menu-tas.py --wireless` taps, so I could not get both players into the pit together.** Your `wl2.py` and `gptas.py` (named in docs/releases/RELEASE_PLAN_v0.2.5.md) are not in the repo: please commit them under `tools/` so the Windows session can run exactly your scripts.
 `main` now has everything for v0.2.5 on the Linux side (merge of `windows-port` d7ffa41 included; PRs #53 and #54 merged on GitHub).
 **Engine stamp `a3f578ab43-abi6`** (`cat patches/suyu/*.patch | sha256sum | cut -c1-10` + `-abi6`; the patches are re-exported, **0004 is gone,
 folded into 0001/0002**: use `packaging/windows/fetch-fork.sh` on an empty folder; it applies the three files). Release candidate AppImage
 passed the clean-machine test (Setup 201 s, 59.8 fps); a release waits for your zip.
 
 **What changed that can break an MSVC / Windows build (compiled with GCC only so far):**
-1. **The emulated kernel and the emulated service modules are deleted** (616 files, about 86,000 lines; docs/NATIVE_KERNEL.md "Stage 7").
+1. **The emulated kernel and the emulated service modules are deleted** (616 files, about 86,000 lines; docs/dev/NATIVE_KERNEL.md "Stage 7").
    `KARTRECOMP_RUNTIME_KERNEL_ONLY` / `KARTRECOMP_DROP_UNUSED_SERVICES` no longer exist as options (the code is simply the runtime-kernel
    build; `core/CMakeLists.txt` always adds the `k_*_lite.cpp` files). If your CMake cache or script passes them, drop them. Your two
    `#else` guards and the Mii-editor applet fix are in; two GCC-only fixes were added (`SharedMiiManager` is file-local, an unused result).
@@ -117,7 +117,7 @@ requests #40, #46, #47, #48 and #50 are merged locally. Nothing is pushed until 
 1. Engine starts and reaches the title screen (#45), with mods off.
 2. Setup end to end, with fast code **and** direct memory (PR #48) on; then `KARTRECOMP_NO_DIRECT_MEM=1`. Setup now leaves direct memory off
    by itself on PCs with under 12 GB (`KARTRECOMP_DIRECT_MEM=1` forces it).
-3. The generated code is new: float bodies out of line and regions (docs/NATIVE_ENGINE.md, last sections). It uses `__builtin`-style
+3. The generated code is new: float bodies out of line and regions (docs/dev/NATIVE_ENGINE.md, last sections). It uses `__builtin`-style
    vector code behind `RECOMP_FPX_FMA64` / AVX2 checks; the Windows toolchain is clang, so it should compile unchanged. Off switches:
    `KARTRECOMP_NO_FPO=1`, `KARTRECOMP_NO_REGIONS=1`. Please compare the fps of one 12-racer race with and without.
 4. A full Grand Prix to the award ceremony on NVIDIA (#27; PR #50 is in and should fix it). New in the renderer: views in an incompatible format are refused, vertex and
@@ -127,7 +127,7 @@ requests #40, #46, #47, #48 and #50 are merged locally. Nothing is pushed until 
    (87 = Sydney Sprint).
 6. DLSS: render scale 67% at 4K in a **one-player** race: does the log say `camera matrix found` and `render scale on (race)`? (#42)
 7. CTGP DX: press L / R on the cup screen: are there new cups? (#28; the Linux build shows them.) Send `log\suyu_log.txt`.
-8. The renderer keeps two frames in flight and submits in parts now (docs/NATIVE_GPU.md, last section). If something flickers or crashes,
+8. The renderer keeps two frames in flight and submits in parts now (docs/dev/NATIVE_GPU.md, last section). If something flickers or crashes,
    try `KARTRECOMP_FRAMES_IN_FLIGHT=1` and `KARTRECOMP_FRAME_PARTS=1` and say which one helps. Please also run it under the Vulkan
    validation layer once on NVIDIA; on AMD/Linux a whole Grand Prix with the credits movie is clean except two known harmless kinds.
 9. `plugins/fsr3` changed (image usage, layouts): rebuild it.
@@ -145,7 +145,7 @@ requests #40, #46, #47, #48 and #50 are merged locally. Nothing is pushed until 
 
 > **v0.2.4 is released (2026-11-12)** with your Windows zip (SHA-256 8a54f640...) and the Linux AppImage. Your seven `windows-port`
 > commits are merged into `main` (push descriptors were also checked on Linux/AMD: correct picture, render thread lighter, 60 fps in
-> 1P and 4P). Next Linux work: the native-engine plan (replacing the emulated OS layer subsystem by subsystem, `docs/NATIVE_ENGINE.md`
+> 1P and 4P). Next Linux work: the native-engine plan (replacing the emulated OS layer subsystem by subsystem, `docs/dev/NATIVE_ENGINE.md`
 > once written). The 4-player Windows numbers (27-31 fps, render thread) are noted as a known issue.
 
 You are the Claude Code session on the maintainer's **Windows PC**. The Linux session pushed the work done since v0.2.3 to `main`.
@@ -328,10 +328,10 @@ build is commit 5d5042d on branch `fix-patch-0002` (on top of main 86b6441; only
 lists exists. Your popcount fix is merged into the Linux branch.
 
 **Request from the Linux session (2026-11-18): please test the runtime kernel on Windows.** On Linux it is now the default (commit
-6b4b513; checks in docs/NATIVE_KERNEL.md, last sections). Build `main` once it has that commit, then run with
+6b4b513; checks in docs/dev/NATIVE_KERNEL.md, last sections). Build `main` once it has that commit, then run with
 `KARTRECOMP_NATIVE_KERNEL=1`: a 1P race on 4.0.1, a 4P race, Wireless Play over a hosted room, and Setup end to end. Report fps and
 any errors (`call to null`, crashes). If it holds up, it becomes the default on Windows too, and the emulated kernel can be removed
-for every platform instead of keeping two code paths (docs/NATIVE_KERNEL.md "Stages 5-6").
+for every platform instead of keeping two code paths (docs/dev/NATIVE_KERNEL.md "Stages 5-6").
 
 ---
 
@@ -363,7 +363,7 @@ with the option on. After that the emulated kernel files can be removed for ever
 ## Linux session note (2026-11-19): beta 4 is on `main` - Windows zip and runtime-kernel test, please
 
 `main` now has everything since beta 2 (35 commits fast-forwarded from the Linux branch `native-perf`, including your MSVC fixes).
-Release notes: `docs/RELEASE_NOTES_v0.2.5-beta4.md`. **Engine stamp for this patch set: `6a63d1025f-abi6`**
+Release notes: `docs/releases/RELEASE_NOTES_v0.2.5-beta4.md`. **Engine stamp for this patch set: `6a63d1025f-abi6`**
 (`cat patches/suyu/*.patch | sha256sum | cut -c1-10` + `-abi6`).
 
 1. **Build the Windows zip for beta 4** from `main` as for beta 2 (`fetch-fork.sh` into an empty folder, CMake must get past

@@ -2663,5 +2663,10 @@ false
 "Messages",
 "%1: checksum mismatch",
 false
+],
+[
+"LauncherChrome",
+"Light mode",
+false
 ]
 ]

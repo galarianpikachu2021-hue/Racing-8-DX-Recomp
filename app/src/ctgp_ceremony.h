@@ -44,7 +44,7 @@ void RemoveFromCtgpMod(const QString& ctgp_mod_dir);
 QByteArray Yaz0Decode(const QByteArray& data);
 QByteArray Yaz0Encode(const QByteArray& data, const QByteArray& header_tail = QByteArray(8, '\0'));
 /// The trophy file with the emblem of `icon` (BC1/BC3 cup icon bntx bytes) painted over the DLC trophy's three emblem textures.
-QByteArray MakeTrophy(const QByteArray& trophy_szs, const QByteArray& icon_bntx, QString* error);
+QByteArray MakeTrophy(const QByteArray& trophy_szs, const QByteArray& icon_bntx, QString* error, const QByteArray& normal_bntx = {});
 /// The ceremony background made from a course picture bntx (304x256 BC7).
 QByteArray MakeAwardBg(const QByteArray& course_picture_bntx, QString* error);
 /// Decodes the first texture of a bntx (BC1 / BC3 / uncompressed) to RGBA8 bytes (rows top to bottom); empty on failure.

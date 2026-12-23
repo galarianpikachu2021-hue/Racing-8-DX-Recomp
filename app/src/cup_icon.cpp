@@ -88,19 +88,61 @@ void Recolour(QImage& img, const QColor& to) {
         }
 }
 
-/// The emblem's box in an icon of size `s`: centred a little above the middle.
-QRect EmblemBox(int w, int h) {
-    const int size = int(std::lround(0.40 * w));
-    return QRect(w / 2 - size / 2, int(std::lround(0.44 * h)) - size / 2, size, size);
+// Inner rim starts at x=29 on the 200px menu texture and x=30 on the
+// 210px race texture. Round the inset once so both sides stay symmetric.
+QRect EmblemBox(int w, int h, bool custom) {
+    if (custom) {
+        const int side = std::min(w, h);
+        const int size = side - 2 * qRound(side / 7.0);
+        return QRect((w - size) / 2, (h - size) / 2, size, size);
+    }
+    const int size = qRound(0.40 * w);
+    return QRect(w / 2 - size / 2, qRound(0.44 * h) - size / 2, size, size);
 }
 
-QImage Fit(const QImage& emblem, int size) {
+QImage Fit(const QImage& emblem, int size, bool custom) {
     QImage canvas(size, size, QImage::Format_RGBA8888);
     canvas.fill(Qt::transparent);
     const QImage scaled = emblem.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGBA8888);
     QPainter p(&canvas);
+    if (custom) {
+        // Older settings can point to rectangular pictures without a saved mask.
+        QPainterPath circle;
+        circle.addEllipse(QRectF(canvas.rect()));
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setClipPath(circle);
+    }
     p.drawImage((size - scaled.width()) / 2, (size - scaled.height()) / 2, scaled);
     return canvas;
+}
+
+/// The shape of a picture emblem, for the line and normal-map icons (the shiny coin of the results intro uses them): a picture fills
+/// its whole circle, so its alpha is no shape. The shape is what stands out from the picture's own background (the median
+/// brightness of its rim): a dark drawing on a light picture, or the other way round. Returned as alpha.
+QImage Shape(const QImage& picture) {
+    const QImage e = picture.convertToFormat(QImage::Format_ARGB32);
+    const int w = e.width(), h = e.height();
+    const auto lum = [](QRgb c) { return (0.299 * qRed(c) + 0.587 * qGreen(c) + 0.114 * qBlue(c)) / 255.0; };
+    std::vector<double> rim;
+    const double cx = w / 2.0, cy = h / 2.0, r = std::min(w, h) / 2.0;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const QRgb c = e.pixel(x, y);
+            if (qAlpha(c) >= 128 && std::hypot(x + 0.5 - cx, y + 0.5 - cy) > 0.85 * r) rim.push_back(lum(c));
+        }
+    double bg = 1.0;
+    if (!rim.empty()) {
+        std::nth_element(rim.begin(), rim.begin() + rim.size() / 2, rim.end());
+        bg = rim[rim.size() / 2];
+    }
+    QImage out(w, h, QImage::Format_ARGB32);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const QRgb c = e.pixel(x, y);
+            const double v = std::clamp((std::abs(lum(c) - bg) - 0.22) / 0.15, 0.0, 1.0) * (qAlpha(c) / 255.0);
+            out.setPixel(x, y, qRgba(255, 255, 255, int(std::lround(v * 255))));
+        }
+    return out;
 }
 
 QImage Process(const QImage& coin, const QImage& boo, Kind kind, const QColor& colour, const QImage& emblem) {
@@ -112,12 +154,16 @@ QImage Process(const QImage& coin, const QImage& boo, Kind kind, const QColor& c
         for (int x = 0; x < w; ++x)
             if (mask[size_t(y) * w + x]) img.setPixel(x, y, bg);
     if (kind == Kind::Colour) Recolour(img, colour);
-    const QRect box = EmblemBox(w, h);
-    const QImage e = Fit(emblem, box.width());
+    const bool custom = !emblem.isNull();
+    const QRect box = EmblemBox(w, h, custom);
+    const QImage fitted = Fit(custom ? emblem : DefaultEmblem(256), box.width(), custom);
     if (kind == Kind::Colour) {
         QPainter p(&img);
-        p.drawImage(box.topLeft(), e);
-    } else if (kind == Kind::Line) { // white outline of the emblem's shape, like CTGP's line icons
+        p.drawImage(box.topLeft(), fitted);
+        return img;
+    }
+    const QImage e = custom ? Shape(fitted) : fitted;
+    if (kind == Kind::Line) { // white outline of the emblem's shape, like CTGP's line icons
         const int t = std::max(1, w / 90);
         for (int y = 0; y < e.height(); ++y)
             for (int x = 0; x < e.width(); ++x) {
@@ -183,7 +229,6 @@ bool Make(const QString& ctgp_race_dir, const QString& out_dir, const QString& n
         if (error) *error = QStringLiteral("icon names have four characters");
         return false;
     }
-    const QImage emblem = emblem_in.isNull() ? DefaultEmblem(256) : emblem_in;
     const struct { const char* suffix; Kind kind; } parts[] = {{"130x130^h", Kind::Colour}, {"Line128x128^s", Kind::Line}, {"Line^s", Kind::Line}, {"Nml^l", Kind::Normal}};
     QDir().mkpath(out_dir);
     for (const auto& part : parts) {
@@ -197,7 +242,7 @@ bool Make(const QString& ctgp_race_dir, const QString& out_dir, const QString& n
             if (error && error->isEmpty()) *error = QStringLiteral("CTGP's cup icons could not be read");
             return false;
         }
-        const QImage made = Process(ToImage(coin), ToImage(boo), part.kind, colour, emblem);
+        const QImage made = Process(ToImage(coin), ToImage(boo), part.kind, colour, emblem_in);
         QByteArray out = coin_file;
         QString warn;
         if (!CtgpCeremony::EncodeTexture(out, FromImage(made), &warn) && !warn.isEmpty()) {
@@ -311,8 +356,7 @@ bool MakeMenu(const QString& source_menu, const QString& out_menu, const QList<M
     QByteArray bntx = Bntx::AddCopies(old, kCoin, names, 0x1c06, error);
     if (bntx.isEmpty()) return false;
     for (int i = 0; i < cups.size(); ++i) {
-        const QImage emblem = cups[i].emblem.isNull() ? DefaultEmblem(256) : cups[i].emblem;
-        const QImage made = Process(ToImage(coin), ToImage(boo), Kind::Colour, cups[i].colour, emblem);
+        const QImage made = Process(ToImage(coin), ToImage(boo), Kind::Colour, cups[i].colour, cups[i].emblem);
         if (!CtgpCeremony::EncodeTexture(bntx, FromImage(made), error, names[i])) return false;
     }
     layout.members[bi].data = bntx;

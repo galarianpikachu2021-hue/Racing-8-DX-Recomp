@@ -2209,4 +2209,11 @@ Questo arresto è dovuto a chiavi più vecchie del firmware: usa un prod.keys de
         <translation>%1: checksum non corrispondente</translation>
     </message>
 </context>
+<context>
+    <name>LauncherChrome</name>
+    <message>
+        <source>Light mode</source>
+        <translation>Modalità chiara</translation>
+    </message>
+</context>
 </TS>

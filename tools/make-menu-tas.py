@@ -24,7 +24,7 @@ race lacks.
 
 --cc=N picks the engine class: 0 = 50cc (the default), 1 = 100cc, 2 = 150cc, 3 = Mirror, 4 = 200cc.
 
---wireless[=N] opens Wireless Play (local wireless; in the engine it runs over a multiplayer room, docs/NATIVE_ENGINE.md) from the
+--wireless[=N] opens Wireless Play (local wireless; in the engine it runs over a multiplayer room, docs/dev/NATIVE_ENGINE.md) from the
 main menu and taps A N more times (default 2), then waits there without input - for checking the ldn:u service.
 
 --pause-toggle toggles Smart Steering from the pause menu (off by default since 2026-11-18: the save has it on; --no-pause-toggle is
@@ -35,7 +35,7 @@ setting).
 
 --online[=N] is the same for the Online button (two Downs).
 
---time-trial picks Time Trials instead of Grand Prix (the rest of the menu taps are the same; see docs/BENCHMARK.md).
+--time-trial picks Time Trials instead of Grand Prix (the rest of the menu taps are the same; see docs/dev/BENCHMARK.md).
 
 --cup=N picks the Nth cup to the right of the Mushroom Cup (the first race then differs).
 

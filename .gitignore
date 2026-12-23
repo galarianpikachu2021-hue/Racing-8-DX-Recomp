@@ -55,7 +55,7 @@ mk8d.pre-*
 /docs/HANDOFF.md
 /docs/cup-table-dump.txt
 
-# Profiles are release assets, never committed (docs/PGO.md)
+# Profiles are release assets, never committed (docs/dev/PGO.md)
 data/mk8d-*/game.profdata
 
 # AI working folders

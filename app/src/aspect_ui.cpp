@@ -169,13 +169,14 @@ bool PatchLayout(const QString& key, QByteArray& b, double s) {
         if (const auto it = panes.find(pane); it != panes.end() && *it + f + 4 <= b.size()) PutF(b, *it + f, static_cast<float>(v));
     };
     if (s > 1.0) {
-        // Narrower than 16:9 (16:10, Steam Deck): the renderer narrows the UI by v = 1/s, so the layouts keep the full width and give
-        // up height instead (v of it, centred), like the community 16:10 mod: every root pane's height x v, the menu background
-        // taller, faders and the title capture wider, result screens smaller, and the race HUD squeezed through its own container.
+        // Narrower than 16:9 (16:10 Steam Deck, 4:3): the renderer narrows the UI by v = 1/s, so the layouts keep the full width and give
+        // up height instead (v of it, centred): every root pane's height x v, so each menu is the 16:9 menu made smaller with its true
+        // shape (the main menu's character art, boards and buttons included), faders and the title capture wider, result screens
+        // smaller, and the race HUD squeezed through its own container. Full-screen pictures are grown evenly to cover the screen
+        // (cropped at the sides) instead of stretched, so nothing is squashed.
         const double v = 1.0 / s;
         static const QSet<QString> keep{QStringLiteral("b061c76e"), QStringLiteral("61e313d5")}; // race HUD, loading window
-        if (key == QLatin1String("cc5d377a")) put(QStringLiteral("RootPane"), SY, 1.0 / v);
-        else if (!keep.contains(key)) put(QStringLiteral("RootPane"), SY, v);
+        if (!keep.contains(key)) put(QStringLiteral("RootPane"), SY, v);
         static const QSet<QString> smaller{QStringLiteral("64f64f62"), QStringLiteral("0468a66a"), QStringLiteral("4141b313")};
         static const QSet<QString> wider{QStringLiteral("5078a7b0"), QStringLiteral("c1e2251e"), QStringLiteral("79edb528")};
         if (smaller.contains(key)) put(QStringLiteral("RootPane"), SX, v);
@@ -186,9 +187,10 @@ bool PatchLayout(const QString& key, QByteArray& b, double s) {
             put(QStringLiteral("L_Fade_00"), SY, 1.0 / v); // the course intro's white haze sits in N_All_00: keep it full height
         }
         if (key == QLatin1String("9a7a5a0e")) put(QStringLiteral("N_Capture_01"), SX, 1.0 / v);
-        // Full-screen pictures (fades, backgrounds, blurs: 1280x720 in layout units) in squeezed layouts keep the full height, so a
-        // fade or the course intro's white haze has no bands at the top and bottom.
-        if (keep.contains(key) || key == QLatin1String("cc5d377a")) return b != before;
+        // Full-screen pictures (fades, backgrounds, blurs: 1280x720 in layout units) in squeezed layouts cover the screen: grown by 1/v
+        // both ways (true shape, full height, the sides cropped), so a fade or the course intro's white haze has no bands at the top
+        // and bottom and a picture is never squashed.
+        if (keep.contains(key)) return b != before;
         int pos = U16(b, 6);
         const int count = U16(b, 0x10);
         for (int i = 0; i < count && pos + 8 <= b.size(); ++i) {
@@ -196,7 +198,10 @@ bool PatchLayout(const QString& key, QByteArray& b, double s) {
             if (std::memcmp(b.constData() + pos, "pic1", 4) == 0 && pos + 0x0C + 0x48 <= b.size()) {
                 const int n = pos + 0x0C;
                 const float sx = GetF(b, n + SX), sy = GetF(b, n + SY), w = GetF(b, n + 0x40), h = GetF(b, n + 0x44);
-                if (std::fabs(w * sx) >= 1270.0f && std::fabs(h * sy) >= 710.0f) PutF(b, n + SY, static_cast<float>(sy / v));
+                if (std::fabs(w * sx) >= 1270.0f && std::fabs(h * sy) >= 710.0f) {
+                    PutF(b, n + SX, static_cast<float>(sx / v));
+                    PutF(b, n + SY, static_cast<float>(sy / v));
+                }
             }
             if (size < 8) break;
             pos += static_cast<int>(size);
@@ -222,7 +227,7 @@ bool PatchLayout(const QString& key, QByteArray& b, double s) {
 }
 
 int Generate(double aspect, const QStringList& source_dirs, const QString& vanilla_cmn_dir, const QString& out_dir, QString* error) {
-    if (aspect < 1.5 || std::abs(aspect - 16.0 / 9.0) < 1e-4) { // 16:10 (Steam Deck) is the narrowest shape the layouts handle
+    if (aspect < 1.32 || std::abs(aspect - 16.0 / 9.0) < 1e-4) { // 4:3 is the narrowest shape the layouts handle
         if (error) *error = QStringLiteral("unsupported aspect ratio");
         return -1;
     }

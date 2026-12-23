@@ -61,7 +61,7 @@ Engine (fork, uncommitted diffs; must be exported to `patches/suyu/` before the 
    - Launcher ctest (16 tests), release contents test.
 5. **Windows:** COOPERATE.md note with the release commit and stamp; the Windows session builds the zip and checks the same matrix
    (Setup, 1P, 4P, Wireless, Nextendo); copy to the USB drive for the user's own test.
-6. **Notes:** `docs/RELEASE_NOTES_v0.2.5.md` rewritten for everything since v0.2.4 (the 2026-11-15 draft plus betas 2-6 and the
+6. **Notes:** `docs/releases/RELEASE_NOTES_v0.2.5.md` rewritten for everything since v0.2.4 (the 2026-11-15 draft plus betas 2-6 and the
    above), with Known issues: #43 (Squeaky Clean Sprint start on one NVIDIA PC), Nextendo limits, the rare menu-movie freeze.
 7. **Publish (only when the user says):** tag `v0.2.5` on `main`, GitHub release with the AppImage, the Windows zip and both
    `.sha256`; check the hashes on the release page.

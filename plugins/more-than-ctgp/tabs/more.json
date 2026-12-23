@@ -72,6 +72,10 @@
       ]
     },
     {
+      "title": "Karts",
+      "widgets": [{"type": "kart_mods", "key": "kart_mods_ui"}]
+    },
+    {
       "title": "Characters",
       "widgets": [
         {

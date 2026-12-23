@@ -6,7 +6,7 @@ own courses is overwritten.
     extract_cups.py <CTGPDX zip> <out mod dir> [CT_00 CT_01 ... | all]
 
 Writes <out>/romfs/Course/CT_xx/**, Audio/Resource/Stream/pBGM_CT_xx_{N,F}.bfstm and UI/cmn/menu/ym_CoursePict_CT_xx_00^u.bntx, verbatim from the
-pack. The pack's own message files, plugin and exefs are not copied. The game reaches the tracks through the extra-cup hook (see docs/CTGP.md).
+pack. The pack's own message files, plugin and exefs are not copied. The game reaches the tracks through the extra-cup hook (see docs/dev/CTGP.md).
 """
 import re
 import sys

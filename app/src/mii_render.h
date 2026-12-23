@@ -37,7 +37,10 @@ public:
     bool NeedsAstc() const { return loaded && astc.empty(); }
     /// A picture of `mii`, `width` x `height` pixels on a transparent background. Null image when nothing is loaded.
     /// `full_body` shows the whole figure, so the Mii's height and build can be seen; otherwise it is a portrait.
-    QImage Render(const StoreData& mii, int width, int height, bool full_body = false) const;
+    /// `helmet`: with the game's racing suit (SetSuit), whether the helmet is on (it hides the hair, as in the game).
+    QImage Render(const StoreData& mii, int width, int height, bool full_body = false, bool helmet = true) const;
+    /// The game's Mii racer suit to draw below the head (not owned; null or not loaded = a plain figure).
+    void SetSuit(const class Suit* s) { suit = s; }
 
     struct Mesh {
         std::vector<std::array<float, 3>> pos, normal;
@@ -65,6 +68,7 @@ private:
     std::vector<Element> shapes[12], textures[11];
     std::vector<std::array<float, 3>> hair_translate, nose_translate, beard_translate; ///< per face shape
     std::map<int, QImage> astc; ///< decoded ASTC textures by kind * 1000 + index
+    const class Suit* suit = nullptr;
     mutable std::map<int, Mesh> mesh_cache;
     mutable std::map<int, QImage> texture_cache;
 };

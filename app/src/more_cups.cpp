@@ -1,6 +1,6 @@
 #include "more_cups.h"
 
-#include <QRegularExpression>
+#include <QTextBoundaryFinder>
 
 #include <QDir>
 #include <QFile>
@@ -96,6 +96,88 @@ QList<int> PlayableCups(const QList<Placed>& placed) {
     return out;
 }
 
+static int TrackLabel(const Placed& p) {
+    return kTrackLabel + (p.gp - 1) * 4 + p.slot - 1;
+}
+
+struct TrackTitle {
+    QString name;
+    int platform = -1;
+};
+
+// Estimated pixel advances in a 540px GP card. Keep a margin for the bevel.
+static int GlyphWidth(QChar c) {
+    if (c.unicode() >= 0x2e80 || c == 'W' || c == 'M') return 50;
+    if (QStringLiteral(" ilI.,'!:").contains(c)) return 15;
+    return c.isUpper() ? 36 : 29;
+}
+
+static constexpr int kCardWidth = 465;
+static constexpr int kMinScale = 72;
+
+static QString ScaledTitle(const QString& text) {
+    QTextBoundaryFinder boundaries(QTextBoundaryFinder::Grapheme, text);
+    int width = 0;
+    for (auto i = boundaries.position(); i < text.size() && i >= 0; i = boundaries.toNextBoundary())
+        width += GlyphWidth(text.at(i));
+    if (width <= kCardWidth) return text;
+    // Native MSBT control group 0, type 2, two-byte percentage. Restore 100%
+    // at the end, just like the game's own long course titles.
+    const auto scale = [](int percent) {
+        const char16_t tag[] = {14, 0, 2, 2, static_cast<char16_t>(percent)};
+        return QString::fromUtf16(tag, 5);
+    };
+    return scale(qMax(kMinScale, kCardWidth * 100 / width)) + text + scale(100);
+}
+
+/// A track's menu name and console subtag. The tag is the player's choice on the More tab ("tag": a key of TrackMod::Tags(), "none",
+/// or absent = the one found at import); a tag written in the name is taken out of the name either way.
+static TrackTitle MenuTitle(const TrackMod::Imported& track, const QJsonObject& settings) {
+    QString name = PrettyName(track.name);
+    static const auto insensitive = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression style(R"(^.+?[- ]styled?\s+(?=\S))", insensitive);
+    static const QRegularExpression version(R"(\s+v\d[\d.]*([a-z]+\d*)?$)", insensitive);
+    static const QRegularExpression extras(R"(\s+(-\s+.*|retexture|remastered|reforged|crashfix|hotfix|bugfix)$)", insensitive);
+    name.remove(style).remove(version);
+    const QString found = TrackMod::TagOf(name, &name); // first: "GCN - Baby Park" is a tag and a name, not an extra
+    name.remove(extras);
+    const QString chosen = settings.value(QStringLiteral("track_mods")).toObject().value(track.slug).toObject().value(QStringLiteral("tag")).toString();
+    const QString tag = chosen == QLatin1String("none") ? QString() : !chosen.isEmpty() ? chosen : !track.tag.isEmpty() ? track.tag : found;
+    const int platform = TrackMod::TagLabel(tag);
+    if (name.isEmpty()) name = track.slug;
+    // Shrink the card title first. Truncate only at a grapheme boundary
+    // if the name still exceeds the available space at minimum scale.
+    QTextBoundaryFinder boundaries(QTextBoundaryFinder::Grapheme, name);
+    int width = 0;
+    qsizetype start = 0;
+    for (int i = 0; ; ++i) {
+        const auto end = boundaries.toNextBoundary();
+        if (end < 0) break;
+        width += GlyphWidth(name.at(start));
+        if (width * kMinScale > kCardWidth * 100 || i >= kTrackNameLimit) {
+            name = name.left(start).trimmed();
+            break;
+        }
+        start = end;
+    }
+    return {name, platform};
+}
+
+QMap<int, QString> TrackNames(const QJsonObject& settings, const QList<TrackMod::Imported>& imported) {
+    QMap<int, QString> names;
+    for (const Placed& p : Place(settings, imported)) {
+        for (const auto& track : imported) {
+            if (track.slug != p.slug) continue;
+            const auto title = MenuTitle(track, settings);
+            names.insert(TrackLabel(p), title.name);
+            names.insert(TrackLabel(p) + 100, title.name);
+            if (title.platform == 500006) names.insert(title.platform, "MKW");
+            break;
+        }
+    }
+    return names;
+}
+
 QString BuildExtraTables(const QJsonObject& settings, const QList<TrackMod::Imported>& imported, const QString& ctgp_tables) {
     int course_count = 0;
     const QHash<QString, BaseCourse> base = ReadCourses(ctgp_tables, &course_count);
@@ -108,8 +190,12 @@ QString BuildExtraTables(const QJsonObject& settings, const QList<TrackMod::Impo
             if (i.slug == p.slug) t = &i;
         const auto it = t ? base.constFind(t->folder) : base.constEnd();
         if (it == base.constEnd()) continue;
-        lines << QStringLiteral("course+ %1 %2 %3 files=%4").arg(t->folder, t->own_picture ? t->slug + QStringLiteral("_00") : it->picture,
-                                                                 it->fields.join(QLatin1Char(' ')), t->slug);
+        QStringList fields;
+        for (const auto& field : it->fields)
+            if (!field.startsWith("name=") && !field.startsWith("platform=")) fields << field;
+        lines << QStringLiteral("course+ %1 %2 %3 name=%4 platform=%5 files=%6")
+                     .arg(t->folder, t->own_picture ? t->slug + QStringLiteral("_00") : it->picture, fields.join(' '))
+                     .arg(TrackLabel(p)).arg(MenuTitle(*t, settings).platform).arg(t->slug);
         ids[p.gp - 1][p.slot - 1] = next++;
     }
     int k = -1; // arena k is named by kArenaLabel + k, as in ArenaNames
@@ -189,7 +275,9 @@ bool WriteNamesMod(const QString& ctgp_mod_dir, const QString& out_dir, const QM
         for (auto it = names.constBegin(); it != names.constEnd(); ++it) {
             const QString label = QString::number(it.key());
             if (msbt.labels.contains(label)) continue;
-            msbt.add_label(label, it.value());
+            const int title = it.key() - (kTrackLabel + 100);
+            const bool card = title >= 0 && title < 4 * kCustomCups;
+            msbt.add_label(label, card ? ScaledTitle(it.value()) : it.value());
         }
         sarc.files[QStringLiteral("CTGPText.msbt")] = msbt.write();
         const QString target = QDir(out_dir).filePath(QStringLiteral("romfs/UI/%1/message.sarc").arg(lang));

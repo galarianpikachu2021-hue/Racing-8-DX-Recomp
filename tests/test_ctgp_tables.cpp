@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // ReadCtgpTables against the user's own CTGP DX pack. The pack is not in the repository: the test runs when
 // KARTRECOMP_TEST_CTGP_NRO names an extracted CTGPDX.nro (romfs/skyline/plugins/), and is skipped otherwise.
-// Expected values: the plugin's tables as dumped by the emulator (tools/ctgp/emu_plugin.py export), see docs/CTGP_PORT.md.
+// Expected values: the plugin's tables as dumped by the emulator (tools/ctgp/emu_plugin.py export), see docs/dev/CTGP_PORT.md.
 #include <QFile>
 #include <QtTest>
 
@@ -49,6 +49,31 @@ private slots:
         f.write("music 40 0 0 1 2 3 4 5\n");
         f.close();
         QVERIFY(CtgpConvert::TablesCurrent(dir.path()));
+    }
+    // downloaded mods are read too: a cut or damaged archive is refused, never read past its end
+    void truncatedArchivesAreRefused() {
+        CtgpConvert::Msbt msbt;
+        msbt.bom_and_header = QByteArray("\xff\xfe\x00\x00\x01\x03", 6);
+        msbt.sections = {{"LBL1", {}}, {"TXT2", {}}};
+        msbt.groups = QList<QList<QPair<QString, quint32>>>(3);
+        msbt.add_label("1449", "GCN Sherbet Land");
+        const QByteArray m = msbt.write();
+        CtgpConvert::Sarc sarc;
+        sarc.files.insert("Common.msbt", m);
+        const QByteArray s = sarc.write();
+        QVERIFY(CtgpConvert::Msbt().read(m));
+        QVERIFY(CtgpConvert::Sarc().read(s));
+        for (int n = 0; n < s.size(); ++n) QVERIFY2(!CtgpConvert::Sarc().read(s.left(n)), qPrintable(QString::number(n)));
+        const int data_end = static_cast<int>(m.lastIndexOf(QByteArray("d\0\0\0", 4))) + 4; // the last character and terminator
+        for (int n = 0; n < data_end; ++n) QVERIFY2(!CtgpConvert::Msbt().read(m.left(n)), qPrintable(QString::number(n)));
+        const auto patched = [](QByteArray d, qsizetype at, const char* bytes, int len) { return d.replace(at, len, bytes, len); };
+        QVERIFY(!CtgpConvert::Sarc().read(patched(s, 0x1A, "\xff\xff", 2))); // file count
+        const qsizetype lbl = m.indexOf("LBL1") + 16, txt = m.indexOf("TXT2") + 16;
+        QVERIFY(!CtgpConvert::Msbt().read(patched(m, lbl - 12, "\xf0\xff\xff\xff", 4))); // section size
+        QVERIFY(!CtgpConvert::Msbt().read(patched(m, lbl, "\xff\xff\xff\x7f", 4)));      // group count
+        QVERIFY(!CtgpConvert::Msbt().read(patched(m, lbl + 8, "\xff\xff\xff\x7f", 4)));  // group offset
+        QVERIFY(!CtgpConvert::Msbt().read(patched(m, txt, "\xff\xff\xff\x7f", 4)));      // string count
+        QVERIFY(!CtgpConvert::Msbt().read(patched(m, txt + 4, "\xff\xff\xff\x7f", 4)));  // string offset
     }
     void rejectsGarbage() {
         const auto r = ReadCtgpTables(QByteArray(4096, '\0'));

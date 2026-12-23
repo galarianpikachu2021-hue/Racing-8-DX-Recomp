@@ -122,15 +122,17 @@ bool Sarc::read(const QByteArray& d) {
     order.clear();
     files.clear();
     if (d.size() < 0x28 || d.mid(0, 4) != "SARC" || U16(d, 6) != 0xFEFF || d.mid(0x14, 4) != "SFAT") return false;
-    const quint32 data_off = U32(d, 0x0C);
+    const qint64 data_off = U32(d, 0x0C);
     const int count = U16(d, 0x1A);
     int pos = 0x20;
+    if (pos + count * 16 + 8 > d.size()) return false; // the node table and the name table's header
     struct Node { quint32 hash, attr, start, end; };
     QList<Node> nodes;
     for (int i = 0; i < count; ++i, pos += 16) nodes.append({U32(d, pos), U32(d, pos + 4), U32(d, pos + 8), U32(d, pos + 12)});
     if (d.mid(pos, 4) != "SFNT") return false;
     const int names_off = pos + 8;
     for (const auto& n : nodes) {
+        if (n.end < n.start || data_off + n.end > d.size()) return false;
         QString name = QStringLiteral("%1").arg(n.hash, 8, 16, QLatin1Char('0'));
         if (n.attr >> 24 == 1) {
             const int noff = names_off + static_cast<int>(n.attr & 0xFFFFFF) * 4;
@@ -138,7 +140,7 @@ bool Sarc::read(const QByteArray& d) {
             if (nend < 0) return false;
             name = QString::fromUtf8(d.mid(noff, nend - noff));
         }
-        files[name] = d.mid(static_cast<int>(data_off + n.start), static_cast<int>(n.end - n.start));
+        files[name] = d.mid(data_off + n.start, n.end - n.start);
         order.append(name);
     }
     return true;
@@ -202,20 +204,25 @@ bool Msbt::read(const QByteArray& d) {
     for (int i = 0; i < count; ++i) {
         if (pos + 16 > d.size()) return false;
         const QByteArray tag = d.mid(pos, 4);
-        const int size = static_cast<int>(U32(d, pos + 4));
-        if (pos + 16 + size > d.size()) return false;
+        const quint32 stored = U32(d, pos + 4);
+        if (stored > d.size() - pos - 16) return false;
+        const int size = static_cast<int>(stored);
         sections.append({tag, d.mid(pos + 16, size)});
         pos += 16 + ((size + 15) & ~15);
     }
     for (const auto& [tag, body] : sections) {
         if (tag == "LBL1") {
+            if (body.size() < 4) return false;
             const quint32 n = U32(body, 0);
+            if (n > (body.size() - 4) / 8) return false;
             for (quint32 i = 0; i < n; ++i) {
                 const quint32 cnt = U32(body, 4 + static_cast<int>(i) * 8);
-                int p = static_cast<int>(U32(body, 8 + static_cast<int>(i) * 8));
+                qint64 p = U32(body, 8 + static_cast<int>(i) * 8);
                 QList<QPair<QString, quint32>> group;
                 for (quint32 k = 0; k < cnt; ++k) {
+                    if (p >= body.size()) return false;
                     const int len = static_cast<uchar>(body[p]);
+                    if (p + 1 + len + 4 > body.size()) return false;
                     const QString name = QString::fromLatin1(body.mid(p + 1, len));
                     const quint32 idx = U32(body, p + 1 + len);
                     labels[name] = idx;
@@ -225,10 +232,14 @@ bool Msbt::read(const QByteArray& d) {
                 groups.append(group);
             }
         } else if (tag == "TXT2") {
-            const int n = static_cast<int>(U32(body, 0));
+            if (body.size() < 4) return false;
+            const quint32 count_of = U32(body, 0);
+            if (count_of > (body.size() - 4) / 4) return false;
+            const int n = static_cast<int>(count_of);
             for (int i = 0; i < n; ++i) {
-                const int o = static_cast<int>(U32(body, 4 + i * 4));
-                const int e = i + 1 < n ? static_cast<int>(U32(body, 8 + i * 4)) : static_cast<int>(body.size());
+                const qint64 o = U32(body, 4 + i * 4);
+                const qint64 e = i + 1 < n ? qint64(U32(body, 8 + i * 4)) : body.size();
+                if (o > e || e > body.size()) return false;
                 strings.append(body.mid(o, e - o));
             }
         }

@@ -43,11 +43,11 @@ QStringList CommonArgs(bool hot, const QString& includeDir) {
     // KARTRECOMP_COLD_OPT=<flag> (e.g. -O1): what the cold pieces are compiled with, for measuring; the default is -O0.
     const QString cold = qEnvironmentVariable("KARTRECOMP_COLD_OPT", QStringLiteral("-O0"));
     a << (hot ? QStringLiteral("-O3") : cold);
-    // Fast code (docs/NATIVE_ENGINE.md "Fast code"): the blocks leave their own code check to one check of the whole module at
+    // Fast code (docs/dev/NATIVE_ENGINE.md "Fast code"): the blocks leave their own code check to one check of the whole module at
     // start, and (where the engine has the fault handler) game memory is read in place instead of through a helper call.
     if (BuildRunner::FastCode()) a << "-DRECOMP_GUARD_WHOLE=1";
     if (BuildRunner::DirectMemory()) a << "-DRECOMP_DIRECT_MEM=1";
-    // KARTRECOMP_EXTRA_CFLAGS (e.g. "-fprofile-generate" to record a profile, docs/PGO.md): appended last so they win.
+    // KARTRECOMP_EXTRA_CFLAGS (e.g. "-fprofile-generate" to record a profile, docs/dev/PGO.md): appended last so they win.
     a << QProcess::splitCommand(qEnvironmentVariable("KARTRECOMP_EXTRA_CFLAGS"));
     return a;
 }
@@ -453,7 +453,7 @@ BuildResult BuildRunner::Build(const BuildPlan& plan, const std::function<void(i
             for (const CompileJob& j : mp->jobs) objects << j.object;
             const QString out = QDir(plan.outDir).filePath(ModuleFileName(mp->name));
             QString error;
-            // KARTRECOMP_EXTRA_LDFLAGS: e.g. the profile runtime library for a -fprofile-generate build (docs/PGO.md).
+            // KARTRECOMP_EXTRA_LDFLAGS: e.g. the profile runtime library for a -fprofile-generate build (docs/dev/PGO.md).
             const QStringList extraLink = QProcess::splitCommand(qEnvironmentVariable("KARTRECOMP_EXTRA_LDFLAGS"));
             const bool ok = LinkModule(plan.compiler, plan.linkArgs + extraLink + QStringList{linkThreads}, plan.linkLibs, plan.builtins, objects, out,
                                        QDir(plan.workDir).filePath(mp->name + ".link.rsp"), &error, cancel);

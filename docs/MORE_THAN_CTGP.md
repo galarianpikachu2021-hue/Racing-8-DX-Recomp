@@ -80,7 +80,23 @@ is saved but not yet enforced in races.
 
 Ordinary track mods change one of the game's courses (for example `romfs/Course/Cnsw_34/course_model.szs`, Rock Rock Mountain). **Add track
 mod (zip)…** on the More tab imports one (`app/src/track_mod.*`): the files are unpacked once to `<config folder>/plugins/more-than-ctgp/tracks/MT_<nn>/`
-(zips with or without a `romfs` folder; code patches, readmes and pictures are left out). The changed course must be one of the game's (or CTGP's).
+(zips with or without a `romfs` folder; code patches and readmes are left out). The changed course must be one of the game's (or CTGP's).
+
+For new imports the launcher uses the mod folder surrounding the course inside the zip. It ignores standard installation
+directories and falls back to the archive name when there is no descriptive folder. Custom GP buttons drop version
+suffixes and use native MSBT text scaling for long titles. The launcher cuts off a title at 24 visible characters
+or when it would exceed the card width at 72% scale. Platform markers such as 3DS, GCN and MKW go in the console subtag.
+The launcher assigns labels 700500–700531 by cup and slot, plus 100 for the course title. Untagged mods omit the subtag.
+The picture loader extends its index range through the last custom GP course and sizes the pointer table in pairs.
+
+For each extra GP track the launcher first uses the mod's own course picture in `romfs/UI/cmn/menu`. It checks the course
+folder ID, the picture ID in CTGP's tables (including DLC aliases), then a single unambiguous course picture. It copies that
+texture unchanged. A loose `preview.png`, `preview.jpg`, `preview.jpeg` or `preview.webp` in a newly imported zip also takes
+precedence over the grid capture. The launcher checks supplied pictures on every launch.
+
+If the mod supplies no picture, the button shows a checkered flag until the first solo race reaches the starting grid.
+The native renderer saves one frame as `grid.ppm` beside that track's `info.json`. On the next game launch the launcher
+converts the frame into a 304×256 BNTX course picture. Delete the cached `grid.ppm` to capture another frame.
 
 At each launch the launcher makes one mod folder per enabled track mod, `mods/<title id>/More track - MT_<nn>/` (symlinks; copies on Windows):
 

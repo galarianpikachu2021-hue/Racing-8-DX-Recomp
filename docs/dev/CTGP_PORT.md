@@ -159,7 +159,7 @@ Known limits / next:
   the file layer serve `Trophy/CTGP/<icon>.szs` for `Trophy/C1_1/C1_1.szs` meanwhile. Needs the DLC (the trophy comes from it).
 - **Highlight reel only shows the last race:** not tested yet (`local/exp/hltas.py` is the vanilla script; the post-race menu needs timing for
   race 4).
-- **Speed vs engine class** (docs/NATIVE_PERF.md, 2026-12-01): game-thread CPU per frame 3.58 ms at 50cc, 3.73 at 150cc (+4%), 3.95 at 200cc
+- **Speed vs engine class** (docs/dev/NATIVE_PERF.md, 2026-12-01): game-thread CPU per frame 3.58 ms at 50cc, 3.73 at 150cc (+4%), 3.95 at 200cc
   (+10%), spread over game blocks, graphics-call handling and copies; no single function. All earlier TAS benchmarks were 50cc.
 
 

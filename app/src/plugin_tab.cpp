@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "plugin_tab.h"
+#include "kart_mod.h"
 
+#include <QSaveFile>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -18,6 +20,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QItemSelectionModel>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QTabWidget>
@@ -32,12 +35,14 @@
 #include <QApplication>
 
 #include "char_mod.h"
+#include "emblem_preview.h"
 #include "more_cups.h"
 #include "plugin.h"
 #include "track_mod.h"
 
-namespace {
+#include <algorithm>
 
+namespace {
 QJsonArray RowsOf(const QJsonObject& w, const QString& plugin_dir) {
     QJsonArray rows = w.value(QLatin1String("rows")).toArray();
     const QString from = w.value(QLatin1String("rows_from")).toString();
@@ -53,12 +58,17 @@ QJsonArray RowsOf(const QJsonObject& w, const QString& plugin_dir) {
 
 QString ColorText(const QColor& c) { return c.name(QColor::HexRgb); }
 
-void StyleColorButton(QPushButton* b, const QString& color) {
-    b->setText(color);
-    b->setStyleSheet(QStringLiteral("QPushButton { background:%1; color:%2; }").arg(color, QColor(color).lightness() > 128 ? QStringLiteral("black") : QStringLiteral("white")));
-}
-
 } // namespace
+
+void PluginTabDetail::StyleColorButton(QPushButton* b, const QString& color) {
+    b->setText(color);
+    QPalette pal = b->palette();
+    pal.setColor(QPalette::Button, QColor(color));
+    const QColor c(color); // perceived brightness: black text on yellow and other bright colours, white on the rest
+    pal.setColor(QPalette::ButtonText, 0.299 * c.red() + 0.587 * c.green() + 0.114 * c.blue() > 150 ? QColor(Qt::black) : QColor(Qt::white));
+    b->setPalette(pal);
+}
+using PluginTabDetail::StyleColorButton;
 
 PluginTab::PluginTab(const QString& plugin_id, const QString& plugin_dir, const QString& config_dir, const QJsonObject& tab, QWidget* parent)
     : QWidget(parent), id(plugin_id), dir(plugin_dir), config(config_dir), tab_title(tab.value(QLatin1String("title")).toString()) {
@@ -66,7 +76,9 @@ PluginTab::PluginTab(const QString& plugin_id, const QString& plugin_dir, const 
     auto* layout = new QVBoxLayout(this);
     notice = new QLabel;
     notice->setWordWrap(true);
-    notice->setStyleSheet(QStringLiteral("QLabel { background: #fff3cd; color: #5a4300; border: 1px solid #e0c060; border-radius: 4px; padding: 8px; }"));
+    notice->setObjectName(QStringLiteral("notice")); // drawn by the launcher's style as a soft yellow box
+    notice->setFrameShape(QFrame::StyledPanel);
+    notice->setMargin(8);
     notice->hide();
     layout->addWidget(notice);
     // a tab is either one list of widgets or sub-pages ("pages": [{"title", "widgets"}]) shown as tabs inside it
@@ -78,7 +90,7 @@ PluginTab::PluginTab(const QString& plugin_id, const QString& plugin_dir, const 
             QWidget* ed = build(w);
             if (!ed) continue;
             if (type == QLatin1String("text") || type == QLatin1String("check") || type == QLatin1String("table") || type == QLatin1String("track_mods") ||
-                type == QLatin1String("char_mods"))
+                type == QLatin1String("kart_mods") || type == QLatin1String("char_mods"))
                 form->addRow(ed);
             else form->addRow(w.value(QLatin1String("label")).toString(), ed);
         }
@@ -190,6 +202,7 @@ QWidget* PluginTab::build(const QJsonObject& w) {
     }
     if (type == QLatin1String("table")) return buildTable(w);
     if (type == QLatin1String("track_mods")) return buildTrackMods();
+    if (type == QLatin1String("kart_mods")) return buildKartMods();
     if (type == QLatin1String("char_mods")) return buildCharMods();
     return nullptr;
 }
@@ -242,23 +255,61 @@ QWidget* PluginTab::cellEditor(const QString& table_key, const QString& row_id, 
             b->setText(img.isNull() ? tr("Default") : QString());
         };
         show();
-        connect(b, &QPushButton::clicked, this, [this, b, stored, store, show] {
+        connect(b, &QPushButton::clicked, this, [this, b, stored, store, show, ckey] {
+            // An emblem keeps its original picture and framing beside it (<png>.source.png, <png>.framing), so it can be fitted again.
+            const bool emblem = ckey == QLatin1String("emblem");
+            const QString source_path = stored + QStringLiteral(".source.png"), framing_path = stored + QStringLiteral(".framing");
             QMenu menu;
             QAction* pick = menu.addAction(tr("Choose picture…"));
+            QAction* adjust = emblem ? menu.addAction(tr("Adjust picture…")) : nullptr;
+            if (adjust) adjust->setEnabled(QFileInfo::exists(source_path));
             QAction* clear = menu.addAction(tr("Use the default"));
             clear->setEnabled(QFileInfo::exists(stored));
             QAction* chosen = menu.exec(b->mapToGlobal(QPoint(0, b->height())));
-            if (chosen == pick) {
-                const QString file = QFileDialog::getOpenFileName(this, tr("Choose a picture"), {}, tr("Images (*.png *.jpg *.jpeg *.bmp *.webp)"));
-                const QImage img(file);
-                if (file.isEmpty() || img.isNull()) return;
-                QDir().mkpath(QFileInfo(stored).absolutePath());
-                img.scaled(256, 256, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(stored, "PNG");
-                store(stored);
-            } else if (chosen == clear) {
-                QFile::remove(stored);
+            if (!chosen) return;
+            if (chosen == clear) {
+                for (const QString& f : {stored, source_path, framing_path}) QFile::remove(f);
                 store(QString());
+                show();
+                return;
             }
+            QImage source;
+            QPointF offset;
+            double zoom = 1.0;
+            if (chosen == adjust) {
+                source = QImage(source_path);
+                QFile f(framing_path);
+                if (f.open(QIODevice::ReadOnly)) {
+                    const QList<QByteArray> v = f.readAll().simplified().split(' ');
+                    if (v.size() == 3) offset = QPointF(v[0].toDouble(), v[1].toDouble()), zoom = v[2].toDouble();
+                }
+            } else {
+                const QString file = QFileDialog::getOpenFileName(this, tr("Choose a picture"), {}, tr("Images (*.png *.jpg *.jpeg *.bmp *.webp)"));
+                if (file.isEmpty()) return;
+                source = QImage(file);
+            }
+            if (source.isNull()) return;
+            // Pictures larger than needed are kept at 1024 px: plenty for zooming into a 256 px emblem.
+            if (std::max(source.width(), source.height()) > 1024) source = source.scaled(1024, 1024, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            QImage output = emblem ? EmblemPreview::Ask(this, source, offset, zoom)
+                                   : source.scaled(256, 256, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            if (output.isNull()) return;
+            QDir().mkpath(QFileInfo(stored).absolutePath());
+            const auto save = [](const QString& path, const QImage& img) {
+                QSaveFile t(path);
+                return t.open(QIODevice::WriteOnly) && img.save(&t, "PNG") && t.commit();
+            };
+            bool ok = save(stored, output);
+            if (ok && emblem) {
+                if (chosen != adjust) ok = save(source_path, source);
+                QSaveFile f(framing_path);
+                ok = ok && f.open(QIODevice::WriteOnly) && f.write(QStringLiteral("%1 %2 %3").arg(offset.x()).arg(offset.y()).arg(zoom).toUtf8()) > 0 && f.commit();
+            }
+            if (!ok) {
+                QMessageBox::warning(this, tr("Picture"), tr("Could not save the picture."));
+                return;
+            }
+            store(stored);
             show();
         });
         return b;
@@ -300,7 +351,69 @@ void PluginTab::setTrackModSource(const QString& dir_, const QStringList& folder
 
 // The track mods: one row each, name on the left, its settings on the right (all visible at once).
 namespace {
-enum TrackColumn { kTrackName, kTrackCourse, kTrackMode, kTrackGp, kTrackSlot, kTrackColumns };
+enum TrackColumn { kTrackName, kTrackCourse, kTrackTag, kTrackMode, kTrackGp, kTrackSlot, kTrackColumns };
+
+/// Rows selected in a table, in order.
+QList<int> SelectedRows(const QTableWidget* table) {
+    QList<int> rows;
+    for (const QModelIndex& i : table->selectionModel()->selectedRows()) rows << i.row();
+    std::sort(rows.begin(), rows.end());
+    return rows;
+}
+} // namespace
+
+/// The buttons under a library list (tracks, characters, karts): several rows can be selected (Ctrl/Shift click, Ctrl+A), and these
+/// act on all of them. Column 0 holds each row's slug (Qt::UserRole).
+QHBoxLayout* PluginTab::selectionButtons(QTableWidget* table, const QString& kind, const std::function<void(const QStringList&, bool)>& set_on,
+                                         const std::function<void(const QStringList&)>& remove) {
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    auto* row = new QHBoxLayout;
+    auto* on = new QPushButton(tr("Turn on"));
+    auto* off = new QPushButton(tr("Turn off"));
+    auto* del = new QPushButton(tr("Remove"));
+    auto* out = new QPushButton(tr("Move to Mods tab"));
+    out->setToolTip(tr("Makes the selected ones plain mods again (Mods tab). One that was moved in from the Mods tab comes back as it was."));
+    row->addStretch();
+    for (QPushButton* b : {on, off, del, out}) row->addWidget(b);
+    const auto slugs = [table] {
+        QStringList list;
+        for (const int r : SelectedRows(table))
+            if (const QTableWidgetItem* item = table->item(r, 0)) list << item->data(Qt::UserRole).toString();
+        return list;
+    };
+    const auto names = [table] {
+        QStringList list;
+        for (const int r : SelectedRows(table))
+            if (const QTableWidgetItem* item = table->item(r, 0)) list << item->text();
+        return list;
+    };
+    const auto update = [table, on, off, del, out] {
+        const qsizetype n = SelectedRows(table).size();
+        const auto counted = [n](const QString& text) { return n > 1 ? QStringLiteral("%1 (%2)").arg(text).arg(n) : text; };
+        on->setText(counted(tr("Turn on")));
+        off->setText(counted(tr("Turn off")));
+        del->setText(counted(tr("Remove")));
+        out->setText(counted(tr("Move to Mods tab")));
+        for (QPushButton* b : {on, off, del, out}) b->setEnabled(n > 0);
+    };
+    connect(table, &QTableWidget::itemSelectionChanged, this, update);
+    update();
+    connect(on, &QPushButton::clicked, this, [set_on, slugs] { set_on(slugs(), true); });
+    connect(off, &QPushButton::clicked, this, [set_on, slugs] { set_on(slugs(), false); });
+    connect(del, &QPushButton::clicked, this, [this, remove, slugs, names] {
+        const QStringList list = slugs(), shown = names();
+        if (list.isEmpty()) return;
+        const QString question = list.size() == 1 ? tr("Remove %1 from your library?").arg(shown.first())
+                                                  : tr("Remove these %1 from your library?\n\n%2").arg(list.size()).arg(shown.join(QLatin1Char('\n')));
+        if (QMessageBox::question(this, tr("Remove"), question) != QMessageBox::Yes) return;
+        remove(list);
+    });
+    connect(out, &QPushButton::clicked, this, [this, kind, slugs] {
+        const QStringList list = slugs();
+        if (!list.isEmpty()) emit moveToModsRequested(kind, list);
+    });
+    return row;
 }
 
 QWidget* PluginTab::buildTrackMods() {
@@ -312,16 +425,15 @@ QWidget* PluginTab::buildTrackMods() {
     note->setWordWrap(true);
     l->addWidget(note);
     track_table = new QTableWidget(0, kTrackColumns);
-    track_table->setHorizontalHeaderLabels({tr("Track"), tr("Made for"), tr("Use as"), tr("Grand Prix"), tr("Place")});
+    track_table->setHorizontalHeaderLabels({tr("Track"), tr("Made for"), tr("Tag"), tr("Use as"), tr("Grand Prix"), tr("Place")});
     track_table->verticalHeader()->hide();
-    track_table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    track_table->setSelectionMode(QAbstractItemView::SingleSelection);
     track_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     track_table->setMinimumHeight(220);
     auto* header = track_table->horizontalHeader();
     header->setSectionResizeMode(kTrackName, QHeaderView::Stretch);
     header->setSectionResizeMode(kTrackCourse, QHeaderView::ResizeToContents);
-    for (int c : {kTrackMode, kTrackGp, kTrackSlot}) header->setSectionResizeMode(c, QHeaderView::Fixed);
+    for (int c : {kTrackTag, kTrackMode, kTrackGp, kTrackSlot}) header->setSectionResizeMode(c, QHeaderView::Fixed);
+    header->resizeSection(kTrackTag, 130);
     header->resizeSection(kTrackMode, 210);
     header->resizeSection(kTrackGp, 150);
     header->resizeSection(kTrackSlot, 130);
@@ -333,10 +445,24 @@ QWidget* PluginTab::buildTrackMods() {
     auto* row = new QHBoxLayout;
     auto* add = new QPushButton(tr("Add track…"));
     add->setToolTip(tr("Choose one or more track mod zips (mods that change one course)."));
-    auto* remove = new QPushButton(tr("Remove"));
     row->addWidget(add);
-    row->addStretch();
-    row->addWidget(remove);
+    row->addLayout(selectionButtons(
+        track_table, QStringLiteral("track"),
+        [this](const QStringList& slugs, bool on) {
+            for (int r = 0; r < track_table->rowCount(); ++r)
+                if (QTableWidgetItem* item = track_table->item(r, kTrackName); item && slugs.contains(item->data(Qt::UserRole).toString()))
+                    item->setCheckState(on ? Qt::Checked : Qt::Unchecked); // stored by itemChanged
+        },
+        [this](const QStringList& slugs) {
+            QJsonObject mods = settings.value(QStringLiteral("track_mods")).toObject();
+            for (const QString& slug : slugs) {
+                TrackMod::Remove(tracks_dir, slug);
+                mods.remove(slug);
+            }
+            set(QStringLiteral("track_mods"), mods);
+            fillTrackMods();
+        }),
+        1);
     l->addLayout(row);
     connect(track_table, &QTableWidget::itemChanged, this, [this](QTableWidgetItem* item) {
         if (item->column() != kTrackName) return;
@@ -361,18 +487,6 @@ QWidget* PluginTab::buildTrackMods() {
         }
         fillTrackMods();
         emit changed();
-    });
-    connect(remove, &QPushButton::clicked, this, [this] {
-        const int r = track_table->currentRow();
-        QTableWidgetItem* item = r < 0 ? nullptr : track_table->item(r, kTrackName);
-        if (!item) return;
-        const QString slug = item->data(Qt::UserRole).toString();
-        if (QMessageBox::question(this, tr("Remove track"), tr("Remove %1 from your custom tracks?").arg(item->text())) != QMessageBox::Yes) return;
-        TrackMod::Remove(tracks_dir, slug);
-        QJsonObject mods = settings.value(QStringLiteral("track_mods")).toObject();
-        mods.remove(slug);
-        set(QStringLiteral("track_mods"), mods);
-        fillTrackMods();
     });
     return box;
 }
@@ -436,6 +550,27 @@ void PluginTab::fillTrackMods() {
         auto* course = new QTableWidgetItem(course_names.value(t.folder, t.folder));
         course->setToolTip(t.folder);
         track_table->setItem(r, kTrackCourse, course);
+        // console subtag shown before the name ("Wii Coconut Mall"): found at import (name or the mod's own texts), or chosen here
+        auto* tag = new QComboBox;
+        tag->addItem(t.tag.isEmpty() ? tr("Auto (none)") : tr("Auto (%1)").arg(t.tag), QString());
+        tag->addItem(tr("None"), QStringLiteral("none"));
+        for (const auto& k : TrackMod::Tags()) tag->addItem(k.first, k.first);
+        tag->setCurrentIndex(std::max(0, tag->findData(o.value(QStringLiteral("tag")).toString())));
+        tag->setToolTip(tr("The console tag shown before the track's name in the game, like the game's own retro tracks."));
+        tag->setEnabled(!t.arena());
+        connect(tag, &QComboBox::currentIndexChanged, this, [this, slug, tag](int i) {
+            const QString v = tag->itemData(i).toString();
+            if (v.isEmpty()) {
+                QJsonObject mods = settings.value(QStringLiteral("track_mods")).toObject();
+                QJsonObject o = mods.value(slug).toObject();
+                o.remove(QStringLiteral("tag"));
+                mods.insert(slug, o);
+                set(QStringLiteral("track_mods"), mods);
+            } else {
+                storeTrack(slug, QStringLiteral("tag"), v);
+            }
+        });
+        track_table->setCellWidget(r, kTrackTag, tag);
         auto* mode = new QComboBox;
         mode->addItems({t.arena() ? tr("Extra arena") : tr("Extra track"), tr("Replace the original")});
         mode->setCurrentIndex(o.value(QStringLiteral("mode")).toString() == QLatin1String("replace") ? 1 : 0);
@@ -490,8 +625,6 @@ QWidget* PluginTab::buildCharMods() {
     char_table->horizontalHeaderItem(kCharFor)->setToolTip(tr("New slots: the name shown for each driver of the mod, starting with the mod's own name (clear a box to get it back); "
                                                                 "the faded text is the racer whose place it takes."));
     char_table->verticalHeader()->hide();
-    char_table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    char_table->setSelectionMode(QAbstractItemView::SingleSelection);
     char_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     char_table->setMinimumHeight(220);
     auto* header = char_table->horizontalHeader();
@@ -510,10 +643,24 @@ QWidget* PluginTab::buildCharMods() {
     auto* add = new QPushButton(tr("Add character…"));
     add->setToolTip(tr("Choose one or more character mods (zip, rar or 7z that change a driver: Driver/<name>.szs). A download with several "
                        "characters or variants adds each of them."));
-    auto* remove = new QPushButton(tr("Remove"));
     row->addWidget(add);
-    row->addStretch();
-    row->addWidget(remove);
+    row->addLayout(selectionButtons(
+        char_table, QStringLiteral("character"),
+        [this](const QStringList& slugs, bool on) {
+            for (int r = 0; r < char_table->rowCount(); ++r)
+                if (QTableWidgetItem* item = char_table->item(r, kCharName); item && slugs.contains(item->data(Qt::UserRole).toString()))
+                    item->setCheckState(on ? Qt::Checked : Qt::Unchecked); // stored by itemChanged
+        },
+        [this](const QStringList& slugs) {
+            QJsonObject mods = settings.value(QStringLiteral("char_mods")).toObject();
+            for (const QString& slug : slugs) {
+                CharMod::Remove(chars_dir, slug);
+                mods.remove(slug);
+            }
+            set(QStringLiteral("char_mods"), mods);
+            fillCharMods();
+        }),
+        1);
     l->addLayout(row);
     connect(char_table, &QTableWidget::itemChanged, this, [this](QTableWidgetItem* item) {
         if (item->column() != kCharName) return;
@@ -559,18 +706,6 @@ QWidget* PluginTab::buildCharMods() {
         }
         fillCharMods();
         emit changed();
-    });
-    connect(remove, &QPushButton::clicked, this, [this] {
-        const int r = char_table->currentRow();
-        QTableWidgetItem* item = r < 0 ? nullptr : char_table->item(r, kCharName);
-        if (!item) return;
-        const QString slug = item->data(Qt::UserRole).toString();
-        if (QMessageBox::question(this, tr("Remove character"), tr("Remove %1 from your custom characters?").arg(item->text())) != QMessageBox::Yes) return;
-        CharMod::Remove(chars_dir, slug);
-        QJsonObject mods = settings.value(QStringLiteral("char_mods")).toObject();
-        mods.remove(slug);
-        set(QStringLiteral("char_mods"), mods);
-        fillCharMods();
     });
     return box;
 }
@@ -653,5 +788,82 @@ void PluginTab::fillCharMods() {
         });
         char_table->setCellWidget(r, kCharCpu, cpu);
         ++r;
+    }
+}
+
+QWidget* PluginTab::buildKartMods() {
+    kart_root = QDir(config).filePath("plugins/more-than-ctgp/karts");
+    auto* page = new QWidget;
+    auto* layout = new QVBoxLayout(page);
+    auto* add = new QPushButton(tr("Import kart ZIPs…"));
+    layout->addWidget(add);
+    auto* hint = new QLabel(tr("Select one body ZIP together with any matching wheel and exhaust ZIPs. Parts and effects files apply game-wide. New karts appear at the end of the body carousel and use the base kart’s stats and icon."));
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+    kart_table = new QTableWidget(0, 3);
+    kart_table->setHorizontalHeaderLabels({tr("Kart"), tr("Replaces"), tr("Mode")});
+    kart_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    kart_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    kart_table->verticalHeader()->hide();
+    layout->addWidget(kart_table);
+    layout->addLayout(selectionButtons(
+        kart_table, QStringLiteral("kart"),
+        [this](const QStringList& slugs, bool on) {
+            // on = Replace unless it already is used (Replace or New kart); off = Off
+            for (int r = 0; r < kart_table->rowCount(); ++r) {
+                const QTableWidgetItem* item = kart_table->item(r, 0);
+                auto* mode = qobject_cast<QComboBox*>(kart_table->cellWidget(r, 2));
+                if (!item || !mode || !slugs.contains(item->data(Qt::UserRole).toString())) continue;
+                if (!on) mode->setCurrentIndex(0);
+                else if (mode->currentIndex() == 0) mode->setCurrentIndex(1); // stored by the box
+            }
+        },
+        [this](const QStringList& slugs) {
+            auto mods = settings.value("kart_mods").toObject();
+            QStringList failed;
+            for (const QString& slug : slugs) {
+                if (!QDir(QDir(kart_root).filePath(slug)).removeRecursively()) failed << slug;
+                else mods.remove(slug);
+            }
+            set("kart_mods", mods);
+            if (!failed.isEmpty()) QMessageBox::warning(this, tr("Kart mods"), tr("Could not remove: %1").arg(failed.join(QStringLiteral(", "))));
+            fillKartMods();
+        }));
+    connect(add, &QPushButton::clicked, this, [this] {
+        const auto files = QFileDialog::getOpenFileNames(this, tr("Kart and companion ZIPs"), {}, tr("ZIP archives (*.zip *.ZIP)"));
+        if (files.isEmpty()) return;
+        QString error;
+        if (!KartMod::Import(files, kart_root, &error)) QMessageBox::warning(this, tr("Kart import"), error);
+        fillKartMods();
+    });
+    fillKartMods();
+    return page;
+}
+
+void PluginTab::fillKartMods() {
+    kart_table->setRowCount(0);
+    for (const auto& k : KartMod::List(kart_root)) {
+        const int row = kart_table->rowCount();
+        kart_table->insertRow(row);
+        QStringList details{k.body};
+        for (const auto& tire : k.tires) details << QFileInfo(tire).completeBaseName();
+        if (k.parts) details << "Parts.bin";
+        if (k.effects) details << "elink2.bin";
+        auto* label = new QTableWidgetItem(k.name);
+        label->setData(Qt::UserRole, k.slug);
+        const QDir folder(QDir(kart_root).filePath(k.slug));
+        label->setIcon(QIcon(folder.filePath("icons/tc_KP_" + k.body.mid(4) + "^l.png")));
+        kart_table->setItem(row, 0, label);
+        kart_table->setItem(row, 1, new QTableWidgetItem(details.join(", ")));
+        auto* mode = new QComboBox;
+        mode->addItems({tr("Off"), tr("Replace")});
+        if (KartMod::BodyId(k.body) >= 0) mode->addItem(tr("New kart"));
+        mode->setCurrentIndex(settings.value("kart_mods").toObject().value(k.slug).toInt());
+        connect(mode, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, slug=k.slug](int index) {
+            auto mods = settings.value("kart_mods").toObject();
+            mods.insert(slug, index);
+            set("kart_mods", mods);
+        });
+        kart_table->setCellWidget(row, 2, mode);
     }
 }

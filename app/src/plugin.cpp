@@ -298,7 +298,7 @@ bool SaveSettings(const QString& config_dir, const QString& id, const QJsonObjec
 }
 
 QString ValidateTab(const QJsonObject& tab) {
-    static const QStringList types{QStringLiteral("text"), QStringLiteral("check"), QStringLiteral("combo"), QStringLiteral("color"), QStringLiteral("track_mods"), QStringLiteral("char_mods"),
+    static const QStringList types{QStringLiteral("text"), QStringLiteral("check"), QStringLiteral("combo"), QStringLiteral("color"), QStringLiteral("track_mods"), QStringLiteral("kart_mods"), QStringLiteral("char_mods"),
                                    QStringLiteral("image"), QStringLiteral("table")};
     if (tab.value(QLatin1String("title")).toString().trimmed().isEmpty()) return T("A tab needs a title.");
     // either "widgets" or "pages" (sub-tabs, each with a title and widgets); keys are unique across the whole tab

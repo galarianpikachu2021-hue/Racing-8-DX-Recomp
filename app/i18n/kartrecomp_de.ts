@@ -2209,4 +2209,11 @@ Dieser Absturz kommt von Schlüsseln, die älter als die Firmware sind: Nutze pr
         <translation>%1: Prüfsumme stimmt nicht</translation>
     </message>
 </context>
+<context>
+    <name>LauncherChrome</name>
+    <message>
+        <source>Light mode</source>
+        <translation>Heller Modus</translation>
+    </message>
+</context>
 </TS>

@@ -6,12 +6,15 @@
 
 #include "more_cups.h"
 #include "cup_icon.h"
+#include "ctgp_ceremony.h"
 #include "char_mod.h"
 #include "mod_addon.h"
 #include "bntx_edit.h"
 #include "layout_edit.h"
 #include "menu_merge.h"
 #include "track_mod.h"
+#include "ctgp_convert.h"
+#include <QTemporaryDir>
 
 namespace {
 const QString kTables = "course 0 Gu_A Gu_A_00 base=0 name=1\ncourse 1 Ggc_SherbetLand Ggc_SherbetLand_00 index=37 base=37 name=1449 platform=1467 slot=1 author=600001 bgm=37\n"
@@ -29,8 +32,176 @@ private slots:
     void nothingImportedAddsNothing() { QVERIFY(MoreCups::BuildExtraTables({}, {}, kTables).isEmpty()); }
     void fourTracksMakeACup() {
         const QString t = MoreCups::BuildExtraTables({}, Four(), kTables);
-        QVERIFY(t.contains("course+ Ggc_SherbetLand Ggc_SherbetLand_00 base=37 name=1449 platform=1467 author=600001 bgm=37 files=MT_00"));
+        QVERIFY(t.contains("course+ Ggc_SherbetLand Ggc_SherbetLand_00 base=37 author=600001 bgm=37 name=700500 platform=-1 files=MT_00"));
         QVERIFY(t.contains("cup+ label=700100 icon=MC01 courses=3,4,5,6")); // ids follow the three courses of kTables
+    }
+    void customTrackNames() {
+        auto tracks = Four();
+        tracks[0].name = "vanilla_lake_v11";
+        tracks[1].name = QString(23, 'i') + QString::fromUtf8("🏁extra");
+        const QJsonObject settings{{"track_mods", QJsonObject{{"MT_00", QJsonObject{{"cup", "Custom GP 2"}, {"slot", 4}}},
+                                                            {"MT_02", QJsonObject{{"mode", "replace"}}},
+                                                            {"MT_03", QJsonObject{{"on", false}}}}}};
+        const auto names = MoreCups::TrackNames(settings, tracks);
+        QCOMPARE(names.size(), 4);
+        QCOMPARE(names.value(700507), "Vanilla Lake");
+        QCOMPARE(names.value(700607), names.value(700507));
+        QCOMPARE(names.value(700500), "I" + QString(22, 'i') + QString::fromUtf8("🏁"));
+        QVERIFY(MoreCups::BuildExtraTables(settings, tracks, kTables).contains("name=700507 platform=-1 files=MT_00"));
+    }
+    void platformSubtags() {
+        auto tracks = Four();
+        tracks[0].name = "3ds_rock_rock_mountain_-_bcp_reforged";
+        tracks[1].name = "mario_kart_world-styled_gcn_sherbet_land_retexture_";
+        tracks[2].name = "ds_rainbow_road_v3fix";
+        tracks[3].name = "[mkw]_desert_hills";
+        const auto names = MoreCups::TrackNames({}, tracks);
+        QCOMPARE(names.value(700500), "Rock Rock Mountain");
+        QCOMPARE(names.value(700501), "Sherbet Land");
+        QCOMPARE(names.value(700502), "Rainbow Road");
+        QCOMPARE(names.value(700503), "Desert Hills");
+        QCOMPARE(names.value(500006), "MKW");
+        const auto tables = MoreCups::BuildExtraTables({}, tracks, kTables);
+        QVERIFY(tables.contains("platform=1464 files=MT_00"));
+        QVERIFY(tables.contains("platform=1467 files=MT_01"));
+        QVERIFY(tables.contains("platform=1463 files=MT_02"));
+        QVERIFY(tables.contains("platform=500006 files=MT_03"));
+    }
+    void tagAliasesAndChoice() {
+        QString rest;
+        QCOMPARE(TrackMod::TagOf("MK64 Royal Raceway", &rest), "N64");
+        QCOMPARE(rest, "Royal Raceway");
+        QCOMPARE(TrackMod::TagOf("Baby Park (MKDD)", &rest), "GCN");
+        QCOMPARE(rest, "Baby Park");
+        QCOMPARE(TrackMod::TagOf("GC - Dino Dino Jungle"), "GCN");
+        QCOMPARE(TrackMod::TagOf("MK7 Piranha Plant Slide"), "3DS");
+        QCOMPARE(TrackMod::TagOf("[Wii] Coconut Mall"), "Wii");
+        QCOMPARE(TrackMod::TagOf("Tour Paris Promenade"), "Tour");
+        QCOMPARE(TrackMod::TagOf("Grand Tour Speedway"), QString()); // a word inside the name
+        QCOMPARE(TrackMod::TagOf("Wii"), QString());                // the whole title: no tag
+        QCOMPARE(TrackMod::TagOf("Magic Cliffs"), QString());
+        QCOMPARE(TrackMod::TagLabel("SNES"), 1466);
+        QCOMPARE(TrackMod::TagLabel("none"), -1);
+        auto tracks = Four();
+        tracks[0].name = "Rock Rock Mountain";
+        tracks[0].tag = "3DS"; // found at import (the mod's own texts)
+        tracks[1].name = "GCN Sherbet Land";
+        QJsonObject chosen{{"track_mods", QJsonObject{{"MT_01", QJsonObject{{"tag", "Wii"}}}, {"MT_02", QJsonObject{{"tag", "none"}}}}}};
+        tracks[2].name = "DS Rainbow Road";
+        const auto tables = MoreCups::BuildExtraTables(chosen, tracks, kTables);
+        QVERIFY(tables.contains("platform=1464 files=MT_00"));
+        QVERIFY(tables.contains("platform=1461 files=MT_01")); // the player's choice wins over the name
+        QVERIFY(tables.contains("platform=-1 files=MT_02"));   // "none"
+        QCOMPARE(MoreCups::TrackNames(chosen, tracks).value(700502), "Rainbow Road"); // the tag never stays in the name
+    }
+    void tagFromTheModsTexts() {
+        QTemporaryDir dir;
+        const QString romfs = dir.filePath("romfs");
+        QDir().mkpath(romfs + "/UI/USen");
+        CtgpConvert::Msbt msbt; // the smallest message table: an LBL1 with hash groups and a TXT2
+        msbt.bom_and_header = QByteArray("\xff\xfe\x00\x00\x01\x03", 6);
+        msbt.sections = {{"LBL1", {}}, {"TXT2", {}}};
+        msbt.groups = QList<QList<QPair<QString, quint32>>>(101);
+        msbt.add_label("1449", "GCN Sherbet Land");
+        CtgpConvert::Sarc sarc;
+        sarc.files.insert("Common.msbt", msbt.write());
+        QFile f(romfs + "/UI/USen/message.sarc");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(sarc.write());
+        f.close();
+        QCOMPARE(TrackMod::DetectTag(romfs, "Sherbet Land"), "GCN");
+        QCOMPARE(TrackMod::DetectTag(romfs, "Other Track"), QString());
+        QCOMPARE(TrackMod::DetectTag(romfs, "N64 Frappe Snowland"), "N64"); // the name first
+    }
+    // "GCN - Baby Park" is a tag and a name, not a name with an extra after the dash
+    void tagBeforeADash() {
+        auto tracks = Four();
+        tracks[0].name = "GCN - Baby Park";
+        tracks[1].name = "Wii - Coconut Mall - Retexture";
+        tracks[2].name = "Sunset Wilds - by someone";
+        const auto names = MoreCups::TrackNames({}, tracks);
+        QCOMPARE(names.value(700500), "Baby Park");
+        QCOMPARE(names.value(700501), "Coconut Mall");
+        QCOMPARE(names.value(700502), "Sunset Wilds");
+        QVERIFY(MoreCups::BuildExtraTables({}, tracks, kTables).contains("platform=1467 files=MT_00"));
+    }
+    void modFolderNames() {
+        QCOMPARE(TrackMod::ImportName("Bob-omb Battlefield/romfs/Course/Gu_City/course_model.szs", "download_98566.zip"),
+                 "Bob-omb Battlefield");
+        QCOMPARE(TrackMod::ImportName("pack/GCN Sunset/romfs/Course/Gu_City/file", "download.zip"), "GCN Sunset");
+        QCOMPARE(TrackMod::ImportName("atmosphere/contents/0100152000022000/romfs/Course/Gu_City/file", "fallback.zip"), "fallback");
+        QCOMPARE(TrackMod::ImportName("romfs/Course/Gu_City/file", "my_track.zip"), "my_track");
+        auto tracks = Four();
+        tracks[0].name = "bob-omb_battlefield_crashfix_98566";
+        QCOMPARE(MoreCups::TrackNames({}, tracks).value(700500), "Bob-omb Battlefield");
+    }
+    void fullCustomGrid() {
+        QList<TrackMod::Imported> tracks;
+        for (int i = 0; i < 32; ++i) {
+            const QString slug = QString("MT_%1").arg(i + 90, 2, 10, QLatin1Char('0'));
+            tracks.append({slug, QString("GBA Track %1").arg(i), "Ggc_SherbetLand", true});
+        }
+        const auto names = MoreCups::TrackNames({}, tracks);
+        const auto tables = MoreCups::BuildExtraTables({}, tracks, kTables);
+        QCOMPARE(names.size(), 64);
+        QCOMPARE(tables.count("cup+"), 8);
+        for (int i = 0; i < 32; ++i) {
+            QCOMPARE(names.value(700500 + i), QString("Track %1").arg(i));
+            QVERIFY(tables.contains("name=" + QString::number(700500 + i) + " platform=1462 files=" + tracks[i].slug + "\n"));
+            QVERIFY(tables.contains(" " + tracks[i].slug + "_00 "));
+        }
+    }
+    void suppliedPictureWins() {
+        QTemporaryDir dir;
+        const QString menu = dir.filePath("MT_00/romfs/UI/cmn/menu");
+        QVERIFY(QDir().mkpath(menu));
+        QImage frame(640, 360, QImage::Format_RGB32);
+        frame.fill(Qt::cyan);
+        QVERIFY(frame.save(dir.filePath("MT_00/intro.ppm")));
+        QVERIFY(frame.save(dir.filePath("MT_00/preview.png")));
+        auto tracks = Four().mid(0, 1);
+        tracks[0].folder = "Cnsw_31";
+        const QString tables = "course 0 Cnsw_31 DLC17_00 base=91 name=11717 platform=1468";
+        const QString output = dir.filePath("More track - MT_00/romfs/" + TrackMod::PicturePath("MT_00"));
+        for (const auto& key : {"Other", "DLC17", "Cnsw_31"}) {
+            QFile picture(dir.filePath("MT_00/romfs/" + TrackMod::PicturePath(key)));
+            QVERIFY(picture.open(QIODevice::WriteOnly));
+            picture.write(key);
+            picture.close();
+            QVERIFY(MoreCups::PrepareTrackPreviews({}, tracks, dir.path(), dir.path(), tables).isEmpty());
+            QFile result(output);
+            QVERIFY(result.open(QIODevice::ReadOnly));
+            QCOMPARE(result.readAll(), QByteArray(key));
+            QVERIFY(MoreCups::BuildExtraTables({}, tracks, tables).contains("course+ Cnsw_31 MT_00_00"));
+        }
+    }
+    void gridPicture() {
+        const QString menu = qEnvironmentVariable("KARTRECOMP_TEST_CTGP_MENU");
+        if (menu.isEmpty()) QSKIP("KARTRECOMP_TEST_CTGP_MENU not set");
+        QTemporaryDir dir;
+        const QString relative = TrackMod::PicturePath("CT_00");
+        const QString pattern = dir.filePath("CTGP DX Cups/romfs/" + relative);
+        QVERIFY(QDir().mkpath(QFileInfo(pattern).absolutePath()));
+        QVERIFY(QFile::copy(QFileInfo(menu).dir().filePath("menu/" + QFileInfo(relative).fileName()), pattern));
+        auto tracks = Four().mid(0, 1);
+        QCOMPARE(MoreCups::PrepareTrackPreviews({}, tracks, dir.path(), dir.path(), kTables), QStringList{"MT_00"});
+        QVERIFY(tracks.first().own_picture);
+        QVERIFY(QDir(dir.path()).mkdir("MT_00"));
+        QImage frame(640, 360, QImage::Format_RGB32);
+        frame.fill(Qt::black);
+        QVERIFY(frame.save(dir.filePath("MT_00/intro.ppm")));
+        QCOMPARE(MoreCups::PrepareTrackPreviews({}, tracks, dir.path(), dir.path(), kTables), QStringList{"MT_00"});
+        for (int y = 0; y < 180; ++y)
+            for (int x = 0; x < 640; ++x) frame.setPixelColor(x, y, Qt::green);
+        QVERIFY(frame.save(dir.filePath("MT_00/intro.ppm")));
+        QVERIFY(MoreCups::PrepareTrackPreviews({}, tracks, dir.path(), dir.path(), kTables).isEmpty());
+        QFile output(dir.filePath("More track - MT_00/romfs/" + TrackMod::PicturePath("MT_00")));
+        QVERIFY(output.open(QIODevice::ReadOnly));
+        QString error;
+        const auto decoded = CtgpCeremony::DecodeTexture(output.readAll(), &error);
+        QVERIFY2(!decoded.isNull(), qPrintable(error));
+        QVERIFY(uchar(decoded.px[(60 * 304 + 140) * 4 + 1]) > 200);
+        QVERIFY(uchar(decoded.px[(150 * 304 + 140) * 4 + 1]) < 20);
     }
     void replacedTrackLeavesThree() {
         QJsonObject mods;
@@ -84,6 +255,49 @@ private slots:
         QCOMPARE(n.value(MoreCups::kNameLabel), QString("Custom Cup 1"));
         QCOMPARE(n.value(MoreCups::kNameLabel + 1), QString("Retro Cup"));
         QCOMPARE(MoreCups::IconName(3), QString("MC03"));
+    }
+    void customEmblemFillsRim() {
+        const QString path = qEnvironmentVariable("KARTRECOMP_TEST_CTGP_MENU");
+        if (path.isEmpty()) QSKIP("KARTRECOMP_TEST_CTGP_MENU not set");
+        QTemporaryDir dir;
+        QImage emblem(256, 256, QImage::Format_RGBA8888);
+        emblem.fill(Qt::green);
+        QString error;
+        const QString output = dir.filePath("menu.sarc");
+        QVERIFY2(CupIcon::MakeMenu(path, output, {{"MC01", Qt::red, emblem}}, false, &error), qPrintable(error));
+        QFile file(output);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        MenuMerge::Archive menu, layout;
+        QVERIFY(menu.read(file.readAll()));
+        const int index = menu.find("mn_L_CupSlctBtn_00.szs");
+        QVERIFY(index >= 0 && layout.read(MenuMerge::Yaz0Decode(menu.members[index].data)));
+        const auto check = [](const CtgpCeremony::Rgba& pixels) {
+            QVERIFY(!pixels.isNull());
+            QImage image(reinterpret_cast<const uchar*>(pixels.px.constData()), pixels.w, pixels.h, QImage::Format_RGBA8888);
+            const int c = pixels.w / 2;
+            const int r = c - qRound(pixels.w / 7.0);
+            const auto green = [&](int x, int y) { return qGreen(image.pixel(x, y)) > 200; };
+            for (int sign : {-1, 1}) {
+                QVERIFY(green(c + sign * (r - 3), c));
+                QVERIFY(green(c, c + sign * (r - 3)));
+                QVERIFY(!green(c + sign * (r + 3), c));
+                QVERIFY(!green(c, c + sign * (r + 3)));
+            }
+            QVERIFY(!green(c + r - 6, c + r - 6));
+        };
+        bool found = false;
+        for (const auto& m : layout.members) {
+            if (!m.data.startsWith("BNTX")) continue;
+            check(CtgpCeremony::DecodeTexture(m.data, &error, "ym_CupIconMC01^h"));
+            found = true;
+        }
+        QVERIFY(found);
+        const QString race = QFileInfo(path).dir().filePath("race");
+        if (!QDir(race).exists()) return;
+        QVERIFY2(CupIcon::Make(race, dir.path(), "MC01", Qt::red, emblem, &error), qPrintable(error));
+        QFile icon(dir.filePath("ym_CupIconMC01_130x130^h.bntx"));
+        QVERIFY(icon.open(QIODevice::ReadOnly));
+        check(CtgpCeremony::DecodeTexture(icon.readAll(), &error));
     }
     void cupScreenIcons() { // opt-in: KARTRECOMP_TEST_CTGP_MENU=<CTGP DX Cups/romfs/UI/cmn/menu.sarc>
         const QString path = qEnvironmentVariable("KARTRECOMP_TEST_CTGP_MENU");

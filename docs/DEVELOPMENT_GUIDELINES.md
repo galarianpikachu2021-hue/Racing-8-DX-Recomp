@@ -28,7 +28,7 @@ Before any major test run, verify compilation completeness:
 *   The main session log is located at `user/log/suyu_log.txt`.
 
 ### 2. Native GPU & Tracer Work (Advanced)
-*   **Reference:** Consult `docs/NATIVE_GPU.md` for details.
+*   **Reference:** Consult `docs/dev/NATIVE_GPU.md` for details.
 *   **Hook Seam:** The core hook location is `core/arm/recomp/host_hooks.{h,cpp}` within the suyu fork (specifically in `dispatcher`, before block lookup).
 *   **Tracer Setup:** Use the tracer files: `nvn_trace.{h,cpp}`, enabled via environment variable: `KARTRECOMP_NVN_TRACE=1`. Output goes to `user/log/nvn_trace.txt`.
 *   **Synchronization Patches (Keeping Sync):** To keep `patches/suyu/` synchronized with the fork, run differential comparisons:
@@ -54,7 +54,7 @@ Before any major test run, verify compilation completeness:
 
 ## 🚀 Advanced Development Flow: Block Chaining Implementation
 *   **(Status Update):** The dispatcher loop now directly reads block indices (neutral change).
-*   **(Goal/Plan):** Implement 'block chaining' using `tools/recomp-chain.py <exefs dir>`. This rewrites the generated C to use a direct B/BL fall-through (`musttail`) instead of returning to the dispatcher, while maintaining checks for halted/SVC/budget limits.
+*   **(Goal/Plan):** Implement 'block chaining' using `tools/archive/recomp-chain.py <exefs dir>`. This rewrites the generated C to use a direct B/BL fall-through (`musttail`) instead of returning to the dispatcher, while maintaining checks for halted/SVC/budget limits.
 *   **(Mechanism):** The process involves editing the research workspace's generated C in place (in `~/reverse-engineering/mk8d/mk8-recomp/local/exefs-304b/*/src`) and adding a `RECOMP_TAIL` macro to each module's `recomp_runtime.h`.
 *   **(Dependencies):** The generator's `ChainTo` function in the fork's arm64\_to\_c.h must be patched to maintain matching text for new exports.
 *   **(Testing Steps):** 1) Test-compile one unit and check for `musttail` errors. 2) Rebuild only hot units and run them. 3) Full rebuild (Estimated: ~2.5 hours at `-j1`, MemoryMax-capped).

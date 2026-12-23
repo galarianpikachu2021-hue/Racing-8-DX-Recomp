@@ -20,6 +20,13 @@ constexpr int kNameLabel = 700100; ///< text label of custom GP n's name = kName
 constexpr int kArenaLabel = 700300;
 constexpr int kMaxArenas = 100;
 
+constexpr int kTrackLabel = 700500;
+constexpr int kTrackNameLimit = 24;
+QMap<int, QString> TrackNames(const QJsonObject& settings, const QList<TrackMod::Imported>& imported);
+/// Resolve supplied art before cached grid frames. Returns slots needing a first capture.
+QStringList PrepareTrackPreviews(const QJsonObject& settings, QList<TrackMod::Imported>& imported,
+                                 const QString& tracks, const QString& mods, const QString& tables);
+
 struct Placed {
     QString slug;
     int gp = 0, slot = 0; ///< 1-based

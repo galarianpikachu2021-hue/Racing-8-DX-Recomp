@@ -12,7 +12,7 @@
 //
 // The pack's code is a 32-bit Skyline plugin made for game version 3.0.3 and cannot run in this build. Its tracks are data, though, and are
 // copied unchanged into their own folders (Course/CT_xx, pBGM_CT_xx, ym_CoursePict_CT_xx): not one of the game's own courses is replaced.
-// The engine's CTGP code (core/arm/recomp/ctgp_dx.cpp, docs/CTGP_PORT.md) adds them as new course ids with CTGP's cups, from the
+// The engine's CTGP code (core/arm/recomp/ctgp_dx.cpp, docs/dev/CTGP_PORT.md) adds them as new course ids with CTGP's cups, from the
 // tables read out of the pack's plugin; CTGP's texts (CTGPText.msbt) and its cup screen / race HUD layouts are merged into the game's own
 // archives.
 namespace CtgpConvert {

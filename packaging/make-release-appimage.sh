@@ -31,6 +31,7 @@ for d in "$repo"/data/mk8d-*/; do v="$(basename "$d")"; mkdir -p "$appdir/usr/li
 rm -f "$appdir/AppRun"; cp "$here/AppRun.release" "$appdir/AppRun"; chmod +x "$appdir/AppRun"
 cp "$here/linux/collect-logs.sh" "$appdir/usr/lib/kartrecomp/"
 cp "$repo/recomplauncher.json" "$appdir/recomplauncher.json"  # RecompLauncher reads it from inside the AppImage (issue #39)
+mkdir -p "$appdir/usr/share/doc/kartrecomp"; cp "$repo/app/fonts/Saira-OFL.txt" "$appdir/usr/share/doc/kartrecomp/"  # the launcher's built-in font
 echo "[3/4] Checking that nothing from a game is inside"
 bad=$(find "$appdir" -type f \( -iname '*.nsp' -o -iname '*.nsz' -o -iname '*.xci' -o -iname '*.xcz' -o -iname '*.nca' -o -iname '*.nso' -o -iname '*.npdm' -o -iname 'prod.keys*' -o -iname 'title.keys*' \
   -o -name 'recomp_*.c' -o -name 'recompiled_*' -o -name 'module.json' \) -o \( -name '*.o' -not -path '*/toolchain/*' \) | head -5)

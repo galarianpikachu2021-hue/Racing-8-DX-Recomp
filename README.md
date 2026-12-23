@@ -66,14 +66,21 @@ The full recipe, including memory and time costs, is in [docs/PIPELINE.md](docs/
 
 | Feature | State |
 |---|---|
-| DLC via `content/dlc/*.nsp` | working |
+| Launcher with a checkered-flag theme, dark or light | working |
+| **Achievements** tab: cups and classes won, read from your save (the save is never written) | working |
+| Plugins (launcher **Plugins** tab), see below | working |
 | Mods (layered romfs data mods, character swaps, text merge between mods), per-mod switches | working |
-| Controller auto-mapping (SDL3), 1 to 4 players | working (Steam Controller goes through SDL3 too, not yet tried on real hardware) |
+| DLC via `content/dlc/*.nsp` | working |
+| **Controllers** tab: auto-mapping (SDL3), 1 to 4 players, each stick direction bound on its own or **Use a joystick** | working (Steam Controller goes through SDL3 too, not yet tried on real hardware) |
+| Screen shapes: 16:9, 16:10, **4:3**, **21:9 and 32:9 ultrawide** (drawn in that shape, not stretched) | working; 4:3 is new and not fully checked in game |
+| **60 fps split-screen** for 2 to 4 players | working (temporal upscalers and frame generation are single-player only) |
+| **Online rooms** hosted on your PC (the game's Wireless Play) | working; Nintendo's online service is not supported |
+| **LAN play** (the game's own LAN mode: hold L + R and click the left stick on the main menu) | working between two copies on one PC; not tested between two computers or with a console |
+| **Discord Rich Presence**: shows the course you are racing (option on the Play tab) | working |
 | Saves, config and logs in a portable `user/` folder (or the XDG folders in the AppImage) | working |
 | Updater: checks this repository's releases (a source checkout pulls and rebuilds, an AppImage replaces itself) | working |
 | Console language (launcher, Play tab) | working |
 | Start without the launcher (`--nolauncher`, for TV / Steam) | working |
-| Online play | not supported (the game shows its "can't connect" error and returns to the menu); see the [roadmap](docs/ROADMAP.md) |
 | Game versions | the **3.0.4** or **4.0.1** update; any firmware, with `prod.keys` from that firmware version or newer |
 | Custom frame rates above 60 | planned (needs game-side patches, see the [roadmap](docs/ROADMAP.md)) |
 
@@ -83,6 +90,14 @@ Plugins are zips that change how the game plays or add tabs to the launcher: gam
 tabs described in JSON, and settings for features the engine has (extra cups, trophy emblems and colours, and more). Because the game is
 a recompilation a plugin is data, never code, and only real plugin zips are accepted. Add one with **Plugins → Add plugin…** in the
 launcher. How to make one: [docs/PLUGINS.md](docs/PLUGINS.md).
+
+The first plugin is **More than CTGP** (4.0.1, needs CTGP DX). It adds:
+
+- up to 8 extra Custom Grand Prix cups with your own track mods, with platform tags such as GCN, Wii or 3DS;
+- extra character slots for your character mods;
+- your kart mods, as replacements or as new karts.
+
+Details: [docs/MORE_THAN_CTGP.md](docs/MORE_THAN_CTGP.md).
 
 ## Building the launcher
 
@@ -94,25 +109,30 @@ cmake -S . -B build -G Ninja && cmake --build build
 You need Qt 6 (Widgets, Network) and CMake 3.22 or newer.
 
 Release builds: Linux `packaging/linux/build-release-ubuntu2204.sh` (podman, Ubuntu 22.04: engine, exporter, launcher and the AppImage);
-Windows: built locally with Visual Studio 2022 and Qt 6.7 (steps in `COOPERATE.md` and `docs/HANDOFF-WINDOWS.md`). GitHub Actions only run by hand.
+Windows: built locally with Visual Studio 2022 and Qt 6.7 (steps in `COOPERATE.md` and `docs/dev/HANDOFF-WINDOWS.md`). GitHub Actions only run by hand.
 
 ## Credits
 
 Built on the suyu/Eden emulator code (GPL-3.0), AMD FidelityFX (MIT) for FSR 3.1 and frame generation, NVIDIA's public NGX SDK for the DLSS
 plugin (its libraries are never redistributed). Not endorsed by any of them.
 
+The launcher's font is Saira (SIL Open Font License 1.1), Copyright 2020 The Saira Project Authors
+(https://github.com/Omnibus-Type/Saira); the licence text is `app/fonts/Saira-OFL.txt` and ships with the releases.
+
 ## Repository layout
 
-```
-app/            Qt6 launcher source
-patches/suyu/   our changes to the suyu fork (static explicit content + DLC, host hooks, native renderer)
-plugins/        FSR 3 and DLSS plugins (built against the vendors' SDKs, fetched at build time)
-packaging/      AppImage packaging
-tools/          helper scripts (recompiler, TAS and benchmark tools, packing)
-docs/           pipeline, upscaler, native renderer, roadmap, notes
-data/           the hot-block list (addresses only) for the fast build
-local/          gitignored: your game build, keys, saves. Never committed.
-```
+| Folder | What is in it |
+|---|---|
+| `app/` | the Qt 6 launcher |
+| `data/` | per game version: block address lists, hashes and shader pipeline lists for the build |
+| `docs/` | documentation; start at [docs/README.md](docs/README.md) |
+| `packaging/` | AppImage and Windows packaging |
+| `patches/` | our changes to the suyu fork |
+| `plugins/` | upscaler plugins (FSR, DLSS) and the More than CTGP plugin |
+| `tests/` | tests |
+| `tools/` | helper scripts (recompiler, TAS, benchmarks, shaders); old experiments are in `tools/archive/` |
+
+`local/` is not in the repository. It holds your game build, keys and saves, and is never committed.
 
 ## Logo
 

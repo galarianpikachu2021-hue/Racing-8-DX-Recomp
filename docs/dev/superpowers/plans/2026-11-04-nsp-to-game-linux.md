@@ -8,7 +8,7 @@
 
 **Tech Stack:** C++20 (fork + Qt 6 launcher), Qt Test, CMake/Ninja, clang + lld (LLVM) bundled, linuxdeploy/appimagetool, the existing scripted-race benchmark (`benchmark-performance` skill, `tools/profile-report.py`).
 
-**Spec:** `docs/superpowers/specs/2026-11-04-nsp-to-game-builder-design.md`
+**Spec:** `docs/dev/superpowers/specs/2026-11-04-nsp-to-game-builder-design.md`
 
 ## Global Constraints
 
@@ -181,7 +181,7 @@
 **Files:**
 - Create: `packaging/make-release-appimage.sh` (launcher + `engine/` + exporter + `toolchain/` + `data/`; no game, no generated files)
 - Modify: `.github/workflows/` (Linux release job later; not pushed until the user says)
-- Doc: `docs/PIPELINE.md`, `README.md` (how it works now), `docs/superpowers/plans/` (Windows plan stub)
+- Doc: `docs/PIPELINE.md`, `README.md` (how it works now), `docs/dev/superpowers/plans/` (Windows plan stub)
 
 **Interfaces:**
 - Produces: `KartRecomp-x86_64.AppImage` (launcher mode by default, size measured and recorded; target under 1 GB).

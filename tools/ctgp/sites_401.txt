@@ -1,4 +1,4 @@
-# CTGP DX sites in 4.0.1 main (see tools/ctgp/gen_sites.py for the format, docs/CTGP_PORT.md for the analysis).
+# CTGP DX sites in 4.0.1 main (see tools/ctgp/gen_sites.py for the format, docs/dev/CTGP_PORT.md for the analysis).
 # Course ids beyond the game's: base-course and clamp substitutions (plugin installer 0x8ccc).
 0x4aa554 clamp w8 | 0x4e73e8
 0x4aa600 clamp w8 | 0x4e74a4
@@ -102,7 +102,7 @@
 0x43c388 call slot_name w8 | 0x47025c
 0x4fb624 call gp_slot | 0x5432f8 (Grand Prix course list; after the load of the course index)
 0x4fb640 call gp_labels | 0x543310 / 0x543314 (after the load of both labels)
-0x502278 call award_trophy | (not in the plugin) Grand Prix ceremony: the trophy of a CTGP cup = the DLC trophy with the cup's emblem (docs/CTGP_PORT.md)
+0x502278 call award_trophy | (not in the plugin) Grand Prix ceremony: the trophy of a CTGP cup = the DLC trophy with the cup's emblem (docs/dev/CTGP_PORT.md)
 0x4194c0 field x20 w21 picture | 0x44b4d0
 0x419064 field x20 x21+0x0 picture | 0x44b040
 0x4a16d8 field w21 x20+0x1a0 name | 0x4de824
@@ -263,7 +263,7 @@
 0x5129b0 call speedo_init | 0x55ceb0 (speedometer panes)
 0x9d174 call bgm_none | 0xa5ce4 (CTGP race music "None")
 0x531d94 call race_timer +8 | 0x57ee90 (CTGP Race Timer: the time trial timer in other races)
-# Online / local play (plugin installers 0x84a0 / 0x80ec; docs/ctgp/sites-online.md). Off unless "CTGP online: CTGPDX players".
+# Online / local play (plugin installers 0x84a0 / 0x80ec; docs/dev/ctgp/sites-online.md). Off unless "CTGP online: CTGPDX players".
 0x84820c cmp w10 0xbb | 0x8de8ec (course count)
 0x824048 cmp w8 0xbb | 0x8b90bc (course count)
 0x4e75a8 call on_random | 0x52c6e8

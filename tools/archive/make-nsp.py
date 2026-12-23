@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Wrap loose NCA/tik/cert/xml files into a PFS0 .nsp (streamed, low RAM).
-  python3 tools/make-nsp.py out.nsp file1 file2 ...
+  python3 tools/archive/make-nsp.py out.nsp file1 file2 ...
 """
 import os, struct, sys, shutil
 out, files = sys.argv[1], sys.argv[2:]

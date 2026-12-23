@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Builds a linker symbol-ordering file from KARTRECOMP_PROFILE sample files.
 
-    tools/hot-order.py out.txt <binary> <profile> [<profile> ...] [--min=1]
+    tools/archive/hot-order.py out.txt <binary> <profile> [<profile> ...] [--min=1]
 
 The generated game code is spread over about 200 MB of text, and the hot part (a few thousand block functions out of
 hundreds of thousands) is scattered through it, so instruction fetch and the instruction TLB suffer. This lists the

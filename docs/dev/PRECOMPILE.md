@@ -41,7 +41,7 @@ renderer's own passes), not after a change to the game code build.
    creates is written once to `<file>`, and each stage's exact code to `<file>.code/<sha1>.bin`. A TAS that plays the 12 Grand
    Prix (`tools/make-menu-tas.py`) covers the courses; the cups' award ceremonies need a podium (50cc).
 2. **Dump the RomFS** of the same game version, update applied, with no mods:
-   `KARTRECOMP_ROMFS_DUMP=tree==<out dir>` (see docs/CTGP.md).
+   `KARTRECOMP_ROMFS_DUMP=tree==<out dir>` (see docs/dev/CTGP.md).
 3. **Index it and build the list** with `tools/pipeline-list/` (README there):
    ```
    shader_index index <romfs dir> <romfs.idx>                       # SHADER_INDEX_KEYLEN=0x80 for the short-key index

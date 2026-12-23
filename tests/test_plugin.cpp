@@ -4,7 +4,11 @@
 #include <QDirIterator>
 #include <zlib.h>
 
+#include "emblem_preview.h"
 #include "plugin.h"
+#include "char_mod.h"
+#include "kart_mod.h"
+
 #include "plugin_tab.h"
 #include <QPushButton>
 #include <QTabWidget>
@@ -42,6 +46,118 @@ const char* kManifest = R"({"format":"kartrecomp-plugin","format_version":1,"id"
 class TestPlugin : public QObject {
     Q_OBJECT
 private slots:
+    void localKartArchives() {
+        const QString path = qEnvironmentVariable("KART_TEST_ARCHIVES");
+        if (path.isEmpty()) QSKIP("Set KART_TEST_ARCHIVES for local archives");
+        QTemporaryDir temp;
+        const QDir dir(path);
+        QString error;
+        const auto library = temp.filePath("library");
+        QVERIFY2(KartMod::Import({dir.filePath("mkw_reel_racer.zip"), dir.filePath("mkw_reel_racer_-_partsbin_.zip"),
+                                 dir.filePath("mkw_reel_racer_-_elink2bin_.zip")}, library, &error), qPrintable(error));
+        QVERIFY2(KartMod::Import({dir.filePath("biddybuggy_mkw_.zip")}, library, &error), qPrintable(error));
+        const auto mods = temp.filePath("mods");
+        QVERIFY(QDir().mkpath(mods));
+        QJsonObject options{{"kart_mods", QJsonObject{{"MK_00", 1}, {"MK_01", 1}}}};
+        QVERIFY2(KartMod::SyncMods(library, mods, options, &error), qPrintable(error));
+        QDir mounted(mods + "/More karts/romfs");
+        for (const auto* file : {"Common/Mush/Parts.bin", "Common/Effect/elink2.bin", "Kart/Body/BodyK_Cat.szs",
+                                 "Kart/Body/BodyK_Ten.szs", "Kart/Tire/TireK_Std.szs", "Kart/Tire/TireK_Mtl.szs"})
+            QVERIFY2(mounted.exists(file), file);
+        QVERIFY(QDir(mounted.filePath("Kart/BodyTex")).entryList({"*.szs"}).size() >= 20);
+        QVERIFY(KartMod::SyncMods({}, mods, {}, &error));
+        QVERIFY(!mounted.exists());
+        QList<CharMod::Imported> coin;
+        QVERIFY2(CharMod::ImportAll(dir.filePath("playable_coin_mk8dx.zip"), temp.filePath("coin"), &coin, &error), qPrintable(error));
+        QVERIFY(!coin.empty());
+    }
+
+    void importKartSet() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString base = temp.filePath("karts");
+        const auto main = MakeZip(temp.filePath("main.zip"), {
+            {"Demo/romfs/Kart/Body/BodyK_Cat.szs", "body"},
+            {"Demo/romfs/Kart/Tire/TireK_Mtl.szs", "tire"},
+            {"Demo/UI/tc_KP_K_Cat^l.png", "icon"}});
+        const auto parts = MakeZip(temp.filePath("wheel.zip"), {{"Parts.bin", "STRP0123456789ab"}});
+        const auto effects = MakeZip(temp.filePath("effects.zip"), {{"elink2.bin", "XLNK0123456789ab"}});
+        QString error;
+        QVERIFY(!KartMod::Import({parts, effects}, base, &error));
+        QVERIFY(KartMod::List(base).isEmpty());
+        QVERIFY2(KartMod::Import({parts, main, effects}, base, &error), qPrintable(error));
+        const auto list = KartMod::List(base);
+        QCOMPARE(list.size(), 1);
+        QCOMPARE(list.first().name, "Demo");
+        QCOMPARE(list.first().body, "BodyK_Cat");
+        QVERIFY(list.first().parts && list.first().effects);
+        QCOMPARE(list.first().tires, QStringList{"TireK_Mtl.szs"});
+        QVERIFY(QFileInfo::exists(base + "/MK_00/icons/tc_KP_K_Cat^l.png"));
+        QVERIFY(!KartMod::Import({main, parts, parts}, base, &error));
+        QCOMPARE(KartMod::List(base).size(), 1);
+        const auto single = MakeZip(temp.filePath("single.zip"), {
+            {"romfs/Kart/Body/BodyK_Ten.szs", "body"},
+            {"romfs/Kart/BodyTex/BodyK_Ten_A_Alb.szs", "texture"},
+            {"romfs/Kart/Tire/TireK_Std.szs", "tire"}});
+        QVERIFY2(KartMod::Import({single}, base, &error), qPrintable(error));
+        QCOMPARE(KartMod::List(base).size(), 2);
+        QVERIFY(QFileInfo::exists(base + "/MK_01/romfs/Kart/BodyTex/BodyK_Ten_A_Alb.szs"));
+        const auto mods = temp.filePath("mods/0100152000022000");
+        QVERIFY(QDir().mkpath(mods));
+        QVERIFY(QDir().mkpath(temp.filePath("user/config")));
+        QVERIFY(QFile(temp.filePath("user/config/sdl2-config.ini")).open(QIODevice::WriteOnly));
+        QJsonObject options{{"kart_mods", QJsonObject{{"MK_00", 2}, {"MK_01", 2}}}};
+        QVERIFY2(KartMod::SyncMods(base, mods, options, &error), qPrintable(error));
+        QDir fs(mods + "/More karts/romfs");
+        QVERIFY(!fs.exists("Kart/Body/BodyK_Cat.szs"));
+        QVERIFY(fs.exists("KartSlot/MK_00/Kart/Body/BodyK_Cat.szs"));
+        QVERIFY(fs.exists("KartSlot/MK_01/Kart/BodyTex/BodyK_Ten_A_Alb.szs"));
+        // unchanged choice: nothing copied again (a file added by hand stays)
+        QVERIFY(QFile(mods + "/More karts/probe").open(QIODevice::WriteOnly));
+        QVERIFY(KartMod::SyncMods(base, mods, options, &error));
+        QVERIFY(QFileInfo::exists(mods + "/More karts/probe"));
+        QCOMPARE(KartMod::BodyId("BodyK_Cat"), 4);
+        QCOMPARE(KartMod::BodyId("BodyK_Ten"), 9);
+        QCOMPARE(KartMod::BodyId("BodyK_Unknown"), -1);
+        QVERIFY(KartMod::SyncMods({}, mods, {}, &error));
+        QVERIFY(!fs.exists());
+        QVERIFY(QDir().mkpath(mods + "/More karts"));
+        QVERIFY(QFile(mods + "/More karts/unrelated").open(QIODevice::WriteOnly));
+        QVERIFY(KartMod::SyncMods({}, mods, {}, &error));
+        QVERIFY(QFileInfo::exists(mods + "/More karts/unrelated"));
+    }
+
+    void emblemFraming() {
+        QImage image(400, 200, QImage::Format_ARGB32);
+        image.fill(Qt::red);
+        EmblemPreview preview(image);
+        QCOMPARE(preview.result().pixelColor(128, 128), QColor(Qt::red));
+        QCOMPARE(preview.result().pixelColor(128, 32), QColor(Qt::red));
+        preview.setFraming({}, 0.5);
+        QCOMPARE(preview.result().pixelColor(128, 32).alpha(), 0);
+        preview.setFraming({}, 1);
+        QCOMPARE(preview.result().pixelColor(128, 32), QColor(Qt::red));
+        QCOMPARE(preview.result().pixelColor(8, 8).alpha(), 0); // outside the circle
+        // dragging down by 72 of the 256 px circle moves the picture down: its top edge leaves the circle's top
+        QTest::mousePress(&preview, Qt::LeftButton, {}, QPoint(160, 160));
+        QTest::mouseMove(&preview, QPoint(160, 232));
+        QTest::mouseRelease(&preview, Qt::LeftButton, {}, QPoint(160, 232));
+        QVERIFY(std::abs(preview.offset().y() - 72.0 / 256.0) < 1e-6);
+        QCOMPARE(preview.result().pixelColor(128, 32).alpha(), 0);
+        QCOMPARE(preview.result().pixelColor(128, 128), QColor(Qt::red));
+    }
+
+    void colourButtonUsesPalette() { // the launcher's style draws the colour; a style sheet would fight it
+        QPushButton b;
+        PluginTabDetail::StyleColorButton(&b, QStringLiteral("#aa0000"));
+        QVERIFY(b.styleSheet().isEmpty());
+        QCOMPARE(b.palette().color(QPalette::Button), QColor("#aa0000"));
+        QCOMPARE(b.palette().color(QPalette::ButtonText), QColor(Qt::white)); // dark colour: light text
+        PluginTabDetail::StyleColorButton(&b, QStringLiteral("#ffcc00"));
+        QCOMPARE(b.palette().color(QPalette::ButtonText), QColor(Qt::black));
+        QCOMPARE(b.text(), QStringLiteral("#ffcc00"));
+    }
+
     void builtInUpdate() {
         QTemporaryDir d;
         const QString root = d.path();
@@ -57,7 +173,8 @@ private slots:
         tab.write(R"({"title":"More","widgets":[]})");
         tab.close();
         QCOMPARE(Plugin::UpdateBuiltIn(root), QStringList{"more-than-ctgp"});
-        QCOMPARE(Plugin::Installed(root).value(0).version, QStringLiteral("0.3.0"));
+        QCOMPARE(Plugin::Installed(root).value(0).version, QStringLiteral("0.4.2"));
+        QVERIFY(!QImage(folder + "/icon.png").isNull()); // its logo comes along
         QFile now(folder + "/tabs/more.json");
         QVERIFY(now.open(QIODevice::ReadOnly));
         const auto definition = QJsonDocument::fromJson(now.readAll()).object();
@@ -69,6 +186,9 @@ private slots:
         for (int i = 0; i < tabs->count(); ++i)
             if (tabs->tabText(i) == "Characters") characters = i;
         QVERIFY(characters >= 0);
+        bool hasKarts = false;
+        for (int i = 0; i < tabs->count(); ++i) hasKarts |= tabs->tabText(i) == "Karts";
+        QVERIFY(hasKarts);
         tabs->setCurrentIndex(characters);
         page.show();
         bool canAdd = false;

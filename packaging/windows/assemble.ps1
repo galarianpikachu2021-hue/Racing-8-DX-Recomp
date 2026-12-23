@@ -5,7 +5,7 @@
 #   tools\    kartrecomp-export.exe (+ the same DLLs)
 #   toolchain\  clang + lld + mingw-w64 (builds the game modules on the user's PC)
 #   data\mk8d-<update>\hot_blocks.txt (one per supported update)
-#   data\mk8d-<update>\pipelines.txt when present (shader preparation, docs/PRECOMPILE.md)
+#   data\mk8d-<update>\pipelines.txt when present (shader preparation, docs/dev/PRECOMPILE.md)
 # Never game files: nothing is read from outside the three inputs and the repository.
 param(
     [Parameter(Mandatory = $true)][string]$Engine,
@@ -33,6 +33,7 @@ Get-ChildItem "$repo\data" -Directory -Filter "mk8d-*" | ForEach-Object {
     Get-ChildItem $_.FullName -File | Where-Object { $_.Extension -ne '.md' } | ForEach-Object { Copy-Item $_.FullName $dest }
 }
 foreach ($f in 'LEGAL.md', 'LICENSE') { if (Test-Path "$repo\$f") { Copy-Item "$repo\$f" $Out } }
+Copy-Item "$repo\app\fonts\Saira-OFL.txt" $Out  # licence of the launcher's built-in font
 Copy-Item "$repo\packaging\windows\README-WINDOWS.txt", "$repo\packaging\windows\Collect-Logs.cmd", "$repo\packaging\windows\Diagnose-System.ps1" $Out
 # RecompLauncher reads this from the top of the release zip (issue #39); the Linux AppImage carries the repo's own recomplauncher.json.
 Copy-Item "$repo\packaging\windows\recomplauncher.json" $Out

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The launcher's Online play tab: Rooms.
 // - Rooms: the game's Wireless Play over a multiplayer room (a relay server, compatible with the suyu/yuzu-family room servers);
-//   the engine joins a room, or hosts one on this machine and joins it (docs/NATIVE_ENGINE.md, "Multiplayer rooms").
+//   the engine joins a room, or hosts one on this machine and joins it (docs/dev/NATIVE_ENGINE.md, "Multiplayer rooms").
 // Everything is off until it is chosen.
 #pragma once
 

@@ -2,6 +2,7 @@
 #include "mii_editor.h"
 #include "setup_paths.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QFileInfo>
@@ -49,6 +50,22 @@ MiiEditor::MiiEditor(QWidget* parent) : QWidget(parent) {
     preview->setWordWrap(true);
     preview->setFrameShape(QFrame::StyledPanel);
     left->addWidget(preview, 0, Qt::AlignHCenter);
+    // the game's racing suit is drawn when the game's files could be read; these choose the view
+    auto* view_row = new QHBoxLayout;
+    body_box = new QCheckBox(tr("Whole body"));
+    helmet_box = new QCheckBox(tr("Helmet"));
+    helmet_box->setChecked(true);
+    helmet_box->setToolTip(tr("Mii racers wear a helmet in the game. While you change the hair it is taken off so the hair can be seen."));
+    view_row->addStretch();
+    view_row->addWidget(body_box);
+    view_row->addWidget(helmet_box);
+    view_row->addStretch();
+    left->addLayout(view_row);
+    connect(body_box, &QCheckBox::toggled, this, [this] { updatePreview(); });
+    connect(helmet_box, &QCheckBox::toggled, this, [this] {
+        hair_peek = false;
+        updatePreview();
+    });
     list = new QListWidget;
     list->setMinimumWidth(170);
     left->addWidget(list, 1);
@@ -97,9 +114,12 @@ MiiEditor::MiiEditor(QWidget* parent) : QWidget(parent) {
         spins[f.key] = spin;
         // Height and build change the body: the picture shows the whole figure while they are being changed, the face otherwise.
         const bool body_value = std::string(f.key) == "height" || std::string(f.key) == "build";
-        connect(spin, &QSpinBox::valueChanged, this, [this, body_value] {
+        // The hair is under the helmet in the game: while it is being changed the helmet comes off.
+        const bool hair_value = g == "Hair";
+        connect(spin, &QSpinBox::valueChanged, this, [this, body_value, hair_value] {
             if (!loading) setDirty(true);
             show_body = body_value;
+            hair_peek = hair_value;
             updatePreview();
         });
     }
@@ -126,7 +146,10 @@ MiiEditor::MiiEditor(QWidget* parent) : QWidget(parent) {
     outer->addLayout(bottom);
 
     connect(name, &QLineEdit::textEdited, this, [this] { setDirty(true); });
-    connect(gender, &QComboBox::currentIndexChanged, this, [this] { if (!loading) setDirty(true); });
+    connect(gender, &QComboBox::currentIndexChanged, this, [this] {
+        if (!loading) setDirty(true);
+        updatePreview(); // the suit differs
+    });
     connect(favorite, &QComboBox::currentIndexChanged, this, [this] {
         if (!loading) setDirty(true);
         updatePreview();
@@ -234,6 +257,7 @@ void MiiEditor::refreshList() {
 void MiiEditor::showMii(int row) {
     current = (row >= 0 && row < db.Count()) ? row : -1;
     show_body = false;
+    hair_peek = false;
     form->setEnabled(current >= 0 && !locked && has_firmware);
     if (current < 0) return;
     loading = true;
@@ -266,6 +290,7 @@ void MiiEditor::setEngine(const QString& path, const QStringList& arguments, con
     engine = path, engine_args = arguments, engine_env = environment, engine_dir = working_dir;
     has_firmware = firmware;
     tried_extract = false;
+    tried_suit = false;
     setLocked(locked);
     prepareResources();
 }
@@ -277,7 +302,24 @@ void MiiEditor::prepareResources() {
         preview->setText(tr("Miis need your console's firmware.\nAdd it on the Setup page."));
         return;
     }
-    if (renderer.Load(resourceDir()) && !renderer.NeedsAstc()) return updatePreview();
+    if (renderer.Load(resourceDir()) && !renderer.NeedsAstc()) {
+        // The racing suit comes from the player's game (Driver/MiiM.szs, MiiF.szs, DriverTex/Mii_Tex*.szs), read once into the
+        // cache by the engine. Without it the preview keeps a plain figure.
+        const QString game_dir = resourceDir() + QStringLiteral("/game");
+        if (!suit.Loaded() && !suit.Load(game_dir) && !tried_suit && !helper && !engine.isEmpty() && QFileInfo::exists(engine)) {
+            tried_suit = true;
+            QDir(game_dir).removeRecursively();
+            QProcessEnvironment env = engine_env;
+            env.insert(QStringLiteral("KARTRECOMP_ROMFS_DUMP"), QStringLiteral("tree==%1=MiiM.szs,MiiF.szs,Mii_Tex*").arg(game_dir));
+            env.insert(QStringLiteral("KARTRECOMP_NATIVE_GPU"), QStringLiteral("off"));
+            env.insert(QStringLiteral("SDL_VIDEODRIVER"), QStringLiteral("dummy"));
+            env.insert(QStringLiteral("SDL_AUDIODRIVER"), QStringLiteral("dummy"));
+            env.insert(QStringLiteral("KARTRECOMP_NO_MODS"), QStringLiteral("1"));
+            runEngine(engine_args, env, 2);
+        }
+        renderer.SetSuit(suit.Loaded() ? &suit : nullptr);
+        return updatePreview();
+    }
     if (tried_extract || helper || engine.isEmpty() || !QFileInfo::exists(engine)) {
         if (!helper) preview->setText(tr("No preview: the Mii face data could not be read from the firmware."));
         return;
@@ -312,7 +354,7 @@ void MiiEditor::runEngine(const QStringList& arguments, const QProcessEnvironmen
     helper->setWorkingDirectory(engine_dir);
     helper->setProcessChannelMode(QProcess::MergedChannels);
     // An engine that does not know the job would start the game instead: never let it run on.
-    QTimer::singleShot(30000, helper, [p = helper] { p->kill(); });
+    QTimer::singleShot(step == 2 ? 120000 : 30000, helper, [p = helper] { p->kill(); }); // step 2 loads the game itself
     connect(helper, &QProcess::finished, this, [this, step](int, QProcess::ExitStatus) {
         helper->deleteLater();
         helper = nullptr;
@@ -337,7 +379,8 @@ void MiiEditor::updatePreview() {
         if (!renderer.Loaded() || renderer.NeedsAstc() || !has_firmware) return;
         if (current < 0 || current >= db.Count()) return preview->setPixmap(QPixmap());
         const qreal ratio = devicePixelRatioF();
-        QImage img = renderer.Render(edited(), static_cast<int>(256 * ratio), static_cast<int>(316 * ratio), show_body);
+        QImage img = renderer.Render(edited(), static_cast<int>(256 * ratio), static_cast<int>(316 * ratio), show_body || body_box->isChecked(),
+                                     helmet_box->isChecked() && !hair_peek);
         img.setDevicePixelRatio(ratio);
         preview->setPixmap(QPixmap::fromImage(img));
     });

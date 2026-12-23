@@ -131,7 +131,7 @@ if anything game-derived is inside.
 - Tests: `ctest` (unit split, build runner, validators, install, verification, game package, pipeline), `tests/test_module_guard.sh`,
   `tests/test_toolchain.sh`, `tools/spike/export-smoke.sh`, `tests/acceptance-linux.sh`.
 - Windows: the same pipeline ships in the portable zip (llvm-mingw toolchain, `kartrecomp-export.exe`, `mk8d-engine.exe`), built locally
-  with MSVC (see `docs/HANDOFF-WINDOWS.md`).
+  with MSVC (see `docs/dev/HANDOFF-WINDOWS.md`).
 - Release AppImage, step by step: `packaging/windows/fetch-fork.sh <fork>` (pinned upstream + `patches/suyu`), then
   `packaging/linux/build-release-ubuntu2204.sh <fork> <out>` (podman container `kr235`: g++-12, the engine's dependencies built by the fork's
   CPM with SDL3/OpenSSL/FFmpeg from source, Qt 6.7.3 from aqtinstall, `ctest`, then `make-release-appimage.sh` with the glibc floor on).

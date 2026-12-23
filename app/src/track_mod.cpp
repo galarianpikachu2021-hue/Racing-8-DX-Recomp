@@ -7,7 +7,9 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QSaveFile>
+#include <QRegularExpression>
 
+#include "ctgp_convert.h"
 #include "zip_archive.h"
 
 namespace TrackMod {
@@ -80,23 +82,124 @@ QString ExtraPath(const QString& rel, const QString& folder, const QString& slug
     return {};
 }
 
-bool Import(const QString& zip_path, const QString& tracks_dir, const QStringList& known_folders, Imported* out, QString* error,
-            const std::function<bool(int, int)>& progress) {
-    ZipArchive zip;
-    if (!zip.open(zip_path, error)) return false;
-    struct Job { const ZipEntry* entry; QString rel; };
+// Use the wrapper enclosing this particular course, even when a zip also
+// contains unrelated files. Skip console installation paths and generic wrappers.
+QString ImportName(const QString& entry, const QString& zip) {
+    const auto parts = ZipArchive::safeRelativePath(entry).split('/');
+    static const QRegularExpression wrapper(
+        R"(^(?:[0-9a-f]{16}|contents|titles|atmosphere|mods?|load|switch|romfs|sdcard|files|data|release|mk8dx?|yuzu|ryujinx|version [0-9.]+|v[0-9.]+)$)",
+        QRegularExpression::CaseInsensitiveOption);
+    for (int i = 0; i < parts.size(); ++i) {
+        if (parts[i].compare("Course", Qt::CaseInsensitive) != 0) continue;
+        for (int j = i - 1; j >= 0; --j) {
+            const auto candidate = parts[j].simplified();
+            if (!candidate.isEmpty() && candidate != "." && !wrapper.match(candidate).hasMatch() &&
+                candidate.compare(parts.value(i + 1), Qt::CaseInsensitive) != 0) return candidate;
+        }
+        break;
+    }
+    return QFileInfo(zip).completeBaseName();
+}
+
+const QList<QPair<QString, int>>& Tags() {
+    static const QList<QPair<QString, int>> tags{{"Wii", 1461}, {"GBA", 1462}, {"DS", 1463},  {"3DS", 1464}, {"N64", 1465},
+                                                 {"SNES", 1466}, {"GCN", 1467}, {"Tour", 1468}, {"MKW", 500006}};
+    return tags;
+}
+
+int TagLabel(const QString& key) {
+    for (const auto& t : Tags())
+        if (t.first.compare(key, Qt::CaseInsensitive) == 0) return t.second;
+    return -1;
+}
+
+QString TagOf(const QString& title, QString* rest) {
+    // the game's own markers and the series' usual short names for the same consoles
+    static const QHash<QString, QString> keys{
+        {"WII", "Wii"},   {"GBA", "GBA"},  {"MKSC", "GBA"}, {"DS", "DS"},     {"NDS", "DS"},   {"MKDS", "DS"},  {"3DS", "3DS"},
+        {"MK7", "3DS"},   {"N64", "N64"},  {"MK64", "N64"}, {"SNES", "SNES"}, {"SFC", "SNES"}, {"SMK", "SNES"}, {"GCN", "GCN"},
+        {"GC", "GCN"},    {"NGC", "GCN"},  {"MKDD", "GCN"}, {"TOUR", "Tour"}, {"MKT", "Tour"}, {"MKW", "MKW"}};
+    static const QRegularExpression token(R"((?<![\w'])(3DS|NDS|MKDS|DS|MKW|GCN|NGC|GC|MKDD|SNES|SFC|SMK|GBA|MKSC|N64|MK64|MK7|MKT|Wii|Tour)(?![\w']))",
+                                          QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression separators(R"(^[\s\[\]()\-:|]+|[\s\[\]()\-:|]+$)");
+    auto matches = token.globalMatch(title);
+    while (matches.hasNext()) {
+        const auto match = matches.next();
+        const QString key = keys.value(match.captured().toUpper());
+        if (key == QLatin1String("Tour") && match.capturedStart() > 1) continue; // "Tour" inside a name is a word
+        QString left = title;
+        left.remove(match.capturedStart(), match.capturedLength());
+        left.remove(QStringLiteral("[]")).remove(QStringLiteral("()")).remove(separators);
+        left = left.simplified();
+        if (left.isEmpty()) continue;
+        if (rest) *rest = left;
+        return key;
+    }
+    if (rest) *rest = title.simplified();
+    return {};
+}
+
+QString DetectTag(const QString& romfs_dir, const QString& name) {
+    QString plain;
+    if (QString tag = TagOf(name, &plain); !tag.isEmpty()) return tag;
+    // a mod that renames its course in the game's texts: "<tag> <its name>" in one of its message files
+    const QString wanted = plain.toCaseFolded();
+    QDirIterator langs(QDir(romfs_dir).filePath(QStringLiteral("UI")), {QStringLiteral("message.sarc")}, QDir::Files,
+                       QDirIterator::Subdirectories);
+    while (langs.hasNext()) {
+        QFile f(langs.next());
+        CtgpConvert::Sarc sarc;
+        if (!f.open(QIODevice::ReadOnly) || !sarc.read(f.readAll())) continue;
+        for (auto it = sarc.files.constBegin(); it != sarc.files.constEnd(); ++it) {
+            CtgpConvert::Msbt msbt;
+            if (!it.key().endsWith(QLatin1String(".msbt")) || !msbt.read(it.value())) continue;
+            for (const QByteArray& raw : msbt.strings) {
+                if (raw.size() > 160) continue;
+                QString text = QString::fromUtf16(reinterpret_cast<const char16_t*>(raw.constData()), raw.size() / 2);
+                text.truncate(text.indexOf(QChar(0)) < 0 ? text.size() : text.indexOf(QChar(0)));
+                QString left;
+                const QString tag = TagOf(text, &left);
+                if (!tag.isEmpty() && !wanted.isEmpty() && left.toCaseFolded() == wanted) return tag;
+            }
+        }
+    }
+    return {};
+}
+
+namespace {
+/// One file of a track download (zip entry or file of a folder).
+struct Source {
+    QString name;  ///< path inside the download, '/'-separated
+    qint64 size = 0;
+    std::function<bool(const QString& dest, QString* error)> write;
+};
+
+bool ImportFrom(const QList<Source>& files, const QString& source_path, const QString& name_override, const QString& tracks_dir,
+                const QStringList& known_folders, Imported* out, QString* error, const std::function<bool(int, int)>& progress) {
+    struct Job { const Source* src; QString rel; };
     QList<Job> jobs;
-    QString folder;
-    for (const ZipEntry& e : zip.entries()) {
-        if (e.is_directory()) continue;
+    const Source* preview = nullptr;
+    QString previewName;
+    QString folder, displayName;
+    for (const Source& e : files) {
+        const QString file = QFileInfo(e.name).fileName().toLower();
+        if (!preview && e.size <= 16 * 1024 * 1024 &&
+            (file == "preview.png" || file == "preview.jpg" || file == "preview.jpeg" || file == "preview.webp")) {
+            preview = &e;
+            previewName = file;
+            continue;
+        }
         const QString rel = RomfsPath(e.name);
         if (rel.isEmpty()) continue;
         jobs.append({&e, rel});
         const QStringList parts = rel.split(QLatin1Char('/'));
-        if (parts[0] == QLatin1String("Course") && parts.size() >= 3 && folder.isEmpty() && known_folders.contains(parts[1])) folder = parts[1];
+        if (parts[0] == QLatin1String("Course") && parts.size() >= 3 && folder.isEmpty() && known_folders.contains(parts[1])) {
+            folder = parts[1];
+            displayName = name_override.isEmpty() ? ImportName(e.name, source_path) : name_override;
+        }
     }
     if (folder.isEmpty()) {
-        if (error) *error = QStringLiteral("The zip does not change one of the game's courses (no Course/<course>/ folder).");
+        if (error) *error = QStringLiteral("The mod does not change one of the game's courses (no Course/<course>/ folder).");
         return false;
     }
     QDir().mkpath(tracks_dir);
@@ -112,19 +215,55 @@ bool Import(const QString& zip_path, const QString& tracks_dir, const QStringLis
             if (error) *error = QStringLiteral("Cancelled");
             return false;
         }
-        if (!zip.extract(*j.entry, QDir(root).filePath(QStringLiteral("romfs/") + j.rel), error)) {
+        if (!j.src->write(QDir(root).filePath(QStringLiteral("romfs/") + j.rel), error)) {
             QDir(root).removeRecursively();
             return false;
         }
         ++done;
     }
-    Imported info{slug, QFileInfo(zip_path).completeBaseName(), folder};
+    if (preview && !preview->write(QDir(root).filePath(previewName), error)) {
+        QDir(root).removeRecursively();
+        return false;
+    }
+    Imported info{slug, displayName, folder};
+    info.tag = DetectTag(QDir(root).filePath(QStringLiteral("romfs")), displayName);
+    if (info.tag.isEmpty()) info.tag = TagOf(QFileInfo(source_path).completeBaseName());
     QSaveFile f(InfoPath(tracks_dir, slug));
     if (!f.open(QIODevice::WriteOnly)) return false;
-    f.write(QJsonDocument(QJsonObject{{"name", info.name}, {"folder", info.folder}}).toJson());
+    f.write(QJsonDocument(QJsonObject{{"name", info.name}, {"folder", info.folder}, {"tag", info.tag}}).toJson());
     if (!f.commit()) return false;
     if (out) *out = info;
     return true;
+}
+} // namespace
+
+bool Import(const QString& zip_path, const QString& tracks_dir, const QStringList& known_folders, Imported* out, QString* error,
+            const std::function<bool(int, int)>& progress) {
+    ZipArchive zip;
+    if (!zip.open(zip_path, error)) return false;
+    QList<Source> files;
+    for (const ZipEntry& e : zip.entries()) {
+        if (e.is_directory()) continue;
+        const ZipEntry* entry = &e;
+        files.append({e.name, static_cast<qint64>(e.size), [&zip, entry](const QString& dest, QString* err) { return zip.extract(*entry, dest, err); }});
+    }
+    return ImportFrom(files, zip_path, {}, tracks_dir, known_folders, out, error, progress);
+}
+
+bool ImportFolder(const QString& dir, const QString& name, const QString& tracks_dir, const QStringList& known_folders, Imported* out, QString* error) {
+    QList<Source> files;
+    QDirIterator it(dir, QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString file = it.next();
+        files.append({QDir(dir).relativeFilePath(file), QFileInfo(file).size(), [file](const QString& dest, QString* err) {
+                          QDir().mkpath(QFileInfo(dest).absolutePath());
+                          QFile::remove(dest);
+                          if (QFile::copy(file, dest)) return true;
+                          if (err) *err = QStringLiteral("cannot copy %1").arg(file);
+                          return false;
+                      }});
+    }
+    return ImportFrom(files, dir, name, tracks_dir, known_folders, out, error, {});
 }
 
 QList<Imported> List(const QString& tracks_dir) {
@@ -136,6 +275,8 @@ QList<Imported> List(const QString& tracks_dir) {
         const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
         if (o.value(QStringLiteral("folder")).toString().isEmpty()) continue;
         Imported t{slug, o.value(QStringLiteral("name")).toString(), o.value(QStringLiteral("folder")).toString()};
+        // older imports have no "tag": found from the name (the message files are read at import only)
+        t.tag = o.contains(QStringLiteral("tag")) ? o.value(QStringLiteral("tag")).toString() : TagOf(t.name);
         QDirIterator pics(QDir(tracks_dir).filePath(slug + QStringLiteral("/romfs/UI/cmn/menu")), {QStringLiteral("*.bntx")}, QDir::Files);
         while (pics.hasNext() && !t.own_picture)
             t.own_picture = QFileInfo(pics.next()).fileName().compare(QFileInfo(PicturePath(t.folder)).fileName(), Qt::CaseInsensitive) == 0;

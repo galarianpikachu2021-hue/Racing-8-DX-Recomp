@@ -1,3 +1,69 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 696d155dae..bde6bb60bd 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -5,6 +5,14 @@ cmake_minimum_required(VERSION 3.22)
+ 
+ project(suyu)
+ 
++# kart-recomp: -DKARTRECOMP_HOST_JOBS=<n> caps the compiles that run at once (and runs links one at a time): on a memory-limited build
++# machine the host's C++ and the generated game units are 1-2 GB each. The generated modules add their own "recomp_compile" pool.
++if (KARTRECOMP_HOST_JOBS AND CMAKE_GENERATOR MATCHES "Ninja")
++    set_property(GLOBAL APPEND PROPERTY JOB_POOLS host_compile=${KARTRECOMP_HOST_JOBS} host_link=1)
++    set(CMAKE_JOB_POOL_COMPILE host_compile)
++    set(CMAKE_JOB_POOL_LINK host_link)
++endif()
++
+ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/CMakeModules")
+ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/CMakeModules/find")
+ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/externals/cmake-modules")
+@@ -312,7 +320,9 @@ if(EXISTS ${PROJECT_SOURCE_DIR}/hooks/pre-commit AND NOT EXISTS ${PROJECT_SOURCE
+     endif()
+ endif()
+ 
+-if (ARCHITECTURE_arm64 AND (ANDROID OR PLATFORM_LINUX))
++# kart-recomp: NCE runs the guest's own instructions on the host CPU (and needs dynarmic's decoder). A strict static build has neither
++# dynarmic nor any use for it: the game is recompiled ahead of time (SUYU_NO_JIT).
++if (ARCHITECTURE_arm64 AND (ANDROID OR PLATFORM_LINUX) AND NOT SUYU_NO_JIT)
+     set(HAS_NCE 1)
+     add_compile_definitions(HAS_NCE=1)
+ endif()
+diff --git a/src/frontend_common/config.cpp b/src/frontend_common/config.cpp
+index 07973e0171..82aa02a529 100644
+--- a/src/frontend_common/config.cpp
++++ b/src/frontend_common/config.cpp
+@@ -7,6 +7,7 @@
+ #include <algorithm>
+ #include <array>
+ #include "common/fs/fs.h"
++#include "common/kart_layout.h"
+ #include "common/fs/path_util.h"
+ #include "common/logging.h"
+ #include "common/settings.h"
+@@ -278,14 +279,17 @@ void Config::ReadDataStorageValues() {
+         SetSuyuPath(path, ReadStringSetting(std::string(setting)));
+     };
+ 
+-    setPath(SuyuPath::NANDDir, "nand_directory");
+-    setPath(SuyuPath::SDMCDir, "sdmc_directory");
+-    setPath(SuyuPath::LoadDir, "load_directory");
+-    setPath(SuyuPath::DumpDir, "dump_directory");
+-    setPath(SuyuPath::TASDir, "tas_directory");
++    // kart-recomp: with the app's own layout (common/kart_layout.h) these folders are fixed; the settings file's entries are not followed.
++    if (!KartLayout::Fixed()) {
++        setPath(SuyuPath::NANDDir, "nand_directory");
++        setPath(SuyuPath::SDMCDir, "sdmc_directory");
++        setPath(SuyuPath::LoadDir, "load_directory");
++        setPath(SuyuPath::DumpDir, "dump_directory");
++        setPath(SuyuPath::TASDir, "tas_directory");
++    }
+ 
+     const auto save_dir_setting = ReadStringSetting(std::string("save_directory"));
+-    if (save_dir_setting.empty()) {
++    if (save_dir_setting.empty() || KartLayout::Fixed()) {
+         SetSuyuPath(SuyuPath::SaveDir, GetSuyuPathString(SuyuPath::NANDDir));
+     } else {
+         SetSuyuPath(SuyuPath::SaveDir, save_dir_setting);
 diff --git a/src/frontend_common/huge_code.h b/src/frontend_common/huge_code.h
 new file mode 100644
 index 0000000000..9cb62faa28
@@ -1259,11 +1325,17 @@ index c6e62fd2a4..8fc166bcc6 100644
  
 diff --git a/src/kartrecomp_static_recomp.cmake b/src/kartrecomp_static_recomp.cmake
 new file mode 100644
-index 0000000000..45aeef9d7e
+index 0000000000..afd509266c
 --- /dev/null
 +++ b/src/kartrecomp_static_recomp.cmake
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,182 @@
 +# SPDX-License-Identifier: GPL-2.0-or-later
++# kart-recomp: the race hot-list ports (src/kart_runtime/hot) are local experiments, line-by-line translations of game code: never in a
++# published patch or release. ON only on a machine that has that folder; it changes the exporter's hook checks too (rebuild the game).
++option(KARTRECOMP_HOT_PORTS "Build the local race hot-list ports (src/kart_runtime/hot)" OFF)
++if (KARTRECOMP_HOT_PORTS)
++    add_compile_definitions(KARTRECOMP_HOT_PORTS=1)
++endif()
 +# kart-recomp: links one export's statically recompiled modules (exefs tree with recomp_registration.c and one generated
 +# module project per NSO) into an existing target, with the registry, the shared registration code
 +# (frontend_common/kart_static_recomp.cpp) and the SUYU_RECOMP_* handshake definitions. Used by the desktop static build
@@ -1440,7 +1512,7 @@ index 0000000000..45aeef9d7e
 +
 +endfunction()
 diff --git a/src/suyu_cmd/CMakeLists.txt b/src/suyu_cmd/CMakeLists.txt
-index 5fbe66c62b..2031584a90 100644
+index 5fbe66c62b..ae4a4b0df2 100644
 --- a/src/suyu_cmd/CMakeLists.txt
 +++ b/src/suyu_cmd/CMakeLists.txt
 @@ -24,8 +24,24 @@ if (SUYU_CMD OR YUZU_CMD)
@@ -1665,7 +1737,7 @@ index 5fbe66c62b..2031584a90 100644
 +        if (MSVC)
 +            # The Windows heap is slow for this workload: per-draw containers, cross-thread frees, and large per-frame buffers that
 +            # go to the OS and fault in fresh pages every frame. mimalloc is to this build what tcmalloc is to the Linux one
-+            # (docs/NATIVE_GPU.md), for everything allocated with operator new. C malloc and the plugin DLLs keep their own heaps.
++            # (docs/dev/NATIVE_GPU.md), for everything allocated with operator new. C malloc and the plugin DLLs keep their own heaps.
 +            include(FetchContent)
 +            set(MI_OVERRIDE OFF CACHE BOOL "" FORCE)
 +            set(MI_WIN_REDIRECT OFF CACHE BOOL "" FORCE)
@@ -1807,10 +1879,10 @@ index d8e34913ba..0f8c1cba4c 100644
  } // namespace SuyuCmd
 diff --git a/src/suyu_cmd/controller_profiles.h b/src/suyu_cmd/controller_profiles.h
 new file mode 100644
-index 0000000000..23cdd12a71
+index 0000000000..f8cb93face
 --- /dev/null
 +++ b/src/suyu_cmd/controller_profiles.h
-@@ -0,0 +1,193 @@
+@@ -0,0 +1,212 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +// kart-recomp: per-controller button profiles. Each controller (by SDL GUID) and the keyboard keeps its own layout in
 +// <config dir>/controller_profiles.ini; whichever player gets that controller gets its layout. The launcher reads and writes
@@ -1820,6 +1892,8 @@ index 0000000000..23cdd12a71
 +//   name=Xbox One Controller
 +//   button_a=<ParamPackage without guid/port>   (Settings::NativeButton / NativeAnalog names)
 +#pragma once
++
++#include <functional>
 +
 +#include <algorithm>
 +#include <fstream>
@@ -1875,6 +1949,23 @@ index 0000000000..23cdd12a71
 +    }
 +}
 +
++/// `fn` on a binding, or on each input inside a stick made of four inputs (up/down/left/right + the slow-walk modifier: the
++/// launcher's per-direction stick), so a controller's id inside it is removed and set like any other binding's.
++inline std::string ForEachInput(const std::string& binding, const std::function<void(Common::ParamPackage&)>& fn) {
++    Common::ParamPackage p{binding};
++    if (p.Get("engine", "") != "analog_from_button") {
++        fn(p);
++        return p.Serialize();
++    }
++    for (const char* part : {"up", "down", "left", "right", "modifier"}) {
++        if (!p.Has(part)) continue;
++        Common::ParamPackage inner{p.Get(part, "")};
++        fn(inner);
++        p.Set(part, inner.Serialize());
++    }
++    return p.Serialize();
++}
++
 +/// Applies the stored layout of `device` to the player (after its default mapping). False when there is none.
 +inline bool Apply(Settings::PlayerInput& player, const Common::ParamPackage& device) {
 +    const std::string key = KeyOf(device);
@@ -1883,12 +1974,12 @@ index 0000000000..23cdd12a71
 +    const auto it = store.find(key);
 +    if (it == store.end()) return false;
 +    const auto bind = [&](const std::string& stored) {
-+        Common::ParamPackage p{stored};
-+        if (p.Get("engine", "") == "sdl") {
-+            p.Set("guid", device.Get("guid", ""));
-+            p.Set("port", device.Get("port", 0));
-+        }
-+        return p.Serialize();
++        return ForEachInput(stored, [&](Common::ParamPackage& p) {
++            if (p.Get("engine", "") == "sdl") {
++                p.Set("guid", device.Get("guid", ""));
++                p.Set("port", device.Get("port", 0));
++            }
++        });
 +    };
 +    for (int i = 0; i < Settings::NativeButton::NumButtons; ++i) {
 +        if (const auto b = it->second.find(Settings::NativeButton::mapping[i]); b != it->second.end())
@@ -1907,10 +1998,10 @@ index 0000000000..23cdd12a71
 +    if (key.empty()) return;
 +    const auto strip = [](const std::string& s) {
 +        if (s.empty()) return s;
-+        Common::ParamPackage p{s};
-+        p.Erase("guid");
-+        p.Erase("port");
-+        return p.Serialize();
++        return ForEachInput(s, [](Common::ParamPackage& p) {
++            p.Erase("guid");
++            p.Erase("port");
++        });
 +    };
 +    auto store = Load();
 +    Profile& profile = store[key];
@@ -3269,12 +3360,12 @@ index 0000000000..fd46dce571
 +} // namespace
 diff --git a/src/suyu_cmd/kart_multiplayer.h b/src/suyu_cmd/kart_multiplayer.h
 new file mode 100644
-index 0000000000..c7738e3737
+index 0000000000..27e1d2dd6d
 --- /dev/null
 +++ b/src/suyu_cmd/kart_multiplayer.h
 @@ -0,0 +1,89 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
-+// kart-recomp: multiplayer rooms for the engine (docs/NATIVE_ENGINE.md, "Multiplayer rooms"). A room is suyu's relay server
++// kart-recomp: multiplayer rooms for the engine (docs/dev/NATIVE_ENGINE.md, "Multiplayer rooms"). A room is suyu's relay server
 +// (network/room): every member's local-wireless (LDN) packets go through it, so consoles that are not on the same Wi-Fi play
 +// "local wireless" together. The engine can join a room (--multiplayer / KARTRECOMP_ROOM) and can host one itself
 +// (--host-room / KARTRECOMP_ROOM_HOST), which also joins it. Rooms are compatible with suyu/yuzu-family room servers
@@ -17117,7 +17208,7 @@ index 0000000000..292a550e85
 +} // namespace KartOverlay
 diff --git a/src/suyu_cmd/native_gpu/overlay_menu.cpp b/src/suyu_cmd/native_gpu/overlay_menu.cpp
 new file mode 100644
-index 0000000000..81017cfc16
+index 0000000000..b41f04454e
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/overlay_menu.cpp
 @@ -0,0 +1,705 @@
@@ -17402,7 +17493,7 @@ index 0000000000..81017cfc16
 +        const std::string name = entry.path().filename().string();
 +        // Folders the launcher makes are not mods of their own (the same rules as its Mods tab): merged texts/menus, the ultrawide
 +        // UI, and everything a plugin made (plugin.json = the plugin itself, .made-by-plugin = its character/track/icon/name folders).
-+        // CTGP is shown as its own add-on in the launcher (docs/CTGP.md).
++        // CTGP is shown as its own add-on in the launcher (docs/dev/CTGP.md).
 +        if (name == "!Merged text" || name == "!Merged menus" || name == "!!Ultrawide UI" || name.rfind("CTGP", 0) == 0) continue;
 +        if (std::filesystem::exists(entry.path() / "plugin.json", ec) || std::filesystem::exists(entry.path() / ".made-by-plugin", ec)) continue;
 +        mods.push_back({name, std::find(disabled.begin(), disabled.end(), name) == disabled.end()});
@@ -18999,10 +19090,10 @@ index 0000000000..012165c098
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
 new file mode 100644
-index 0000000000..2abcc3219a
+index 0000000000..e753046ce8
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.cpp
-@@ -0,0 +1,12157 @@
+@@ -0,0 +1,12247 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#ifdef _MSC_VER
 +#pragma warning(disable : 4458) // locals named like members (e.g. `bound`) are fine here
@@ -19201,7 +19292,7 @@ index 0000000000..2abcc3219a
 +};
 +#undef KR_DECLARE
 +
-+// ---- NVN enums -> Vulkan (NVN numbering as observed in MK8D; docs/NATIVE_GPU.md) ----
++// ---- NVN enums -> Vulkan (NVN numbering as observed in MK8D; docs/dev/NATIVE_GPU.md) ----
 +
 +struct FormatInfo {
 +    VkFormat format;
@@ -26861,6 +26952,24 @@ index 0000000000..2abcc3219a
 +        fg_mask_ok = false;
 +        frame_has_scene = false;
 +        if (split_mode) FindUpscalePoint(frame);
++        // The custom-track course picture (see the present step): on the chosen frame the scene before the HUD is read back. Without
++        // render scaling the HUD point is not searched, so it is searched here for this one frame and the renderer's state put back.
++        flyover_cmd = nullptr;
++        if (flyover_due) {
++            flyover_due = false;
++            if (split_mode) {
++                flyover_cmd = hud_cmd;
++                flyover_desc = tm_desc;
++            } else {
++                const auto keep = std::make_tuple(hud_cmd, tm_cmd, tm_key, tm_desc, ui_key, mask_cmd, mask_desc, ss_cmd, ss_desc, ss_key,
++                                                  multi_view, frame_has_scene, multi_tonemap_frame);
++                FindUpscalePoint(frame);
++                flyover_cmd = hud_cmd;
++                flyover_desc = tm_desc;
++                std::tie(hud_cmd, tm_cmd, tm_key, tm_desc, ui_key, mask_cmd, mask_desc, ss_cmd, ss_desc, ss_key, multi_view, frame_has_scene,
++                         multi_tonemap_frame) = keep;
++            }
++        }
 +        // The render scale is for the 3D scene of a race only. A race frame has a HUD pass and a game camera (found in last
 +        // frame's uniforms); its scene renders at the scene scale and the HUD at the output size. Menus and their 3D
 +        // previews (character and kart select) have a tonemap and a HUD pass as well but no game camera, so they render at the
@@ -29766,6 +29875,18 @@ index 0000000000..2abcc3219a
 +                if (ss_cmd && &c == ss_cmd && !ss_alias) {
 +                    RunSupersamplePoint(true);
 +                }
++                if (flyover_cmd && &c == flyover_cmd) { // the scene of the intro flyover, before the course name box is drawn
++                    flyover_cmd = nullptr;
++                    if (Image* img = GetImage(flyover_desc, false)) {
++                        MemoryBarrier();
++                        const size_t before = dumps.size();
++                        ReadbackImage(img, "grid_flyover", 640, 360);
++                        if (dumps.size() > before) {
++                            dumps.back().first = HoldsLinear(*img) ? "grid_flyover_linear" : "grid_flyover";
++                            flyover_taken = true;
++                        }
++                    }
++                }
 +                if (hud_cmd && &c == hud_cmd && !post_phase) {
 +                    RunUpscalePoint(c); // the HUD starts: upscale the 3D composite first
 +                }
@@ -30021,6 +30142,34 @@ index 0000000000..2abcc3219a
 +            Barrier(img->image, Range(*img), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
 +        }
 +        pending_init.clear();
++        // Course pictures for custom tracks without art (the launcher sets KARTRECOMP_GRID_SLOTS when some are missing): a frame of the
++        // intro flyover, kFlyoverFrames after the loading screen went away, is kept as <root>/flyover.ppm. Which course it shows is
++        // known only later (the race hook, ctgp_dx.cpp MusicTick, files it under the course). A player who skips the flyover at once
++        // gets the fallback below: the frame at the race start, asked for by the hook through preview_slot.
++        static const bool grid_on = std::getenv("KARTRECOMP_GRID_SLOTS") && std::getenv("KARTRECOMP_GRID_ROOT");
++        constexpr u64 kFlyoverFrames = 75;
++        // The scene is read back before the HUD (the course name box covers the whole flyover); if that frame had no scene (still
++        // fading in), the next frames try again, up to a second.
++        static u64 since_loading = ~0ull;
++        if (grid_on) {
++            if (ld_frame_now) since_loading = 0;
++            else if (since_loading != ~0ull) {
++                ++since_loading;
++                if (flyover_taken || since_loading >= kFlyoverFrames + 60) { // done with this load: taken, or no scene in time
++                    since_loading = ~0ull;
++                    KartShotTrigger::flyover_wanted.store(false);
++                } else if (since_loading + 1 >= kFlyoverFrames && KartShotTrigger::flyover_wanted.load()) flyover_due = true;
++            }
++        }
++        flyover_taken = false;
++        const int preview_slot = KartShotTrigger::preview_slot.exchange(-1);
++        if (preview_slot >= 0) {
++            if (Image* w = GetImage(frame.present, false)) {
++                const size_t before = dumps.size();
++                ReadbackImage(w, "grid_preview", 640, 360);
++                if (dumps.size() > before) dumps.back().first = "grid_preview";
++            }
++        }
 +        // KARTRECOMP_NATIVE_SHOTS=N: the presented image every N frames, as
 +        // native_dump/shots/shot_<frame>.ppm (960x540), e.g. to follow a TAS run.
 +        static const u64 shots_every = [] {
@@ -30241,7 +30390,35 @@ index 0000000000..2abcc3219a
 +            for (const auto& [name, where] : dumps) {
 +                const auto [off, size] = where;
 +                const auto [w, h] = size;
-+                std::ofstream out(dir / (name + ".ppm"), std::ios::binary);
++                auto output = dir / (name + ".ppm");
++                if (name.starts_with("grid_flyover")) {
++                    const char* root = std::getenv("KARTRECOMP_GRID_ROOT");
++                    if (!root) continue;
++                    output = std::filesystem::u8path(root) / "flyover.ppm";
++                    // the tonemap target holds linear light: encode it for the picture (sRGB curve)
++                    static const std::array<u8, 256> srgb = [] {
++                        std::array<u8, 256> t{};
++                        for (int i = 0; i < 256; ++i) {
++                            const double l = i / 255.0;
++                            t[static_cast<size_t>(i)] = static_cast<u8>(std::lround(255.0 * (l <= 0.0031308 ? l * 12.92 : 1.055 * std::pow(l, 1 / 2.4) - 0.055)));
++                        }
++                        return t;
++                    }();
++                    std::ofstream pic(output, std::ios::binary);
++                    pic << "P6\n" << w << " " << h << "\n255\n";
++                    const bool linear = name.ends_with("_linear");
++                    for (u64 p = 0; p < static_cast<u64>(w) * h; ++p)
++                        for (int k = 0; k < 3; ++k) {
++                            const u8 v = ring_ptr[off + p * 4 + k];
++                            pic.put(static_cast<char>(linear ? srgb[v] : v));
++                        }
++                    continue;
++                } else if (name == "grid_preview") {
++                    const char* root = std::getenv("KARTRECOMP_GRID_ROOT");
++                    if (!root || preview_slot < 0) continue;
++                    output = std::filesystem::u8path(root) / fmt::format("MT_{:02}", preview_slot) / "intro.ppm";
++                }
++                std::ofstream out(output, std::ios::binary);
 +                // Raw full-size dumps are written at a quarter size (nearest).
 +                const u32 step = (name.starts_with("window") || name.starts_with("shot_")) ? 1 : (w > 960 ? 3 : 1);
 +                const u32 ow = w / step, oh = h / step;
@@ -30711,6 +30888,10 @@ index 0000000000..2abcc3219a
 +    bool multi_view = false; ///< split-screen: every view is its own scene, tonemapped into ui_key
 +    std::optional<ImageKey> ui_key; ///< the final image when UI is composited into it before the 3D: drawn at the output size
 +    TextureDesc tm_desc{};          ///< the image upscaled at the upscale point (the tonemap pass's target)
++    bool flyover_due = false;           ///< course picture: read the scene before the HUD back in the next frame
++    bool flyover_taken = false;         ///< ... it was read back this frame
++    const Command* flyover_cmd = nullptr; ///< ... the HUD's first pass in this frame
++    TextureDesc flyover_desc{};         ///< ... the scene image
 +    bool multi_tonemap_frame = false; ///< this frame tonemaps into two different images (KARTRECOMP_DUMP_MULTI_TONEMAP)
 +    u64 next_multi_dump = 0;
 +    const Command* tm_cmd = nullptr;  ///< the tonemap pass (never jittered: it draws the finished scene full-screen)
@@ -31162,7 +31343,7 @@ index 0000000000..2abcc3219a
 +} // namespace KartRecomp
 diff --git a/src/suyu_cmd/native_gpu/vk_shadow_backend.h b/src/suyu_cmd/native_gpu/vk_shadow_backend.h
 new file mode 100644
-index 0000000000..a23d047512
+index 0000000000..94e55667f3
 --- /dev/null
 +++ b/src/suyu_cmd/native_gpu/vk_shadow_backend.h
 @@ -0,0 +1,37 @@
@@ -31173,7 +31354,7 @@ index 0000000000..a23d047512
 +// translated from the game's Maxwell code, resources come from guest memory or
 +// native render targets, and the game's window texture is presented. Beside the
 +// emulated output (shadow mode) or as the only renderer (exclusive mode); see
-+// docs/NATIVE_GPU.md in kart-recomp.
++// docs/dev/NATIVE_GPU.md in kart-recomp.
 +#pragma once
 +
 +#include <functional>
@@ -31477,7 +31658,7 @@ index aedbdd9285..1c6db4aafe 100644
  
  void SdlConfig::ReadSdlValues() {
 diff --git a/src/suyu_cmd/suyu.cpp b/src/suyu_cmd/suyu.cpp
-index 03f738eb63..253dae81d0 100644
+index 03f738eb63..3abaf6371e 100644
 --- a/src/suyu_cmd/suyu.cpp
 +++ b/src/suyu_cmd/suyu.cpp
 @@ -1,6 +1,11 @@
@@ -31749,7 +31930,7 @@ index 03f738eb63..253dae81d0 100644
      std::ifstream in(config_dir / "qt-config.ini");
      std::string line;
      bool in_section = false;
-@@ -917,7 +935,374 @@ static bool HasEntries(const std::filesystem::path& dir) {
+@@ -917,7 +935,388 @@ static bool HasEntries(const std::filesystem::path& dir) {
             std::filesystem::directory_iterator(dir, ec) != std::filesystem::directory_iterator();
  }
  
@@ -31758,7 +31939,7 @@ index 03f738eb63..253dae81d0 100644
 +// KARTRECOMP_ROMFS_DUMP, a development aid for mod work: with the game loaded (mods and update applied), writes what is in its RomFS and exits.
 +//   list=<out file>                      every file, "path size"
 +//   get=<romfs path>=<out file>          one file
-+//   tree=<romfs dir>=<out dir>           a whole directory
++//   tree=<romfs dir>=<out dir>[=<names>]  a whole directory (or only files with these names: a,b,prefix*)
 +void DumpRomfsAndExit(Core::System& system, const std::string& spec) {
 +    // What the game itself reads: the loader's raw RomFS has neither the update nor the mods, the process's RomFS has both.
 +    FileSys::VirtualFile file;
@@ -31823,8 +32004,22 @@ index 03f738eb63..253dae81d0 100644
 +                std::fprintf(stderr, "romfs dump: %s not found\n", path.c_str());
 +                std::exit(3);
 +            }
++            // only: one name, or several separated by commas; a name ending in '*' matches every name starting with it
++            std::vector<std::string> names;
++            for (size_t at = 0; !only.empty();) {
++                const auto next = only.find(',', at);
++                names.push_back(only.substr(at, next == std::string::npos ? std::string::npos : next - at));
++                if (next == std::string::npos) break;
++                at = next + 1;
++            }
++            const auto wanted = [&names](const std::string& name) {
++                if (names.empty()) return true;
++                for (const auto& n : names)
++                    if (n.ends_with('*') ? name.starts_with(n.substr(0, n.size() - 1)) : name == n) return true;
++                return false;
++            };
 +            walk(d, "", [&](const std::string& rel, const FileSys::VirtualFile& f) {
-+                if (only.empty() || f->GetName() == only) write_file(f, std::filesystem::path(to) / rel);
++                if (wanted(f->GetName())) write_file(f, std::filesystem::path(to) / rel);
 +            });
 +        }
 +    }
@@ -32124,7 +32319,7 @@ index 03f738eb63..253dae81d0 100644
  #ifdef SUYU_CMD_STATIC_RECOMP_STRICT
  #ifdef _WIN32
      _putenv_s("SUYU_RECOMP_STRICT", "1");
-@@ -933,8 +1318,13 @@ int main(int argc, char** argv) {
+@@ -933,8 +1332,13 @@ int main(int argc, char** argv) {
  #endif
  #ifdef _WIN32
      if (AttachConsole(ATTACH_PARENT_PROCESS)) {
@@ -32140,7 +32335,7 @@ index 03f738eb63..253dae81d0 100644
      }
  #endif
  
-@@ -978,7 +1368,16 @@ int main(int argc, char** argv) {
+@@ -978,7 +1382,16 @@ int main(int argc, char** argv) {
          const std::filesystem::path exe_dir =
              std::filesystem::canonical("/proc/self/exe", exe_ec).parent_path();
  #endif
@@ -32158,7 +32353,7 @@ index 03f738eb63..253dae81d0 100644
  #ifdef SUYU_CMD_STATIC_RECOMP
          // Never a "user" folder relative to wherever this was started from.
          if (exe_dir.empty()) {
-@@ -999,38 +1398,50 @@ int main(int argc, char** argv) {
+@@ -999,38 +1412,50 @@ int main(int argc, char** argv) {
              // whatever subsystem first writes into them, but LoadDir/TASDir are
              // read from (mod scan, TAS script lookup) before anything writes to
              // them, so create every subdir up front instead of relying on that.
@@ -32228,7 +32423,7 @@ index 03f738eb63..253dae81d0 100644
                  std::filesystem::is_directory(recorded_suyu.parent_path() / "user", portable_ec)) {
                  installed_root = recorded_suyu.parent_path() / "user";
                  installed_config = installed_root / "config";
-@@ -1039,21 +1450,21 @@ int main(int argc, char** argv) {
+@@ -1039,21 +1464,21 @@ int main(int argc, char** argv) {
                  installed_root = FS::GetAppDataRoamingDirectory() / "suyu";
                  installed_config = installed_root / "config";
  #else
@@ -32254,7 +32449,7 @@ index 03f738eb63..253dae81d0 100644
              export_user_root = user_root;
              g_export_package = true;
          }
-@@ -1091,12 +1502,14 @@ int main(int argc, char** argv) {
+@@ -1091,12 +1516,14 @@ int main(int argc, char** argv) {
      std::optional<std::string> config_path;
      std::optional<std::string> explicit_content_base;
      std::optional<std::string> explicit_content_update;
@@ -32269,7 +32464,7 @@ index 03f738eb63..253dae81d0 100644
      bool fullscreen = false;
      bool tas_playback = false;
      std::optional<u32> app_version_override;
-@@ -1116,6 +1529,7 @@ int main(int argc, char** argv) {
+@@ -1116,6 +1543,7 @@ int main(int argc, char** argv) {
          {"game", required_argument, 0, 'g'},
          {"applet-params", optional_argument, 0, 'l'},
          {"multiplayer", required_argument, 0, 'm'},
@@ -32277,7 +32472,7 @@ index 03f738eb63..253dae81d0 100644
          {"program", optional_argument, 0, 'p'},
          {"tas", no_argument, 0, 't'},
          {"user", required_argument, 0, 'u'},
-@@ -1126,12 +1540,13 @@ int main(int argc, char** argv) {
+@@ -1126,12 +1554,13 @@ int main(int argc, char** argv) {
          {"content-update", required_argument, 0, 'U'},
          {"content-probe", no_argument, 0, 'P'},
          {"content-dump", required_argument, 0, 'D'},
@@ -32292,7 +32487,7 @@ index 03f738eb63..253dae81d0 100644
          if (arg != -1) {
              switch (static_cast<char>(arg)) {
              case 'B':
-@@ -1158,6 +1573,9 @@ int main(int argc, char** argv) {
+@@ -1158,6 +1587,9 @@ int main(int argc, char** argv) {
              case 'P':
                  explicit_content_probe = true;
                  break;
@@ -32302,7 +32497,7 @@ index 03f738eb63..253dae81d0 100644
              case 'c':
                  config_path = optarg;
                  break;
-@@ -1195,34 +1613,28 @@ int main(int argc, char** argv) {
+@@ -1195,34 +1627,28 @@ int main(int argc, char** argv) {
                  break;
              }
              case 'm': {
@@ -32353,7 +32548,7 @@ index 03f738eb63..253dae81d0 100644
                      return 0;
                  }
                  break;
-@@ -1279,7 +1691,8 @@ int main(int argc, char** argv) {
+@@ -1279,7 +1705,8 @@ int main(int argc, char** argv) {
  
      if (explicit_content_base.has_value() != explicit_content_update.has_value() ||
          (explicit_content_probe && !explicit_content_base) ||
@@ -32363,7 +32558,7 @@ index 03f738eb63..253dae81d0 100644
          LOG_ERROR(Frontend, "Supply both --content-base and --content-update");
          return 2;
      }
-@@ -1291,13 +1704,36 @@ int main(int argc, char** argv) {
+@@ -1291,13 +1718,36 @@ int main(int argc, char** argv) {
          filepath = *explicit_content_base;
      }
  #ifdef SUYU_CMD_STATIC_RECOMP
@@ -32401,7 +32596,7 @@ index 03f738eb63..253dae81d0 100644
  
      // apply the log_filter setting
      // the logger was initialized before and doesn't pick up the filter on its own
-@@ -1383,6 +1819,16 @@ int main(int argc, char** argv) {
+@@ -1383,6 +1833,16 @@ int main(int argc, char** argv) {
          rom_found:;
      }
  
@@ -32418,7 +32613,7 @@ index 03f738eb63..253dae81d0 100644
      // Native recompiled CPU modules, in NSO load order: rtld(0), main(1),
      // subsdk0-N(2..N+1), sdk(last). Whichever way they arrive, registering any
      // of them makes ArmRecomp run the game's CPU natively instead of dynarmic.
-@@ -1427,94 +1873,6 @@ int main(int argc, char** argv) {
+@@ -1427,94 +1887,6 @@ int main(int argc, char** argv) {
      // Preferred path: modules compiled straight into this executable. Nothing
      // to find on disk, nothing to load, and no version skew between the exe and
      // its modules.
@@ -32513,7 +32708,7 @@ index 03f738eb63..253dae81d0 100644
      // Compatibility path for exports that ship recompiled_*.dll beside the exe:
      // recompiled_rtld.dll, recompiled_image.dll (main), recompiled_subsdk0.dll,
      // recompiled_sdk.dll. Skipped entirely when modules are already linked in.
-@@ -1682,6 +2040,7 @@ int main(int argc, char** argv) {
+@@ -1682,6 +2054,7 @@ int main(int argc, char** argv) {
                  Core::RecompGaps::NoteImage(base, s_recomp_modules[index].name);
              }
          });
@@ -32521,7 +32716,7 @@ index 03f738eb63..253dae81d0 100644
          // A window running native recompiled code is a standalone game export,
          // not the suyu dev frontend — the window chrome (title/icon) should
          // read as the game, not the emulator.
-@@ -1715,9 +2074,24 @@ int main(int argc, char** argv) {
+@@ -1715,9 +2088,24 @@ int main(int argc, char** argv) {
  #else
          const auto exe_dir = std::filesystem::path(argv[0]).parent_path();
  #endif
@@ -32547,7 +32742,7 @@ index 03f738eb63..253dae81d0 100644
          if (std::filesystem::is_directory(local_mods)) {
              Common::FS::SetSuyuPath(Common::FS::SuyuPath::LoadDir, local_mods);
              LOG_INFO(Frontend, "Using local mod directory: {}",
-@@ -1732,7 +2106,11 @@ int main(int argc, char** argv) {
+@@ -1732,7 +2120,11 @@ int main(int argc, char** argv) {
      // still reports keys that are present but unusable, handled further down.
      const std::filesystem::path suyu_exe =
          installed_nand.empty() ? std::filesystem::path{} : RecordedSuyuExecutable(export_user_root);
@@ -32560,7 +32755,7 @@ index 03f738eb63..253dae81d0 100644
          const auto keys_dir = Common::FS::GetSuyuPath(Common::FS::SuyuPath::KeysDir);
          std::error_code keys_ec;
          // The same two names KeyManager loads production keys from. There is no
-@@ -1752,7 +2130,7 @@ int main(int argc, char** argv) {
+@@ -1752,7 +2144,7 @@ int main(int argc, char** argv) {
          // Same rule as the filesystem fallback: this package's own NAND wins,
          // otherwise the installed one is read.
          const auto registered = std::filesystem::path("system") / "Contents" / "registered";
@@ -32569,7 +32764,7 @@ index 03f738eb63..253dae81d0 100644
              !HasEntries(installed_nand / registered)) {
              const auto firmware_dir = installed_nand / registered;
              const auto message = fmt::format(
-@@ -1767,6 +2145,19 @@ int main(int argc, char** argv) {
+@@ -1767,6 +2159,19 @@ int main(int argc, char** argv) {
          }
      }
  
@@ -32589,7 +32784,7 @@ index 03f738eb63..253dae81d0 100644
      LOG_INFO(Frontend, "suyu-cmd: Initializing system...");
      // The VFS and explicit provider outlive System, which retains their file references.
      const auto explicit_vfs = std::make_shared<FileSys::RealVfsFilesystem>();
-@@ -1778,12 +2169,44 @@ int main(int argc, char** argv) {
+@@ -1778,12 +2183,44 @@ int main(int argc, char** argv) {
      }
      LOG_INFO(Frontend, "suyu-cmd: System initialized.");
      if (explicit_content_base) {
@@ -32635,7 +32830,7 @@ index 03f738eb63..253dae81d0 100644
              return 2;
          }
          if (explicit_content_probe) {
-@@ -1797,6 +2220,31 @@ int main(int argc, char** argv) {
+@@ -1797,6 +2234,31 @@ int main(int argc, char** argv) {
      // Apply the command line arguments
      system.ApplySettings();
  
@@ -32667,7 +32862,7 @@ index 03f738eb63..253dae81d0 100644
      std::unique_ptr<EmuWindow_SDL2> emu_window;
      switch (Settings::values.renderer_backend.GetValue()) {
      case Settings::RendererBackend::OpenGL_GLSL:
-@@ -1825,6 +2273,46 @@ int main(int argc, char** argv) {
+@@ -1825,6 +2287,46 @@ int main(int argc, char** argv) {
  #endif
  
      LOG_INFO(Frontend, "suyu-cmd: Window created, loading game...");
@@ -32714,7 +32909,7 @@ index 03f738eb63..253dae81d0 100644
      if (!explicit_content_base) {
          system.SetContentProvider(std::make_unique<FileSys::ContentProviderUnion>());
          system.SetFilesystem(std::make_shared<FileSys::RealVfsFilesystem>());
-@@ -1857,8 +2345,45 @@ int main(int argc, char** argv) {
+@@ -1857,8 +2359,45 @@ int main(int argc, char** argv) {
                                               app_display_version_override);
      }
      system.GetFileSystemController().CreateFactories(*system.GetFilesystem());
@@ -32760,7 +32955,7 @@ index 03f738eb63..253dae81d0 100644
      if (static_cast<u32>(load_parameters.applet_id)) {
          // code below based off of suyu/main.cpp : GMainWindow::OnHomeMenu()
          // Inline minimal mapping (AppletIdToProgramId is in an anonymous namespace)
-@@ -1911,6 +2436,36 @@ int main(int argc, char** argv) {
+@@ -1911,6 +2450,36 @@ int main(int argc, char** argv) {
      const Core::SystemResultStatus load_result{system.Load(*emu_window, filepath, load_parameters)};
      LOG_INFO(Frontend, "suyu-cmd: system.Load returned: {}", static_cast<int>(load_result));
  
@@ -32797,7 +32992,7 @@ index 03f738eb63..253dae81d0 100644
      switch (load_result) {
      case Core::SystemResultStatus::ErrorGetLoader:
          LOG_CRITICAL(Frontend, "Failed to obtain loader for {}!", filepath);
-@@ -1925,6 +2480,9 @@ int main(int argc, char** argv) {
+@@ -1925,6 +2494,9 @@ int main(int argc, char** argv) {
          LOG_CRITICAL(Frontend, "Failed to initialize VideoCore!");
          return -1;
      case Core::SystemResultStatus::Success:
@@ -32807,7 +33002,7 @@ index 03f738eb63..253dae81d0 100644
          break; // Expected case
      default:
          if (static_cast<u32>(load_result) >
-@@ -2043,23 +2601,51 @@ int main(int argc, char** argv) {
+@@ -2043,23 +2615,51 @@ int main(int argc, char** argv) {
      };
  #endif
  
@@ -32868,7 +33063,7 @@ index 03f738eb63..253dae81d0 100644
      system.GetCpuManager().OnGpuReady();
  
      // A game export is launched over and over by a player, always for the same
-@@ -2075,7 +2661,7 @@ int main(int argc, char** argv) {
+@@ -2075,7 +2675,7 @@ int main(int argc, char** argv) {
          Settings::values.use_disk_shader_cache.SetValue(false);
      }
  
@@ -32877,7 +33072,7 @@ index 03f738eb63..253dae81d0 100644
          // Build the cached shaders on their own thread, as the Qt frontend does from its
          // emulation thread. The progress callback runs on the shader workers, so it only
          // records counts; the window belongs to this thread, which keeps it responding and
-@@ -2147,6 +2733,7 @@ int main(int argc, char** argv) {
+@@ -2147,6 +2747,7 @@ int main(int argc, char** argv) {
      // emulator stops making progress, which is the case worth seeing. The
      // status sampler hands these counters no sample at all while this owns
      // them, so there is still only one reader of them.
@@ -32885,7 +33080,7 @@ index 03f738eb63..253dae81d0 100644
      const bool perf_sampling = std::getenv("SUYU_CMD_PERF_SAMPLE") != nullptr;
      std::atomic<bool> perf_sampling_run{perf_sampling};
      std::thread perf_sampler;
-@@ -2171,6 +2758,30 @@ int main(int argc, char** argv) {
+@@ -2171,6 +2772,30 @@ int main(int argc, char** argv) {
                   "PERF sampling off: the window status refresh owns the perf counters");
      }
  
@@ -32916,7 +33111,7 @@ index 03f738eb63..253dae81d0 100644
      const char* capture_dir_env = std::getenv("SUYU_CMD_CAPTURE_DIR");
      const std::filesystem::path capture_dir = capture_dir_env ? capture_dir_env : "";
      if (!capture_dir.empty()) {
-@@ -2188,6 +2799,17 @@ int main(int argc, char** argv) {
+@@ -2188,6 +2813,17 @@ int main(int argc, char** argv) {
          // The wait is bounded (see EmuWindow_SDL2::WaitEvent), so this loop also
          // runs with no input, which keeps a NetPlay join or leave current in Discord.
          emu_window->WaitEvent();
@@ -32934,7 +33129,7 @@ index 03f738eb63..253dae81d0 100644
  #ifdef USE_DISCORD_PRESENCE
          if (discord_enabled) {
              std::string next_state = discord_title;
-@@ -2204,12 +2826,12 @@ int main(int argc, char** argv) {
+@@ -2204,12 +2840,12 @@ int main(int argc, char** argv) {
              }
          }
  #endif
@@ -32950,7 +33145,7 @@ index 03f738eb63..253dae81d0 100644
          auto pixels = std::make_shared<std::vector<u8>>(width * height * 4);
          const std::string output =
              (capture_dir / ("frame-" + std::to_string(++capture_index) + ".png")).string();
-@@ -2236,14 +2858,23 @@ int main(int argc, char** argv) {
+@@ -2236,14 +2872,23 @@ int main(int argc, char** argv) {
          next_capture += capture_interval;
      }
  

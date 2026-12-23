@@ -1,6 +1,6 @@
 # Native kernel: replacing suyu's kernel under the game (plan, 2026-11-15)
 
-State before this work (docs/NATIVE_ENGINE.md): every service request, every wait, lock, sleep and event of the game is
+State before this work (docs/dev/NATIVE_ENGINE.md): every service request, every wait, lock, sleep and event of the game is
 answered by the runtime (`src/kart_runtime/`), no emulated service module runs, the emulated GPU is gone, and the unused service
 code is out of the Linux build. What is still suyu's kernel (`core/hle/kernel`):
 
@@ -296,4 +296,4 @@ engine to the runtime-kernel-only build. With both shipped platforms on it, the 
 - **Kept on purpose:** the library code the runtime drives (profile manager, Mii manager, file-system controllers, font loader, settings
   tables, `hid_core`, `audio_core`, kernel object types those still use), and video_core's shader recompiler.
 - Checked after the deletion: every engine target builds; 1P races on 4.0.1 and 3.0.4, Wireless Play hosting a room and Nextendo
-  Online Play (see `local/exp/postdelete.sh` and docs/NATIVE_ENGINE.md "Plan status").
+  Online Play (see `local/exp/postdelete.sh` and docs/dev/NATIVE_ENGINE.md "Plan status").

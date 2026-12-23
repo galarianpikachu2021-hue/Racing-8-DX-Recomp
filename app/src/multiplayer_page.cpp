@@ -42,7 +42,7 @@ QStringList LocalAddresses() {
 MultiplayerPage::MultiplayerPage(QWidget* parent) : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
     auto* intro = new QLabel(tr("Play with other people over the internet: <b>Rooms</b> play the game's <i>Wireless "
-                                "Play</i> through a small relay server that one player hosts from this launcher."));
+                                "Play</i>. One player hosts the room on their PC from this launcher."));
     intro->setWordWrap(true);
     layout->addWidget(intro);
 
@@ -62,7 +62,7 @@ MultiplayerPage::MultiplayerPage(QWidget* parent) : QWidget(parent) {
     auto* online_form = new QFormLayout(online_row);
     online_form->setContentsMargins(0, 0, 0, 0);
     online_combo = new QComboBox;
-    online_combo->addItems({tr("Off"), tr("Rooms (Wireless Play over a relay server)")});
+    online_combo->addItems({tr("Off"), tr("Rooms (Wireless Play, hosted on your PC)")});
     online_form->addRow(tr("<b>Online play:</b>"), online_combo);
     layout->addWidget(online_row);
 

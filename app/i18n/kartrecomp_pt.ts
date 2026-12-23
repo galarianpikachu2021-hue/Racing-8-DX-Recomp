@@ -2209,4 +2209,11 @@ Esta falha vem de chaves mais antigas do que o firmware: usa um prod.keys da mes
         <translation>%1: a soma de verificação não corresponde</translation>
     </message>
 </context>
+<context>
+    <name>LauncherChrome</name>
+    <message>
+        <source>Light mode</source>
+        <translation>Modo claro</translation>
+    </message>
+</context>
 </TS>

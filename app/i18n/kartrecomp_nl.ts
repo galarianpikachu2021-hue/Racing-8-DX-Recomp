@@ -2209,4 +2209,11 @@ Deze crash komt door sleutels die ouder zijn dan de firmware: gebruik prod.keys 
         <translation>%1: controlesom klopt niet</translation>
     </message>
 </context>
+<context>
+    <name>LauncherChrome</name>
+    <message>
+        <source>Light mode</source>
+        <translation>Lichte modus</translation>
+    </message>
+</context>
 </TS>

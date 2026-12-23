@@ -13,7 +13,7 @@
 namespace {
 
 // ---- plugin facts (CTGP Deluxe 1.1.1, offsets in the NRO image) -----------------------------------------------------------------
-// Found by disassembly (docs/CTGP_PORT.md); each is checked against the first instruction word before use, so another plugin
+// Found by disassembly (docs/dev/CTGP_PORT.md); each is checked against the first instruction word before use, so another plugin
 // version fails cleanly instead of producing wrong tables.
 constexpr uint32_t kCourseBuilder = 0xb010; ///< void(db*): appends 188 course entries
 constexpr uint32_t kCupBuilder = 0x3c70;    ///< void(cupdb*): constructs the 40 cups and files them into the screen rows
@@ -398,7 +398,7 @@ CtgpTablesResult ReadCtgpTables(const QByteArray& nro) {
         return res;
     }
     std::map<uint32_t, int> id_of;
-    std::string out = "# CTGP DX tables read from the user's CTGPDX.nro (app/src/ctgp_tables.cpp); format: docs/CTGP_PORT.md\n";
+    std::string out = "# CTGP DX tables read from the user's CTGPDX.nro (app/src/ctgp_tables.cpp); format: docs/dev/CTGP_PORT.md\n";
     auto sx = [](uint32_t v) { return static_cast<int>(static_cast<int32_t>(v)); };
     auto sb = [](uint8_t v) { return static_cast<int>(static_cast<int8_t>(v)); };
     for (size_t k = 0; k < entries.size(); ++k) {

@@ -439,6 +439,108 @@ void PatchTexture(QByteArray& buf, const Tex& t, const Overlay& overlay0) {
     }
 }
 
+/// One signed BC4 block (8 bytes) as 16 values in -127..127.
+void DecodeBc4Snorm(const uchar* b, std::array<int, 16>& v) {
+    const int e0 = std::max(-127, int(static_cast<signed char>(b[0]))), e1 = std::max(-127, int(static_cast<signed char>(b[1])));
+    std::array<int, 8> pal{e0, e1};
+    if (e0 > e1) {
+        for (int i = 1; i < 7; ++i) pal[static_cast<size_t>(i + 1)] = ((7 - i) * e0 + i * e1) / 7;
+    } else {
+        for (int i = 1; i < 5; ++i) pal[static_cast<size_t>(i + 1)] = ((5 - i) * e0 + i * e1) / 5;
+        pal[6] = -127, pal[7] = 127;
+    }
+    quint64 bits = 0;
+    for (int i = 0; i < 6; ++i) bits |= quint64(b[2 + i]) << (8 * i);
+    for (int i = 0; i < 16; ++i) v[static_cast<size_t>(i)] = pal[(bits >> (3 * i)) & 7];
+}
+/// 16 values in -127..127 as a signed BC4 block: the 8-value mode between their min and max.
+void EncodeBc4Snorm(const std::array<int, 16>& v, uchar* out) {
+    const int hi = *std::max_element(v.begin(), v.end()), lo = *std::min_element(v.begin(), v.end());
+    std::array<int, 8> pal{hi, lo};
+    for (int i = 1; i < 7; ++i) pal[static_cast<size_t>(i + 1)] = ((7 - i) * hi + i * lo) / 7;
+    quint64 bits = 0;
+    if (hi != lo)
+        for (int i = 0; i < 16; ++i) {
+            int best = 0;
+            for (int k = 1; k < 8; ++k)
+                if (std::abs(pal[static_cast<size_t>(k)] - v[static_cast<size_t>(i)]) < std::abs(pal[static_cast<size_t>(best)] - v[static_cast<size_t>(i)])) best = k;
+            bits |= quint64(best) << (3 * i);
+        }
+    out[0] = static_cast<uchar>(static_cast<signed char>(hi));
+    out[1] = static_cast<uchar>(static_cast<signed char>(lo));
+    for (int i = 0; i < 6; ++i) out[2 + i] = static_cast<uchar>(bits >> (8 * i));
+}
+
+/// Radius (trophy texels) up to which the trophy's normals are replaced: the emblem's ring (lettering) ends at ~126, the trophy's
+/// own rim bevel starts at ~131 (measured on DL_C1_1_Metal_Nrm and the coin icons' normal maps).
+constexpr double kReliefR = 128.0;
+
+/// The new relief for the trophy's normal map, premultiplied: x, y (-127..127) times cover, 0, cover x 255. From the cup's coin
+/// normal-map icon (ym_CupIcon*_Nml^l: the same ring + emblem template as the trophy, scaled like the colour emblem), or flat
+/// where there is none.
+Overlay ReliefOverlay(const Image& nml) {
+    Overlay ov;
+    ov.w = ov.h = kOverlaySize;
+    ov.px.assign(static_cast<size_t>(kOverlaySize) * kOverlaySize * 4, 0.f);
+    const double s = nml.isNull() ? 1.0 : kEmblemR / (kIconR * nml.w / kIconSize);
+    for (int y = 0; y < kOverlaySize; ++y)
+        for (int x = 0; x < kOverlaySize; ++x) {
+            const double dx = x + 0.5 - kEmblemCx, dy = y + 0.5 - kEmblemCy;
+            const double cover = std::clamp(kReliefR - std::hypot(dx, dy) + 0.5, 0.0, 1.0);
+            if (cover <= 0) continue;
+            double n[2] = {0, 0};
+            if (!nml.isNull()) {
+                const double u = dx / s + nml.w / 2.0 - 0.5, v = dy / s + nml.h / 2.0 - 0.5;
+                const int x0 = static_cast<int>(std::floor(u)), y0 = static_cast<int>(std::floor(v));
+                const double fx = u - x0, fy = v - y0;
+                for (int j = 0; j < 2; ++j)
+                    for (int i = 0; i < 2; ++i) {
+                        const uchar* p = nml.at(std::clamp(x0 + i, 0, nml.w - 1), std::clamp(y0 + j, 0, nml.h - 1));
+                        const double wgt = (i ? fx : 1 - fx) * (j ? fy : 1 - fy);
+                        for (int k = 0; k < 2; ++k) n[k] += wgt * (p[k] - 127.5) / 127.5 * 127.0;
+                    }
+            }
+            float* o = &ov.px[(static_cast<size_t>(y) * kOverlaySize + x) * 4];
+            o[0] = static_cast<float>(n[0] * cover), o[1] = static_cast<float>(n[1] * cover), o[3] = static_cast<float>(cover * 255.0);
+        }
+    return ov;
+}
+
+/// The DLC's emblem (Golden Dash Cup's crowned mushroom) is carved into the metal's normal map (BC5, signed) too: replace it there
+/// with the new emblem's relief, or the old one shows through the new emblem as bumps.
+void PatchNormals(QByteArray& buf, const Tex& t, const Overlay& overlay0) {
+    const int top = std::min(t.mips - 1, kMaxLevel);
+    Overlay ov = overlay0;
+    for (int l = 0; l <= top; ++l, ov = Halve(ov)) {
+        const int w = std::max(1, t.w >> l), h = std::max(1, t.h >> l);
+        const int wb = (w + 3) / 4, hb = (h + 3) / 4, pitch = (wb * 16 + 63) / 64, bl = BlockHeightLog2(t.blk_log2, hb);
+        const qint64 start = t.mip_off.value(l);
+        for (int by = 0; by < std::min(hb, (ov.h + 3) / 4); ++by)
+            for (int bx = 0; bx < std::min(wb, (ov.w + 3) / 4); ++bx) {
+                bool touched = false;
+                for (int i = 0; i < 16 && !touched; ++i) {
+                    const int x = bx * 4 + (i & 3), y = by * 4 + (i >> 2);
+                    touched = x < ov.w && y < ov.h && ov.at(x, y)[3] > 0.5f;
+                }
+                if (!touched) continue;
+                const qint64 p = start + BlockPos(bx, by, 16, pitch, bl);
+                if (p + 16 > buf.size()) continue;
+                for (int c = 0; c < 2; ++c) {
+                    uchar* b = reinterpret_cast<uchar*>(buf.data() + p + 8 * c);
+                    std::array<int, 16> v;
+                    DecodeBc4Snorm(b, v);
+                    for (int i = 0; i < 16; ++i) {
+                        const int x = bx * 4 + (i & 3), y = by * 4 + (i >> 2);
+                        if (x >= ov.w || y >= ov.h) continue;
+                        const float* o = ov.at(x, y);
+                        v[static_cast<size_t>(i)] = std::clamp(static_cast<int>(std::lround(o[c] + v[static_cast<size_t>(i)] * (1.f - o[3] / 255.f))), -127, 127);
+                    }
+                    EncodeBc4Snorm(v, b);
+                }
+            }
+    }
+}
+
 QString ReadFile(const QString& path, QByteArray* out) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) return QStringLiteral("cannot read %1").arg(path);
@@ -711,7 +813,7 @@ QByteArray DecodeFirstTexture(const QByteArray& bntx, int* width, int* height, Q
     return QByteArray(reinterpret_cast<const char*>(img.px.data()), static_cast<qsizetype>(img.px.size()));
 }
 
-QByteArray MakeTrophy(const QByteArray& trophy_szs, const QByteArray& icon_bntx, QString* error) {
+QByteArray MakeTrophy(const QByteArray& trophy_szs, const QByteArray& icon_bntx, QString* error, const QByteArray& normal_bntx) {
     QByteArray fres = Yaz0Decode(trophy_szs);
     if (fres.isEmpty()) {
         if (error) *error = QStringLiteral("the trophy file is not a Yaz0 archive");
@@ -730,7 +832,11 @@ QByteArray MakeTrophy(const QByteArray& trophy_szs, const QByteArray& icon_bntx,
         return {};
     }
     const Overlay overlay = EmblemOverlay(icon);
+    // the coin's normal-map icon (RGBA8) gives the emblem's relief; without one the disc is flat
+    Image nml;
+    if (const QList<Tex> nt = ParseBntx(normal_bntx, 0); !nt.isEmpty() && (nt.first().fmt >> 8) == 0x0b) nml = DecodeLevel(normal_bntx, nt.first(), 0, nullptr);
     for (const Tex& t : tex) {
+        if (t.name == QLatin1String("DL_C1_1_Metal_Nrm") && t.w == 1024 && t.h == 1024 && t.fmt == 0x1e02) PatchNormals(fres, t, ReliefOverlay(nml));
         if (!metal.match(t.name).hasMatch() || t.w != 1024 || t.h != 1024) continue;
         if ((t.fmt >> 8) != 0x1a) {
             qWarning() << "trophy texture" << t.name << "has format" << Qt::hex << t.fmt << "(not patched)";
@@ -800,6 +906,15 @@ bool Build(const QString& ctgp_mod_dir, const QString& out_dir, const QString& v
     for (const ExtraCup& c : extra) jobs << Job{c.icon, c.icon_bntx, c.first_folder};
     QByteArray trophy;
     const bool have_trophy = HasVanillaInputs(vanilla_dir) && ReadFile(VanillaTrophy(vanilla_dir), &trophy).isEmpty();
+    // Trophies made by an older launcher are made again (3: the normal map gets the new emblem's relief).
+    const QDir trophies(QFileInfo(TrophyPath(out_dir, QStringLiteral("x"))).absolutePath());
+    const QByteArray kTrophyVersion = "3\n";
+    QByteArray version;
+    if (have_trophy && (!ReadFile(trophies.filePath(QStringLiteral(".version")), &version).isEmpty() || version != kTrophyVersion)) {
+        for (const QString& f : trophies.entryList({QStringLiteral("*.szs")}, QDir::Files)) QFile::remove(trophies.filePath(f));
+        QString ignored;
+        WriteFile(trophies.filePath(QStringLiteral(".version")), kTrophyVersion, &ignored);
+    }
     int done = 0;
     for (const Job& c : jobs) {
         if (progress && !progress(done++, static_cast<int>(jobs.size()), QStringLiteral("ceremony of %1").arg(c.icon))) {
@@ -819,7 +934,12 @@ bool Build(const QString& ctgp_mod_dir, const QString& out_dir, const QString& v
         if (have_trophy && !QFileInfo::exists(out)) {
             QByteArray icon;
             if (c.icon_bntx.isEmpty() || !ReadFile(c.icon_bntx, &icon).isEmpty()) continue; // no emblem to paint: the cup shows the game's trophy
-            const QByteArray made = MakeTrophy(trophy, icon, &why);
+            // the coin's normal-map icon sits next to the colour icon (CTGP's own and the custom GPs' alike)
+            QByteArray normal;
+            QString normal_path = c.icon_bntx;
+            normal_path.replace(QStringLiteral("_130x130^h.bntx"), QStringLiteral("_Nml^l.bntx"));
+            if (normal_path != c.icon_bntx) ReadFile(normal_path, &normal);
+            const QByteArray made = MakeTrophy(trophy, icon, &why, normal);
             if (!made.isEmpty()) WriteFile(out, made, &why); // a cup whose trophy cannot be made keeps the game's own
         }
     }

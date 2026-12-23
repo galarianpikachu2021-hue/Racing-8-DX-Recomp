@@ -3,9 +3,9 @@
   "format_version": 1,
   "id": "more-than-ctgp",
   "name": "More than CTGP",
-  "version": "0.3.0",
+  "version": "0.4.2",
   "author": "Racing 8 DX Recomp",
-  "description": "Your track mods as extra tracks (or replacing the course they were made for) in your own Grand Prix cups after CTGP DX's, with their own names, colours and emblems; your character mods as extra character slots (or replacing their character).",
+  "description": "Your track mods as extra tracks (or replacing the course they were made for) in your own Grand Prix cups after CTGP DX's, with their own names, colours and emblems; your kart mods as replacements or new carousel entries, and your character mods as extra character slots (or replacing their character).",
   "features": [
     "cups",
     "trophy",

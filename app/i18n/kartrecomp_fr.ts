@@ -2209,4 +2209,11 @@ Ce plantage vient de clés plus anciennes que le firmware : utilisez un prod.key
         <translation>%1 : somme de contrôle incorrecte</translation>
     </message>
 </context>
+<context>
+    <name>LauncherChrome</name>
+    <message>
+        <source>Light mode</source>
+        <translation>Mode clair</translation>
+    </message>
+</context>
 </TS>

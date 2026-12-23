@@ -65,8 +65,8 @@ QHash<QString, QString> ModNames(const QString& chars_dir, const Imported& slot)
 /// Common.msbt has one more label "<slug>_<label>" per label of NameLabels(), with the mod's text in that language (its English, else
 /// any language it has, when it lacks one). Written to <out_dir>/romfs/UI/<lang>/message.sarc; out_dir is removed when no slot has
 /// names. The engine shows these texts in place of the base's while the slot is on screen or chosen. A name typed for a driver
-/// (Imported::names) replaces the mod's text of its label; when two drivers of a slot share a label (Link's outfits), the later
-/// one's name goes to "<slug>_<label>_<driver>", which the engine shows while that outfit is on screen.
+/// (Imported::names) replaces the mod's text of its label; when two drivers of a slot share a label (Link's outfits), each
+/// typed name goes to "<slug>_<label>_<driver>", which the engine shows while that outfit is on screen.
 bool WriteNamesMod(const QString& chars_dir, const QList<Imported>& slot_list, const QString& vanilla_ui_dir, const QString& out_dir,
                    QString* error);
 

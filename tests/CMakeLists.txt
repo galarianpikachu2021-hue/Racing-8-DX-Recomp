@@ -25,20 +25,21 @@ kart_test(update_logic)
 kart_test(emu_import)
 kart_test(settings_storage)
 kart_test(plugin)
-target_sources(test_plugin PRIVATE ../app/src/plugin_tab.cpp ../app/src/plugin_tab.h)
+target_sources(test_plugin PRIVATE ../app/src/plugin_tab.cpp ../app/src/plugin_tab.h ../app/src/emblem_preview.cpp)
 target_link_libraries(test_plugin PRIVATE Qt6::Widgets)
 set_tests_properties(plugin PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 kart_test(achievements)
 kart_test(more_cups)
-target_sources(test_more_cups PRIVATE ../app/src/cup_icon.cpp)
+target_sources(test_more_cups PRIVATE ../app/src/cup_icon.cpp ../app/src/track_preview.cpp)
 target_link_libraries(test_more_cups PRIVATE Qt6::Gui)
 set_tests_properties(more_cups PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 kart_test(char_mod)
+kart_test(plugin_migrate)
 target_compile_definitions(test_char_mod PRIVATE KARTRECOMP_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_compile_definitions(test_plugin PRIVATE KARTRECOMP_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 # the plugins the launcher carries, as in the launcher (Plugin::UpdateBuiltIn)
 qt_add_resources(test_plugin "test_plugin_builtin" PREFIX "/plugins" BASE "${CMAKE_SOURCE_DIR}/plugins"
-    FILES "${CMAKE_SOURCE_DIR}/plugins/more-than-ctgp/plugin.json" "${CMAKE_SOURCE_DIR}/plugins/more-than-ctgp/tabs/more.json")
+    FILES "${CMAKE_SOURCE_DIR}/plugins/more-than-ctgp/plugin.json" "${CMAKE_SOURCE_DIR}/plugins/more-than-ctgp/tabs/more.json" "${CMAKE_SOURCE_DIR}/plugins/more-than-ctgp/icon.png")
 # The launcher's Online play tab (a widget: built from its source with Qt Widgets).
 add_executable(test_multiplayer_page test_multiplayer_page.cpp ../app/src/multiplayer_page.cpp ../app/src/multiplayer_page.h)
 target_include_directories(test_multiplayer_page PRIVATE ../app/src)
@@ -67,3 +68,27 @@ add_executable(test_discord test_discord.cpp ../app/src/discord_presence.cpp ../
 target_include_directories(test_discord PRIVATE ../app/src)
 target_link_libraries(test_discord PRIVATE kartrecomp_build Qt6::Network Qt6::Test)
 add_test(NAME discord COMMAND test_discord)
+# The launcher's look (palettes, heading font, drawn controls, hover fades).
+add_executable(test_launcher_style test_launcher_style.cpp ../app/src/launcher_style.cpp ../app/src/launcher_style.h)
+target_include_directories(test_launcher_style PRIVATE ../app/src)
+target_link_libraries(test_launcher_style PRIVATE Qt6::Widgets Qt6::Test)
+qt_add_resources(test_launcher_style "test_launcher_fonts" PREFIX "/fonts" BASE "${CMAKE_SOURCE_DIR}/app/fonts"
+    FILES "${CMAKE_SOURCE_DIR}/app/fonts/Saira.ttf" "${CMAKE_SOURCE_DIR}/app/fonts/Saira-Italic.ttf")
+add_test(NAME launcher_style COMMAND test_launcher_style)
+set_tests_properties(launcher_style PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+# The window dressing around it (checker background, sliding tab bar, light switch, Play button).
+add_executable(test_launcher_chrome test_launcher_chrome.cpp ../app/src/launcher_chrome.cpp ../app/src/launcher_chrome.h
+    ../app/src/launcher_style.cpp ../app/src/launcher_style.h)
+target_include_directories(test_launcher_chrome PRIVATE ../app/src)
+target_link_libraries(test_launcher_chrome PRIVATE Qt6::Widgets Qt6::Test)
+qt_add_resources(test_launcher_chrome "test_launcher_chrome_fonts" PREFIX "/fonts" BASE "${CMAKE_SOURCE_DIR}/app/fonts"
+    FILES "${CMAKE_SOURCE_DIR}/app/fonts/Saira.ttf" "${CMAKE_SOURCE_DIR}/app/fonts/Saira-Italic.ttf")
+qt_add_resources(test_launcher_chrome "test_launcher_chrome_images" PREFIX "/images" BASE "${CMAKE_SOURCE_DIR}/app/images"
+    FILES "${CMAKE_SOURCE_DIR}/app/images/title-logo.png" "${CMAKE_SOURCE_DIR}/app/images/title-logo@2x.png"
+          "${CMAKE_SOURCE_DIR}/app/images/title-logo-dark.png" "${CMAKE_SOURCE_DIR}/app/images/title-logo-dark@2x.png")
+add_test(NAME launcher_chrome COMMAND test_launcher_chrome)
+set_tests_properties(launcher_chrome PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+# A stick bound as four separate inputs (Controllers tab).
+kart_test(stick_binding)
+target_sources(test_stick_binding PRIVATE ../app/src/stick_binding.cpp ../app/src/stick_binding.h)
+target_include_directories(test_stick_binding PRIVATE ../app/src)

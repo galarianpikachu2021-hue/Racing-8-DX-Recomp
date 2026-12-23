@@ -2209,4 +2209,11 @@ Este fallo se debe a claves más antiguas que el firmware: usa un prod.keys de l
         <translation>%1: la suma de comprobación no coincide</translation>
     </message>
 </context>
+<context>
+    <name>LauncherChrome</name>
+    <message>
+        <source>Light mode</source>
+        <translation>Modo claro</translation>
+    </message>
+</context>
 </TS>

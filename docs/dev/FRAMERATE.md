@@ -77,7 +77,7 @@ arbitrary output rate (e.g. 144 or 165 from 60: generated frames at the right ti
 Frame rate row (launcher Graphics tab): 60, or 120 / 180 / 240 with generated frames (the built-in interpolator, 2x / 3x / 4x, from the game's motion
 vectors); the game still simulates 60 steps a second. 60 fps in 3-4 player split-screen is the Setup page's build option
 (`split60`). A real game rate above 60 is still not done, for the reason above (frame-counted timers everywhere). The new
-tuning points (docs/NATIVE_ENGINE.md) make single values adjustable at run time, but a frame rate change is hundreds of them.
+tuning points (docs/dev/NATIVE_ENGINE.md) make single values adjustable at run time, but a frame rate change is hundreds of them.
 
 ## 2026-12-18: 60 fps split-screen is standard (native)
 

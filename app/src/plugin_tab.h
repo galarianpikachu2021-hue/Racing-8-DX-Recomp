@@ -6,6 +6,14 @@
 #include <QMap>
 #include <QStringList>
 #include <QWidget>
+#include <functional>
+
+class QPushButton;
+
+namespace PluginTabDetail {
+/// A colour picker button: shows the colour (palette Button) and its hex text in black or white, whichever reads.
+void StyleColorButton(QPushButton* b, const QString& color);
+} // namespace PluginTabDetail
 
 class PluginTab : public QWidget {
     Q_OBJECT
@@ -26,15 +34,23 @@ public:
 
 signals:
     void changed();
+    /// "Move to Mods tab" on a library list: kind = "kart", "character" or "track", with the entries' slugs.
+    void moveToModsRequested(const QString& kind, const QStringList& slugs);
 
 private:
     void set(const QString& key, const QJsonValue& value);
+    class QHBoxLayout* selectionButtons(class QTableWidget* table, const QString& kind, const std::function<void(const QStringList&, bool)>& set_on,
+                                        const std::function<void(const QStringList&)>& remove);
     QWidget* build(const QJsonObject& w);
     QWidget* buildTable(const QJsonObject& w);
     QWidget* buildTrackMods();
     void fillTrackMods();
     void storeTrack(const QString& slug, const QString& key, const QJsonValue& value);
     void updateAutoTexts();
+    QWidget* buildKartMods();
+    void fillKartMods();
+    class QTableWidget* kart_table = nullptr;
+    QString kart_root;
     QWidget* buildCharMods();
     void fillCharMods();
     void storeChar(const QString& slug, const QString& key, const QJsonValue& value);

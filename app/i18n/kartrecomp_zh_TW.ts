@@ -2209,4 +2209,11 @@ This crash comes from keys older than the firmware: use prod.keys from the same 
         <translation>%1：檢查碼不符</translation>
     </message>
 </context>
+<context>
+    <name>LauncherChrome</name>
+    <message>
+        <source>Light mode</source>
+        <translation>淺色模式</translation>
+    </message>
+</context>
 </TS>

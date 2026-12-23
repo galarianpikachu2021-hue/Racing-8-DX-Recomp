@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Linked into a recording build of the game (docs/PGO.md). The engine leaves with _Exit, which skips the profile runtime's own writing
+// Linked into a recording build of the game (docs/dev/PGO.md). The engine leaves with _Exit, which skips the profile runtime's own writing
 // at exit: this writes the counts KARTRECOMP_PROFILE_WRITE_AT seconds after the start instead. Quit the game any time after that.
 #include <pthread.h>
 #include <stdio.h>

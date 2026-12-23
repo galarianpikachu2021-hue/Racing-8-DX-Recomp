@@ -92,6 +92,9 @@ private slots:
         QString error;
         QCOMPARE(AspectUi::Generate(16.0 / 9.0, {}, QStringLiteral("/nonexistent"), QStringLiteral("/tmp/x"), &error), -1);
         QCOMPARE(AspectUi::Generate(4.0 / 3.0, {}, QStringLiteral("/nonexistent"), QStringLiteral("/tmp/x"), &error), -1);
+        QVERIFY(error != QLatin1String("unsupported aspect ratio")); // 4:3 is a supported shape: it fails on the missing files
+        QCOMPARE(AspectUi::Generate(5.0 / 4.0, {}, QStringLiteral("/nonexistent"), QStringLiteral("/tmp/x"), &error), -1);
+        QCOMPARE(error, QStringLiteral("unsupported aspect ratio"));
     }
 };
 

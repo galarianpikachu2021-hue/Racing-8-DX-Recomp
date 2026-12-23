@@ -275,7 +275,7 @@ def main():
         db = p.u32(H)
         vec = p.u32(db + 4)
         ids = {}
-        lines = ["# CTGP DX tables read from the user's CTGPDX.nro (tools/ctgp/emu_plugin.py export); format: docs/CTGP_PORT.md"]
+        lines = ["# CTGP DX tables read from the user's CTGPDX.nro (tools/ctgp/emu_plugin.py export); format: docs/dev/CTGP_PORT.md"]
         n = (p.u32(vec + 4) - p.u32(vec)) // 4
         for i in range(n):
             e = p.u32(p.u32(vec) + 4 * i)
@@ -328,7 +328,7 @@ def main():
             e = p.u32(begin + 4 * i)
             raw = bytes(p.uc.mem_read(e, 0x40))
             words = struct.unpack("<16I", raw)
-            # +0 folder, +4 picture name (char*); +8/+0xc heap objects; then ints (see docs/CTGP_PORT.md)
+            # +0 folder, +4 picture name (char*); +8/+0xc heap objects; then ints (see docs/dev/CTGP_PORT.md)
             txt = [repr(p.cstr(words[0], 64)), repr(p.cstr(words[1], 64))]
             for k in (2, 3):
                 w = words[k]

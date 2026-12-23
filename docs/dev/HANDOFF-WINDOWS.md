@@ -7,7 +7,7 @@ not tested), and ask before any decision that is not obviously yours.
 ## What this is
 **Racing 8 DX Recomp** (launcher internally "KartRecomp"): a Qt6 launcher plus a fork of the suyu/Eden emulator that runs a **statically recompiled (no JIT)**
 Mario Kart 8 Deluxe 3.0.4 built on the user's own PC from their own dump. Repo: `galarianpikachu2021-hue/Racing-8-DX-Recomp`, branch `windows-port` (this is where
-Windows work happens). Read `CLAUDE.md`, `docs/NATIVE_GPU.md` (renderer), `docs/UPSCALER.md` and `docs/WINDOWS_PLUGINS.md` (upscalers) as needed.
+Windows work happens). Read `CLAUDE.md`, `docs/dev/NATIVE_GPU.md` (renderer), `docs/UPSCALER.md` and `docs/WINDOWS_PLUGINS.md` (upscalers) as needed.
 
 ## Hard rules (from the maintainer)
 - **NO JIT, on any platform, ever.** Everything else is negotiable, but ask first.

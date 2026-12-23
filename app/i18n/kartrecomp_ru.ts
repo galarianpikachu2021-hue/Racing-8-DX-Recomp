@@ -2209,4 +2209,11 @@ This crash comes from keys older than the firmware: use prod.keys from the same 
         <translation>%1: контрольная сумма не совпадает</translation>
     </message>
 </context>
+<context>
+    <name>LauncherChrome</name>
+    <message>
+        <source>Light mode</source>
+        <translation>Светлая тема</translation>
+    </message>
+</context>
 </TS>

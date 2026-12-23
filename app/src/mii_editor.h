@@ -12,7 +12,9 @@
 
 #include "mii_db.h"
 #include "mii_render.h"
+#include "mii_suit.h"
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -67,9 +69,11 @@ private:
     QLabel* preview = nullptr;
     QLabel* note = nullptr;
     Mii::Renderer renderer;
+    Mii::Suit suit; ///< the game's racing suit for the preview (read from the game once)
+    QCheckBox *body_box = nullptr, *helmet_box = nullptr;
     QProcess* helper = nullptr;
     QString engine, engine_dir;
     QStringList engine_args;
     QProcessEnvironment engine_env;
-    bool has_firmware = true, tried_extract = false, preview_queued = false, show_body = false;
+    bool has_firmware = true, tried_extract = false, tried_suit = false, preview_queued = false, show_body = false, hair_peek = false;
 };

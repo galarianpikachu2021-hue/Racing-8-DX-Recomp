@@ -178,7 +178,7 @@ The hook (`KARTRECOMP_UPSCALER=...` or the overlay's Upscaler row, with the 3D r
   3D frame (the plugin used to return without writing, leaving stale output); the upscaler plugin is unloaded before the Vulkan device is
   destroyed (it crashed on exit); the plugin library is never dlclosed.
 - **FSR 4.1.1:** AMD ships it only as signed DX12 DLLs (SDK 2.x says Vulkan isn't supported), so it can't be linked into this process.
-  `tools/fsr4-test/` runs it under GE-Proton on frames the game dumped (`plugins/dump`), next to AMD's 3.1.5 and our plugin, same inputs.
+  `tools/archive/fsr4-test/` runs it under GE-Proton on frames the game dumped (`plugins/dump`), next to AMD's 3.1.5 and our plugin, same inputs.
   On a 120-frame race dump at 50% scale: edge energy bicubic 0.0226, ours 0.0183, AMD 3.1.5 0.0182, FSR 4.1.1 0.0200. FSR 4 is visibly
   cleaner on thin detail (the MKTV signs in the stands stay readable); it needs RDNA 3/4 and the DX12 path, so it is a quality yardstick here.
 - **Motion vectors, round three:** object matching skips pixels farther than 1500 view units (the crowd keeps the exact camera vector),
@@ -211,7 +211,7 @@ The hook (`KARTRECOMP_UPSCALER=...` or the overlay's Upscaler row, with the 3D r
 - **DLAA ghosting:** the motion pass now also writes a "mismatch" mask (R8, 0..0.9: how little the camera vector explains this pixel; animated
   characters, effects) and the FSR 3 plugin gives FSR the larger of that and its own alpha-blend mask (`combine.comp`) as the reactive input;
   FSR's shading-change scale is 2 (SDK default 1). Switches: `KARTRECOMP_FSR3_OPT=nomismatch`, `noreactive`; `KARTRECOMP_FSR3_PARAMS` also takes
-  `velocity`, `reactscale`, `shadescale`, `accumadd`, `mindisocc`. Offline loop: `plugins/dump` (now also dumps the mask) + `tools/fsr4-test/replay_host`
+  `velocity`, `reactscale`, `shadescale`, `accumadd`, `mindisocc`. Offline loop: `plugins/dump` (now also dumps the mask) + `tools/archive/fsr4-test/replay_host`
   + a ghost metric (output vs input in flat areas); the numeric differences were small, the visible effect is on in-place animations.
 
 ## HDR10 output, texture LOD, bloom (2026-10-21, latest)

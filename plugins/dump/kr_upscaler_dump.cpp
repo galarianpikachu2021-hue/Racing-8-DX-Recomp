@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // kart-recomp: test plugin that forwards to another upscaler plugin (default: fsr3) and, for a range of frames, dumps what the
 // upscaler was given (colour, depth, motion vectors, jitter ...) and what it produced, so other upscalers can be run offline on
-// exactly the same inputs (see tools/fsr4-test/). Loaded as KARTRECOMP_UPSCALER=dump.
+// exactly the same inputs (see tools/archive/fsr4-test/). Loaded as KARTRECOMP_UPSCALER=dump.
 //
 //   KARTRECOMP_DUMP_DIR=<dir>          output folder (required)
 //   KARTRECOMP_DUMP_START=<n>          first temporal frame to dump (counted in upscaler dispatches, default 600)

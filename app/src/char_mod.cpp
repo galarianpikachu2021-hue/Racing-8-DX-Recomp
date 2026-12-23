@@ -510,14 +510,14 @@ QHash<QString, QString> ModNames(const QString& chars_dir, const Imported& c) {
 bool WriteNamesMod(const QString& chars_dir, const QList<Imported>& slot_list, const QString& vanilla_ui_dir, const QString& out_dir,
                    QString* error) {
     QHash<QString, QStringList> labels;
-    // typed names: label name ("MC_00_1034" or, for a later driver sharing the label, "MC_00_1034_LinkBotw") -> text
+    // typed names: label name ("MC_00_1034" or, for each driver sharing the label, "MC_00_1034_LinkBotw") -> text
     QHash<QString, QHash<QString, QString>> typed;
     for (const Imported& c : slot_list) {
         QStringList l = NameLabels(chars_dir, c, vanilla_ui_dir);
-        QHash<int, QString> owner; // label -> first driver of the slot using it
+        QHash<int, int> labelUses;
         for (const QString& d : c.characters) {
             const int n = NameLabel(d);
-            if (n && !owner.contains(n)) owner.insert(n, d);
+            if (n) ++labelUses[n];
         }
         for (const QString& d : c.characters) {
             const QString text = c.names.value(d);
@@ -525,7 +525,7 @@ bool WriteNamesMod(const QString& chars_dir, const QList<Imported>& slot_list, c
             if (text.isEmpty() || !n) continue;
             const QString label = QString::number(n);
             if (!l.contains(label)) l << label;
-            typed[c.slug].insert(owner.value(n) == d ? c.slug + QLatin1Char('_') + label : c.slug + QLatin1Char('_') + label + QLatin1Char('_') + d, text);
+            typed[c.slug].insert(labelUses.value(n) == 1 ? c.slug + QLatin1Char('_') + label : c.slug + QLatin1Char('_') + label + QLatin1Char('_') + d, text);
         }
         if (!l.isEmpty()) labels.insert(c.slug, l);
     }
@@ -550,7 +550,7 @@ bool WriteNamesMod(const QString& chars_dir, const QList<Imported>& slot_list, c
                 const QString name = c.slug + QLatin1Char('_') + l;
                 if (msbt.labels.contains(name)) continue;
                 QByteArray raw = have_mod ? RawText(mod, l) : QByteArray();
-                if (raw.isEmpty()) raw = RawText(msbt, l); // only an outfit's own name was typed: the first outfit keeps the game's
+                if (raw.isEmpty()) raw = RawText(msbt, l); // unmodified outfits keep the original name
                 if (!raw.isEmpty()) msbt.add_label_raw(name, raw);
             }
         }

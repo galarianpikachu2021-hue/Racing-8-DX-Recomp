@@ -23,6 +23,7 @@ echo "[1/2] Bundling Qt and the launcher's libraries"
 "$tools/linuxdeploy-x86_64.AppImage" --appdir "$appdir" -e "$bin" -d "$here/kartrecomp-launcher.desktop" -i "$here/kartrecomp.png" --plugin qt \
   >"$work/linuxdeploy.log" 2>&1 || { tail -25 "$work/linuxdeploy.log"; exit 1; }
 echo "[2/2] Compressing the AppImage"
+mkdir -p "$appdir/usr/share/doc/kartrecomp"; cp "$here/../app/fonts/Saira-OFL.txt" "$appdir/usr/share/doc/kartrecomp/"  # the launcher's built-in font
 ARCH=x86_64 "$tools/appimagetool-x86_64.AppImage" --comp zstd "$appdir" "$out/KartRecomp-Launcher-x86_64.AppImage" >"$work/appimagetool.log" 2>&1 \
   || { tail -20 "$work/appimagetool.log"; exit 1; }
 ls -l "$out/KartRecomp-Launcher-x86_64.AppImage"

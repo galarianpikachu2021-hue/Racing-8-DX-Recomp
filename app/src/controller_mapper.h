@@ -19,6 +19,7 @@
 #include <QStringList>
 #include <QWidget>
 #include <functional>
+#include <optional>
 #include <map>
 
 class QCheckBox;
@@ -77,6 +78,10 @@ private:
     void showPlayer();
     void chooseDevice(int index);
     void capture(const QString& setting);
+    void captureStick(const QString& setting, const QString& label); ///< four directions, or a joystick found by moving it
+    /// One press for `what`: a key or mouse button (keyboard player) or a controller button/trigger; (binding, printed name).
+    std::optional<QPair<QString, QString>> pressOne(const QString& dev, const QString& what);
+    std::optional<QPair<QString, QString>> askController(const QString& mode, const QString& dev, const QString& prompt);
     void captureShortcut(int which);
     void setShortcut(int which, const QString& buttons, const QString& names);
     void showShortcuts();

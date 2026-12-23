@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "launcher_chrome.h"
 #include "main_window.h"
+#include "kart_mod.h"
 #ifndef KARTRECOMP_DISCORD_APP_ID
 #define KARTRECOMP_DISCORD_APP_ID ""
 #endif
@@ -7,6 +9,7 @@
 #include "plugins_page.h"
 #include "game_status.h"
 #include "plugin.h"
+#include "plugin_migrate.h"
 #include "more_cups.h"
 #include "cup_icon.h"
 #include "char_mod.h"
@@ -175,7 +178,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         for (int i = 0; i < tabs->count(); ++i)
             if (tabs->widget(i) != tabs->currentWidget()) tabs->setTabEnabled(i, !moving);
     });
-    setCentralWidget(tabs);
+    setCentralWidget(LauncherChrome::Wrap(tabs)); // checker background, title row, sliding tab bar
 
     QSettings prefs;
     QString root = prefs.value(QStringLiteral("game_root")).toString();
@@ -308,13 +311,14 @@ QWidget* MainWindow::buildPlayTab() {
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
     // Shape of the picture. 0-4: the game drawn in that shape (KARTRECOMP_ASPECT; the game's own cameras get the shape through tuning
-    // points, see docs/NATIVE_ENGINE.md, and the launcher makes UI layouts for it, aspect_ui.h), so nothing is stretched; 16:10 keeps
-    // the 16:9 width and shows more above and below. 5-6: the 16:9 picture stretched (the config's aspect_ratio). 16:10 kept index 4.
+    // points, see docs/dev/NATIVE_ENGINE.md, and the launcher makes UI layouts for it, aspect_ui.h), so nothing is stretched; 16:10 keeps
+    // the 16:9 width and shows more above and below, and so does 4:3 (index 5; both are kept as the config's aspect_ratio). 6: the
+    // 16:9 picture stretched to the window.
     wide_combo = makeCombo({tr("16:9 (standard)"), tr("Match the screen"), tr("21:9 (ultrawide)"), tr("32:9 (super ultrawide)"),
-                            tr("16:10 (Steam Deck)"), tr("4:3 (16:9 stretched)"), tr("Stretch to window")});
-    wide_combo->setToolTip(tr("16:10, 21:9, 32:9 and matching the screen: the game is drawn in that shape, not stretched, and the "
-                              "menus and HUD are laid out for it (made from your game's files when you choose it). Needs a game "
-                              "built with this version (Setup, Build): an older build stays 16:9. 4:3 and Stretch stretch the 16:9 "
+                            tr("16:10 (Steam Deck)"), tr("4:3"), tr("Stretch to window")});
+    wide_combo->setToolTip(tr("4:3, 16:10, 21:9, 32:9 and matching the screen: the game is drawn in that shape, not stretched, and "
+                              "the menus and HUD are laid out for it (made from your game's files when you choose it). Needs a game "
+                              "built with this version (Setup, Build): an older build stays 16:9. Stretch stretches the 16:9 "
                               "picture."));
     wide_combo->setCurrentIndex(QSettings().value(QStringLiteral("ultrawide"), 0).toInt());
     connect(wide_combo, &QComboBox::currentIndexChanged, this, [this](int i) {
@@ -362,19 +366,23 @@ QWidget* MainWindow::buildPlayTab() {
     discord_check->setToolTip(tr("Discord Rich Presence: your Discord status shows the course you race on and for how long. The launcher talks "
                                  "only to the Discord app running on this computer."));
     discord_check->setChecked(QSettings().value(QStringLiteral("discord_presence"), false).toBool());
-    discord_id_edit = new QLineEdit(QSettings().value(QStringLiteral("discord_app_id"), QStringLiteral(KARTRECOMP_DISCORD_APP_ID)).toString());
+    // The app's own Discord application is built in; the ID box shows only for a build without one (a stored ID still wins).
+    const QString built_in_id = QStringLiteral(KARTRECOMP_DISCORD_APP_ID);
+    const QString stored_id = QSettings().value(QStringLiteral("discord_app_id")).toString().trimmed();
+    discord_id_edit = new QLineEdit(stored_id.isEmpty() ? built_in_id : stored_id, this);
     discord_id_edit->setPlaceholderText(tr("Discord application ID (from discord.com/developers)"));
     discord_id_edit->setToolTip(tr("The application whose name Discord shows (\"Playing ...\"). Create one at discord.com/developers/applications, "
                                    "upload a picture named kartrecomp under Rich Presence > Art Assets, and paste its Application ID here."));
-    discord_id_edit->setVisible(discord_check->isChecked());
-    connect(discord_check, &QCheckBox::toggled, this, [this](bool on) {
+    const bool ask_id = built_in_id.isEmpty() || (!stored_id.isEmpty() && stored_id != built_in_id); // an own ID stays changeable
+    discord_id_edit->setVisible(ask_id && discord_check->isChecked());
+    connect(discord_check, &QCheckBox::toggled, this, [this, ask_id](bool on) {
         QSettings().setValue(QStringLiteral("discord_presence"), on);
-        discord_id_edit->setVisible(on);
+        discord_id_edit->setVisible(ask_id && on);
         if (!on) discord->clear();
     });
     connect(discord_id_edit, &QLineEdit::editingFinished, this, [this] { QSettings().setValue(QStringLiteral("discord_app_id"), discord_id_edit->text().trimmed()); });
     form->addRow(discord_check);
-    form->addRow(tr("Discord ID:"), discord_id_edit);
+    if (ask_id) form->addRow(tr("Discord ID:"), discord_id_edit);
     status_timer = new QTimer(this);
     status_timer->setInterval(2000);
     connect(status_timer, &QTimer::timeout, this, &MainWindow::pollGameStatus);
@@ -423,7 +431,6 @@ QWidget* MainWindow::buildPlayTab() {
     buttons->addWidget(channel_combo);
     buttons->addStretch();
     buttons->addWidget(stop_button);
-    buttons->addWidget(play_button);
 
     // Advanced: folders, CPU and allocator options, developer tools. Folded away; the choices still apply when hidden.
     auto* advanced_toggle = new QToolButton;
@@ -494,10 +501,16 @@ QWidget* MainWindow::buildPlayTab() {
     log_view->setMinimumHeight(120);
 
     auto* layout = new QVBoxLayout(page);
+    // the Play button big and in the middle, the game's state under it
+    LauncherChrome::MakePlayButton(play_button);
+    layout->addSpacing(18);
+    layout->addWidget(play_button, 0, Qt::AlignHCenter);
+    status_label->setAlignment(Qt::AlignHCenter);
+    layout->addWidget(status_label);
+    layout->addSpacing(14);
     layout->addLayout(form);
     layout->addWidget(ingame_note);
     layout->addLayout(buttons);
-    layout->addWidget(status_label);
     appimage_progress = new QProgressBar;
     appimage_progress->setRange(0, 3);
     appimage_progress->setFormat(tr("Packaging: step %v of %m"));
@@ -758,6 +771,7 @@ QProcessEnvironment MainWindow::launchEnvironment() const {
     if (audio_combo && audio_combo->currentIndex() == 1) env.insert(QStringLiteral("KARTRECOMP_AUDIO_CHANNELS"), QStringLiteral("6"));
     if (multiplayer_page) multiplayer_page->apply(env);
     {   // "More than CTGP" plugin: its Grand Prix choices -> the engine's extra tables (docs/MORE_THAN_CTGP.md)
+        env.remove("KARTRECOMP_KART_SLOTS");
         const QString root = package.root();
         const QString config_dir = QFileInfo(package.configFile()).absolutePath();
         const QString id = QStringLiteral("more-than-ctgp");
@@ -765,10 +779,25 @@ QProcessEnvironment MainWindow::launchEnvironment() const {
         if (on) {
             env.insert(QStringLiteral("KARTRECOMP_MORE_CTGP"), QStringLiteral("1")); // the engine's More than CTGP extras (ceremony trophy, stick music)
             const QJsonObject plugin_settings = Plugin::LoadSettings(config_dir, id);
+            QStringList kartSlots;
+            const auto modes = plugin_settings.value("kart_mods").toObject();
+            for (const auto& k : KartMod::List(QDir(config_dir).filePath("plugins/more-than-ctgp/karts"))) {
+                const int body = KartMod::BodyId(k.body);
+                if (body >= 0 && modes.value(k.slug).toInt() == 2 &&
+                    QFileInfo::exists(QDir(Plugin::PluginsDir(root)).filePath("More karts/romfs/KartSlot/" + k.slug + "/Kart/Body/" + k.body + ".szs")))
+                    kartSlots << k.slug + "=" + QString::number(body);
+            }
+            if (!kartSlots.isEmpty()) env.insert("KARTRECOMP_KART_SLOTS", kartSlots.join(','));
             const QString tracks_dir = QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/tracks"));
             QFile tf(QDir(Plugin::PluginsDir(root)).filePath(QStringLiteral("CTGP DX Cups/ctgp_tables.txt")));
             const QString tables = tf.open(QIODevice::ReadOnly) ? QString::fromUtf8(tf.readAll()) : QString();
-            const QString text = MoreCups::BuildExtraTables(plugin_settings, TrackMod::List(tracks_dir), tables);
+            auto imported = TrackMod::List(tracks_dir);
+            const QStringList pending = MoreCups::PrepareTrackPreviews(plugin_settings, imported, tracks_dir, Plugin::PluginsDir(root), tables);
+            if (!pending.isEmpty()) {
+                env.insert(QStringLiteral("KARTRECOMP_GRID_ROOT"), tracks_dir);
+                env.insert(QStringLiteral("KARTRECOMP_GRID_SLOTS"), "," + pending.join(',') + ",");
+            }
+            const QString text = MoreCups::BuildExtraTables(plugin_settings, imported, tables);
             const QString path = QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp.extra-tables.txt"));
             QDir().mkpath(QFileInfo(path).absolutePath());
             QSaveFile f(path);
@@ -816,6 +845,95 @@ bool MainWindow::launchWithoutWindow() {
     return game.state() != QProcess::NotRunning || start_after_merge;
 }
 
+bool MainWindow::moreCtgpInstalled() const {
+    const QString root = package.root();
+    if (root.isEmpty()) return false;
+    for (const Plugin::Manifest& m : Plugin::Installed(root))
+        if (m.id == QLatin1String("more-than-ctgp")) return true;
+    return false;
+}
+
+// "Move from More than CTGP…": pick entries of the plugin's libraries and make them plain mods again.
+QList<int> MainWindow::selectedModRows() const {
+    QList<int> rows;
+    for (const QListWidgetItem* item : mods_list->selectedItems()) rows << mods_list->row(item);
+    std::sort(rows.begin(), rows.end());
+    return rows;
+}
+
+void MainWindow::moveModsFromPlugin() {
+    if (importing || game.state() != QProcess::NotRunning) return;
+    const QString config_dir = QFileInfo(package.configFile()).absolutePath();
+    const QList<PluginMigrate::Entry> library = PluginMigrate::Library(config_dir);
+    if (library.isEmpty()) {
+        QMessageBox::information(this, tr("Move from More than CTGP"), tr("The plugin has no karts, characters or tracks."));
+        return;
+    }
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Move from More than CTGP"));
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* note = new QLabel(tr("Tick what should go back to the Mods tab. A mod that was moved in comes back exactly as it was (all the "
+                               "characters it holds go together); one added on the More tab becomes a mod that replaces the original."));
+    note->setWordWrap(true);
+    auto* list = new QListWidget;
+    for (const auto& e : library) {
+        auto* item = new QListWidgetItem(QStringLiteral("%1: %2").arg(PluginMigrate::KindName(e.kind), e.name.isEmpty() ? e.slug : e.name) +
+                                         (e.original.isEmpty() ? tr("  (added on the More tab)") : QString()));
+        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+        item->setCheckState(Qt::Unchecked);
+        list->addItem(item);
+    }
+    auto* box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    box->button(QDialogButtonBox::Ok)->setText(tr("Move back"));
+    for (const bool on : {true, false}) {
+        auto* b = box->addButton(on ? tr("Tick all") : tr("Tick none"), QDialogButtonBox::ResetRole);
+        connect(b, &QPushButton::clicked, list, [list, on] {
+            for (int i = 0; i < list->count(); ++i) list->item(i)->setCheckState(on ? Qt::Checked : Qt::Unchecked);
+        });
+    }
+    // ticking several rows at once: select them (Ctrl/Shift click) and press Space
+    list->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    connect(list, &QListWidget::itemChanged, list, [list](QListWidgetItem* changed) {
+        if (!changed->isSelected()) return;
+        const QSignalBlocker block(list);
+        for (QListWidgetItem* item : list->selectedItems()) item->setCheckState(changed->checkState());
+    });
+    connect(box, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(box, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(note);
+    layout->addWidget(list, 1);
+    layout->addWidget(box);
+    dialog.resize(520, 420);
+    if (dialog.exec() != QDialog::Accepted) return;
+    QList<PluginMigrate::Entry> chosen;
+    for (int i = 0; i < list->count(); ++i)
+        if (list->item(i)->checkState() == Qt::Checked) chosen << library[i];
+    moveEntriesFromPlugin(chosen);
+}
+
+void MainWindow::moveEntriesFromPlugin(const QList<PluginMigrate::Entry>& entries) {
+    if (entries.isEmpty() || importing || game.state() != QProcess::NotRunning) return;
+    const QString config_dir = QFileInfo(package.configFile()).absolutePath();
+    QStringList errors, moved, done_slugs;
+    for (const auto& e : entries) {
+        if (done_slugs.contains(PluginMigrate::KindName(e.kind) + e.slug)) continue; // went back with its mod already
+        QString name, error;
+        bool on = true;
+        QStringList removed;
+        if (!PluginMigrate::MoveOut(e, config_dir, Plugin::PluginsDir(package.root()), &name, &on, &removed, &error)) {
+            errors << error;
+            continue;
+        }
+        for (const QString& s : removed) done_slugs << PluginMigrate::KindName(e.kind) + s;
+        ModAddon::SetModEnabled(package.root(), name, on, nullptr);
+        moved << name;
+    }
+    refreshMods();
+    syncTextMerge();
+    if (!errors.isEmpty()) QMessageBox::warning(this, tr("Move from More than CTGP"), errors.join(QLatin1Char('\n')));
+    else if (!moved.isEmpty()) QMessageBox::information(this, tr("Move from More than CTGP"), tr("Back on the Mods tab: %1").arg(moved.join(QStringLiteral(", "))));
+}
+
 bool MainWindow::moreCtgpEnabled() const {
     const QString root = package.root();
     if (root.isEmpty()) return false;
@@ -840,6 +958,8 @@ bool MainWindow::syncMorePlugin() {
         QMessageBox::warning(this, tr("Track mods"), error);
     // character mods (replace or new slot); plugin off: every "More character" folder is removed
     const QString chars = on ? QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/characters")) : QString();
+    const QString karts = on ? QDir(config_dir).filePath("plugins/more-than-ctgp/karts") : QString();
+    if (!KartMod::SyncMods(karts, mods, settings, &error)) QMessageBox::warning(this, tr("Kart mods"), error);
     if (!CharMod::SyncMods(chars, mods, settings, &error)) QMessageBox::warning(this, tr("Character mods"), error);
     // the custom Grand Prix cups' icons (blue by default, the emblem from the tab or the default one); made again only when changed
     // (the folder sorts before "CTGP DX Cups", so its menu.sarc wins; the menu merge and the ultrawide UI take it as a mod like any other)
@@ -864,7 +984,7 @@ bool MainWindow::syncMorePlugin() {
         const QString colour = row.value(QStringLiteral("colour")).toString(QStringLiteral("#2a6cff"));
         const QString emblem = row.value(QStringLiteral("emblem")).toString();
         const QFileInfo ei(emblem);
-        const QByteArray stamp = QStringLiteral("2|%1|%2|%3|%4").arg(colour, emblem).arg(ei.exists() ? ei.size() : -1).arg(ei.exists() ? ei.lastModified().toSecsSinceEpoch() : 0).toUtf8();
+        const QByteArray stamp = QStringLiteral("4|%1|%2|%3|%4").arg(colour, emblem).arg(ei.exists() ? ei.size() : -1).arg(ei.exists() ? ei.lastModified().toMSecsSinceEpoch() : 0).toUtf8();
         QFile sf(stamp_path);
         if (sf.open(QIODevice::ReadOnly) && sf.readAll() == stamp) continue;
         sf.close();
@@ -887,7 +1007,7 @@ bool MainWindow::syncMorePlugin() {
     } else {
         QList<CupIcon::MenuCup> menu_cups;
         const QFileInfo si(menu_src);
-        QString stamp = QStringLiteral("3|%1|%2|%3|arenas:%4").arg(menu_src).arg(si.size()).arg(si.lastModified().toMSecsSinceEpoch()).arg(arena_paging ? 1 : 0);
+        QString stamp = QStringLiteral("4|%1|%2|%3|arenas:%4").arg(menu_src).arg(si.size()).arg(si.lastModified().toMSecsSinceEpoch()).arg(arena_paging ? 1 : 0);
         for (int gp : playable) {
             const QJsonObject row = cups.value(QStringLiteral("gp%1").arg(gp, 2, 10, QLatin1Char('0'))).toObject();
             const QString colour = row.value(QStringLiteral("colour")).toString(QStringLiteral("#2a6cff"));
@@ -942,7 +1062,9 @@ bool MainWindow::syncMorePlugin() {
     QMap<int, QString> names;
     if (on) {
         names = MoreCups::CupNames(settings);
-        names.insert(MoreCups::ArenaNames(settings, TrackMod::List(tracks)));
+        const auto imported = TrackMod::List(tracks);
+        names.insert(MoreCups::ArenaNames(settings, imported));
+        names.insert(MoreCups::TrackNames(settings, imported));
     }
     if (!MoreCups::WriteNamesMod(QDir(mods).filePath(QStringLiteral("CTGP DX Cups")), QDir(mods).filePath(QStringLiteral("More GP names")), names,
                                  &error))
@@ -1560,14 +1682,58 @@ QWidget* MainWindow::buildModsTab() {
     mod_import_button = new QPushButton(tr("Convert CTGP DX zip…"));
     mod_add_folder_button = new QPushButton(tr("Add mod folder…"));
     mod_add_zip_button = new QPushButton(tr("Add mod zip…"));
-    mod_toggle_button = new QPushButton(tr("Disable"));
+    mod_toggle_button = new QPushButton(tr("Enable"));
+    mod_disable_button = new QPushButton(tr("Disable"));
     mod_remove_button = new QPushButton(tr("Remove"));
     mod_recomp_button = new QPushButton(tr("About this conversion"));
     mod_data_button = new QPushButton(tr("Update CTGP DX data…"));
     mod_data_button->setToolTip(tr("Your CTGP DX was added by an older launcher: its data lacks the music sets, so the in-race music switch and the "
                                    "now-playing banner cannot work. Choose the CTGP DX zip again to read them (the tracks are not copied again)."));
     connect(mod_data_button, &QPushButton::clicked, this, [this] { updateCtgpData(); });
-    connect(mods_list, &QListWidget::currentRowChanged, this, [this] { refreshMods(); });
+    mod_move_in_button = new QPushButton(tr("Move to More than CTGP"));
+    mod_move_in_button->setToolTip(tr("Moves this kart, character or track mod into the More than CTGP plugin (More tab), where it can be a new "
+                                      "kart, a new character slot or an extra track instead of replacing the original. Nothing is lost: "
+                                      "\"Move from More than CTGP…\" brings the mod folder back as it was."));
+    mod_move_out_button = new QPushButton(tr("Move from More than CTGP…"));
+    mod_move_out_button->setToolTip(tr("Moves karts, characters and tracks from the More than CTGP plugin back here as plain mods."));
+    connect(mod_move_in_button, &QPushButton::clicked, this, [this] {
+        if (importing || game.state() != QProcess::NotRunning) return;
+        const QString config_dir = QFileInfo(package.configFile()).absolutePath();
+        const QStringList courses = PluginMigrate::CourseFolders(Plugin::PluginsDir(package.root()));
+        QStringList moved, skipped, errors;
+        for (const int row : selectedModRows()) {
+            if (row <= 0 || row - 1 >= mod_entries.size()) continue;
+            const ModAddon::ModEntry m = mod_entries[row - 1];
+            if (PluginMigrate::Classify(m.path, courses) == PluginMigrate::Kind::None) {
+                skipped << m.name;
+                continue;
+            }
+            // the mod leaves the Mods tab: drop it from the off list first, so a mod of the same name added later is not off
+            if (!m.enabled) ModAddon::SetModEnabled(package.root(), m.name, true, nullptr);
+            QStringList slugs;
+            QString error;
+            if (PluginMigrate::MoveIn(m.path, m.enabled, config_dir, courses, &slugs, &error)) {
+                moved << QStringLiteral("%1 (%2)").arg(m.name, slugs.join(QStringLiteral(", ")));
+            } else {
+                if (!m.enabled) ModAddon::SetModEnabled(package.root(), m.name, false, nullptr);
+                errors << m.name + QStringLiteral(": ") + error;
+            }
+        }
+        mods_list->clearSelection();
+        refreshMods();
+        syncTextMerge();
+        QString text;
+        if (!moved.isEmpty()) text += tr("Now on the More tab (choose there how each is used):\n%1").arg(moved.join(QLatin1Char('\n')));
+        if (!skipped.isEmpty())
+            text += (text.isEmpty() ? QString() : QStringLiteral("\n\n")) +
+                    tr("Left here (not a single kart, character or track):\n%1").arg(skipped.join(QLatin1Char('\n')));
+        if (!errors.isEmpty()) QMessageBox::warning(this, tr("Move to More than CTGP"), (text.isEmpty() ? QString() : text + QStringLiteral("\n\n")) + errors.join(QLatin1Char('\n')));
+        else if (!text.isEmpty()) QMessageBox::information(this, tr("Move to More than CTGP"), text);
+    });
+    connect(mod_move_out_button, &QPushButton::clicked, this, [this] { moveModsFromPlugin(); });
+    // Several mods can be selected (Ctrl/Shift click, Ctrl+A): Enable, Disable, Remove and Move act on all of them.
+    mods_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    connect(mods_list, &QListWidget::itemSelectionChanged, this, [this] { refreshMods(); });
     // Each mod has its own check box: ticking turns it on, clearing turns it off (the folder is renamed, nothing is deleted).
     connect(mods_list, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) {
         if (importing || game.state() != QProcess::NotRunning) return;
@@ -1623,28 +1789,46 @@ QWidget* MainWindow::buildModsTab() {
             return any;
         });
     });
-    connect(mod_toggle_button, &QPushButton::clicked, this, [this] {
-        QString error;
-        const int row = mods_list->currentRow();
-        bool ok = true;
-        if (row <= 0) {
-            const bool enable = ModAddon::CtgpState(package.root()) == ModAddon::State::Disabled;
-            ok = ModAddon::SetCtgpEnabled(package.root(), enable, &error);
-        } else if (row - 1 < mod_entries.size()) {
-            const auto& m = mod_entries[row - 1];
-            ok = ModAddon::SetModEnabled(package.root(), m.name, !m.enabled, &error);
+    const auto set_selected = [this](bool on) {
+        QStringList errors;
+        for (const int row : selectedModRows()) {
+            QString error;
+            bool ok = true;
+            if (row == 0) {
+                const auto state = ModAddon::CtgpState(package.root());
+                if (state != ModAddon::State::NotImported && (state == ModAddon::State::Enabled) != on) ok = ModAddon::SetCtgpEnabled(package.root(), on, &error);
+            } else if (row - 1 < mod_entries.size() && mod_entries[row - 1].enabled != on) {
+                ok = ModAddon::SetModEnabled(package.root(), mod_entries[row - 1].name, on, &error);
+            }
+            if (!ok) errors << error;
         }
-        if (!ok) QMessageBox::warning(this, tr("Mods"), error);
+        if (!errors.isEmpty()) QMessageBox::warning(this, tr("Mods"), errors.join(QLatin1Char('\n')));
         refreshMods();
         syncTextMerge();
-    });
+    };
+    connect(mod_toggle_button, &QPushButton::clicked, this, [set_selected] { set_selected(true); });
+    connect(mod_disable_button, &QPushButton::clicked, this, [set_selected] { set_selected(false); });
     connect(mod_remove_button, &QPushButton::clicked, this, [this] {
-        const int row = mods_list->currentRow();
-        const QString name = row <= 0 ? tr("CTGP DX") : (row - 1 < mod_entries.size() ? mod_entries[row - 1].name : QString{});
-        if (name.isEmpty() || QMessageBox::question(this, tr("Remove mod"), tr("Delete %1 from the game folder?").arg(name)) != QMessageBox::Yes) return;
-        QString error;
-        const bool ok = row <= 0 ? ModAddon::RemoveCtgp(package.root(), &error) : ModAddon::RemoveMod(package.root(), name, &error);
-        if (!ok) QMessageBox::warning(this, tr("Mods"), error);
+        QList<int> rows;
+        QStringList names;
+        for (const int row : selectedModRows()) {
+            if (row == 0 && ModAddon::CtgpState(package.root()) == ModAddon::State::NotImported) continue;
+            if (row > 0 && row - 1 >= mod_entries.size()) continue;
+            rows << row;
+            names << (row == 0 ? tr("CTGP DX") : mod_entries[row - 1].name);
+        }
+        if (rows.isEmpty()) return;
+        const QString question = rows.size() == 1 ? tr("Delete %1 from the game folder?").arg(names.first())
+                                                  : tr("Delete these %1 mods from the game folder?\n\n%2").arg(rows.size()).arg(names.join(QLatin1Char('\n')));
+        if (QMessageBox::question(this, tr("Remove mod"), question) != QMessageBox::Yes) return;
+        QStringList errors;
+        for (int i = 0; i < rows.size(); ++i) {
+            QString error;
+            const bool ok = rows[i] == 0 ? ModAddon::RemoveCtgp(package.root(), &error) : ModAddon::RemoveMod(package.root(), names[i], &error);
+            if (!ok) errors << error;
+        }
+        if (!errors.isEmpty()) QMessageBox::warning(this, tr("Mods"), errors.join(QLatin1Char('\n')));
+        mods_list->clearSelection();
         refreshMods();
         syncTextMerge();
     });
@@ -1677,7 +1861,10 @@ QWidget* MainWindow::buildModsTab() {
     buttons->addStretch();
     auto* buttons2 = new QHBoxLayout;
     buttons2->addWidget(mod_toggle_button);
+    buttons2->addWidget(mod_disable_button);
     buttons2->addWidget(mod_remove_button);
+    buttons2->addWidget(mod_move_in_button);
+    buttons2->addWidget(mod_move_out_button);
     buttons2->addStretch();
     buttons2->addWidget(mod_recomp_button);
     buttons2->addWidget(mod_data_button);
@@ -1729,6 +1916,13 @@ void MainWindow::refreshPluginTabs() {
             if (!Plugin::ValidateTab(tab).isEmpty()) continue;
             auto* page = new PluginTab(m.id, folder, config_dir, tab);
             if (m.id == QLatin1String("more-than-ctgp")) {
+                // "Move to Mods tab" on the More tab's lists (the tab is rebuilt afterwards)
+                connect(page, &PluginTab::moveToModsRequested, this, [this, config_dir](const QString& kind, const QStringList& slugs) {
+                    QList<PluginMigrate::Entry> chosen;
+                    for (const PluginMigrate::Entry& e : PluginMigrate::Library(config_dir))
+                        if (PluginMigrate::KindName(e.kind).compare(kind, Qt::CaseInsensitive) == 0 && slugs.contains(e.slug)) chosen << e;
+                    moveEntriesFromPlugin(chosen);
+                });
                 QStringList folders;
                 QFile tf(QDir(Plugin::PluginsDir(root)).filePath(QStringLiteral("CTGP DX Cups/ctgp_tables.txt")));
                 if (tf.open(QIODevice::ReadOnly))
@@ -1755,6 +1949,7 @@ void MainWindow::refreshPluginTabs() {
             }
             page->setLocked(game.state() != QProcess::NotRunning);
             plugin_tabs << scrolled(page);
+            LauncherChrome::AdoptPage(plugin_tabs.last()); // the checker shows through
             tabs->addTab(plugin_tabs.last(), page->title());
         }
     }
@@ -1767,6 +1962,9 @@ void MainWindow::refreshMods() {
     const bool have_root = !root.isEmpty();
     const bool idle = !importing && game.state() == QProcess::NotRunning;
     const int keep_row = mods_list->currentRow();
+    // the selection is kept by name (rows move when mods come and go)
+    QStringList keep_selected;
+    for (const int r : selectedModRows()) keep_selected << (r == 0 ? QStringLiteral("\x01ctgp") : r - 1 < mod_entries.size() ? mod_entries[r - 1].name : QString());
     const QSignalBlocker block(mods_list);
     mods_list->clear();
     const auto ctgp = have_root ? ModAddon::CtgpState(root) : ModAddon::State::NotImported;
@@ -1790,8 +1988,12 @@ void MainWindow::refreshMods() {
     for (const auto& m : mod_entries) {
         add_item(m.name + (m.has_exefs ? tr("  [has code patches]") : QString{}), true, m.enabled);
     }
-    mods_list->setCurrentRow(qBound(0, keep_row < 0 ? 0 : keep_row, mods_list->count() - 1));
-    const int row = mods_list->currentRow();
+    mods_list->setCurrentRow(qBound(0, keep_row < 0 ? 0 : keep_row, mods_list->count() - 1), QItemSelectionModel::NoUpdate);
+    for (int r = 0; r < mods_list->count(); ++r)
+        if (keep_selected.contains(r == 0 ? QStringLiteral("\x01ctgp") : mod_entries[r - 1].name)) mods_list->item(r)->setSelected(true);
+    if (mods_list->selectedItems().isEmpty() && mods_list->currentItem()) mods_list->currentItem()->setSelected(true);
+    const QList<int> selected = selectedModRows();
+    const int row = selected.size() == 1 ? selected.first() : mods_list->currentRow();
 
     QString text;
     bool selected_enabled = true, selected_exists = true;
@@ -1830,9 +2032,51 @@ void MainWindow::refreshMods() {
     mod_import_button->setEnabled(have_root && idle);
     mod_add_folder_button->setEnabled(have_root && idle);
     mod_add_zip_button->setEnabled(have_root && idle);
-    mod_toggle_button->setEnabled(idle && selected_exists);
-    mod_toggle_button->setText(selected_enabled ? tr("Disable") : tr("Enable"));
-    mod_remove_button->setEnabled(idle && selected_exists);
+    // what the selection can do: turn on the ones that are off, turn off the ones that are on, remove, move
+    int can_enable = 0, can_disable = 0, can_remove = 0;
+    for (const int r : selected) {
+        if (r == 0) {
+            if (ctgp == ModAddon::State::NotImported) continue;
+            ++can_remove;
+            ++(ctgp == ModAddon::State::Enabled ? can_disable : can_enable);
+        } else if (r - 1 < mod_entries.size()) {
+            ++can_remove;
+            ++(mod_entries[r - 1].enabled ? can_disable : can_enable);
+        }
+    }
+    const auto counted = [](const QString& text, int n) { return n > 1 ? QStringLiteral("%1 (%2)").arg(text).arg(n) : text; };
+    if (selected.size() > 1)
+        text = tr("%1 mods selected: %2 on, %3 off. Enable, Disable, Remove and Move act on all of them.").arg(selected.size()).arg(can_disable).arg(can_enable);
+    Q_UNUSED(selected_enabled);
+    Q_UNUSED(selected_exists);
+    mod_toggle_button->setEnabled(idle && can_enable > 0);
+    mod_toggle_button->setText(counted(tr("Enable"), can_enable));
+    mod_disable_button->setEnabled(idle && can_disable > 0);
+    mod_disable_button->setText(counted(tr("Disable"), can_disable));
+    mod_remove_button->setEnabled(idle && can_remove > 0);
+    mod_remove_button->setText(counted(tr("Remove"), can_remove));
+    // More than CTGP installed: kart / character / single-track mods can move into it, and back
+    const bool more = have_root && moreCtgpInstalled();
+    mod_move_in_button->setVisible(more);
+    mod_move_out_button->setVisible(more);
+    mod_move_out_button->setEnabled(idle);
+    PluginMigrate::Kind kind = PluginMigrate::Kind::None;
+    int movable = 0;
+    if (more) {
+        const QStringList courses = PluginMigrate::CourseFolders(Plugin::PluginsDir(root));
+        for (const int r : selected) {
+            if (r <= 0 || r - 1 >= mod_entries.size()) continue;
+            const PluginMigrate::Kind k = PluginMigrate::Classify(mod_entries[r - 1].path, courses);
+            if (k == PluginMigrate::Kind::None) continue;
+            kind = movable++ == 0 ? k : PluginMigrate::Kind::None;
+        }
+    }
+    mod_move_in_button->setEnabled(idle && movable > 0);
+    mod_move_in_button->setText(movable > 1                              ? tr("Move %1 mods to More than CTGP").arg(movable)
+                                : kind == PluginMigrate::Kind::Kart      ? tr("Move kart to More than CTGP")
+                                : kind == PluginMigrate::Kind::Character ? tr("Move character to More than CTGP")
+                                : kind == PluginMigrate::Kind::Track     ? tr("Move track to More than CTGP")
+                                                                         : tr("Move to More than CTGP"));
     // An older import has no music sets, cup icons or ceremony files in its data: offered only then.
     const QString ctgp_dir = QDir(root).filePath(QStringLiteral("mods/%1/CTGP DX Cups").arg(QLatin1String(ModAddon::kMk8dTitleId)));
     mod_data_button->setVisible(row <= 0 && ctgp != ModAddon::State::NotImported && have_root &&
@@ -1965,11 +2209,12 @@ double MainWindow::wantedUiAspect() const {
         const QSize sz = screen->size();
         const double a = sz.height() > 0 ? static_cast<double>(sz.width()) / sz.height() : 0.0;
         if (std::abs(a - 16.0 / 9.0) < 0.01) return 0.0;                      // a 16:9 screen needs nothing
-        return a >= 1.59 ? a : 0.0;                                             // 16:10 (Steam Deck) and wider; 4:3 stays letterboxed
+        return a >= 1.32 ? a : 0.0;                                             // 4:3 and wider (narrower stays letterboxed)
     }
     case 2: return 64.0 / 27.0;
     case 3: return 32.0 / 9.0;
     case 4: return 16.0 / 10.0;
+    case 5: return 4.0 / 3.0;
     default: return 0.0;
     }
 }
@@ -2034,6 +2279,7 @@ void MainWindow::appendLog(const QString& text) {
 }
 
 void MainWindow::showTab(const QString& title_part) {
+    if (title_part.startsWith(QLatin1Char('#'))) return tabs->setCurrentIndex(title_part.mid(1).toInt()); // "#n": the n-th tab (any language)
     for (int i = 0; i < tabs->count(); ++i)
         if (tabs->tabText(i).compare(title_part, Qt::CaseInsensitive) == 0) return tabs->setCurrentIndex(i); // exact title first
     for (int i = 0; i < tabs->count(); ++i)

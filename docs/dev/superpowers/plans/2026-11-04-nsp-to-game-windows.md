@@ -8,7 +8,7 @@
 
 **Tech Stack:** GitHub Actions (windows-latest, MSVC/clang-cl, vcpkg as the fork already uses), CMake/Ninja, Qt 6 + windeployqt, llvm-mingw, PowerShell, the vendors' current Windows SDKs for the plugins.
 
-**Spec:** `docs/superpowers/specs/2026-11-04-nsp-to-game-builder-design.md` (Linux counterpart plan: `2026-11-04-nsp-to-game-linux.md`, done on branch `nsp-builder`)
+**Spec:** `docs/dev/superpowers/specs/2026-11-04-nsp-to-game-builder-design.md` (Linux counterpart plan: `2026-11-04-nsp-to-game-linux.md`, done on branch `nsp-builder`)
 
 ## Global Constraints
 

@@ -29,7 +29,7 @@ QString FileHash(const QString& path) {
     if (!f.open(QIODevice::ReadOnly)) return {};
     return QString::fromLatin1(QCryptographicHash::hash(f.readAll(), QCryptographicHash::Sha256).toHex().left(16));
 }
-// Shader preparation (docs/PRECOMPILE.md): the engine creates the pipelines of a recorded list into the game's pipeline cache, so
+// Shader preparation (docs/dev/PRECOMPILE.md): the engine creates the pipelines of a recorded list into the game's pipeline cache, so
 // they are not compiled in a race the first time they are drawn. It runs as the game does (same settings, same cache folder), with the
 // exporter's NSOs for the shaders inside the executable. Never fatal: the game still runs without it, compiling as it goes.
 void PreparePipelines(const QString& list, const DataLayout& layout, const BuilderPaths& paths,
@@ -130,7 +130,7 @@ PipelineResult RunSetupPipeline(const SetupInputs& in, const DataLayout& layout,
         for (const QString& p : in.patches) args << "--patch" << p;
         if (BuildRunner::FastCode()) {
             args << "--native-calls" << "--chain-cond";
-            // Regions: the hot blocks of one game function become one C function (docs/NATIVE_ENGINE.md "Regions").
+            // Regions: the hot blocks of one game function become one C function (docs/dev/NATIVE_ENGINE.md "Regions").
             if (!hotList.isEmpty() && qEnvironmentVariable("KARTRECOMP_NO_REGIONS") != QLatin1String("1")) args << "--regions" << hotList;
         } // --fast-entry (two functions per block) measured no gain and 9% bigger modules: off
         // 3.0.4 and 4.0.1 are built with block hooks: CTGP DX's extra cups are host hooks on game blocks
@@ -139,7 +139,7 @@ PipelineResult RunSetupPipeline(const SetupInputs& in, const DataLayout& layout,
             QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
             env.insert(QStringLiteral("SUYU_RECOMP_BLOCK_HOOKS"), QStringLiteral("1"));
             ex.setProcessEnvironment(env);
-            // CTGP DX (docs/CTGP_PORT.md): its hooks sit on exact instructions, so the build starts a block at each of them
+            // CTGP DX (docs/dev/CTGP_PORT.md): its hooks sit on exact instructions, so the build starts a block at each of them
             // (data/mk8d-<version>/ctgp_roots.txt, next to the hot block list). Harmless without CTGP: unused hooks cost nothing.
             const QString roots = QFileInfo(HotListFor(paths.hotList, updateName)).dir().filePath(QStringLiteral("ctgp_roots.txt"));
             if (QFileInfo::exists(roots)) args << "--roots" << roots;

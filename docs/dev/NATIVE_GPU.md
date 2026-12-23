@@ -566,7 +566,7 @@ found on the stack. `perf` isn't installed and `ptrace_scope` is 1, so it runs i
 ## ########: block chaining, effects scenario, what did and didn't help
 
 - **Block chaining is built and verified.** All direct B/BL/fall-through exits tail-call the next block
-  (`tools/recomp-chain.py`; the generator emits the same code now). It runs correctly, and the dispatch
+  (`tools/archive/recomp-chain.py`; the generator emits the same code now). It runs correctly, and the dispatch
   share on core 0 fell from 17.0% to 14.6%, but total CPU use is unchanged, so it's roughly neutral for
   fps. (An early "-11.5%" reading was window-to-window noise.)
 - **A scenario that reproduces the slowdown:** `tools/make-menu-tas.py --effects` drifts for mini-turbos
@@ -578,7 +578,7 @@ found on the stack. `perf` isn't installed and `ptrace_scope` is 1, so it runs i
   spend extra time on. Core 0 is 61% busy in quiet seconds and about 80% in effect seconds. The extra
   ~120 ms/s: about a third in guest memory helpers (`recomp_load64` +21 ms/s), a quarter in game code,
   18 ms/s in nvn-host hooks (`Append` doubles).
-- **Register caching does not help (tried, abandoned).** `tools/recomp-regcache.py` loads each block's
+- **Register caching does not help (tried, abandoned).** `tools/archive/recomp-regcache.py` loads each block's
   guest registers into C locals and writes the changed ones back at every exit. Compiled with the real
   flags on the hottest unit (main_29, 19,030 of 20,000 blocks eligible): code grew 5.7%, instructions
   rose 6.7%, context accesses fell only 8% (168K to 155K) and stack accesses rose 50%. The blocks are

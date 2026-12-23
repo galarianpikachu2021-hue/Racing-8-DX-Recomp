@@ -1,7 +1,7 @@
 # Pipeline list tools
 
 Offline tools that turn a pipeline recording into the list shipped for install-time pipeline precompilation. The whole
-procedure (recording, RomFS dump, where the list goes) is in [docs/PRECOMPILE.md](../../docs/PRECOMPILE.md).
+procedure (recording, RomFS dump, where the list goes) is in [docs/dev/PRECOMPILE.md](../../docs/dev/PRECOMPILE.md).
 
 - `shader_index`: indexes the NVN shader code blobs of a RomFS dump, so a stage's code can be traced back to a file and an
   offset in the game data. It also extracts a (Yaz0-decompressed) file for `build-list.py`.

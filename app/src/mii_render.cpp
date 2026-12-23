@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mii_render.h"
+#include "mii_suit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -459,7 +460,8 @@ QImage Renderer::MaskTexture(const StoreData& mii, int size) const {
     {
         const int type = std::clamp(G("eyebrow_type"), 0, 23);
         const float s = dim(G("eyebrow_scale")), a = 0.12f * static_cast<float>(G("eyebrow_aspect")) + 0.64f;
-        const float dx = sx * static_cast<float>(G("eyebrow_x")), y = 16.549807f + magic * sy * static_cast<float>(G("eyebrow_y"));
+        // the save keeps eyebrow height minus 3; the console adds it back before drawing (CharInfo = StoreData + 3)
+        const float dx = sx * static_cast<float>(G("eyebrow_x")), y = 16.549807f + magic * sy * static_cast<float>(G("eyebrow_y") + 3);
         const float w = 324.0f / 64.0f * s, h = 288.0f / 64.0f * s * a, deg = angle(G("eyebrow_rotate") + kBrowRotate[type]);
         const QImage img = Modulate(LoadTexture(kTexEyebrow, type), kAlpha, Common(G("eyebrow_color")));
         part(img, 32.0f + dx, y, w, h, 360.0f - deg, kLeft), part(img, 32.0f - dx, y, w, h, deg, kRight);
@@ -497,7 +499,7 @@ QImage Renderer::FaceTexture(const StoreData& mii, int size) const {
     return face.convertToFormat(QImage::Format_RGBA8888);
 }
 
-QImage Renderer::Render(const StoreData& mii, int width, int height, bool full_body) const {
+QImage Renderer::Render(const StoreData& mii, int width, int height, bool full_body, bool helmet) const {
     if (!loaded || width <= 0 || height <= 0) return {};
     const int ss = 2;
     Target t(width * ss, height * ss);
@@ -507,20 +509,53 @@ QImage Renderer::Render(const StoreData& mii, int width, int height, bool full_b
     const Rgb skin = Colour(kFacelineColor[std::clamp(G("faceline_color"), 0, 9)]);
     const Rgb favourite = Colour(kFavoriteColor[std::clamp(G("favorite_color"), 0, 11)]);
 
-    // The body is not part of the firmware's Mii data (games bring their own), so it is a plain figure here; its size follows the
-    // console's rule for a Mii's height and build (0..127 each): the head never changes, the body is scaled under it.
+    // The body follows the console's rule for a Mii's height and build (0..127 each): the head never changes, the body is scaled
+    // under it.
     const float tall = static_cast<float>(G("height")), wide = static_cast<float>(G("build"));
-    const float body_x = wide * (tall * 0.003671875f + 0.4f) / 127.0f + tall * 0.001796875f + 0.4f, body_y = tall * 0.006015625f + 0.5f;
+    const auto scale_x = [](float tall, float wide) { return wide * (tall * 0.003671875f + 0.4f) / 127.0f + tall * 0.001796875f + 0.4f; };
+    const auto scale_y = [](float tall) { return tall * 0.006015625f + 0.5f; };
+    const float body_x = scale_x(tall, wide), body_y = scale_y(tall);
     const float body_height = 98.0f * body_y;
+    const float tallest = 98.0f * scale_y(127.0f);
+
+    // With the game's suit: the suit in the game's model units is put under the head (head units) so that its stand-in face
+    // box meets the real face shape's box (face shape 0, as the game places every head the same way). Scaled by height and
+    // build relative to an average Mii (64, 64).
+    const bool with_suit = suit && suit->Loaded();
+    QMatrix4x4 suit_at, helmet_at; // the helmet sits on the head, which keeps its size: not scaled with the body
+    float feet = -tallest, feet_tallest = -tallest, top = 88.0f;
+    if (with_suit) {
+        const Suit::Figure& fig = suit->Of(G("gender") != 0);
+        const Mesh& ref = LoadMesh(kFaceLine, 0);
+        float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
+        for (const auto& p : ref.pos)
+            for (int k = 0; k < 3; ++k) lo[k] = std::min(lo[k], p[static_cast<size_t>(k)]), hi[k] = std::max(hi[k], p[static_cast<size_t>(k)]);
+        const auto& b = fig.face_box;
+        const float unit = (hi[1] - lo[1]) / std::max(0.01f, b[4] - b[1]); // head units per suit unit
+        const auto place = [&](float sx, float sy) {
+            QMatrix4x4 m;
+            m.translate((lo[0] + hi[0]) * 0.5f, lo[1], (lo[2] + hi[2]) * 0.5f);
+            m.scale(unit);
+            m.translate(-(b[0] + b[3]) * 0.5f * sx, -b[1] * sy, -(b[2] + b[5]) * 0.5f * sx);
+            m.scale(sx, sy, sx);
+            return m;
+        };
+        const float sx = body_x / scale_x(64, 64), sy = body_y / scale_y(64);
+        suit_at = place(sx, sy);
+        helmet_at = place(1, 1);
+        feet = suit_at.map(QVector3D()).y();
+        feet_tallest = place(scale_x(127, 64) / scale_x(64, 64), scale_y(127) / scale_y(64)).map(QVector3D()).y();
+        top = -1e9f;
+        for (const auto& p : fig.helmet.pos) top = std::max(top, helmet_at.map(QVector3D(p[0], p[1], p[2])).y());
+    }
 
     QMatrix4x4 proj, view;
     proj.perspective(15.0f, static_cast<float>(width) / static_cast<float>(height), 100.0f, 4000.0f);
     // Portrait: the head fills most of the picture and the shoulders just show. Full body: the whole figure, with the tallest
     // Mii filling the picture, so a change of height is seen as a change of size.
     const float fit = std::max(1.0f, 0.8f * static_cast<float>(height) / static_cast<float>(width));
-    const float tallest = 98.0f * (127.0f * 0.006015625f + 0.5f);
-    const float look_y = full_body ? (88.0f - tallest) * 0.5f : 27.0f;
-    const float distance = full_body ? (88.0f + tallest + 14.0f) / 0.2633f * fit : 455.0f * fit;
+    const float look_y = full_body ? (top + feet_tallest) * 0.5f : 27.0f;
+    const float distance = full_body ? (top - feet_tallest + 14.0f) / 0.2633f * fit : 455.0f * fit;
     view.lookAt(QVector3D(0, look_y, distance), QVector3D(0, look_y, 0), QVector3D(0, 1, 0));
     QMatrix4x4 vp = proj * view;
     const auto place = [](const std::array<float, 3>& at, float scale = 1.0f, bool flip = false, float dy = 0.0f, float dz = 0.0f) {
@@ -532,7 +567,25 @@ QImage Renderer::Render(const StoreData& mii, int width, int height, bool full_b
     const std::array<float, 3> origin{0, 0, 0};
     const QMatrix4x4 identity;
 
-    {
+    if (with_suit) {
+        // In the full-body view the feet stand at the same place for every height: a shorter Mii is moved down.
+        if (full_body) {
+            QMatrix4x4 lift;
+            lift.translate(0, feet_tallest - feet, 0);
+            vp = vp * lift;
+        }
+        const Suit::Figure& fig = suit->Of(G("gender") != 0);
+        const int colour = std::clamp(G("favorite_color"), 0, 11);
+        const QImage body_tex = suit->BodyTexture(colour), helmet_tex = suit->HelmetTexture(colour);
+        Material body_mat{favourite};
+        body_mat.texture = &body_tex;
+        Draw(t, fig.body, suit_at, vp, body_mat);
+        if (helmet) {
+            Material helmet_mat{favourite};
+            helmet_mat.texture = &helmet_tex;
+            Draw(t, fig.helmet, helmet_at, vp, helmet_mat);
+        }
+    } else {
         const Mesh ball = Ellipsoid(0, 0, 0, 1, 1, 1);
         const Rgb trousers{0.36f, 0.37f, 0.40f}, shoes{0.16f, 0.16f, 0.18f};
         // One part of the figure: a stretched ball at a place in the body's own measures (neck at 0, feet at -98), then the
@@ -554,25 +607,26 @@ QImage Renderer::Render(const StoreData& mii, int width, int height, bool full_b
             part(side * 7.5f, -68.0f, -3.0f, 6.8f, 26.0f, 6.8f, 0, trousers);                // leg
             part(side * 7.5f, -94.0f, 0.0f, 7.2f, 4.0f, 10.0f, 0, shoes);                    // shoe
         }
+        // The head stands on the body: lower for a short Mii in the full-body view.
+        if (full_body) {
+            QMatrix4x4 lift_head;
+            lift_head.translate(0, body_height - tallest, 0);
+            vp = vp * lift_head;
+        }
     }
-
-    // The head stands on the body: lower for a short Mii in the full-body view.
-    if (full_body) {
-        QMatrix4x4 lift;
-        lift.translate(0, body_height - tallest, 0);
-        vp = vp * lift;
-    }
+    const bool under_helmet = with_suit && helmet;
     const QImage face_tex = FaceTexture(mii, 512), mask_tex = MaskTexture(mii, 512);
     Material face_mat{skin};
     face_mat.texture = &face_tex, face_mat.mirror = true;
     Draw(t, LoadMesh(kFaceLine, face), identity, vp, face_mat);
     const bool flip = G("hair_flip") != 0;
     const QMatrix4x4 hair_at = place(hair_translate[static_cast<size_t>(face)], 1.0f, flip);
-    Draw(t, LoadMesh(kForeheadNormal, hair), hair_at, vp, Material{skin});
-    // Fourteen styles wear a cap or a headband over the top of the head, in the Mii's favourite colour (without it the top
-    // of the head was simply missing).
-    Draw(t, LoadMesh(kHatNormal, hair), hair_at, vp, Material{favourite});
-    Draw(t, LoadMesh(kHairNormal, hair), hair_at, vp, Material{Common(G("hair_color"))});
+    // Under the racing helmet the head has the console's "cap" forms of the forehead and hair (cut short to fit under a hat),
+    // as in the game. Without it, fourteen styles wear a cap or a headband over the top of the head, in the Mii's favourite
+    // colour (without it the top of the head was simply missing).
+    Draw(t, LoadMesh(under_helmet ? kForeheadCap : kForeheadNormal, hair), hair_at, vp, Material{skin});
+    if (!under_helmet) Draw(t, LoadMesh(kHatNormal, hair), hair_at, vp, Material{favourite});
+    Draw(t, LoadMesh(under_helmet ? kHairCap : kHairNormal, hair), hair_at, vp, Material{Common(G("hair_color"))});
     const float nose_scale = 0.4f + 0.175f * static_cast<float>(G("nose_scale")), nose_dy = -1.5f * static_cast<float>(G("nose_y") - 8);
     const QMatrix4x4 nose_at = place(nose_translate[static_cast<size_t>(face)], nose_scale, false, nose_dy);
     Draw(t, LoadMesh(kNose, nose), nose_at, vp, Material{skin});

@@ -288,6 +288,18 @@ private slots:
         const QString label = QString("MC_00_%1_%2").arg(CharMod::NameLabel(drivers.at(1))).arg(drivers.at(1));
         QVERIFY(data.contains(label.toLatin1()));
         QVERIFY(data.contains(QByteArray("J\0e\0s\0s\0e\0", 10)));
+
+        // An override on the first outfit must not replace the shared default.
+        auto firstOnly = list;
+        firstOnly.first().names.clear();
+        firstOnly.first().names.insert(drivers.first(), "First only");
+        const QString separate = tmp.path() + "/first";
+        QVERIFY2(CharMod::WriteNamesMod(tmp.path() + "/chars", firstOnly, vanilla, separate, &error), qPrintable(error));
+        QFile first(separate + "/romfs/UI/USen/message.sarc");
+        QVERIFY(first.open(QIODevice::ReadOnly));
+        const QByteArray archive = first.readAll();
+        QVERIFY(archive.contains(QString("MC_00_%1_%2").arg(CharMod::NameLabel(drivers.first())).arg(drivers.first()).toLatin1()));
+        QVERIFY(!archive.contains(label.toLatin1()));
     }
     // opt-in: the menu merge (mods that replace menu archives, "!Merged menus") keeps the slots' icons.
     // KARTRECOMP_TEST_ICON_MOD = a mod folder with romfs/UI/cmn/{menu,common}.sarc made by MakeSlotIcons, KARTRECOMP_TEST_OTHER_MODS =

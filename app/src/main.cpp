@@ -19,6 +19,7 @@
 #include "settings_storage.h"
 #include "setup_paths.h"
 #include "storage.h"
+#include "launcher_style.h"
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
@@ -69,6 +70,7 @@ int main(int argc, char** argv) {
     }
 
     LauncherLanguage::Install();
+    LauncherStyle::Install(app); // the checkered-flag look
     // The game was put on another drive (Storage tab) and that drive is not there: never quietly start over in an empty place.
     while (Storage::Missing()) {
         QMessageBox box(QMessageBox::Warning, QStringLiteral("KartRecomp"),
@@ -94,10 +96,12 @@ int main(int argc, char** argv) {
         return app.exec();
     }
     window.show();
-    // Development: KARTRECOMP_LAUNCHER_SHOT=<tab title part>=<png>[=<seconds>] opens that tab, saves a picture of the window and quits.
+    // Development: KARTRECOMP_LAUNCHER_SHOT=<tab title part or #index>=<png>[=<seconds>[=<w>x<h>]] opens that tab, saves a picture of the
+    // window and quits.
     if (const QString shot = qEnvironmentVariable("KARTRECOMP_LAUNCHER_SHOT"); !shot.isEmpty()) {
         const QStringList part = shot.split(QLatin1Char('='));
         if (part.size() >= 2) {
+            if (const QStringList size = part.value(3).split(QLatin1Char('x')); size.size() == 2) window.resize(size[0].toInt(), size[1].toInt());
             window.showTab(part[0]);
             QTimer::singleShot(part.size() > 2 ? part[2].toInt() * 1000 : 3000, &window, [&window, part] {
                 window.grab().save(part[1]);

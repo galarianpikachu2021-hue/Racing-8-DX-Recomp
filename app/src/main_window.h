@@ -5,6 +5,7 @@
 #include <QProcess>
 
 #include "discord_presence.h"
+#include "plugin_migrate.h"
 #include "plugin_tab.h"
 #include "game_package.h"
 #include <atomic>
@@ -168,10 +169,17 @@ private:
     QPushButton* mod_add_folder_button = nullptr;
     QPushButton* mod_add_zip_button = nullptr;
     QList<ModAddon::ModEntry> mod_entries;
-    QPushButton* mod_toggle_button = nullptr;
+    QPushButton* mod_toggle_button = nullptr;   ///< "Enable" (the selected mods that are off)
+    QPushButton* mod_disable_button = nullptr;  ///< "Disable" (the selected mods that are on)
     QPushButton* mod_remove_button = nullptr;
     QPushButton* mod_recomp_button = nullptr;
     QPushButton* mod_data_button = nullptr;
+    QPushButton* mod_move_in_button = nullptr;  ///< "Move to More than CTGP" (shown when the plugin is installed)
+    QPushButton* mod_move_out_button = nullptr; ///< "Move from More than CTGP..."
+    bool moreCtgpInstalled() const;
+    void moveModsFromPlugin();
+    void moveEntriesFromPlugin(const QList<PluginMigrate::Entry>& entries);
+    QList<int> selectedModRows() const; ///< Mods list rows selected, in order (0 = CTGP DX)
     QProgressBar* mod_progress = nullptr;
     std::atomic<bool> import_cancel{false};
     bool importing = false;

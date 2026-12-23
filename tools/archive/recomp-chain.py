@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Turns a recompiled image's direct branches into direct block calls.
 
-    tools/recomp-chain.py <exefs dir> [--check]
+    tools/archive/recomp-chain.py <exefs dir> [--check]
 
 The exporter ends every block with `c->pc=<target>; return;`, so each edge goes
 back to the module's dispatcher loop (recomp_image_run_slice), which looks the

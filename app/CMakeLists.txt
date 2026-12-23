@@ -11,15 +11,15 @@ qt_standard_project_setup()
 add_library(kartrecomp_build STATIC src/unit_split.cpp src/unit_split.h src/build_runner.cpp src/build_runner.h
     src/nsp_info.cpp src/nsp_info.h src/keys_check.cpp src/keys_check.h src/setup_validate.cpp src/setup_validate.h src/setup_paths.cpp src/setup_paths.h src/storage.cpp src/storage.h src/zip_archive.cpp src/zip_archive.h src/verify_build.cpp src/verify_build.h src/game_package.cpp src/game_package.h src/ini_file.cpp src/ini_file.h src/setup_pipeline.cpp src/setup_pipeline.h src/mii_db.cpp src/mii_db.h src/menu_merge.cpp src/menu_merge.h src/aspect_ui.cpp src/aspect_ui.h src/update_logic.cpp src/update_logic.h src/emu_import.cpp src/emu_import.h src/settings_storage.cpp src/settings_storage.h
     src/mod_addon.cpp src/mod_addon.h src/text_merge.cpp src/text_merge.h src/ctgp_convert.cpp src/ctgp_convert.h
-    src/ctgp_tables.cpp src/ctgp_tables.h src/ctgp_ceremony.cpp src/ctgp_ceremony.h src/game_status.cpp src/game_status.h src/plugin.cpp src/plugin.h src/achievements.cpp src/achievements.h src/more_cups.cpp src/more_cups.h src/track_mod.cpp src/track_mod.h src/char_mod.cpp src/char_mod.h src/bntx_edit.cpp src/bntx_edit.h src/layout_edit.cpp src/layout_edit.h)
+    src/ctgp_tables.cpp src/ctgp_tables.h src/ctgp_ceremony.cpp src/ctgp_ceremony.h src/game_status.cpp src/game_status.h src/plugin.cpp src/plugin.h src/achievements.cpp src/achievements.h src/more_cups.cpp src/more_cups.h src/track_mod.cpp src/track_mod.h src/kart_mod.cpp src/kart_mod.h src/plugin_migrate.cpp src/plugin_migrate.h src/char_mod.cpp src/char_mod.h src/bntx_edit.cpp src/bntx_edit.h src/layout_edit.cpp src/layout_edit.h)
 find_package(ZLIB REQUIRED)
 target_link_libraries(kartrecomp_build PUBLIC Qt6::Core ZLIB::ZLIB)
 target_include_directories(kartrecomp_build PUBLIC src)
 
 qt_add_executable(kartrecomp
     src/main.cpp
-    src/plugin_tab.cpp
-    src/cup_icon.cpp
+    src/plugin_tab.cpp src/emblem_preview.cpp src/emblem_preview.h
+    src/cup_icon.cpp src/track_preview.cpp
     src/plugins_page.cpp
     src/plugins_page.h
     src/cup_icon.h
@@ -32,6 +32,7 @@ qt_add_executable(kartrecomp
     src/game_package.h
     src/main_window.cpp
     src/controller_mapper.cpp
+    src/stick_binding.cpp
     src/controller_mapper.h
     src/updater.cpp
     src/updater.h
@@ -39,7 +40,7 @@ qt_add_executable(kartrecomp
     src/setup_page.cpp
     src/setup_page.h
     src/mii_editor.cpp
-    src/mii_render.cpp
+    src/mii_render.cpp src/mii_suit.cpp src/mii_suit.h src/launcher_style.cpp src/launcher_style.h src/launcher_chrome.cpp src/launcher_chrome.h
     src/launcher_language.cpp
     src/launcher_language.h
     src/mii_render.h
@@ -72,12 +73,16 @@ if(TARGET Qt6::lrelease)
     qt_add_resources(kartrecomp "kartrecomp_i18n" PREFIX "/i18n" BASE "${CMAKE_CURRENT_BINARY_DIR}" FILES ${KARTRECOMP_QM} ${KARTRECOMP_QT_QM})
 endif()
 # The project's logo (by tfundeca) as the launcher's window icon.
+qt_add_resources(kartrecomp "launcher_fonts" PREFIX "/fonts" BASE "${CMAKE_CURRENT_SOURCE_DIR}/fonts" FILES "${CMAKE_CURRENT_SOURCE_DIR}/fonts/Saira.ttf" "${CMAKE_CURRENT_SOURCE_DIR}/fonts/Saira-Italic.ttf")
+qt_add_resources(kartrecomp "launcher_images" PREFIX "/images" BASE "${CMAKE_CURRENT_SOURCE_DIR}/images" FILES "${CMAKE_CURRENT_SOURCE_DIR}/images/title-logo.png" "${CMAKE_CURRENT_SOURCE_DIR}/images/title-logo@2x.png" "${CMAKE_CURRENT_SOURCE_DIR}/images/title-logo-dark.png" "${CMAKE_CURRENT_SOURCE_DIR}/images/title-logo-dark@2x.png")
 qt_add_resources(kartrecomp "kartrecomp_icon" PREFIX "/" BASE "${CMAKE_CURRENT_SOURCE_DIR}/../packaging" FILES "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/kartrecomp.png")
 # The plugins the launcher carries: an installed older copy is brought up to date (Plugin::UpdateBuiltIn).
 qt_add_resources(kartrecomp "kartrecomp_plugins" PREFIX "/plugins" BASE "${CMAKE_CURRENT_SOURCE_DIR}/../plugins"
-    FILES "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/more-than-ctgp/plugin.json" "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/more-than-ctgp/tabs/more.json")
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/more-than-ctgp/plugin.json" "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/more-than-ctgp/tabs/more.json" "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/more-than-ctgp/icon.png")
 # The launcher's own release tag, for the updater's order (a beta build says "BETA-0.2.5-7"; a release "v0.2.5").
 set(KARTRECOMP_RELEASE_TAG "v0.2.8" CACHE STRING "Release tag this build belongs to (v0.2.8, BETA-0.2.8-1; the updater compares it with the release tags)")
+# The app's Discord application (Rich Presence "Playing Racing 8 DX Recomp", art asset "kartrecomp"); public, not a secret.
+set(KARTRECOMP_DISCORD_APP_ID "1585394158909268130" CACHE STRING "Discord application ID for Rich Presence (empty = the launcher asks for one)")
 target_compile_definitions(kartrecomp PRIVATE PROJECT_VERSION_STRING="${PROJECT_VERSION}" PROJECT_RELEASE_TAG="${KARTRECOMP_RELEASE_TAG}" KARTRECOMP_DISCORD_APP_ID="${KARTRECOMP_DISCORD_APP_ID}")
 set_target_properties(kartrecomp PROPERTIES WIN32_EXECUTABLE ON)
 if (WIN32)

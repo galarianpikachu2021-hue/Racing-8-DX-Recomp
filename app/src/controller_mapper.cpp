@@ -22,8 +22,10 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <optional>
 
 #include "ini_file.h"
+#include "stick_binding.h"
 
 namespace {
 const QString kSection = QStringLiteral("Controls");
@@ -158,6 +160,7 @@ QString ControllerMapper::SdlKeyName(int sdl) {
 }
 
 QString ControllerMapper::StripDevice(const QString& binding) {
+    if (!StickBinding::Directions(binding).isEmpty()) return StickBinding::MapDirections(binding, StripDevice);
     QStringList kept;
     for (const auto& part : binding.split(QLatin1Char(','), Qt::SkipEmptyParts))
         if (!part.startsWith(QLatin1String("guid:")) && !part.startsWith(QLatin1String("port:"))) kept << part;
@@ -165,6 +168,8 @@ QString ControllerMapper::StripDevice(const QString& binding) {
 }
 
 QString ControllerMapper::BindToDevice(const QString& stored, const QString& dev) {
+    if (!StickBinding::Directions(stored).isEmpty())
+        return StickBinding::MapDirections(stored, [&dev](const QString& d) { return BindToDevice(d, dev); });
     if (stored.isEmpty() || Engine(stored) != QLatin1String("sdl")) return stored;
     const auto d = Params(dev);
     return stored + QStringLiteral(",guid:%1,port:%2").arg(d.value(QStringLiteral("guid")), d.value(QStringLiteral("port"), QStringLiteral("0")));
@@ -438,16 +443,10 @@ QString ControllerMapper::describe(const QString& binding, const QString& dev) c
     const QString engine = p.value(QStringLiteral("engine"));
     if (engine == QLatin1String("keyboard")) return SdlKeyName(p.value(QStringLiteral("code")).toInt());
     if (engine == QLatin1String("mouse")) return MouseButtonName(p.value(QStringLiteral("button")).toInt());
-    if (engine == QLatin1String("analog_from_button")) {
-        // The four keys (up, down, left, right), e.g. "W S A D".
-        QStringList names;
-        for (const char* dir : {"up", "down", "left", "right"}) {
-            QString v = p.value(QString::fromLatin1(dir));
-            v.replace(QStringLiteral("$0"), QStringLiteral(":")).replace(QStringLiteral("$1"), QStringLiteral(",")).replace(QStringLiteral("$2"), QStringLiteral("$"));
-            const int code = Params(v).value(QStringLiteral("code")).toInt();
-            if (code) names << SdlKeyName(code);
-        }
-        return names.size() == 4 ? names.join(QLatin1Char(' ')) : tr("Keys");
+    if (engine == QLatin1String("analog_from_button")) { // the four directions (up, down, left, right), e.g. "W S A D"
+        QStringList parts;
+        for (const QString& d : StickBinding::Directions(binding)) parts << describe(d, dev);
+        return parts.join(QLatin1Char(' '));
     }
     const QString key = profileKey(dev);
     if (p.contains(QStringLiteral("axis_x"))) {
@@ -798,6 +797,46 @@ private:
 };
 } // namespace
 
+std::optional<QPair<QString, QString>> ControllerMapper::pressOne(const QString& dev, const QString& what) {
+    if (Engine(dev) == QLatin1String("keyboard")) {
+        PressDialog dialog(this, tr("Press the key for in-game %1\n(or click a mouse button here)").arg(what), true);
+        if (dialog.exec() != QDialog::Accepted) return std::nullopt;
+        if (dialog.mouse_button >= 0)
+            return QPair{QStringLiteral("engine:mouse,button:%1,port:0,pad:0").arg(dialog.mouse_button), MouseButtonName(dialog.mouse_button)};
+        if (!dialog.key) return std::nullopt;
+        const int code = SdlScancode(dialog.key);
+        if (!code) {
+            status->setText(tr("That key can't be used (F10 and F11 are the game's menu and fullscreen keys)."));
+            return std::nullopt;
+        }
+        return QPair{QStringLiteral("engine:keyboard,code:%1,toggle:0").arg(code), SdlKeyName(code)};
+    }
+    return askController(QStringLiteral("button"), dev, tr("Press the button for in-game %1 on the controller").arg(what));
+}
+
+std::optional<QPair<QString, QString>> ControllerMapper::askController(const QString& mode, const QString& dev, const QString& prompt) {
+    PressDialog dialog(this, prompt, false);
+    QString answer;
+    bool answered = false;
+    ask({mode, QStringLiteral("3600"), dev}, 3600 * 1000, [&](const QString& out) {
+        answer = out;
+        answered = true;
+        dialog.accept();
+    });
+    if (!question) return std::nullopt; // the helper could not start (status says why)
+    if (dialog.exec() != QDialog::Accepted || !answered) {
+        cancelQuestion(); // also drops the callback, which refers to this stack frame
+        return std::nullopt;
+    }
+    const int tab = answer.indexOf(QLatin1Char('\t'));
+    const QString binding = tab > 0 ? answer.left(tab) : answer;
+    if (binding.isEmpty()) {
+        status->setText(tr("The controller didn't answer: nothing changed."));
+        return std::nullopt;
+    }
+    return QPair{binding, tab > 0 ? answer.mid(tab + 1).trimmed() : binding};
+}
+
 void ControllerMapper::capture(const QString& setting) {
     const Input* in = nullptr;
     for (const Input& i : kInputs)
@@ -805,86 +844,98 @@ void ControllerMapper::capture(const QString& setting) {
     const int p = player->currentIndex();
     const QString dev = deviceOf(p);
     if (!in || dev.isEmpty() || locked || busy) return;
+    if (in->stick) return captureStick(setting, tr(in->label));
     const QString label = tr(in->label);
-    if (Engine(dev) == QLatin1String("keyboard")) {
-        if (in->stick) {
-            // A stick on the keyboard is four keys (#62: "I cannot rebind the left stick to A and D"): ask for each direction in turn,
-            // keep the slow-walk modifier key the layout already had.
-            const char* const names[4] = {QT_TR_NOOP("up"), QT_TR_NOOP("down"), QT_TR_NOOP("left"), QT_TR_NOOP("right")};
-            const auto esc = [](QString v) { return v.replace(QLatin1Char('$'), QStringLiteral("$2")).replace(QLatin1Char(','), QStringLiteral("$1")).replace(QLatin1Char(':'), QStringLiteral("$0")); };
-            const auto old = Params(playerBindings(p).value(setting));
-            QString spec = QStringLiteral("engine:analog_from_button");
-            const char* const keys[4] = {"up", "down", "left", "right"};
-            QStringList used;
-            for (int i = 0; i < 4; ++i) {
-                PressDialog dialog(this, tr("Press the key for in-game %1, %2 (%3 of 4)").arg(label, tr(names[i])).arg(i + 1), true);
-                if (dialog.exec() != QDialog::Accepted || !dialog.key) return;
-                const int code = SdlScancode(dialog.key);
-                if (!code) {
-                    status->setText(tr("That key can't be used (F10 and F11 are the game's menu and fullscreen keys)."));
-                    return;
-                }
-                if (used.contains(QString::number(code))) {
-                    status->setText(tr("%1 is already one of the four directions: the stick is unchanged.").arg(SdlKeyName(code)));
-                    return;
-                }
-                used << QString::number(code);
-                spec += QStringLiteral(",%1:%2").arg(QLatin1String(keys[i]), esc(QStringLiteral("engine:keyboard,code:%1,toggle:0").arg(code)));
-            }
-            if (old.contains(QStringLiteral("modifier"))) spec += QStringLiteral(",modifier:%1").arg(old.value(QStringLiteral("modifier")));
-            spec += QStringLiteral(",modifier_scale:%1").arg(old.value(QStringLiteral("modifier_scale"), QStringLiteral("0.500000")));
-            if (writePlayer(p, {{setting, spec}})) {
-                rememberProfile(p);
-                status->setText(tr("in-game %1 is now the keys %2.").arg(label, used.join(QStringLiteral(", "))));
-            }
-            return;
-        }
-        PressDialog dialog(this, tr("Press the key for in-game %1\n(or click a mouse button here)").arg(label), true);
-        if (dialog.exec() != QDialog::Accepted) return;
-        if (dialog.mouse_button >= 0) {
-            if (writePlayer(p, {{setting, QStringLiteral("engine:mouse,button:%1,port:0,pad:0").arg(dialog.mouse_button)}})) {
-                rememberProfile(p);
-                status->setText(tr("%1 now does in-game %2.").arg(MouseButtonName(dialog.mouse_button), label));
-            }
-            return;
-        }
-        if (!dialog.key) return;
-        const int code = SdlScancode(dialog.key);
-        if (!code) {
-            status->setText(tr("That key can't be used (F10 and F11 are the game's menu and fullscreen keys)."));
-            return;
-        }
-        if (writePlayer(p, {{setting, QStringLiteral("engine:keyboard,code:%1,toggle:0").arg(code)}})) {
-            rememberProfile(p);
-            status->setText(tr("%1 now does in-game %2.").arg(SdlKeyName(code), label));
-        }
-        return;
-    }
-    PressDialog dialog(this, in->stick ? tr("Move the stick for in-game %1 on the controller").arg(label)
-                                       : tr("Press the button for in-game %1 on the controller").arg(label),
-                       false);
-    QString answer;
-    bool answered = false;
-    ask({in->stick ? QStringLiteral("stick") : QStringLiteral("button"), QStringLiteral("3600"), dev},
-        3600 * 1000, [&](const QString& out) {
-            answer = out;
-            answered = true;
-            dialog.accept();
-        });
-    if (!question) return; // the helper could not start (status says why)
-    if (dialog.exec() != QDialog::Accepted || !answered) {
-        cancelQuestion(); // also drops the callback, which refers to this stack frame
-        return;
-    }
-    const int tab = answer.indexOf(QLatin1Char('\t'));
-    const QString binding = tab > 0 ? answer.left(tab) : answer;
-    if (binding.isEmpty()) {
-        status->setText(tr("The controller didn't answer: in-game %1 is unchanged.").arg(label));
-        return;
-    }
-    if (writePlayer(p, {{setting, binding}})) {
+    const auto got = pressOne(dev, label);
+    if (got && writePlayer(p, {{setting, got->first}})) {
         rememberProfile(p);
-        status->setText(tr("%1 now does in-game %2.").arg(tab > 0 ? answer.mid(tab + 1).trimmed() : binding, label));
+        status->setText(tr("%1 now does in-game %2.").arg(got->second, label));
+    }
+}
+
+// A stick: each direction picked on its own (any key, button or trigger), or a real joystick found by moving it.
+void ControllerMapper::captureStick(const QString& setting, const QString& label) {
+    const int p = player->currentIndex();
+    const QString dev = deviceOf(p);
+    const bool keyboard = Engine(dev) == QLatin1String("keyboard");
+    const QString old = playerBindings(p).value(setting);
+    QStringList four = StickBinding::Directions(old);
+    if (four.size() != 4) four = {QString(), QString(), QString(), QString()};
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(label);
+    auto* lay = new QVBoxLayout(&dialog);
+    auto* now = new QLabel(tr("Now: %1").arg(describe(old, dev)));
+    lay->addWidget(now);
+    auto* note = new QLabel; // why a pick did not take (the tab's own status line is behind this window)
+    note->setWordWrap(true);
+    const auto noted = [&](auto&& pick) {
+        const QString before = status->text();
+        auto got = pick();
+        if (!got && status->text() != before) note->setText(status->text());
+        if (got) note->clear();
+        return got;
+    };
+    if (!keyboard) {
+        auto* joystick = new QPushButton(tr("Use a joystick"));
+        joystick->setToolTip(tr("Move the joystick you want a bit: it is found by its movement."));
+        lay->addWidget(joystick);
+        connect(joystick, &QPushButton::clicked, &dialog, [&] {
+            const auto got = noted([&] { return askController(QStringLiteral("stick"), dev, tr("Move the joystick for in-game %1 a bit").arg(label)); });
+            if (!got) return;
+            if (writePlayer(p, {{setting, got->first}})) {
+                rememberProfile(p);
+                status->setText(tr("%1 now does in-game %2.").arg(got->second, label));
+            }
+            dialog.done(QDialog::Rejected); // saved already: nothing more to apply
+        });
+        lay->addWidget(new QLabel(tr("Or pick each direction:")));
+    }
+    const char* const names[4] = {QT_TR_NOOP("Up"), QT_TR_NOOP("Down"), QT_TR_NOOP("Left"), QT_TR_NOOP("Right")};
+    auto* grid = new QGridLayout;
+    QLabel* shown[4];
+    QPushButton* save = nullptr;
+    const auto refresh = [&] {
+        for (int i = 0; i < 4; ++i) shown[i]->setText(four[i].isEmpty() ? tr("(not set)") : describe(four[i], dev));
+        if (save) save->setEnabled(!four.contains(QString()));
+    };
+    for (int i = 0; i < 4; ++i) {
+        grid->addWidget(new QLabel(tr(names[i])), i, 0);
+        shown[i] = new QLabel;
+        QFont bold = shown[i]->font();
+        bold.setBold(true);
+        shown[i]->setFont(bold);
+        shown[i]->setMinimumWidth(140);
+        grid->addWidget(shown[i], i, 1);
+        auto* change = new QPushButton(tr("Change"));
+        grid->addWidget(change, i, 2);
+        connect(change, &QPushButton::clicked, &dialog, [&, i] {
+            const auto got = noted([&] { return pressOne(dev, QStringLiteral("%1 %2").arg(label, tr(names[i]).toLower())); });
+            if (!got) return;
+            for (int j = 0; j < 4; ++j)
+                if (j != i && four[j] == got->first) four[j].clear(); // one input, one direction
+            four[i] = got->first;
+            refresh();
+        });
+    }
+    lay->addLayout(grid);
+    lay->addWidget(note);
+    auto* buttons = new QHBoxLayout;
+    buttons->addStretch();
+    auto* cancel_button = new QPushButton(tr("Cancel"));
+    save = new QPushButton(tr("Save"));
+    save->setDefault(true);
+    buttons->addWidget(cancel_button);
+    buttons->addWidget(save);
+    lay->addLayout(buttons);
+    connect(cancel_button, &QPushButton::clicked, &dialog, &QDialog::reject);
+    connect(save, &QPushButton::clicked, &dialog, &QDialog::accept);
+    refresh();
+    if (dialog.exec() != QDialog::Accepted) return;
+    const QString spec = StickBinding::FromDirections(four, old);
+    if (!spec.isEmpty() && writePlayer(p, {{setting, spec}})) {
+        rememberProfile(p);
+        status->setText(tr("in-game %1 is now %2.").arg(label, describe(spec, dev)));
     }
 }
 
