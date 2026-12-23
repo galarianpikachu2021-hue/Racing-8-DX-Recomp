@@ -18,8 +18,9 @@ namespace SoftRaster {
 
 struct Mesh {
     std::vector<std::array<float, 3>> pos, normal;
-    std::vector<std::array<float, 2>> uv, uv1;   ///< uv1: second texture coordinates (baked shadows), may be empty
-    std::vector<std::array<float, 4>> tangent;  ///< xyz + handedness, may be empty
+    std::vector<std::array<float, 2>> uv, uv1, uv2; ///< uv1, uv2: more texture coordinates (baked shadows, emblem), may be empty
+    std::vector<std::array<float, 4>> tangent;      ///< xyz + handedness, may be empty
+    std::vector<std::array<float, 3>> bitangent;    ///< may be empty (then from the normal, tangent and handedness)
     std::vector<uint32_t> index;                 ///< triangles
     bool Empty() const { return index.empty(); }
 };
@@ -45,7 +46,7 @@ struct Target {
 /// What the shading function gets for one pixel. Directions are in world space (after `model`), normalised.
 struct Fragment {
     QVector3D normal, tangent, bitangent, world;
-    float u = 0, v = 0, u1 = 0, v1 = 0;
+    float u = 0, v = 0, u1 = 0, v1 = 0, u2 = 0, v2 = 0;
 };
 
 /// How a draw writes: `blend` puts the colour over what is there without writing depth.
@@ -62,8 +63,8 @@ void Draw(Target& t, const Mesh& mesh, const QMatrix4x4& model, const QMatrix4x4
     if (mesh.Empty()) return;
     struct V {
         float x, y, z, iw;
-        QVector3D n, tg, wp;
-        float hand, u, v, u1, v1;
+        QVector3D n, tg, bt, wp;
+        float hand, u, v, u1, v1, u2, v2;
     };
     const QMatrix4x4 mvp = view_proj * model;
     const QMatrix3x3 nm = model.normalMatrix();
@@ -86,8 +87,10 @@ void Draw(Target& t, const Mesh& mesh, const QMatrix4x4& model, const QMatrix4x4
             v.tg = model.mapVector(QVector3D(tg[0], tg[1], tg[2]));
             v.hand = tg[3] < 0 ? -1.0f : 1.0f;
         } else v.tg = QVector3D(), v.hand = 1.0f;
+        v.bt = i < mesh.bitangent.size() ? model.mapVector(QVector3D(mesh.bitangent[i][0], mesh.bitangent[i][1], mesh.bitangent[i][2])) : QVector3D();
         v.u = i < mesh.uv.size() ? mesh.uv[i][0] : 0.0f, v.v = i < mesh.uv.size() ? mesh.uv[i][1] : 0.0f;
         v.u1 = i < mesh.uv1.size() ? mesh.uv1[i][0] : 0.0f, v.v1 = i < mesh.uv1.size() ? mesh.uv1[i][1] : 0.0f;
+        v.u2 = i < mesh.uv2.size() ? mesh.uv2[i][0] : 0.0f, v.v2 = i < mesh.uv2.size() ? mesh.uv2[i][1] : 0.0f;
     }
     Fragment f;
     for (size_t i = 0; i + 2 < mesh.index.size(); i += 3) {
@@ -117,11 +120,14 @@ void Draw(Target& t, const Mesh& mesh, const QMatrix4x4& model, const QMatrix4x4
                 f.tangent = ((a.tg * p0 + b.tg * p1 + c.tg * p2) * ps);
                 if (!f.tangent.isNull()) {
                     f.tangent = (f.tangent - f.normal * QVector3D::dotProduct(f.normal, f.tangent)).normalized();
-                    f.bitangent = QVector3D::crossProduct(f.normal, f.tangent) * (a.hand * (flip ? -1.0f : 1.0f));
+                    const QVector3D bt = (a.bt * p0 + b.bt * p1 + c.bt * p2) * ps;
+                    f.bitangent = !bt.isNull() ? (bt - f.normal * QVector3D::dotProduct(f.normal, bt)).normalized() * (flip ? -1.0f : 1.0f)
+                                               : QVector3D::crossProduct(f.normal, f.tangent) * (a.hand * (flip ? -1.0f : 1.0f));
                 } else f.bitangent = QVector3D();
                 f.world = (a.wp * p0 + b.wp * p1 + c.wp * p2) * ps;
                 f.u = (a.u * p0 + b.u * p1 + c.u * p2) * ps, f.v = (a.v * p0 + b.v * p1 + c.v * p2) * ps;
                 f.u1 = (a.u1 * p0 + b.u1 * p1 + c.u1 * p2) * ps, f.v1 = (a.v1 * p0 + b.v1 * p1 + c.v1 * p2) * ps;
+                f.u2 = (a.u2 * p0 + b.u2 * p1 + c.u2 * p2) * ps, f.v2 = (a.v2 * p0 + b.v2 * p1 + c.v2 * p2) * ps;
                 float s[4] = {1, 1, 1, 1};
                 if (!shade(static_cast<const Fragment&>(f), s)) continue;
                 float* o = &t.rgba[at * 4];

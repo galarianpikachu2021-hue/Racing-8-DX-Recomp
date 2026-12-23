@@ -12,6 +12,11 @@
 #include "plugin_tab.h"
 #include <QPushButton>
 #include <QTabWidget>
+#include <QComboBox>
+#include <QHeaderView>
+#include <QSignalSpy>
+#include <QTableWidget>
+#include <memory>
 
 namespace {
 
@@ -197,6 +202,106 @@ private slots:
                 canAdd = true;
         QVERIFY(canAdd);
         QVERIFY(Plugin::UpdateBuiltIn(root).isEmpty()); // current: nothing to do
+    }
+    // The Karts page of More than CTGP with one kart entry (MK_00 on BodyK_Std); returns the page's kart table.
+    static QTableWidget* KartPage(const QString& root, std::unique_ptr<PluginTab>& page) {
+        const QString folder = Plugin::FolderOf(root, "more-than-ctgp");
+        QDir().mkpath(folder + "/tabs");
+        QFile tab(folder + "/tabs/more.json");
+        if (!tab.exists()) {
+            QFile source(QFINDTESTDATA("../plugins/more-than-ctgp/tabs/more.json"));
+            if (!source.open(QIODevice::ReadOnly) || !tab.open(QIODevice::WriteOnly)) return nullptr;
+            tab.write(source.readAll());
+            tab.close();
+        }
+        const QString entry = root + "/plugins/more-than-ctgp/karts/MK_00";
+        QDir().mkpath(entry + "/romfs/Kart/Body");
+        QFile info(entry + "/info.json");
+        if (info.open(QIODevice::WriteOnly)) info.write(R"({"name":"Test kart","body":"BodyK_Std"})"), info.close();
+        QFile body(entry + "/romfs/Kart/Body/BodyK_Std.szs");
+        if (body.open(QIODevice::WriteOnly)) body.write("FRES    "), body.close();
+        QFile def(folder + "/tabs/more.json");
+        if (!def.open(QIODevice::ReadOnly)) return nullptr;
+        page = std::make_unique<PluginTab>("more-than-ctgp", folder, root, QJsonDocument::fromJson(def.readAll()).object());
+        for (auto* t : page->findChildren<QTableWidget*>())
+            if (t->columnCount() == 7 && t->horizontalHeaderItem(3) && t->horizontalHeaderItem(3)->text() == "Wheels") return t;
+        return nullptr;
+    }
+    void wheelsSettingRoundTrip() {
+        QTemporaryDir d;
+        std::unique_ptr<PluginTab> page;
+        QTableWidget* karts = KartPage(d.path(), page);
+        QVERIFY(karts);
+        QCOMPARE(karts->rowCount(), 1);
+        auto* wheels = qobject_cast<QComboBox*>(karts->cellWidget(0, 3));
+        QVERIFY(wheels);
+        QCOMPARE(wheels->currentIndex(), 0); // included tires by default
+        wheels->setCurrentIndex(1);
+        QCOMPARE(Plugin::LoadSettings(d.path(), "more-than-ctgp").value("kart_wheels").toObject().value("MK_00").toString(), QStringLiteral("hidden"));
+        QTableWidget* again = KartPage(d.path(), page);
+        QCOMPARE(qobject_cast<QComboBox*>(again->cellWidget(0, 3))->currentIndex(), 1);
+        qobject_cast<QComboBox*>(again->cellWidget(0, 3))->setCurrentIndex(0);
+        QVERIFY(!Plugin::LoadSettings(d.path(), "more-than-ctgp").value("kart_wheels").toObject().contains("MK_00"));
+    }
+    void gliderSettingRoundTrip() {
+        QTemporaryDir d;
+        std::unique_ptr<PluginTab> page;
+        QTableWidget* karts = KartPage(d.path(), page);
+        QVERIFY(karts);
+        auto* glider = qobject_cast<QComboBox*>(karts->cellWidget(0, 4));
+        QVERIFY(glider);
+        glider->setCurrentIndex(1);
+        QCOMPARE(Plugin::LoadSettings(d.path(), "more-than-ctgp").value("kart_glider").toObject().value("MK_00").toString(), QStringLiteral("hidden"));
+        QTableWidget* again = KartPage(d.path(), page);
+        QCOMPARE(qobject_cast<QComboBox*>(again->cellWidget(0, 4))->currentIndex(), 1);
+    }
+    void pictureNeedsConfirmation() {
+        QTemporaryDir d;
+        std::unique_ptr<PluginTab> page;
+        QTableWidget* karts = KartPage(d.path(), page);
+        QVERIFY(karts);
+        auto* make = qobject_cast<QPushButton*>(karts->cellWidget(0, 5));
+        QVERIFY(make && make->isEnabled());
+        QSignalSpy spy(page.get(), &PluginTab::makePicturesRequested);
+        const auto keep = PluginTab::confirm_pictures;
+        int asked = 0, last_count = 0;
+        PluginTab::confirm_pictures = [&](QWidget*, int count) { ++asked, last_count = count; return false; };
+        make->click();
+        QCOMPARE(asked, 1);
+        QCOMPARE(last_count, 1);
+        QCOMPARE(spy.count(), 0); // Cancel: nothing is made
+        PluginTab::confirm_pictures = [&](QWidget*, int) { ++asked; return true; };
+        make->click();
+        PluginTab::confirm_pictures = keep;
+        QCOMPARE(asked, 2);
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(spy.at(0).at(0).toStringList(), QStringList{"MK_00"});
+    }
+    void addCompanionsToAKart() {
+        QTemporaryDir temp;
+        const QString library = temp.filePath("library");
+        QString error;
+        QVERIFY2(KartMod::Import({MakeZip(temp.filePath("main.zip"), {{"Kart/romfs/Kart/Body/BodyK_Cat.szs", "body"}})}, library, &error), qPrintable(error));
+        const QString entry = library + "/MK_00";
+        QVERIFY(!QFileInfo::exists(entry + "/romfs/Common/Mush/Parts.bin"));
+        const auto parts = MakeZip(temp.filePath("partsbin_.zip"), {{"Parts.bin", "STRP0123456789ab"}});
+        const auto exhaust = MakeZip(temp.filePath("exhaust_edit.zip"), {{"elink2.bin", "XLNK0123456789ab"}});
+        QVERIFY2(KartMod::AddCompanions(entry, {parts, exhaust}, &error), qPrintable(error));
+        const auto k = KartMod::List(library).value(0);
+        QVERIFY(k.parts);
+        QVERIFY(k.effects);
+        // a newer Parts.bin replaces the old one
+        QVERIFY2(KartMod::AddCompanions(entry, {MakeZip(temp.filePath("p2.zip"), {{"Parts.bin", "STRPnewer-file-x"}})}, &error), qPrintable(error));
+        QFile now(entry + "/romfs/Common/Mush/Parts.bin");
+        QVERIFY(now.open(QIODevice::ReadOnly));
+        QCOMPARE(now.readAll(), QByteArray("STRPnewer-file-x"));
+        // refused: another body, broken files, nothing usable; the entry stays as it was
+        QVERIFY(!KartMod::AddCompanions(entry, {MakeZip(temp.filePath("b.zip"), {{"romfs/Kart/Body/BodyK_Std.szs", "x"}})}, &error));
+        QVERIFY(!KartMod::AddCompanions(entry, {MakeZip(temp.filePath("bad.zip"), {{"Parts.bin", "NOPE0123456789ab"}})}, &error));
+        QVERIFY(!KartMod::AddCompanions(entry, {MakeZip(temp.filePath("none.zip"), {{"readme.txt", "hi"}})}, &error));
+        QVERIFY(!QFileInfo::exists(entry + "/romfs/Kart/Body/BodyK_Std.szs"));
+        QVERIFY(now.seek(0));
+        QCOMPARE(now.readAll(), QByteArray("STRPnewer-file-x"));
     }
     void versions() {
         QVERIFY(Plugin::NewerVersion("0.3.0", "0.2.0"));

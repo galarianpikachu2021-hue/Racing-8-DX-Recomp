@@ -97,3 +97,8 @@ target_sources(test_bfres_model PRIVATE ../app/src/bfres_model.cpp ../app/src/bf
 target_include_directories(test_bfres_model PRIVATE ../app/src)
 target_link_libraries(test_bfres_model PRIVATE Qt6::Gui)
 set_tests_properties(bfres_model PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+kart_test(kart_picture)
+target_sources(test_kart_picture PRIVATE ../app/src/kart_picture.cpp ../app/src/kart_picture.h ../app/src/bfres_model.cpp ../app/src/bfres_model.h)
+target_include_directories(test_kart_picture PRIVATE ../app/src)
+target_link_libraries(test_kart_picture PRIVATE Qt6::Gui)
+set_tests_properties(kart_picture PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

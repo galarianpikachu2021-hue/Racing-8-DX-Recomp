@@ -800,8 +800,8 @@ QWidget* PluginTab::buildKartMods() {
     auto* hint = new QLabel(tr("Select one body ZIP together with any matching wheel and exhaust ZIPs. Parts and effects files apply game-wide. New karts appear at the end of the body carousel and use the base kart’s stats and icon."));
     hint->setWordWrap(true);
     layout->addWidget(hint);
-    kart_table = new QTableWidget(0, 3);
-    kart_table->setHorizontalHeaderLabels({tr("Kart"), tr("Replaces"), tr("Mode")});
+    kart_table = new QTableWidget(0, 7);
+    kart_table->setHorizontalHeaderLabels({tr("Kart"), tr("Replaces"), tr("Mode"), tr("Wheels"), tr("Glider"), tr("Picture"), tr("Extra files")});
     kart_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     kart_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     kart_table->verticalHeader()->hide();
@@ -829,6 +829,16 @@ QWidget* PluginTab::buildKartMods() {
             if (!failed.isEmpty()) QMessageBox::warning(this, tr("Kart mods"), tr("Could not remove: %1").arg(failed.join(QStringLiteral(", "))));
             fillKartMods();
         }));
+    auto* pictures = new QPushButton(tr("Make pictures for the selected karts…"));
+    pictures->setToolTip(tr("Draws each selected kart the way the game's own kart pictures look, for the kart selection screen."));
+    connect(pictures, &QPushButton::clicked, this, [this] {
+        QStringList slugs;
+        for (const QModelIndex& index : kart_table->selectionModel()->selectedRows())
+            if (const QTableWidgetItem* item = kart_table->item(index.row(), 0); item && KartMod::BodyId(item->data(Qt::UserRole + 1).toString()) >= 0)
+                slugs << item->data(Qt::UserRole).toString();
+        if (!slugs.isEmpty()) askForPictures(slugs);
+    });
+    layout->addWidget(pictures);
     connect(add, &QPushButton::clicked, this, [this] {
         const auto files = QFileDialog::getOpenFileNames(this, tr("Kart and companion ZIPs"), {}, tr("ZIP archives (*.zip *.ZIP)"));
         if (files.isEmpty()) return;
@@ -851,8 +861,10 @@ void PluginTab::fillKartMods() {
         if (k.effects) details << "elink2.bin";
         auto* label = new QTableWidgetItem(k.name);
         label->setData(Qt::UserRole, k.slug);
+        label->setData(Qt::UserRole + 1, k.body);
         const QDir folder(QDir(kart_root).filePath(k.slug));
-        label->setIcon(QIcon(folder.filePath("icons/tc_KP_" + k.body.mid(4) + "^l.png")));
+        const QString picture = folder.filePath("icons/tc_KP_" + k.body.mid(4) + "^l.png");
+        if (QFileInfo::exists(picture)) label->setIcon(QIcon(QPixmap::fromImage(QImage(picture)))); // read now: QIcon(path) caches by file name
         kart_table->setItem(row, 0, label);
         kart_table->setItem(row, 1, new QTableWidgetItem(details.join(", ")));
         auto* mode = new QComboBox;
@@ -865,5 +877,64 @@ void PluginTab::fillKartMods() {
             set("kart_mods", mods);
         });
         kart_table->setCellWidget(row, 2, mode);
+        const auto part_box = [&](const QString& key, const QString& shown, const QString& hidden) {
+            auto* box = new QComboBox;
+            box->addItems({shown, hidden});
+            box->setCurrentIndex(settings.value(key).toObject().value(k.slug).toString() == QLatin1String("hidden") ? 1 : 0);
+            connect(box, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, key, slug = k.slug](int i) { storeKartPart(key, slug, i == 1); });
+            return box;
+        };
+        auto* wheels = part_box(QStringLiteral("kart_wheels"), tr("Use the included tires"), tr("Invisible wheels"));
+        wheels->setToolTip(tr("Invisible wheels: whichever tires are picked, this kart is drawn without wheels (it drives the same)."));
+        kart_table->setCellWidget(row, 3, wheels);
+        auto* glider = part_box(QStringLiteral("kart_glider"), tr("Normal glider"), tr("Invisible glider"));
+        glider->setToolTip(tr("Invisible glider: whichever glider is picked, none is drawn when it opens (gliding works the same)."));
+        kart_table->setCellWidget(row, 4, glider);
+        auto* make = new QPushButton(tr("Make picture…"));
+        const bool known = KartMod::BodyId(k.body) >= 0;
+        make->setEnabled(known);
+        make->setToolTip(known ? tr("Draws this kart the way the game's own kart pictures look.")
+                               : tr("This kart replaces a body the game does not list (%1), so there is no picture to match.").arg(k.body));
+        connect(make, &QPushButton::clicked, this, [this, slug = k.slug] { askForPictures({slug}); });
+        kart_table->setCellWidget(row, 5, make);
+        auto* extras = new QPushButton(tr("Add Parts.bin / exhaust ZIPs…"));
+        extras->setToolTip(tr("Some karts come with a Parts.bin or an exhaust edit (elink2.bin) that sets where the driver, wheels and "
+                              "exhaust sit. Add those ZIPs here; files of the same name are replaced."));
+        connect(extras, &QPushButton::clicked, this, [this, folder = folder.path()] {
+            const auto files = QFileDialog::getOpenFileNames(this, tr("Parts.bin and exhaust ZIPs"), {}, tr("ZIP archives (*.zip *.ZIP)"));
+            if (files.isEmpty()) return;
+            QString error;
+            if (!KartMod::AddCompanions(folder, files, &error)) QMessageBox::warning(this, tr("Kart files"), error);
+            fillKartMods();
+        });
+        kart_table->setCellWidget(row, 6, extras);
     }
+}
+
+void PluginTab::refreshKarts() {
+    if (kart_table) fillKartMods();
+}
+
+void PluginTab::storeKartPart(const QString& key, const QString& slug, bool hidden) {
+    auto parts = settings.value(key).toObject();
+    if (hidden) parts.insert(slug, QStringLiteral("hidden"));
+    else parts.remove(slug);
+    set(key, parts);
+}
+
+std::function<bool(QWidget*, int)> PluginTab::confirm_pictures = [](QWidget* parent, int count) {
+    QMessageBox box(QMessageBox::Question, PluginTab::tr("Make kart pictures"),
+                    count == 1 ? PluginTab::tr("Draw a new picture of this kart for the kart selection screen? It replaces the kart's current picture.")
+                               : PluginTab::tr("Draw new pictures of these %1 karts for the kart selection screen? They replace the karts' current pictures.").arg(count),
+                    QMessageBox::NoButton, parent);
+    QPushButton* yes = box.addButton(count == 1 ? PluginTab::tr("Make picture") : PluginTab::tr("Make pictures"), QMessageBox::AcceptRole);
+    QPushButton* no = box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(no); // a stray Enter does nothing
+    box.exec();
+    return box.clickedButton() == yes;
+};
+
+void PluginTab::askForPictures(const QStringList& slugs) {
+    if (slugs.isEmpty() || !confirm_pictures || !confirm_pictures(this, int(slugs.size()))) return;
+    emit makePicturesRequested(slugs);
 }

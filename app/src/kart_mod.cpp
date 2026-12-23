@@ -116,6 +116,52 @@ bool Import(const QStringList& archives, const QString& root, QString* error) {
     return true;
 }
 
+bool AddCompanions(const QString& entry_dir, const QStringList& archives, QString* error) {
+    if (!QFileInfo::exists(QDir(entry_dir).filePath("info.json"))) return Fail(error, "The kart is not in the library.");
+    QTemporaryDir stage(QDir(entry_dir).filePath(".add-XXXXXX"));
+    if (!stage.isValid()) return Fail(error, "Cannot stage the files.");
+    QStringList added;
+    quint64 bytes = 0;
+    for (const auto& archive : archives) {
+        ZipArchive zip;
+        if (!zip.open(archive, error)) return false;
+        bool any = false;
+        for (const auto& entry : zip.entries()) {
+            if (entry.is_directory()) continue;
+            const auto relative = Payload(ZipArchive::safeRelativePath(entry.name));
+            if (relative.isEmpty()) continue;
+            if (relative.startsWith("romfs/Kart/Body/")) return Fail(error, QFileInfo(archive).fileName() + " holds a kart body: import it as a new kart.");
+            if (added.contains(relative, Qt::CaseInsensitive)) return Fail(error, "Duplicate kart file: " + relative);
+            if (entry.size > (512ULL << 20) - bytes) return Fail(error, "The files exceed 512 MiB.");
+            bytes += entry.size;
+            const QString dest = stage.filePath(relative);
+            if (!zip.extract(entry, dest, error)) return false;
+            if (relative.endsWith(".bin")) {
+                QFile file(dest);
+                if (!file.open(QIODevice::ReadOnly) || file.size() < 16 || file.read(4) != (relative.endsWith("Parts.bin") ? "STRP" : "XLNK"))
+                    return Fail(error, "Invalid companion file: " + relative);
+            }
+            added << relative;
+            any = true;
+        }
+        if (!any) return Fail(error, QFileInfo(archive).fileName() + " has no supported kart files.");
+    }
+    if (added.isEmpty()) return Fail(error, "Choose the Parts.bin or exhaust ZIPs to add.");
+    for (const QString& relative : added) {
+        const QString to = QDir(entry_dir).filePath(relative);
+        if (!QDir().mkpath(QFileInfo(to).path())) return Fail(error, "Cannot add " + relative);
+        const QString old = to + ".old";
+        QFile::remove(old);
+        if (QFileInfo::exists(to) && !QFile::rename(to, old)) return Fail(error, "Cannot replace " + relative);
+        if (!QFile::rename(stage.filePath(relative), to) && !QFile::copy(stage.filePath(relative), to)) {
+            QFile::rename(old, to);
+            return Fail(error, "Cannot add " + relative);
+        }
+        QFile::remove(old);
+    }
+    return true;
+}
+
 bool ImportFolder(const QString& dir, const QString& root, const QString& name, QString* slug, QString* error) {
     if (root.isEmpty() || !QDir().mkpath(root)) return Fail(error, "Cannot create the kart library.");
     QTemporaryDir stage(QDir(root).filePath(".import-XXXXXX"));

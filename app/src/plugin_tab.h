@@ -31,11 +31,17 @@ public:
     void setLocked(bool locked);
     /// The current settings (also saved at every change).
     QJsonObject values() const { return settings; }
+    /// Reads the kart list again (after new pictures were made).
+    void refreshKarts();
+    /// Asks before kart pictures are made (`count` karts); tests replace it. Default: a Make picture / Cancel question.
+    static std::function<bool(QWidget* parent, int count)> confirm_pictures;
 
 signals:
     void changed();
     /// "Move to Mods tab" on a library list: kind = "kart", "character" or "track", with the entries' slugs.
     void moveToModsRequested(const QString& kind, const QStringList& slugs);
+    /// "Make picture" on the Karts page, after the player said yes: draw these karts' pictures (the launcher does it in the background).
+    void makePicturesRequested(const QStringList& slugs);
 
 private:
     void set(const QString& key, const QJsonValue& value);
@@ -49,6 +55,8 @@ private:
     void updateAutoTexts();
     QWidget* buildKartMods();
     void fillKartMods();
+    void askForPictures(const QStringList& slugs);
+    void storeKartPart(const QString& key, const QString& slug, bool hidden);
     class QTableWidget* kart_table = nullptr;
     QString kart_root;
     QWidget* buildCharMods();
