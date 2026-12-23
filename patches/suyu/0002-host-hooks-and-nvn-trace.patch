@@ -1079,10 +1079,10 @@ index 0000000000..378f8717d5
 +} // namespace KartLayout
 diff --git a/src/common/kart_native_fns.h b/src/common/kart_native_fns.h
 new file mode 100644
-index 0000000000..c94815e07c
+index 0000000000..79c5638b6f
 --- /dev/null
 +++ b/src/common/kart_native_fns.h
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,175 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: where the game functions that have host rewrites (core/arm/recomp/native_game_fns.cpp) start, found by their
 +// instruction pattern. Shared by the exporter (which keeps a hook check at their start, also inside hot regions) and the engine
@@ -1122,7 +1122,7 @@ index 0000000000..c94815e07c
 +}
 +
 +/// Functions known by their whole code: the rewrite copies the algorithm, so it may only stand in for exactly that code.
-+enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial, MsgLabelIndex, ButtonIcon, ArenaFill, ArenaTick, SplitViews, RacerNames, KartWheelBuild, KartWheelFill, KartPartPick, CourseButton, CourseScene, GpStart, CourseInfo,
++enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial, MsgLabelIndex, ButtonIcon, ArenaFill, ArenaTick, SplitViews, RacerNames, KartWheelBuild, KartWheelFill, KartRowPicture, KartPartPick, CourseButton, CourseScene, GpStart, CourseInfo,
 +#if KARTRECOMP_HOT_PORTS // local experiments only (never published: line-by-line translations of game code)
 +    Hot6a1240, Hot5b8fcc, Hot6a6360, Hot68bbc4, HotAd0380, Hot6a5e70, Hot8cb0d0, Hot7f0588, Hot592808, Hot7ef838, Hot6a30e4, HotAdc02c, HotA72c68, Hot7ef09c, Hot5a5d40, Hot78a4e0, HotA76844, Hot5ba450, Hot104a40, Hot5baff0, Hot6770b4, Hot63593c, Hot69eb14, Hot7872dc, HotA7a320, Hot789484, Hot1598dc, HotAe1230, HotA77bec, Hot78d334, Hot7f76c4, Hot7efbd4, Hot19b894, Hot5a5398, Hot59e434, Hot59efbc, Hot61d2c4, HotA74a68, Hot7b49dc, Hot7bb668, HotA70950, Hot626900, Hot5a5828, Hot15ca98,
 +#endif
@@ -1156,6 +1156,7 @@ index 0000000000..c94815e07c
 +    {Id::SplitViews, "split-views", {0x39406008, 0x11000508}, 29, 0x3531bbe5dc652db9},             // 0xafecc8: split-screen view modes
 +    {Id::KartWheelBuild, "kart-wheel-build", {0xd10243ff, 0xa90467fa}, 356, 0x2a9d91e6242c652b, 0x474660}, // kart screen: a part wheel
 +    {Id::KartWheelFill, "kart-wheel-fill", {0xf81b0ff9, 0xa9015ff8}, 89, 0x208434b7689a4b6f, 0x474bf0},     // ... its rows
++    {Id::KartRowPicture, "kart-row-picture", {0xd10203ff, 0xa9045ff8}, 324, 0x0d1bd9f3c0b983ad, 0x473f50}, // ... a position's picture
 +    {Id::KartPartPick, "kart-part-pick", {0xd10183ff, 0xa90357f6}, 249, 0xc5f575f1c45b1588, 0x4c1bfc},     // ... a player's pick
 +    {Id::RacerNames, "racer-names", {0xd10303ff, 0xa9066ffc}, 217, 0xbc0df3e6e807c454, 0x5334ac},  // racers' name plates (race, results)
 +    {Id::CourseButton, "course-button", {0xd10103ff, 0xa90157f6}, 114, 0x601aaed0464b9b99, 0x43c2e8}, // cup screen: a course's tag/name/picture
@@ -3823,10 +3824,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..140d93e07e
+index 0000000000..9b60e6bb52
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3849 @@
+@@ -0,0 +1,3894 @@
 +#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
@@ -3866,6 +3867,7 @@ index 0000000000..140d93e07e
 +#include "kart_runtime/part_cache.h"
 +#include "kart_runtime/racer_names.h"
 +#include "kart_runtime/kart_carousel.h"
++#include "kart_runtime/kart_row_picture.h"
 +#include "kart_runtime/course_button.h"
 +#include "kart_runtime/course_info.h"
 +#include "kart_runtime/course_labels.h"
@@ -6349,8 +6351,10 @@ index 0000000000..140d93e07e
 +/// The slots' own texture holders by texture name ("tc_Chara_MC_24^l.bntx"), per archive, with the list they were made for. The game's
 +/// icon list has a fixed size (menu 374, race 294 on 4.0.1, about 40 spare): past it the game's insert does nothing and a name lookup
 +/// finds nothing, so the engine keeps its own holders and sets them on the buttons itself (a big pack has hundreds of icons).
-+std::array<std::map<std::string, u64>, 2> g_own_holders;
-+std::array<u64, 2> g_own_holders_list{};
++/// Own icons registered in the game's texture lists, by "<texture>.bntx": [0] character menu icons, [1] race icons, [2] added karts'
++/// part pictures (menu list, archive mn_L_KartParts_00); with the list each was registered in.
++std::array<std::map<std::string, u64>, 3> g_own_holders;
++std::array<u64, 3> g_own_holders_list{};
 +
 +std::string JoinSlots(const std::vector<std::string>& v) {
 +    std::string out;
@@ -6557,6 +6561,39 @@ index 0000000000..140d93e07e
 +    }
 +} g_kart_wheel_events;
 +
++/// An added kart's own picture on its row of the body wheel (native main+0x473f50, kart_runtime/kart_row_picture.h): the launcher puts
++/// the texture tc_KP_<slug>^l into the kart screen's archive (mod "!More Body icons"); without it the row shows its base body's.
++struct KartRowIcons final : KartRuntime::KartRowPictureEvents {
++    std::map<u64, bool> own_shown; ///< per position: it shows an added kart's picture now
++
++    /// Which added kart the row record `row` of `wheel` is (index in g_karts), or -1.
++    int Slot(u64 wheel, u64 row) const {
++        const auto it = g_wheels.find(wheel);
++        if (it == g_wheels.end() || !row || row < it->second.rows) return -1;
++        const u64 index = (row - it->second.rows) / 16;
++        if ((row - it->second.rows) % 16 || index < it->second.first || index >= it->second.first + it->second.choices.size()) return -1;
++        const u32 pick = it->second.choices[index - it->second.first];
++        return pick >= 1 && pick <= g_karts.size() ? static_cast<int>(pick - 1) : -1;
++    }
++    bool Redraw(KartRuntime::GuestMemory& m, u64 elem, u64 wheel, u64 row) override {
++        if (m.U32(wheel + 0x274) != 0) return false;
++        std::scoped_lock lk{g_char_lock};
++        const auto shown = own_shown.find(elem);
++        return Slot(wheel, row) >= 0 || (shown != own_shown.end() && shown->second);
++    }
++    u64 Texture(KartRuntime::GuestMemory&, u64 elem, u64 wheel, u32 kind, s32, u64 row, u64 game_tex) override {
++        if (kind != 0) return game_tex;
++        std::scoped_lock lk{g_char_lock};
++        const int k = Slot(wheel, row);
++        own_shown[elem] = k >= 0;
++        if (k < 0) return game_tex;
++        // registered at the character screen's start (with the character icons), the screen before this one
++        const auto own = g_own_holders[2].find("tc_KP_" + g_karts[k].slug + "^l.bntx");
++        if (CharLog()) LOG_INFO(Core_ARM, "Kart carousel: row of {} shows {}", g_karts[k].slug, own != g_own_holders[2].end() ? "its own picture" : "its base's picture (none registered)");
++        return own != g_own_holders[2].end() ? own->second : game_tex;
++    }
++} g_kart_row_icons;
++
 +void InstallKartSlots() {
 +    const char* spec = std::getenv("KARTRECOMP_KART_SLOTS");
 +    const char* plugin = std::getenv("KARTRECOMP_MORE_CTGP");
@@ -6571,6 +6608,7 @@ index 0000000000..140d93e07e
 +    }
 +    if (g_karts.empty()) return;
 +    NativeGameFns::SetKartCarouselEvents(&g_kart_wheel_events);
++    NativeGameFns::SetKartRowPictureEvents(&g_kart_row_icons);
 +}
 +
 +// ---- whose files each racer's driver load gets (events of the native driver loader, kart_runtime/driver_loader.h) ----------------
@@ -6938,6 +6976,8 @@ index 0000000000..140d93e07e
 +            for (const std::string& n : c.menu_icons) entries.push_back({0, n + ".bntx", c.BaseIcon(n) + ".bntx", c.slug});
 +        for (const CharSlot& c : g_char_slots)
 +            for (const std::string& n : c.common_icons) entries.push_back({1, n + ".bntx", c.BaseIcon(n) + ".bntx", c.slug});
++        // added karts' pictures (the launcher's mod "!More Body icons" puts tc_KP_<slug>^l into mn_L_KartParts_00); no base to stand in for
++        for (const KartSlot& k : g_karts) entries.push_back({2, "tc_KP_" + k.slug + "^l.bntx", {}, k.slug});
 +        auto& mem = ctx.system.ApplicationMemory();
 +        for (int arc : {0, 1}) { // the base holders' own values while the lists are looked at
 +            ApplySlotIcons(mem, arc, {});
@@ -6948,7 +6988,7 @@ index 0000000000..140d93e07e
 +        const u64 scratch = (sp - 0x2000) & ~u64{0xf};
 +        const u64 vt = mem.Read64(main_base + 0x12f9e28) + 0x10;
 +        const u64 kind_at = scratch, holder_at = scratch + 8, scope = scratch + 0x10;
-+        const std::array<u64, 2> arcs{scratch + 0x40, scratch + 0x80};
++        const std::array<u64, 3> arcs{scratch + 0x40, scratch + 0x80, scratch + 0xc0};
 +        mem.Write32(kind_at, 4);
 +        const auto put_string = [&](u64 o, const std::string& text) { // {vtable, char*} then the text
 +            mem.Write64(o, vt);
@@ -6957,6 +6997,7 @@ index 0000000000..140d93e07e
 +        };
 +        put_string(arcs[0], "mn_L_CharaIcon_00");
 +        put_string(arcs[1], "cm_L_CharaIcon_00");
++        put_string(arcs[2], "mn_L_KartParts_00");
 +        // The slot list is fixed after LoadCharSlots. Keep the string pairs in guest memory
 +        // across screen visits so a large icon set never exceeds the fixed stack scratch area.
 +        static u64 icon_strings = 0;
@@ -6985,7 +7026,7 @@ index 0000000000..140d93e07e
 +        auto run = std::make_shared<Run>();
 +        Core::System* sys = &ctx.system;
 +        ctx.x[31] = scratch;
-+        static const char* const kArcNames[2] = {"mn_L_CharaIcon_00", "cm_L_CharaIcon_00"};
++        static const char* const kArcNames[3] = {"mn_L_CharaIcon_00", "cm_L_CharaIcon_00", "mn_L_KartParts_00"};
 +        return CallGuestSeq(ctx, [run, objs, entries, sys, main_base, kind_at, holder_at, scope, arcs](u64 r, GuestCall& next) {
 +            auto& m = sys->ApplicationMemory();
 +            for (;;) {
@@ -7121,6 +7162,11 @@ index 0000000000..140d93e07e
 +                    run->step = 12;
 +                    continue;
 +                case 12: // the base's holder
++                    if (entries[run->k].base.empty()) { // an added kart's picture: shown by its row, nothing stands in
++                        ++run->k;
++                        run->step = 3;
++                        continue;
++                    }
 +                    run->step = 13;
 +                    next = {main_base + 0x8b6714, {run->list, objs[run->k][1]}};
 +                    return true;
@@ -7142,7 +7188,7 @@ index 0000000000..140d93e07e
 +                            run->step = 14;
 +                            continue;
 +                        }
-+                        run->list = run->lists[run->arc];
++                        run->list = run->lists[run->arc == 2 ? 0 : run->arc]; // kart pictures: the menu's list too
 +                        if (!run->list) return false;
 +                        run->step = 2;
 +                        next = {main_base + 0x8b56b8, {scope, run->list, arcs[run->arc], 0}};
@@ -9539,10 +9585,10 @@ index 0000000000..b800016fc0
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..d02b9239fa
+index 0000000000..35792eed36
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,2365 @@
+@@ -0,0 +1,2398 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -9629,6 +9675,7 @@ index 0000000000..d02b9239fa
 +#include "kart_runtime/course_labels.h"
 +#include "kart_runtime/racer_names.h"
 +#include "kart_runtime/kart_carousel.h"
++#include "kart_runtime/kart_row_picture.h"
 +#include "kart_runtime/direct_memory.h"
 +#include "kart_runtime/driver_loader.h"
 +#include "kart_runtime/part_cache.h"
@@ -10914,10 +10961,7 @@ index 0000000000..d02b9239fa
 +    });
 +}
 +
-+#if KARTRECOMP_HOT_PORTS
-+// Race hot list (functions ported by their cost in a Grand Prix profile, local/exp/fnself.py): always native.
-+u64 g_hot_main = 0;
-+/// Verify mode for the hot list: the game's function runs, the rewrite is checked beside it (GuestTasks::Check).
++/// Verify mode for coroutine ports (hot list, kart-row-picture): the game's function runs, the rewrite is checked beside it (GuestTasks::Check).
 +void HotCheck(RecompHooks::HookContext& ctx, size_t index, u64 frame_size,
 +              std::function<KartRuntime::GuestTask(KartRuntime::GuestMemory&, u64)> make) {
 +    GuestTasks::Check(ctx, ctx.system, frame_size, std::move(make), [index](bool same, const std::string& why) {
@@ -10926,6 +10970,10 @@ index 0000000000..d02b9239fa
 +        WholeReport(index, same, 0, 0);
 +    });
 +}
++
++#if KARTRECOMP_HOT_PORTS
++// Race hot list (functions ported by their cost in a Grand Prix profile, local/exp/fnself.py): always native.
++u64 g_hot_main = 0;
 +
 +bool Hot6a1240(RecompHooks::HookContext& ctx, size_t index, bool verify) {
 +    KartRuntime::Hot::Fn6a1240Addrs a;
@@ -11358,6 +11406,30 @@ index 0000000000..d02b9239fa
 +                                          g_kart_wheel_events.load(std::memory_order_acquire));
 +    });
 +}
++// One position of a kart part wheel shows its part's picture (main+0x473f50, kart_runtime/kart_row_picture.h). Its one caller
++// (main+0x478088) keeps the row record it shows in x20, which the plugin uses to tell an added kart's row from its base's.
++std::atomic<KartRuntime::KartRowPictureEvents*> g_kart_row_picture_events{nullptr};
++bool KartRowPicture(RecompHooks::HookContext& ctx, size_t index, bool verify) {
++    Core::System* sys = &ctx.system;
++    const u64 elem = ctx.x[0], row = ctx.x[20];
++    const s32 id = static_cast<s32>(ctx.x[1]);
++    const bool blank = ctx.x[2] & 1;
++    const u32 pos = static_cast<u32>(ctx.x[3]);
++    if (verify) { // the game's function runs; the rewrite (without plugin events, so it must match exactly) is stepped beside it
++        HotCheck(ctx, index, 0x80, [=](KartRuntime::GuestMemory& m, u64 frame) {
++            KartRuntime::KartRowPictureAddrs a;
++            a.main = g_kart_wheel_main;
++            return KartRuntime::KartRowPicture(m, a, elem, id, blank, pos, row, frame, nullptr);
++        });
++        return false;
++    }
++    return GuestTasks::Run(ctx, 0x80, [&](u64 frame) {
++        KartRuntime::KartRowPictureAddrs a;
++        a.main = g_kart_wheel_main;
++        return KartRuntime::KartRowPicture(GuestTasks::Memory(*sys), a, elem, id, blank, pos, row, frame,
++                                           g_kart_row_picture_events.load(std::memory_order_acquire));
++    });
++}
 +bool KartPartPick(RecompHooks::HookContext& ctx, size_t, bool) {
 +    Core::System* sys = &ctx.system;
 +    const u64 page = ctx.x[0];
@@ -11461,6 +11533,7 @@ index 0000000000..d02b9239fa
 +        case KartNativeFns::Id::SplitViews: handler = SplitViews; break;
 +        case KartNativeFns::Id::KartWheelBuild: handler = KartWheelBuild; g_kart_wheel_main = load_base; break;
 +        case KartNativeFns::Id::KartWheelFill: handler = KartWheelFill; g_kart_wheel_main = load_base; break;
++        case KartNativeFns::Id::KartRowPicture: handler = KartRowPicture; g_kart_wheel_main = load_base; break;
 +        case KartNativeFns::Id::KartPartPick: handler = KartPartPick; g_kart_wheel_main = load_base; break;
 +        case KartNativeFns::Id::CourseButton: handler = CourseButton; g_course_button_main = load_base; break;
 +        case KartNativeFns::Id::CourseScene: handler = CourseScene; g_course_label_main = load_base; break;
@@ -11521,13 +11594,15 @@ index 0000000000..d02b9239fa
 +            LOG_INFO(Core_ARM, "native {}: the code around it is not as expected; the game's code runs", hit.fn->name);
 +            continue;
 +        }
++        bool check_sites = hit.fn->id == KartNativeFns::Id::KartRowPicture; // coroutine ports with a lockstep check
 +#if KARTRECOMP_HOT_PORTS
-+        if (verify && hit.fn->id >= KartNativeFns::Id::Hot6a1240) { // hot list: hook the calls inside for the lockstep check
++        check_sites = check_sites || hit.fn->id >= KartNativeFns::Id::Hot6a1240;
++#endif
++        if (verify && check_sites) { // hook the calls inside for the lockstep check
 +            std::vector<u32> code(hit.fn->count);
 +            std::memcpy(code.data(), image.data() + hit.offset, code.size() * 4);
 +            GuestTasks::InstallCheckSites(load_base + hit.offset, code, load_base);
 +        }
-+#endif
 +        RecompHooks::Install(load_base + hit.offset, [handler, index, verify](RecompHooks::HookContext& ctx) {
 +            g_whole_stats[index].calls.fetch_add(1, std::memory_order_relaxed);
 +            return handler(ctx, index, verify);
@@ -11879,6 +11954,10 @@ index 0000000000..d02b9239fa
 +    g_kart_wheel_events.store(events, std::memory_order_release);
 +}
 +
++void SetKartRowPictureEvents(KartRuntime::KartRowPictureEvents* events) {
++    g_kart_row_picture_events.store(events, std::memory_order_release);
++}
++
 +void SetRacerNameEvents(KartRuntime::RacerNameEvents* events) {
 +    g_racer_name_events.store(events, std::memory_order_release);
 +}
@@ -11910,10 +11989,10 @@ index 0000000000..d02b9239fa
 +} // namespace Core::NativeGameFns
 diff --git a/src/core/arm/recomp/native_game_fns.h b/src/core/arm/recomp/native_game_fns.h
 new file mode 100644
-index 0000000000..d2b6fad256
+index 0000000000..9dbc3962fb
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.h
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,64 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code, one at a time (docs/dev/NATIVE_PERF.md, "Native game functions").
 +//
@@ -11945,6 +12024,7 @@ index 0000000000..d2b6fad256
 +class CourseInfoEvents;
 +class RacerNameEvents;
 +class KartCarouselEvents;
++class KartRowPictureEvents;
 +class ArenaFillEvents;
 +}
 +
@@ -11967,6 +12047,8 @@ index 0000000000..d2b6fad256
 +void SetRacerNameEvents(KartRuntime::RacerNameEvents* events);
 +/// The kart screen's part wheels (native main+0x474660 / 0x474bf0 / 0x4c1bfc): extra rows, picks.
 +void SetKartCarouselEvents(KartRuntime::KartCarouselEvents* events);
++/// The pictures on the kart screen's wheel positions (native main+0x473f50): an added kart's own picture on its row.
++void SetKartRowPictureEvents(KartRuntime::KartRowPictureEvents* events);
 +/// The battle arena screen's fill (main+0x49890c, always native on 4.0.1) asks this which course each button shows; null = the game's.
 +void SetArenaFillEvents(KartRuntime::ArenaFillEvents* events);
 +/// Called by the native message label lookup (main+0xa92c20) with the label wanted; returns another label to use instead when the
@@ -119442,6 +119524,138 @@ index 0000000000..110fd73055
 +        }
 +    }
 +    co_return co_await Call(a, a.preview, target, player, 0);
++}
++
++} // namespace KartRuntime
+diff --git a/src/kart_runtime/kart_row_picture.h b/src/kart_runtime/kart_row_picture.h
+new file mode 100644
+index 0000000000..db42a6724c
+--- /dev/null
++++ b/src/kart_runtime/kart_row_picture.h
+@@ -0,0 +1,126 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart-recomp: native rewrite of the kart screen's position picture setter (4.0.1 main+0x473f50, whole function, always native):
++// one of a part wheel's six position panes shows the part `id`. Plugins may put another texture on it through KartRowPictureEvents
++// (an added kart's own picture on its row); without events everything is exactly the game's.
++//
++//   f(elem, s32 id, bool blank, u32 pos)        elem = wheel + 0x288 + 0x18 * pos: {wheel, pane, s32 shown id, u8 force}
++//     no wheel or no pane: nothing; not forced and id == shown id: nothing (x0 stays elem)
++//     kind = [wheel+0x274] (0 body, 1 tire, 2 glider); new = false
++//     blank: tex = none
++//     kind 0/1/2: list = typed kind-3 manager (as main+0x43acf0 does) + 0x1b0;
++//                 tex = main+0x41071c(list, kind, id, &[wheel+0x278], [wheel+0x27c])
++//                 new = id is one of the kind's parts that can be new (bit masks) and none of the seven unlock-record halfwords of
++//                       it is set (record = [[main+0x8aceb4()+0x158]+0x188], offsets per kind below)
++//     other kinds: tex = none
++//     tex = tex or main+0x423fc4() (the empty picture); main+0x8ada44(pane, tex, 0)
++//     the "new" badge: pane "<name>N" (string at main+0xee99b2, byte 11 = '0' + pos) of [wheel+0x30] (main+0x8ad8e8) gets
++//     main+0x8ade74(pane, new); then [elem+0x14] = 0, [elem+0x10] = id
++#pragma once
++
++#include <array>
++#include <cstdint>
++
++#include "guest_task.h"
++
++namespace KartRuntime {
++
++struct KartRowPictureAddrs {
++    std::uint64_t main = 0;
++    std::uint64_t got_guard = 0x12fae70, got_vtable = 0x12fae78, got_type = 0x12fae80, got_string_vt = 0x12f9e28;
++    std::uint64_t guard_acquire = 0xb52ac0, guard_release = 0xb52ad0, manager = 0x8bf0b0;
++    std::uint64_t icon = 0x41071c, records = 0x8aceb4, empty = 0x423fc4, set_picture = 0x8ada44, find_pane = 0x8ad8e8,
++                  pane_flag = 0x8ade74, badge_name = 0xee99b2;
++};
++
++class KartRowPictureEvents {
++public:
++    virtual ~KartRowPictureEvents() = default;
++    /// Draw this position again even when it shows `id` already (e.g. it showed an added kart, now its base body).
++    virtual bool Redraw(GuestMemory&, std::uint64_t /*elem*/, std::uint64_t /*wheel*/, std::uint64_t /*row*/) { return false; }
++    /// The texture holder the position shows for the game's choice `game_tex` (0 = the empty picture follows); `row` = the row
++    /// record shown (the caller's, 0 when unknown).
++    virtual std::uint64_t Texture(GuestMemory&, std::uint64_t /*elem*/, std::uint64_t /*wheel*/, std::uint32_t /*kind*/,
++                                  std::int32_t /*id*/, std::uint64_t /*row*/, std::uint64_t game_tex) {
++        return game_tex;
++    }
++};
++
++namespace KartRowPictureDetail {
++inline GuestCall Call(const KartRowPictureAddrs& a, std::uint64_t off, std::uint8_t unused, std::uint64_t a0 = 0, std::uint64_t a1 = 0,
++                      std::uint64_t a2 = 0, std::uint64_t a3 = 0, std::uint64_t a4 = 0) {
++    GuestCall c;
++    c.fn = a.main + off;
++    c.x = {a0, a1, a2, a3, a4, 0, 0, 0};
++    c.unused = unused;
++    return c;
++}
++// per kind: parts that can show the "new" badge (bit = id) and the unlock-record halfword offsets
++constexpr std::uint64_t kNewMask[3] = {0x1b5ff7f37d6ull, 0x3ffe70ull, 0x7d9eull};
++constexpr std::int32_t kMaxId[3] = {0x28, 0x15, 0xe};
++constexpr std::array<std::uint32_t, 7> kRecord[3] = {{0x184, 0x3c4, 0x988, 0xbc8, 0x101c, 0x125c, 0x1530},
++                                                     {0x204, 0x444, 0xa08, 0xc48, 0x109c, 0x12dc, 0x15b0},
++                                                     {0x284, 0x4c4, 0xa88, 0xcc8, 0x111c, 0x135c, 0x1630}};
++constexpr std::uint32_t kIdSlot[3] = {0x38, 0x30, 0x28}, kNewSlot[3] = {0x34, 0x2c, 0x24};
++} // namespace KartRowPictureDetail
++
++/// `frame` = 0x80 bytes of guest stack (the game's frame); `row` = the row record the caller shows (its x20), 0 when unknown.
++inline GuestTask KartRowPicture(GuestMemory& m, KartRowPictureAddrs a, std::uint64_t elem, std::int32_t id, bool blank, std::uint32_t pos,
++                                std::uint64_t row, std::uint64_t frame, KartRowPictureEvents* ev) {
++    using namespace KartRowPictureDetail;
++    const std::uint64_t wheel = m.U64(elem);
++    if (!wheel || !m.U64(elem + 8)) co_return elem;
++    const bool redraw = ev && ev->Redraw(m, elem, wheel, row);
++    if (!m.U8(elem + 0x14) && m.S32(elem + 0x10) == id && !redraw) co_return elem;
++    const std::uint32_t kind = m.U32(wheel + 0x274);
++    m.Set<std::uint32_t>(frame + 0x3c, kind);
++    std::uint64_t tex = 0;
++    bool fresh = false;
++    if (!blank && kind <= 2) {
++        const std::uint32_t look = m.U32(wheel + 0x278), extra = m.U32(wheel + 0x27c);
++        m.Set<std::uint32_t>(frame, 3);
++        const std::uint64_t mgr = co_await Call(a, a.manager, 0xfe, frame);
++        const std::uint64_t guard = m.U64(a.main + a.got_guard);
++        if (!(m.U8(guard) & 1) && (co_await Call(a, a.guard_acquire, 0xfe, guard)) != 0) {
++            m.Set<std::uint64_t>(m.U64(a.main + a.got_type), m.U64(a.main + a.got_vtable) + 0x10);
++            co_await Call(a, a.guard_release, 0xfe, guard);
++        }
++        std::uint64_t typed = 0;
++        if (mgr) {
++            GuestCall c;
++            c.fn = m.U64(m.U64(mgr));
++            c.x[0] = mgr;
++            c.x[1] = m.U64(a.main + a.got_type);
++            c.unused = 0xfc;
++            typed = (co_await c) & 1 ? mgr : 0;
++        }
++        m.Set<std::int32_t>(frame + kIdSlot[kind], id);
++        m.Set<std::uint32_t>(frame, look);
++        tex = co_await Call(a, a.icon, 0xe0, typed + 0x1b0, kind, static_cast<std::uint32_t>(id), frame, extra);
++        if (id >= 0 && id <= kMaxId[kind] && ((kNewMask[kind] >> id) & 1)) {
++            m.Set<std::int32_t>(frame + kNewSlot[kind], id);
++            const std::uint64_t ctx = co_await Call(a, a.records, 0xff);
++            const std::uint64_t record = m.U64(m.U64(ctx + 0x158) + 0x188) + 2 * static_cast<std::uint64_t>(static_cast<std::int64_t>(id));
++            fresh = true;
++            for (const std::uint32_t off : kRecord[kind])
++                if (m.U16(record + off)) {
++                    fresh = false;
++                    break;
++                }
++        }
++    }
++    if (ev) tex = ev->Texture(m, elem, wheel, kind, id, row, tex);
++    if (!tex) tex = co_await Call(a, a.empty, 0xff);
++    co_await Call(a, a.set_picture, 0xf8, m.U64(elem + 8), tex, 0);
++    // "<name>N": 13 bytes of the game's string with the position's digit
++    for (std::uint32_t i = 0; i < 13; ++i) m.Set<std::uint8_t>(frame + 0x10 + i, m.U8(a.main + a.badge_name + i));
++    m.Set<std::uint8_t>(frame + 0x1b, static_cast<std::uint8_t>(pos + 0x30));
++    m.Set<std::uint64_t>(frame, m.U64(a.main + a.got_string_vt) + 0x10);
++    m.Set<std::uint64_t>(frame + 8, frame + 0x10);
++    const std::uint64_t pane = co_await Call(a, a.find_pane, 0xfc, m.U64(elem) + 0x30, frame);
++    const std::uint64_t result = co_await Call(a, a.pane_flag, 0xfc, pane, fresh ? 1 : 0);
++    m.Set<std::uint8_t>(elem + 0x14, 0);
++    m.Set<std::int32_t>(elem + 0x10, id);
++    co_return result;
 +}
 +
 +} // namespace KartRuntime
