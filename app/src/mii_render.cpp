@@ -115,13 +115,8 @@ QImage Modulate(const QImage& tex, Mode mode, Rgb c0 = {}, Rgb c1 = {}, Rgb c2 =
     return out;
 }
 
-// ---- software rasterizer: perspective, depth buffer, per-pixel light, optional texture and alpha blending
-struct Target {
-    int w, h;
-    std::vector<float> depth;
-    std::vector<float> rgba; // straight alpha, 0..1
-    Target(int width, int height) : w(width), h(height), depth(static_cast<size_t>(width) * height, 1e30f), rgba(static_cast<size_t>(width) * height * 4, 0.0f) {}
-};
+// ---- drawing: the shared software rasterizer (soft_raster.h) with the preview's look: one light, optional texture, alpha blending
+using SoftRaster::Target;
 struct Material {
     Rgb colour{1, 1, 1};
     const QImage* texture = nullptr; ///< RGBA8888 straight alpha; replaces the colour
@@ -132,94 +127,39 @@ struct Material {
 const QVector3D kLight = QVector3D(-0.35f, 0.45f, 0.82f).normalized();
 
 void Draw(Target& t, const Renderer::Mesh& mesh, const QMatrix4x4& model, const QMatrix4x4& view_proj, const Material& m) {
-    if (mesh.Empty()) return;
-    struct V {
-        float x, y, z, iw;
-        QVector3D n;
-        float u, v;
-    };
-    const QMatrix4x4 mvp = view_proj * model;
-    const QMatrix3x3 nm = model.normalMatrix();
-    std::vector<V> vs(mesh.pos.size());
-    for (size_t i = 0; i < mesh.pos.size(); ++i) {
-        const QVector4D p = mvp * QVector4D(mesh.pos[i][0], mesh.pos[i][1], mesh.pos[i][2], 1.0f);
-        const float iw = p.w() > 1e-6f ? 1.0f / p.w() : 0.0f;
-        V& v = vs[i];
-        v.x = (p.x() * iw * 0.5f + 0.5f) * static_cast<float>(t.w);
-        v.y = (0.5f - p.y() * iw * 0.5f) * static_cast<float>(t.h);
-        v.z = p.z() * iw, v.iw = iw;
-        if (i < mesh.normal.size()) {
-            const auto& n = mesh.normal[i];
-            const float* d = nm.constData(); // column-major
-            v.n = QVector3D(d[0] * n[0] + d[3] * n[1] + d[6] * n[2], d[1] * n[0] + d[4] * n[1] + d[7] * n[2], d[2] * n[0] + d[5] * n[1] + d[8] * n[2]);
-        } else v.n = QVector3D(0, 0, 1);
-        if (i < mesh.uv.size()) v.u = mesh.uv[i][0], v.v = mesh.uv[i][1];
-        else v.u = v.v = 0;
-    }
     const uchar* tex = m.texture && !m.texture->isNull() ? m.texture->constBits() : nullptr;
     const int tw = tex ? m.texture->width() : 0, th = tex ? m.texture->height() : 0;
     const qsizetype tstride = tex ? m.texture->bytesPerLine() : 0;
-    for (size_t i = 0; i + 2 < mesh.index.size(); i += 3) {
-        if (mesh.index[i] >= vs.size() || mesh.index[i + 1] >= vs.size() || mesh.index[i + 2] >= vs.size()) continue;
-        const V& a = vs[mesh.index[i]];
-        const V& b = vs[mesh.index[i + 1]];
-        const V& c = vs[mesh.index[i + 2]];
-        if (a.iw == 0 || b.iw == 0 || c.iw == 0) continue;
-        const float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-        if (std::fabs(area) < 1e-6f) continue;
-        const int x0 = std::max(0, static_cast<int>(std::floor(std::min({a.x, b.x, c.x})))), x1 = std::min(t.w - 1, static_cast<int>(std::ceil(std::max({a.x, b.x, c.x}))));
-        const int y0 = std::max(0, static_cast<int>(std::floor(std::min({a.y, b.y, c.y})))), y1 = std::min(t.h - 1, static_cast<int>(std::ceil(std::max({a.y, b.y, c.y}))));
-        for (int y = y0; y <= y1; ++y) {
-            for (int x = x0; x <= x1; ++x) {
-                const float px = static_cast<float>(x) + 0.5f, py = static_cast<float>(y) + 0.5f;
-                const float w0 = ((b.x - px) * (c.y - py) - (b.y - py) * (c.x - px)) / area;
-                const float w1 = ((c.x - px) * (a.y - py) - (c.y - py) * (a.x - px)) / area;
-                const float w2 = 1.0f - w0 - w1;
-                if (w0 < 0 || w1 < 0 || w2 < 0) continue;
-                const float z = w0 * a.z + w1 * b.z + w2 * c.z - m.depth_bias;
-                const size_t at = static_cast<size_t>(y) * t.w + x;
-                if (z >= t.depth[at]) continue;
-                const float p0 = w0 * a.iw, p1 = w1 * b.iw, p2 = w2 * c.iw, ps = 1.0f / (p0 + p1 + p2);
-                QVector3D n = (a.n * p0 + b.n * p1 + c.n * p2) * ps;
-                n.normalize();
-                if (n.z() < 0) n = -n; // meshes are drawn two-sided
-                const float light = std::min(1.0f, 0.70f + 0.36f * std::max(0.0f, QVector3D::dotProduct(n, kLight)));
-                float r = m.colour.r, g = m.colour.g, bl = m.colour.b, alpha = 1.0f;
-                if (tex) {
-                    float u = (a.u * p0 + b.u * p1 + c.u * p2) * ps;
-                    const float v = (a.v * p0 + b.v * p1 + c.v * p2) * ps;
-                    if (m.mirror) {
-                        u = std::fmod(std::fabs(u), 2.0f);
-                        if (u > 1.0f) u = 2.0f - u;
-                    }
-                    const float fx = std::clamp(u, 0.0f, 1.0f) * static_cast<float>(tw) - 0.5f, fy = std::clamp(v, 0.0f, 1.0f) * static_cast<float>(th) - 0.5f;
-                    const int ix = std::clamp(static_cast<int>(std::floor(fx)), 0, tw - 1), iy = std::clamp(static_cast<int>(std::floor(fy)), 0, th - 1);
-                    const int jx = std::min(ix + 1, tw - 1), jy = std::min(iy + 1, th - 1);
-                    const float ax = std::clamp(fx - static_cast<float>(ix), 0.0f, 1.0f), ay = std::clamp(fy - static_cast<float>(iy), 0.0f, 1.0f);
-                    float acc[4] = {0, 0, 0, 0};
-                    const auto add = [&](int sx, int sy, float w) {
-                        const uchar* s = tex + sy * tstride + sx * 4;
-                        const float sa = s[3] / 255.0f * w;
-                        acc[0] += s[0] / 255.0f * sa, acc[1] += s[1] / 255.0f * sa, acc[2] += s[2] / 255.0f * sa, acc[3] += sa;
-                    };
-                    add(ix, iy, (1 - ax) * (1 - ay)), add(jx, iy, ax * (1 - ay)), add(ix, jy, (1 - ax) * ay), add(jx, jy, ax * ay);
-                    alpha = acc[3];
-                    if (alpha <= 0.002f) continue;
-                    r = acc[0] / alpha, g = acc[1] / alpha, bl = acc[2] / alpha;
-                }
-                r *= light, g *= light, bl *= light;
-                float* d = &t.rgba[at * 4];
-                if (m.blend) {
-                    const float da = d[3], oa = alpha + da * (1 - alpha);
-                    if (oa <= 0) continue;
-                    d[0] = (r * alpha + d[0] * da * (1 - alpha)) / oa, d[1] = (g * alpha + d[1] * da * (1 - alpha)) / oa, d[2] = (bl * alpha + d[2] * da * (1 - alpha)) / oa, d[3] = oa;
-                } else {
-                    d[0] = r, d[1] = g, d[2] = bl, d[3] = 1.0f;
-                    t.depth[at] = z;
-                }
+    SoftRaster::Pass pass;
+    pass.blend = m.blend, pass.depth_bias = m.depth_bias;
+    SoftRaster::Draw(t, mesh, model, view_proj, pass, [&](const SoftRaster::Fragment& f, float out[4]) {
+        const float light = std::min(1.0f, 0.70f + 0.36f * std::max(0.0f, QVector3D::dotProduct(f.normal, kLight)));
+        float r = m.colour.r, g = m.colour.g, bl = m.colour.b, alpha = 1.0f;
+        if (tex) {
+            float u = f.u;
+            const float v = f.v;
+            if (m.mirror) {
+                u = std::fmod(std::fabs(u), 2.0f);
+                if (u > 1.0f) u = 2.0f - u;
             }
+            const float fx = std::clamp(u, 0.0f, 1.0f) * static_cast<float>(tw) - 0.5f, fy = std::clamp(v, 0.0f, 1.0f) * static_cast<float>(th) - 0.5f;
+            const int ix = std::clamp(static_cast<int>(std::floor(fx)), 0, tw - 1), iy = std::clamp(static_cast<int>(std::floor(fy)), 0, th - 1);
+            const int jx = std::min(ix + 1, tw - 1), jy = std::min(iy + 1, th - 1);
+            const float ax = std::clamp(fx - static_cast<float>(ix), 0.0f, 1.0f), ay = std::clamp(fy - static_cast<float>(iy), 0.0f, 1.0f);
+            float acc[4] = {0, 0, 0, 0};
+            const auto add = [&](int sx, int sy, float w) {
+                const uchar* s = tex + sy * tstride + sx * 4;
+                const float sa = s[3] / 255.0f * w;
+                acc[0] += s[0] / 255.0f * sa, acc[1] += s[1] / 255.0f * sa, acc[2] += s[2] / 255.0f * sa, acc[3] += sa;
+            };
+            add(ix, iy, (1 - ax) * (1 - ay)), add(jx, iy, ax * (1 - ay)), add(ix, jy, (1 - ax) * ay), add(jx, jy, ax * ay);
+            alpha = acc[3];
+            if (alpha <= 0.002f) return false;
+            r = acc[0] / alpha, g = acc[1] / alpha, bl = acc[2] / alpha;
         }
-    }
+        out[0] = r * light, out[1] = g * light, out[2] = bl * light, out[3] = alpha;
+        return true;
+    });
 }
 
 /// An ellipsoid (the shoulders) or, with `top` < 1, its lower part only.

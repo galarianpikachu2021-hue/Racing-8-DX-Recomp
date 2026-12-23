@@ -22,6 +22,7 @@
 #include <QString>
 
 #include "mii_db.h"
+#include "soft_raster.h"
 
 namespace Mii {
 
@@ -42,12 +43,7 @@ public:
     /// The game's Mii racer suit to draw below the head (not owned; null or not loaded = a plain figure).
     void SetSuit(const class Suit* s) { suit = s; }
 
-    struct Mesh {
-        std::vector<std::array<float, 3>> pos, normal;
-        std::vector<std::array<float, 2>> uv;
-        std::vector<uint16_t> index;
-        bool Empty() const { return index.empty(); }
-    };
+    using Mesh = SoftRaster::Mesh;
 
 private:
     struct Element {

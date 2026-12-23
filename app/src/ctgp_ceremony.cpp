@@ -277,7 +277,10 @@ void DecodeBc7(const uchar* b, std::array<std::array<int, 4>, 16>& out) {
     }
 }
 
-/// Level of a texture as RGBA (BC1, BC2/3 and uncompressed RGBA8 only).
+void DecodeBc4Snorm(const uchar* b, std::array<int, 16>& v);
+
+/// Level of a texture as RGBA (BC1, BC3, BC4, BC5, BC7, RGB565 and RGBA8). BC5 (normal maps): x, y in red and green (0..255 for
+/// -1..1 when signed), the rebuilt z in blue.
 Image DecodeLevel(const QByteArray& buf, const Tex& t, int level, QString* error) {
     const int w = std::max(1, t.w >> level), h = std::max(1, t.h >> level);
     const int family = static_cast<int>(t.fmt >> 8);
@@ -313,7 +316,7 @@ Image DecodeLevel(const QByteArray& buf, const Tex& t, int level, QString* error
         return img;
     }
     const int bpb = family == 0x1a || family == 0x1d ? 8 : 16;
-    if (family != 0x1a && family != 0x1c && family != 0x1b && family != 0x20 && family != 0x1d) {
+    if (family != 0x1a && family != 0x1c && family != 0x1b && family != 0x20 && family != 0x1d && family != 0x1e) {
         if (error) *error = QStringLiteral("texture format 0x%1 is not handled").arg(t.fmt, 0, 16);
         return {};
     }
@@ -326,7 +329,19 @@ Image DecodeLevel(const QByteArray& buf, const Tex& t, int level, QString* error
             std::array<Rgb, 16> px;
             std::array<int, 16> alpha;
             alpha.fill(255);
-            if (family == 0x1d) { // BC4: one channel, shown as grey
+            if (family == 0x1e) { // BC5: two channels
+                std::array<int, 16> x, y;
+                if ((t.fmt & 0xff) == 2) {
+                    DecodeBc4Snorm(s, x), DecodeBc4Snorm(s + 8, y);
+                    for (int& v : x) v = (v + 127) * 255 / 254;
+                    for (int& v : y) v = (v + 127) * 255 / 254;
+                } else DecodeBc3Alpha(s, x), DecodeBc3Alpha(s + 8, y);
+                for (size_t i = 0; i < 16; ++i) {
+                    const float nx = x[i] / 127.5f - 1.0f, ny = y[i] / 127.5f - 1.0f;
+                    const float nz = std::sqrt(std::max(0.0f, 1.0f - nx * nx - ny * ny));
+                    px[i] = {x[i], y[i], static_cast<int>(nz * 127.5f + 127.5f)};
+                }
+            } else if (family == 0x1d) { // BC4: one channel, shown as grey
                 std::array<int, 16> v;
                 DecodeBc3Alpha(s, v);
                 for (size_t i = 0; i < 16; ++i) px[i] = {v[i], v[i], v[i]};

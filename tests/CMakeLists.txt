@@ -92,3 +92,8 @@ set_tests_properties(launcher_chrome PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offs
 kart_test(stick_binding)
 target_sources(test_stick_binding PRIVATE ../app/src/stick_binding.cpp ../app/src/stick_binding.h)
 target_include_directories(test_stick_binding PRIVATE ../app/src)
+kart_test(bfres_model)
+target_sources(test_bfres_model PRIVATE ../app/src/bfres_model.cpp ../app/src/bfres_model.h)
+target_include_directories(test_bfres_model PRIVATE ../app/src)
+target_link_libraries(test_bfres_model PRIVATE Qt6::Gui)
+set_tests_properties(bfres_model PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

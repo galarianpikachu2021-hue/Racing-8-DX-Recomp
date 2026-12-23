@@ -40,7 +40,7 @@ qt_add_executable(kartrecomp
     src/setup_page.cpp
     src/setup_page.h
     src/mii_editor.cpp
-    src/mii_render.cpp src/mii_suit.cpp src/mii_suit.h src/launcher_style.cpp src/launcher_style.h src/launcher_chrome.cpp src/launcher_chrome.h
+    src/mii_render.cpp src/mii_suit.cpp src/mii_suit.h src/bfres_model.cpp src/bfres_model.h src/soft_raster.h src/launcher_style.cpp src/launcher_style.h src/launcher_chrome.cpp src/launcher_chrome.h
     src/launcher_language.cpp
     src/launcher_language.h
     src/mii_render.h
