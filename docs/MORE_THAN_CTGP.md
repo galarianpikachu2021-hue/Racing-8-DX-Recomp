@@ -368,5 +368,6 @@ Verified (LAN rigs `local/exp/lanrun2.sh`, `lanrun_eden.sh`):
   added karts carry over (room2);
 - offline GP with a slot unchanged (off1).
 
-Not done yet: sending a slot to a copy that does not have it (it shows the base for now) (Wireless Play over a room server) not tested, CTGP DX on consoles / Eden 3.0.3 (the game refuses 3.0.3 <-> 4.0.1: error
-2618-0751).
+Not done: sending a slot or track to a copy that does not have it (it shows the base character; different track sets get the game's
+cups). Eden and consoles always see the base characters and tracks; CTGP DX on Eden (3.0.3) cannot join 4.0.1 at all (the game refuses
+3.0.3 <-> 4.0.1: error 2618-0751), which is accepted (user, 2026-12-24).
