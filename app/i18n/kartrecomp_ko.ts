@@ -2217,8 +2217,8 @@ Add it on the Setup page.</source>
         <translation>게임 코드</translation>
     </message>
     <message>
-        <source>ExeFS folder: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4 or 4.0.1 applied)</source>
-        <translation>ExeFS 폴더: main, main.npdm, rtld, sdk, subsdk0(3.0.4 또는 4.0.1 업데이트 적용됨)</translation>
+        <source>ExeFS folder: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4, 3.0.5 or 4.0.1 applied)</source>
+        <translation>ExeFS 폴더: main, main.npdm, rtld, sdk, subsdk0(3.0.4, 3.0.5 또는 4.0.1 업데이트 적용됨)</translation>
     </message>
     <message>
         <source>Select the ExeFS folder</source>
@@ -2305,12 +2305,12 @@ Add it on the Setup page.</source>
         <translation>업데이트</translation>
     </message>
     <message>
-        <source>The 3.0.4 or 4.0.1 update (.nsp)</source>
-        <translation>3.0.4 또는 4.0.1 업데이트 (.nsp)</translation>
+        <source>The 3.0.4, 3.0.5 or 4.0.1 update (.nsp)</source>
+        <translation>3.0.4, 3.0.5 또는 4.0.1 업데이트 (.nsp)</translation>
     </message>
     <message>
-        <source>Select the 3.0.4 or 4.0.1 update</source>
-        <translation>3.0.4 또는 4.0.1 업데이트 선택</translation>
+        <source>Select the 3.0.4, 3.0.5 or 4.0.1 update</source>
+        <translation>3.0.4, 3.0.5 또는 4.0.1 업데이트 선택</translation>
     </message>
     <message>
         <source>DLC (optional)</source>
@@ -2835,8 +2835,8 @@ Continue?</source>
         <translation>마리오 카트 8 디럭스 업데이트가 아닙니다(타이틀 ID %1, 예상 %2).</translation>
     </message>
     <message>
-        <source>This is update version %1; only updates 3.0.4 (version %2) and 4.0.1 (version %3) are supported.</source>
-        <translation>업데이트 버전 %1입니다. 3.0.4(버전 %2)와 4.0.1(버전 %3) 업데이트만 지원합니다.</translation>
+        <source>This is update version %1; only updates 3.0.4 (version %2), 3.0.5 (version %4) and 4.0.1 (version %3) are supported.</source>
+        <translation>업데이트 버전 %1입니다. 3.0.4(버전 %2), 3.0.5(버전 %4)와 4.0.1(버전 %3) 업데이트만 지원합니다.</translation>
     </message>
     <message>
         <source>The firmware was not found.</source>
@@ -2867,8 +2867,8 @@ Continue?</source>
         <translation>main 파일이 복호화된 게임 코드가 아닙니다(NSO0으로 시작하지 않음).</translation>
     </message>
     <message>
-        <source>This is not the code of update 3.0.4 or 4.0.1 (build id %1). Dump the game with the update applied.</source>
-        <translation>업데이트 3.0.4 또는 4.0.1의 코드가 아닙니다(빌드 ID %1). 업데이트를 적용한 상태로 게임을 덤프하세요.</translation>
+        <source>This is not the code of update 3.0.4, 3.0.5 or 4.0.1 (build id %1). Dump the game with the update applied.</source>
+        <translation>업데이트 3.0.4, 3.0.5 또는 4.0.1의 코드가 아닙니다(빌드 ID %1). 업데이트를 적용한 상태로 게임을 덤프하세요.</translation>
     </message>
     <message>
         <source>The game data was not found.</source>

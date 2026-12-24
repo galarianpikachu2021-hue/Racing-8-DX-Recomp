@@ -112,6 +112,16 @@ private slots:
         QCOMPARE(UpdateName(23u << 16), QString("4.0.1"));
         QCOMPARE(UpdateName(20u << 16), QString("3.0.4"));
     }
+    void update305IsAccepted() {
+        NspInfo i;
+        i.titleId = 0x0100152000022800ULL;
+        i.version = 21u << 16; // 3.0.5
+        i.aarch64 = true;
+        i.hasProgram = true;
+        QVERIFY2(ValidateUpdate(i).isEmpty(), qPrintable(ValidateUpdate(i)));
+        QCOMPARE(UpdateName(21u << 16), QString("3.0.5"));
+        QCOMPARE(HotListFor("/x/data/mk8d-3.0.4/hot_blocks.txt", "3.0.5"), QString("/x/data/mk8d-3.0.5/hot_blocks.txt"));
+    }
     void anUnknownUpdateIsRefusedNamingTheSupportedOnes() {
         NspInfo i;
         i.titleId = 0x0100152000022800ULL;
@@ -119,7 +129,7 @@ private slots:
         i.aarch64 = true;
         i.hasProgram = true;
         const QString why = ValidateUpdate(i);
-        QVERIFY2(why.contains("3.0.4") && why.contains("4.0.1"), qPrintable(why));
+        QVERIFY2(why.contains("3.0.4") && why.contains("3.0.5") && why.contains("4.0.1"), qPrintable(why));
     }
     void hotListFollowsTheUpdate() {
         QCOMPARE(HotListFor("/x/data/mk8d-3.0.4/hot_blocks.txt", "4.0.1"), QString("/x/data/mk8d-4.0.1/hot_blocks.txt"));

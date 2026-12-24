@@ -2217,8 +2217,8 @@ Add it on the Setup page.</source>
         <translation>Код игры</translation>
     </message>
     <message>
-        <source>ExeFS folder: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4 or 4.0.1 applied)</source>
-        <translation>Папка ExeFS: main, main.npdm, rtld, sdk, subsdk0 (с применённым обновлением 3.0.4 или 4.0.1)</translation>
+        <source>ExeFS folder: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4, 3.0.5 or 4.0.1 applied)</source>
+        <translation>Папка ExeFS: main, main.npdm, rtld, sdk, subsdk0 (с применённым обновлением 3.0.4, 3.0.5 или 4.0.1)</translation>
     </message>
     <message>
         <source>Select the ExeFS folder</source>
@@ -2305,12 +2305,12 @@ Add it on the Setup page.</source>
         <translation>Обновление</translation>
     </message>
     <message>
-        <source>The 3.0.4 or 4.0.1 update (.nsp)</source>
-        <translation>Обновление 3.0.4 или 4.0.1 (.nsp)</translation>
+        <source>The 3.0.4, 3.0.5 or 4.0.1 update (.nsp)</source>
+        <translation>Обновление 3.0.4, 3.0.5 или 4.0.1 (.nsp)</translation>
     </message>
     <message>
-        <source>Select the 3.0.4 or 4.0.1 update</source>
-        <translation>Выберите обновление 3.0.4 или 4.0.1</translation>
+        <source>Select the 3.0.4, 3.0.5 or 4.0.1 update</source>
+        <translation>Выберите обновление 3.0.4, 3.0.5 или 4.0.1</translation>
     </message>
     <message>
         <source>DLC (optional)</source>
@@ -2835,8 +2835,8 @@ Continue?</source>
         <translation>Это не обновление Mario Kart 8 Deluxe (title id %1, ожидается %2).</translation>
     </message>
     <message>
-        <source>This is update version %1; only updates 3.0.4 (version %2) and 4.0.1 (version %3) are supported.</source>
-        <translation>Это обновление версии %1; поддерживаются только обновления 3.0.4 (версия %2) и 4.0.1 (версия %3).</translation>
+        <source>This is update version %1; only updates 3.0.4 (version %2), 3.0.5 (version %4) and 4.0.1 (version %3) are supported.</source>
+        <translation>Это обновление версии %1; поддерживаются только обновления 3.0.4 (версия %2), 3.0.5 (версия %4) и 4.0.1 (версия %3).</translation>
     </message>
     <message>
         <source>The firmware was not found.</source>
@@ -2867,8 +2867,8 @@ Continue?</source>
         <translation>Файл main — не расшифрованный код игры (он не начинается с NSO0).</translation>
     </message>
     <message>
-        <source>This is not the code of update 3.0.4 or 4.0.1 (build id %1). Dump the game with the update applied.</source>
-        <translation>Это не код обновления 3.0.4 или 4.0.1 (build id %1). Снимите дамп игры с установленным обновлением.</translation>
+        <source>This is not the code of update 3.0.4, 3.0.5 or 4.0.1 (build id %1). Dump the game with the update applied.</source>
+        <translation>Это не код обновления 3.0.4, 3.0.5 или 4.0.1 (build id %1). Снимите дамп игры с установленным обновлением.</translation>
     </message>
     <message>
         <source>The game data was not found.</source>

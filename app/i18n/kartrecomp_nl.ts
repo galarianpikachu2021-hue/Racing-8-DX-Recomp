@@ -2217,8 +2217,8 @@ Voeg die toe op de pagina Installatie.</translation>
         <translation>Spelcode</translation>
     </message>
     <message>
-        <source>ExeFS folder: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4 or 4.0.1 applied)</source>
-        <translation>ExeFS-map: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4 of 4.0.1 toegepast)</translation>
+        <source>ExeFS folder: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4, 3.0.5 or 4.0.1 applied)</source>
+        <translation>ExeFS-map: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4, 3.0.5 of 4.0.1 toegepast)</translation>
     </message>
     <message>
         <source>Select the ExeFS folder</source>
@@ -2305,12 +2305,12 @@ Voeg die toe op de pagina Installatie.</translation>
         <translation>Update</translation>
     </message>
     <message>
-        <source>The 3.0.4 or 4.0.1 update (.nsp)</source>
-        <translation>De update 3.0.4 of 4.0.1 (.nsp)</translation>
+        <source>The 3.0.4, 3.0.5 or 4.0.1 update (.nsp)</source>
+        <translation>De update 3.0.4, 3.0.5 of 4.0.1 (.nsp)</translation>
     </message>
     <message>
-        <source>Select the 3.0.4 or 4.0.1 update</source>
-        <translation>Kies de update 3.0.4 of 4.0.1</translation>
+        <source>Select the 3.0.4, 3.0.5 or 4.0.1 update</source>
+        <translation>Kies de update 3.0.4, 3.0.5 of 4.0.1</translation>
     </message>
     <message>
         <source>DLC (optional)</source>
@@ -2835,8 +2835,8 @@ Doorgaan?</translation>
         <translation>Dit is niet de update van Mario Kart 8 Deluxe (title-id %1, verwacht %2).</translation>
     </message>
     <message>
-        <source>This is update version %1; only updates 3.0.4 (version %2) and 4.0.1 (version %3) are supported.</source>
-        <translation>Dit is updateversie %1; alleen de updates 3.0.4 (versie %2) en 4.0.1 (versie %3) worden ondersteund.</translation>
+        <source>This is update version %1; only updates 3.0.4 (version %2), 3.0.5 (version %4) and 4.0.1 (version %3) are supported.</source>
+        <translation>Dit is updateversie %1; alleen de updates 3.0.4 (versie %2), 3.0.5 (versie %4) en 4.0.1 (versie %3) worden ondersteund.</translation>
     </message>
     <message>
         <source>The firmware was not found.</source>
@@ -2867,8 +2867,8 @@ Doorgaan?</translation>
         <translation>Het bestand main is geen ontsleutelde spelcode (het begint niet met NSO0).</translation>
     </message>
     <message>
-        <source>This is not the code of update 3.0.4 or 4.0.1 (build id %1). Dump the game with the update applied.</source>
-        <translation>Dit is niet de code van update 3.0.4 of 4.0.1 (build-id %1). Dump het spel met de update toegepast.</translation>
+        <source>This is not the code of update 3.0.4, 3.0.5 or 4.0.1 (build id %1). Dump the game with the update applied.</source>
+        <translation>Dit is niet de code van update 3.0.4, 3.0.5 of 4.0.1 (build-id %1). Dump het spel met de update toegepast.</translation>
     </message>
     <message>
         <source>The game data was not found.</source>

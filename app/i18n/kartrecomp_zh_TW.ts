@@ -2217,8 +2217,8 @@ Add it on the Setup page.</source>
         <translation>遊戲程式碼</translation>
     </message>
     <message>
-        <source>ExeFS folder: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4 or 4.0.1 applied)</source>
-        <translation>ExeFS 資料夾：main、main.npdm、rtld、sdk、subsdk0（已套用 3.0.4 或 4.0.1 更新）</translation>
+        <source>ExeFS folder: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4, 3.0.5 or 4.0.1 applied)</source>
+        <translation>ExeFS 資料夾：main、main.npdm、rtld、sdk、subsdk0（已套用 3.0.4、3.0.5 或 4.0.1 更新）</translation>
     </message>
     <message>
         <source>Select the ExeFS folder</source>
@@ -2305,12 +2305,12 @@ Add it on the Setup page.</source>
         <translation>更新</translation>
     </message>
     <message>
-        <source>The 3.0.4 or 4.0.1 update (.nsp)</source>
-        <translation>3.0.4 或 4.0.1 更新 (.nsp)</translation>
+        <source>The 3.0.4, 3.0.5 or 4.0.1 update (.nsp)</source>
+        <translation>3.0.4、3.0.5 或 4.0.1 更新 (.nsp)</translation>
     </message>
     <message>
-        <source>Select the 3.0.4 or 4.0.1 update</source>
-        <translation>選擇 3.0.4 或 4.0.1 更新</translation>
+        <source>Select the 3.0.4, 3.0.5 or 4.0.1 update</source>
+        <translation>選擇 3.0.4、3.0.5 或 4.0.1 更新</translation>
     </message>
     <message>
         <source>DLC (optional)</source>
@@ -2835,8 +2835,8 @@ Continue?</source>
         <translation>這不是《瑪利歐賽車8 豪華版》的更新（title id %1，應為 %2）。</translation>
     </message>
     <message>
-        <source>This is update version %1; only updates 3.0.4 (version %2) and 4.0.1 (version %3) are supported.</source>
-        <translation>這是更新版本 %1；只支援 3.0.4（版本 %2）和 4.0.1（版本 %3）更新。</translation>
+        <source>This is update version %1; only updates 3.0.4 (version %2), 3.0.5 (version %4) and 4.0.1 (version %3) are supported.</source>
+        <translation>這是更新版本 %1；只支援 3.0.4（版本 %2）、3.0.5（版本 %4）和 4.0.1（版本 %3）更新。</translation>
     </message>
     <message>
         <source>The firmware was not found.</source>
@@ -2867,8 +2867,8 @@ Continue?</source>
         <translation>main 檔案不是已解密的遊戲程式碼（不是以 NSO0 開頭）。</translation>
     </message>
     <message>
-        <source>This is not the code of update 3.0.4 or 4.0.1 (build id %1). Dump the game with the update applied.</source>
-        <translation>這不是 3.0.4 或 4.0.1 更新的程式碼（build id %1）。請在已套用更新的狀態下傾印遊戲。</translation>
+        <source>This is not the code of update 3.0.4, 3.0.5 or 4.0.1 (build id %1). Dump the game with the update applied.</source>
+        <translation>這不是 3.0.4、3.0.5 或 4.0.1 更新的程式碼（build id %1）。請在已套用更新的狀態下傾印遊戲。</translation>
     </message>
     <message>
         <source>The game data was not found.</source>
