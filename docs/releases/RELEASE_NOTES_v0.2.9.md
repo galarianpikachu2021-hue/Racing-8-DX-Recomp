@@ -2,11 +2,34 @@
 
 You bring your own game files; nothing from the game is in this release. No JIT anywhere.
 
-Files: `Racing_8_DX_Recomp-x86_64.AppImage` (Linux / Steam Deck) and `more-than-ctgp.zip` (the first plugin, optional).
-Windows: coming later on this page.
+Files: `Racing_8_DX_Recomp-x86_64.AppImage` (Linux / Steam Deck), `KartRecomp-windows-x64.zip` (Windows) and `more-than-ctgp.zip`
+(the plugin, optional; version 0.4.2). Each has a `.sha256`.
 
 **Build the game once after updating.** This version adds new places where the engine takes over game code, so the launcher asks to
 build the game again (Setup → Build, a few minutes). Your save, mods and settings stay.
+
+## New look
+
+The launcher has a new theme: dark and light (**Light mode**, top right), a sliding tab bar, a title logo, and the Saira font. The
+Achievements page and the Mii tab (whole-body racing suit preview with helmet) were redone. Mods tab and the More than CTGP tables
+take several rows at once (enable, disable, remove, move), and a mod can be moved into More than CTGP and back out.
+
+## New: playing together with custom content (LAN Play and Wireless Play)
+
+Two or more Racing 8 DX copies in one LAN Play or Wireless Play session now share custom content:
+
+- **Custom tracks** are offered only when every player runs Racing 8 DX with the same custom tracks installed (otherwise the session
+  has the game's own cups, so nobody races a different course under one number). With a plain game in the session (Eden, a console)
+  everything stays as the game normally has it.
+- **Custom characters and added karts, tires and gliders carry over** between Racing 8 DX copies: you see what the other player
+  picked. Players on a plain game see the character or kart your pick is based on.
+- The online character screen pages through More than CTGP characters with **L / R**.
+- CTGP DX online (Communication Mode) no longer freezes the course vote on custom tracks.
+- The copies find each other on UDP port 52190 (Windows Firewall may ask once). In a Wireless Play room the information travels in the
+  room itself.
+
+Not done: sending a missing character or track to a copy that does not have it (that copy shows the base character; different track
+sets get the game's cups). CTGP DX on Eden is the 3.0.3 game and cannot join a 4.0.1 session at all (the game refuses it).
 
 ## New: plugins
 
@@ -28,6 +51,12 @@ Needs CTGP DX (Mods tab). It adds a **More** tab:
   (stats, voice and animations of the character it was made for). Computer racers may pick it (a switch per character).
 - **Character packs**: a zip, rar or 7z holding several characters (variants of one character, or a big costume pack) adds each of them
   as its own slot, named after its folder. Icons that come as PNG files are used. Tried with a 115-costume pack.
+- **Kart mods and kart parts**: karts are added to the kart screen (or replace a body); tires and gliders have their own pages;
+  a kart pack from a zip, rar or 7z is split into its parts. Added karts have their own picture on the kart screen, and a kart can
+  hide its wheels or glider. Names of the kart parts show in the race.
+- **Course pictures**: a button makes missing course pictures for your track mods (the game's own photo mode at the finish line).
+- **Platform tags** (GCN, Wii, 3DS, DS, N64, SNES, GBA ...) on tracks, picked up from the track mod or set per track.
+- **Names per racer** in the race and the results, also when two players use the same character.
 - Several players on one character screen: everyone shares the page; a player who has locked in keeps that choice when someone else
   turns the page, and each player sees their own character's name.
 
@@ -49,7 +78,10 @@ Needs CTGP DX (Mods tab). It adds a **More** tab:
   removes the old copy only after the copy worked.
 - **CTGP DX and other mods** can be on together; the launcher no longer asks you to choose. With More than CTGP on, CTGP DX is switched
   on at Play (its cups are needed).
-- Keyboard sticks can be rebound (#62).
+- Keyboard sticks can be rebound (#62), with a dialog for the four directions.
+- **4:3 menus** (and 16:10): every menu keeps its shape instead of stretching.
+- **Faster**: 44 more game functions run as the engine's own code (checked to give the same results over a whole Grand Prix).
+- **Windows**: the same build is now here for Windows (`KartRecomp-windows-x64.zip`).
 
 ## Fixed
 
