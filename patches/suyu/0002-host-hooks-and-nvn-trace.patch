@@ -1089,10 +1089,10 @@ index 0000000000..378f8717d5
 +} // namespace KartLayout
 diff --git a/src/common/kart_native_fns.h b/src/common/kart_native_fns.h
 new file mode 100644
-index 0000000000..74ba3b382c
+index 0000000000..03356ef362
 --- /dev/null
 +++ b/src/common/kart_native_fns.h
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,174 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: where the game functions that have host rewrites (core/arm/recomp/native_game_fns.cpp) start, found by their
 +// instruction pattern. Shared by the exporter (which keeps a hook check at their start, also inside hot regions) and the engine
@@ -1132,7 +1132,7 @@ index 0000000000..74ba3b382c
 +}
 +
 +/// Functions known by their whole code: the rewrite copies the algorithm, so it may only stand in for exactly that code.
-+enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial, MsgLabelIndex, ButtonIcon, ArenaFill, ArenaTick, SplitViews, RacerNames, KartWheelBuild, KartWheelFill, KartRowPicture, KartModelBuild, KartModelFree, KartPartPick, CourseButton, CourseScene, GpStart, CourseInfo,
++enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial, MsgLabelIndex, ButtonIcon, ArenaFill, ArenaTick, SplitViews, RacerNames, KartWheelBuild, KartWheelFill, KartRowPicture, KartModelBuild, KartModelFree, KartPartPick, CourseButton, CourseScene, GpStart, CourseInfo, RecordSort,
 +    Hot6a1240, Hot5b8fcc, Hot6a6360, Hot68bbc4, HotAd0380, Hot6a5e70, Hot8cb0d0, Hot7f0588, Hot592808, Hot7ef838, Hot6a30e4, HotAdc02c, HotA72c68, Hot7ef09c, Hot5a5d40, Hot78a4e0, HotA76844, Hot5ba450, Hot104a40, Hot5baff0, Hot6770b4, Hot63593c, Hot69eb14, Hot7872dc, HotA7a320, Hot789484, Hot1598dc, HotAe1230, HotA77bec, Hot78d334, Hot7f76c4, Hot7efbd4, Hot19b894, Hot5a5398, Hot59e434, Hot59efbc, Hot61d2c4, HotA74a68, Hot7b49dc, Hot7bb668, HotA70950, Hot626900, Hot5a5828, Hot15ca98,
 +};
 +struct Function {
@@ -1158,6 +1158,7 @@ index 0000000000..74ba3b382c
 +    {Id::BindTexture, "bind-texture", {0xa9bc5ff8, 0xa90157f6}, 63, 0xbf124b53e24e3865},  // 0x6296ac
 +    {Id::BindMaterial, "bind-material", {0xf81c0ff7, 0xa90157f6}, 38, 0xf35885b22679d580}, // 0xad0858
 +    {Id::MsgLabelIndex, "msg-label-index", {0xa9ba6ffc, 0xa90167fa}, 66, 0x219400b38675e109}, // 0xa92c20 (msbt label -> index)
++    {Id::RecordSort, "record-sort", {0xd10043ff, 0xaa1f03e8}, 54, 0x5eccf644c3698307, 0x824078}, // local-play player records sort
 +    {Id::ButtonIcon, "button-icon", {0xd10203ff, 0xa90557f6}, 220, 0x75070c794391e93d, 0x43acf0}, // character button: id + icon
 +    {Id::ArenaFill, "arena-fill", {0xf81a0ffb, 0xa90167fa}, 58, 0x7dab24fe0517ce8d, 0x49890c},     // battle arena buttons
 +    {Id::ArenaTick, "arena-tick", {0xd65f03c0, 0x17ffff9e}, 1, 0x0a617cf82a9ee51f, 0x498e88},      // battle arena page tick (empty)
@@ -3834,10 +3835,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..11deadd157
+index 0000000000..a89cb3a12c
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3999 @@
+@@ -0,0 +1,4010 @@
 +#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
@@ -3872,6 +3873,7 @@ index 0000000000..11deadd157
 +#include "core/arm/recomp/host_hooks.h"
 +#include "core/arm/recomp/kart_hook_trace.h"
 +#include "core/arm/recomp/native_game_fns.h"
++#include "kart_runtime/record_sort.h"
 +#include "kart_runtime/arena_fill.h"
 +#include "kart_runtime/button_icon.h"
 +#include "kart_runtime/driver_loader.h"
@@ -4807,12 +4809,21 @@ index 0000000000..11deadd157
 +    const u32 w = mem.Read32(rec + 8);
 +    if ((w & 0x7fffffffu) != static_cast<u32>(ctx.x[22])) {
 +        mem.Write8(rec + 6, static_cast<u8>(w + 0x80));
-+        mem.Write32(rec + 8, static_cast<u32>(ctx.x[10]));
++        // the full id (w22): CTGP turns the game's "and w10, w22, #0x7f" at 0x84dbec into "mov w10, w22"; w10 is still masked here
++        mem.Write32(rec + 8, static_cast<u32>(ctx.x[22]));
 +    }
 +    ctx.x[12] = rec + 6; // the pre-index writeback of the skipped load
 +    ctx.pc += 0x1c;
 +    return true;
 +}
++/// The native player-records sort (kart_runtime/record_sort.h) also swaps the 32-bit course field in online mode (CTGP's own copy
++/// of the sort, plugin 0x282a0 / swap FUN_15900).
++class WideRecordSort final : public KartRuntime::RecordSortEvents {
++public:
++    bool SwapWideCourse() override {
++        return Comm();
++    }
++} g_wide_record_sort;
 +bool H_OnKey(RecompHooks::HookContext& ctx, const Site&) {
 +    // local play session set-up: the 32-byte matchmaking key at [x29 - 0x30] (plugin FUN_15748)
 +    if (!Comm()) return false;
@@ -6984,6 +6995,7 @@ index 0000000000..11deadd157
 +    InstallKartSlots();
 +    InstallKartParts();
 +    NativeGameFns::SetDriverLoaderEvents(&g_char_loader_events); // per-racer files
++    NativeGameFns::SetRecordSortEvents(&g_wide_record_sort);   // online mode: the wide course field moves with its record
 +    NativeGameFns::SetButtonIconEvents(&g_char_button_icons);    // slot icons on the character buttons
 +    NativeGameFns::SetRacerNameEvents(&g_racer_name_events);     // each racer's own name on its plate
 +    static const bool log = CharLog();
@@ -9700,10 +9712,10 @@ index 0000000000..b800016fc0
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..eaf1fe9078
+index 0000000000..fc78dcc512
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,2435 @@
+@@ -0,0 +1,2451 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -9739,6 +9751,7 @@ index 0000000000..eaf1fe9078
 +#include "core/arm/recomp/guest_task_adapter.h"
 +#include "kart_runtime/arena_fill.h"
 +#include "kart_runtime/button_icon.h"
++#include "kart_runtime/record_sort.h"
 +#include "kart_runtime/course_button.h"
 +#include "kart_runtime/course_info.h"
 +#include "kart_runtime/hot/fn_15ca98.h"
@@ -11133,6 +11146,16 @@ index 0000000000..eaf1fe9078
 +    return GuestTasks::Run(ctx, frame_size, [&](u64 frame) { return make(GuestTasks::Memory(*sys), frame); });
 +}
 +
++// The local-play player records sort (4.0.1 main+0x824078, kart_runtime/record_sort.h): always native; a plugin may carry its wide
++// course field along.
++std::atomic<KartRuntime::RecordSortEvents*> g_record_sort_events{nullptr};
++bool RecordSort(RecompHooks::HookContext& ctx, size_t index, bool verify) {
++    const u64 list = ctx.x[0];
++    return HotEntry(ctx, index, verify, 0x10, [=](KartRuntime::GuestMemory& m, u64 frame) {
++        return KartRuntime::RecordSort(m, list, frame, g_record_sort_events.load(std::memory_order_acquire));
++    });
++}
++
 +bool Hot6a6360(RecompHooks::HookContext& ctx, size_t index, bool verify) {
 +    KartRuntime::Hot::Fn6a6360Addrs a;
 +    a.main = g_hot_main;
@@ -11668,6 +11691,7 @@ index 0000000000..eaf1fe9078
 +        case KartNativeFns::Id::BindTexture: handler = DrawHelperHook<BindTexture>; break;
 +        case KartNativeFns::Id::BindMaterial: handler = DrawHelperHook<BindMaterial>; break;
 +        case KartNativeFns::Id::MsgLabelIndex: handler = MsgLabelIndex; break;
++        case KartNativeFns::Id::RecordSort: handler = RecordSort; break;
 +        case KartNativeFns::Id::ButtonIcon:
 +            handler = ButtonIcon;
 +            g_button_icon_main = load_base;
@@ -12126,6 +12150,10 @@ index 0000000000..eaf1fe9078
 +    g_course_label_events.store(events, std::memory_order_release);
 +}
 +
++void SetRecordSortEvents(KartRuntime::RecordSortEvents* events) {
++    g_record_sort_events.store(events, std::memory_order_release);
++}
++
 +void SetButtonIconEvents(KartRuntime::ButtonIconEvents* events) {
 +    g_button_icon_events.store(events, std::memory_order_release);
 +}
@@ -12141,10 +12169,10 @@ index 0000000000..eaf1fe9078
 +} // namespace Core::NativeGameFns
 diff --git a/src/core/arm/recomp/native_game_fns.h b/src/core/arm/recomp/native_game_fns.h
 new file mode 100644
-index 0000000000..a90149393c
+index 0000000000..3f9910ff87
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.h
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,69 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code, one at a time (docs/dev/NATIVE_PERF.md, "Native game functions").
 +//
@@ -12171,6 +12199,7 @@ index 0000000000..a90149393c
 +namespace KartRuntime {
 +class DriverLoaderEvents;
 +class ButtonIconEvents;
++class RecordSortEvents;
 +class CourseButtonEvents;
 +class CourseLabelEvents;
 +class CourseInfoEvents;
@@ -12190,6 +12219,7 @@ index 0000000000..a90149393c
 +void SetDriverLoaderEvents(KartRuntime::DriverLoaderEvents* events);
 +/// The character button setter (main+0x43acf0, always native on 4.0.1) asks this which icon a button shows; null = the game's own.
 +void SetButtonIconEvents(KartRuntime::ButtonIconEvents* events);
++void SetRecordSortEvents(KartRuntime::RecordSortEvents* events);
 +/// A course button of the cup screen (main+0x43c2e8 native) asks this which course, platform tag and name it shows.
 +void SetCourseButtonEvents(KartRuntime::CourseButtonEvents* events);
 +/// The course screen (main+0x4a3940) and the Grand Prix start (main+0x4fb290), both native: the labels of each course they list.
@@ -127073,6 +127103,71 @@ index 0000000000..db89bbc356
 +    std::thread ahead_;
 +    std::atomic<std::uint64_t> ahead_bytes_{0};
 +};
++
++} // namespace KartRuntime
+diff --git a/src/kart_runtime/record_sort.h b/src/kart_runtime/record_sort.h
+new file mode 100644
+index 0000000000..37688ceffe
+--- /dev/null
++++ b/src/kart_runtime/record_sort.h
+@@ -0,0 +1,59 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// kart-recomp: native rewrite of 4.0.1 main+0x824078..0x82414c (whole function, leaf, always native). Sorts a local-play session's 12
++// player/station records (0x18 bytes each: u64 id @0, u8 @8, u8 @9, course byte @0x10 = 7-bit course | flag bit 7; the rest is
++// padding the game never reads): 12 passes over every pair (i, j), swapping when record i is less than record j by (id, +8, +9). A swap
++// exchanges the id, the u16 @8 and the course byte (the game's stores are mirrored one by one, its 16-byte stack temp included).
++// RecordSortEvents lets a plugin carry more of the record: More than CTGP's online mode keeps the full course index as a u32 @0xc
++// (CTGP DX's own copy of this sort swaps it too), else ids above 127 stay behind on the wrong player.
++#pragma once
++
++#include <cstdint>
++
++#include "guest_task.h"
++
++namespace KartRuntime {
++
++class RecordSortEvents {
++public:
++    virtual ~RecordSortEvents() = default;
++    /// True: also swap the u32 at +0xc of each swapped pair.
++    virtual bool SwapWideCourse() = 0;
++};
++
++inline GuestTask RecordSort(GuestMemory& m, std::uint64_t list, std::uint64_t frame, RecordSortEvents* ev) {
++    using u64 = std::uint64_t;
++    const bool wide = ev && ev->SwapWideCourse();
++    for (u64 i = 0; i < 12; ++i) {
++        const u64 ri = list + i * 0x18;
++        for (u64 j = 0; j < 12; ++j) {
++            const u64 rj = list + j * 0x18;
++            const u64 a = m.U64(ri), b = m.U64(rj);
++            bool swap = a < b;
++            if (a == b) {
++                const std::uint8_t a8 = m.U8(ri + 8), b8 = m.U8(rj + 8);
++                swap = a8 < b8 || (a8 == b8 && m.U8(ri + 9) < m.U8(rj + 9));
++            }
++            if (!swap) continue;
++            m.Set<u64>(frame + 8, m.U64(rj + 8));
++            m.Set<u64>(frame, m.U64(rj));
++            m.Set<std::uint16_t>(rj + 8, m.U16(ri + 8));
++            const u64 id = m.U64(ri);
++            const std::uint8_t old = m.U8(rj + 0x10);
++            m.Set<u64>(rj, id);
++            const std::uint8_t mine = m.U8(ri + 0x10);
++            m.Set<std::uint8_t>(rj + 0x10, static_cast<std::uint8_t>((old & 0x80) | (mine & 0x7f)));
++            m.Set<std::uint8_t>(rj + 0x10, static_cast<std::uint8_t>((m.U8(ri + 0x10) & 0x80) | (mine & 0x7f)));
++            m.Set<std::uint16_t>(ri + 8, m.U16(frame + 8));
++            m.Set<u64>(ri, m.U64(frame));
++            m.Set<std::uint8_t>(ri + 0x10, old);
++            if (wide) {
++                const std::uint32_t wi = m.U32(ri + 0xc), wj = m.U32(rj + 0xc);
++                m.Set<std::uint32_t>(ri + 0xc, wj);
++                m.Set<std::uint32_t>(rj + 0xc, wi);
++            }
++        }
++    }
++    co_return list;
++}
 +
 +} // namespace KartRuntime
 diff --git a/src/kart_runtime/services/account.h b/src/kart_runtime/services/account.h
