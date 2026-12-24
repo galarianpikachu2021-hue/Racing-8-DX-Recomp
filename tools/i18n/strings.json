@@ -4908,5 +4908,70 @@ false
 "Updater",
 "Could not replace %1: %2",
 false
+],
+[
+"PluginTab",
+"Import kart, tire or glider mods…",
+false
+],
+[
+"PluginTab",
+"Choose ZIP, RAR or 7z files (packs of them too). A kart: select its body file together with any matching wheel and exhaust files. Tire and glider mods each get a row of their own. New ones appear at the end of their column on the kart screen and use the base part’s stats.",
+false
+],
+[
+"PluginTab",
+"Karts",
+false
+],
+[
+"PluginTab",
+"Tires",
+false
+],
+[
+"PluginTab",
+"Gliders",
+false
+],
+[
+"PluginTab",
+"Kart, tire and glider mods",
+false
+],
+[
+"PluginTab",
+"Mod archives (*.zip *.ZIP *.rar *.RAR *.7z)",
+false
+],
+[
+"PluginTab",
+"New tires",
+false
+],
+[
+"PluginTab",
+"New glider",
+false
+],
+[
+"PluginTab",
+"From the mod",
+false
+],
+[
+"PluginTab",
+"The game's",
+false
+],
+[
+"PluginTab",
+"The picture the mod came with is shown on the kart screen.",
+false
+],
+[
+"PluginTab",
+"The mod has no picture: the kart screen shows the picture of the part it is based on.",
+false
 ]
 ]

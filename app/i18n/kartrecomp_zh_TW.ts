@@ -3666,6 +3666,58 @@ This crash comes from keys older than the firmware: use prod.keys from the same 
         <source>Make pictures</source>
         <translation>製作圖片</translation>
     </message>
+    <message>
+        <source>Import kart, tire or glider mods…</source>
+        <translation>匯入卡丁車、輪胎或滑翔翼模組…</translation>
+    </message>
+    <message>
+        <source>Choose ZIP, RAR or 7z files (packs of them too). A kart: select its body file together with any matching wheel and exhaust files. Tire and glider mods each get a row of their own. New ones appear at the end of their column on the kart screen and use the base part’s stats.</source>
+        <translation>選擇 ZIP、RAR 或 7z 檔案（也可以是它們的合集）。卡丁車：把車身檔案和對應的輪胎、排氣檔案一起選取。每個輪胎或滑翔翼模組各佔一列。新增的會出現在卡丁車選擇畫面對應欄的最後，並使用基礎零件的性能。</translation>
+    </message>
+    <message>
+        <source>Karts</source>
+        <translation>卡丁車</translation>
+    </message>
+    <message>
+        <source>Tires</source>
+        <translation>輪胎</translation>
+    </message>
+    <message>
+        <source>Gliders</source>
+        <translation>滑翔翼</translation>
+    </message>
+    <message>
+        <source>Kart, tire and glider mods</source>
+        <translation>卡丁車、輪胎和滑翔翼模組</translation>
+    </message>
+    <message>
+        <source>Mod archives (*.zip *.ZIP *.rar *.RAR *.7z)</source>
+        <translation>模組壓縮檔 (*.zip *.ZIP *.rar *.RAR *.7z)</translation>
+    </message>
+    <message>
+        <source>New tires</source>
+        <translation>新輪胎</translation>
+    </message>
+    <message>
+        <source>New glider</source>
+        <translation>新滑翔翼</translation>
+    </message>
+    <message>
+        <source>From the mod</source>
+        <translation>來自模組</translation>
+    </message>
+    <message>
+        <source>The game's</source>
+        <translation>遊戲內建</translation>
+    </message>
+    <message>
+        <source>The picture the mod came with is shown on the kart screen.</source>
+        <translation>卡丁車選擇畫面會顯示模組附帶的圖片。</translation>
+    </message>
+    <message>
+        <source>The mod has no picture: the kart screen shows the picture of the part it is based on.</source>
+        <translation>此模組沒有圖片：卡丁車選擇畫面會顯示其基礎零件的圖片。</translation>
+    </message>
 </context>
 <context>
     <name>PluginsPage</name>

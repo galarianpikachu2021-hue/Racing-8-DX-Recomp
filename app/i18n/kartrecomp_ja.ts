@@ -3666,6 +3666,58 @@ This crash comes from keys older than the firmware: use prod.keys from the same 
         <source>Make pictures</source>
         <translation>画像を作成</translation>
     </message>
+    <message>
+        <source>Import kart, tire or glider mods…</source>
+        <translation>カート・タイヤ・グライダーのModを取り込む…</translation>
+    </message>
+    <message>
+        <source>Choose ZIP, RAR or 7z files (packs of them too). A kart: select its body file together with any matching wheel and exhaust files. Tire and glider mods each get a row of their own. New ones appear at the end of their column on the kart screen and use the base part’s stats.</source>
+        <translation>ZIP・RAR・7zファイル（それらをまとめたパックも可）を選んでください。カートの場合は、ボディのファイルと対応するタイヤやマフラーのファイルを一緒に選びます。タイヤとグライダーのModはそれぞれ1行になります。新しいものはカート選択画面の列の最後に並び、元のパーツの性能を使います。</translation>
+    </message>
+    <message>
+        <source>Karts</source>
+        <translation>カート</translation>
+    </message>
+    <message>
+        <source>Tires</source>
+        <translation>タイヤ</translation>
+    </message>
+    <message>
+        <source>Gliders</source>
+        <translation>グライダー</translation>
+    </message>
+    <message>
+        <source>Kart, tire and glider mods</source>
+        <translation>カート・タイヤ・グライダーのMod</translation>
+    </message>
+    <message>
+        <source>Mod archives (*.zip *.ZIP *.rar *.RAR *.7z)</source>
+        <translation>Modのアーカイブ (*.zip *.ZIP *.rar *.RAR *.7z)</translation>
+    </message>
+    <message>
+        <source>New tires</source>
+        <translation>新しいタイヤ</translation>
+    </message>
+    <message>
+        <source>New glider</source>
+        <translation>新しいグライダー</translation>
+    </message>
+    <message>
+        <source>From the mod</source>
+        <translation>Modのもの</translation>
+    </message>
+    <message>
+        <source>The game's</source>
+        <translation>ゲームのもの</translation>
+    </message>
+    <message>
+        <source>The picture the mod came with is shown on the kart screen.</source>
+        <translation>Modに付いていた画像がカート選択画面に表示されます。</translation>
+    </message>
+    <message>
+        <source>The mod has no picture: the kart screen shows the picture of the part it is based on.</source>
+        <translation>Modに画像がありません: カート選択画面には元になったパーツの画像が表示されます。</translation>
+    </message>
 </context>
 <context>
     <name>PluginsPage</name>

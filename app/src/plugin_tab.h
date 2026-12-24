@@ -57,7 +57,13 @@ private:
     void fillKartMods();
     void askForPictures(const QStringList& slugs);
     void storeKartPart(const QString& key, const QString& slug, bool hidden);
+    /// The Karts page's mode box of `slug` changed to `index` (0 off, 1 replace, 2 new): stored, and a Replace turns off the other
+    /// entries that replace the same part (only one can).
+    void storeKartMode(const QString& slug, int index);
+    class QHBoxLayout* kartButtons(class QTableWidget* table);
     class QTableWidget* kart_table = nullptr;
+    class QTableWidget* tire_table = nullptr;
+    class QTableWidget* glider_table = nullptr;
     QString kart_root;
     QWidget* buildCharMods();
     void fillCharMods();

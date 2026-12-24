@@ -157,19 +157,22 @@ Kind Classify(const QString& mod_dir, const QStringList& course_folders) {
     const QString romfs = QDir(mod_dir).filePath(QStringLiteral("romfs"));
     if (!QFileInfo(romfs).isDir()) return Kind::None;
     static const QRegularExpression body(QStringLiteral("^Kart/Body/Body[KBV]_[A-Za-z0-9_]+\\.szs$"));
-    int bodies = 0;
+    static const QRegularExpression part(QStringLiteral("^Kart/(Tire|TireTex|Wing|WingTex)/[A-Za-z0-9_]+\\.szs$"));
+    int bodies = 0, parts = 0;
     bool driver = false;
     QSet<QString> courses;
     QDirIterator it(romfs, QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString rel = QDir(romfs).relativeFilePath(it.next());
         if (body.match(rel).hasMatch()) ++bodies;
+        if (part.match(rel).hasMatch()) ++parts;
         if (rel.startsWith(QLatin1String("Driver/")) && !CharMod::DriverOf(rel).isEmpty()) driver = true;
         const QStringList p = rel.split(QLatin1Char('/'));
         if (p.size() >= 3 && p[0] == QLatin1String("Course") && course_folders.contains(p[1])) courses.insert(p[1]);
     }
     if (driver) return Kind::Character;
     if (bodies == 1 && courses.isEmpty()) return Kind::Kart;
+    if (bodies == 0 && parts > 0 && courses.isEmpty()) return Kind::Kart; // tires / gliders: the Karts page too
     if (courses.size() == 1 && bodies == 0) return Kind::Track;
     return Kind::None;
 }
@@ -195,9 +198,9 @@ bool MoveIn(const QString& mod_dir, bool enabled, const QString& config_dir, con
     const QString dir = KindDir(config_dir, kind);
     QStringList made;
     if (kind == Kind::Kart) {
-        QString slug;
-        if (!KartMod::ImportFolder(mod_dir, dir, name, &slug, error)) return false;
-        made << slug;
+        QStringList slugs_made;
+        if (!KartMod::ImportFolder(mod_dir, dir, name, &slugs_made, error)) return false;
+        made << slugs_made;
     } else if (kind == Kind::Track) {
         TrackMod::Imported t;
         if (!TrackMod::ImportFolder(mod_dir, name, dir, course_folders, &t, error)) return false;

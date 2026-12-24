@@ -3666,6 +3666,58 @@ This crash comes from keys older than the firmware: use prod.keys from the same 
         <source>Make pictures</source>
         <translation>Создать картинки</translation>
     </message>
+    <message>
+        <source>Import kart, tire or glider mods…</source>
+        <translation>Импортировать моды картов, колёс или дельтапланов…</translation>
+    </message>
+    <message>
+        <source>Choose ZIP, RAR or 7z files (packs of them too). A kart: select its body file together with any matching wheel and exhaust files. Tire and glider mods each get a row of their own. New ones appear at the end of their column on the kart screen and use the base part’s stats.</source>
+        <translation>Выберите файлы ZIP, RAR или 7z (и наборы из них). Карт: выберите файл его корпуса вместе с подходящими файлами колёс и выхлопа. Каждый мод колёс или дельтаплана получает свою строку. Новые появляются в конце своего столбца на экране выбора карта и используют характеристики базовой детали.</translation>
+    </message>
+    <message>
+        <source>Karts</source>
+        <translation>Карты</translation>
+    </message>
+    <message>
+        <source>Tires</source>
+        <translation>Колёса</translation>
+    </message>
+    <message>
+        <source>Gliders</source>
+        <translation>Дельтапланы</translation>
+    </message>
+    <message>
+        <source>Kart, tire and glider mods</source>
+        <translation>Моды картов, колёс и дельтапланов</translation>
+    </message>
+    <message>
+        <source>Mod archives (*.zip *.ZIP *.rar *.RAR *.7z)</source>
+        <translation>Архивы модов (*.zip *.ZIP *.rar *.RAR *.7z)</translation>
+    </message>
+    <message>
+        <source>New tires</source>
+        <translation>Новые колёса</translation>
+    </message>
+    <message>
+        <source>New glider</source>
+        <translation>Новый дельтаплан</translation>
+    </message>
+    <message>
+        <source>From the mod</source>
+        <translation>Из мода</translation>
+    </message>
+    <message>
+        <source>The game's</source>
+        <translation>Из игры</translation>
+    </message>
+    <message>
+        <source>The picture the mod came with is shown on the kart screen.</source>
+        <translation>На экране выбора карта показывается картинка, пришедшая с модом.</translation>
+    </message>
+    <message>
+        <source>The mod has no picture: the kart screen shows the picture of the part it is based on.</source>
+        <translation>У мода нет картинки: на экране выбора карта показывается картинка детали, на которой он основан.</translation>
+    </message>
 </context>
 <context>
     <name>PluginsPage</name>

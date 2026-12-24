@@ -20,6 +20,7 @@
 #include "setup_paths.h"
 #include "storage.h"
 #include "launcher_style.h"
+#include "kart_mod.h"
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
@@ -31,6 +32,9 @@ int main(int argc, char** argv) {
         out->px.resize(qsizetype(img.width()) * img.height() * 4);
         for (int y = 0; y < img.height(); ++y) memcpy(out->px.data() + qsizetype(y) * img.width() * 4, img.constScanLine(y), size_t(img.width()) * 4);
         return true;
+    });
+    KartMod::SetPngWriter([](const CtgpCeremony::Rgba& pic, const QString& path) {
+        return !pic.isNull() && QImage(reinterpret_cast<const uchar*>(pic.px.constData()), pic.w, pic.h, QImage::Format_RGBA8888).save(path);
     });
     app.installEventFilter(new WheelGuard(&app)); // the mouse wheel scrolls pages, never changes a setting it passes over
     QApplication::setOrganizationName(QStringLiteral("KartRecomp"));

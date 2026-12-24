@@ -135,6 +135,93 @@ private slots:
         QVERIFY(QFileInfo::exists(mods + "/More karts/unrelated"));
     }
 
+    void importTiresAndGliders() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString base = temp.filePath("karts");
+        // a tire pack: two tires in one mod folder -> one entry each, named after the pack and the part
+        const auto tires = MakeZip(temp.filePath("drag_pack.zip"), {
+            {"romfs/Kart/Tire/TireK_Zst.szs", "k"}, {"romfs/Kart/Tire/TireB_Zst.szs", "b"},
+            {"romfs/Kart/Tire/TireK_Gld.szs", "k"}, {"readme.txt", "hi"}});
+        QString error;
+        QStringList made;
+        QVERIFY2(KartMod::Import({tires}, base, &error, &made), qPrintable(error));
+        QCOMPARE(made, (QStringList{"MW_00", "MW_01"}));
+        // a pack of glider zips: two mods for the SAME glider, each with its own (prefixed) picture
+        const QByteArray blue = [&] { QFile f(MakeZip(temp.filePath("b.zip"), {{"romfs/Kart/Wing/Wing_Flw.szs", "blue"}, {"bluetc_KP_G_Flw^l.png", "PNGb"}})); f.open(QIODevice::ReadOnly); return f.readAll(); }();
+        const QByteArray pink = [&] { QFile f(MakeZip(temp.filePath("p.zip"), {{"Pink/romfs/Kart/Wing/Wing_Flw.szs", "pink"}, {"Pink/pinktc_KP_G_Flw^l.png", "PNGp"}})); f.open(QIODevice::ReadOnly); return f.readAll(); }();
+        const auto gliders = MakeZip(temp.filePath("glider_pack.zip"), {{"Balloon Blue.zip", blue}, {"Balloon Pink.zip", pink}});
+        QVERIFY2(KartMod::Import({gliders}, base, &error, &made), qPrintable(error));
+        QCOMPARE(made, (QStringList{"MG_00", "MG_01"}));
+        const auto list = KartMod::List(base);
+        QCOMPARE(list.size(), 4);
+        QCOMPARE(list[0].slug, "MG_00");
+        QCOMPARE(list[0].kind, int(KartMod::Glider));
+        QCOMPARE(list[0].part, "Flw");
+        QCOMPARE(list[0].name, "Balloon Blue");
+        QCOMPARE(list[1].name, "Pink");
+        QCOMPARE(list[2].kind, int(KartMod::Tire));
+        QCOMPARE(list[2].name, QString::fromUtf8("drag_pack \u2013 Blue Standard"));
+        QCOMPARE(list[3].name, QString::fromUtf8("drag_pack \u2013 Gold Tires"));
+        QCOMPARE(list[0].key(), "G_Flw");
+        QFile pic(KartMod::PicturePath(base, list[1]));
+        QVERIFY(pic.open(QIODevice::ReadOnly));
+        QCOMPARE(pic.readAll(), QByteArray("PNGp"));
+        QVERIFY(QFileInfo::exists(base + "/MW_00/romfs/Kart/Tire/TireB_Zst.szs"));
+        QVERIFY(!QFileInfo::exists(base + "/MW_00/romfs/Kart/Tire/TireK_Gld.szs"));
+        QCOMPARE(KartMod::TireId("Zst"), 11);
+        QCOMPARE(KartMod::TireId("Bow"), 21);
+        QCOMPARE(KartMod::GliderId("Flw"), 7);
+        QCOMPARE(KartMod::GliderId("Bow"), 14);
+        QCOMPARE(KartMod::GliderId("Nope"), -1);
+        QCOMPARE(KartMod::PartName(KartMod::Glider, "Pap"), "Paper Glider");
+
+        // New tires + one glider replaced by two mods: the first wins, the build does not fail
+        const auto mods = temp.filePath("mods/0100152000022000");
+        QVERIFY(QDir().mkpath(mods));
+        const QJsonObject options{{"kart_mods", QJsonObject{{"MW_00", 2}, {"MG_00", 1}, {"MG_01", 1}, {"MW_01", 0}}}};
+        QVERIFY2(KartMod::SyncMods(base, mods, options, &error), qPrintable(error));
+        QDir fs(mods + "/More karts/romfs");
+        QVERIFY(fs.exists("KartSlot/MW_00/Kart/Tire/TireK_Zst.szs"));
+        QVERIFY(!fs.exists("Kart/Tire/TireK_Zst.szs"));
+        QFile wing(fs.filePath("Kart/Wing/Wing_Flw.szs"));
+        QVERIFY(wing.open(QIODevice::ReadOnly));
+        QCOMPARE(wing.readAll(), QByteArray("blue"));
+        QVERIFY(!fs.exists("Kart/Tire/TireK_Gld.szs"));
+        const QJsonObject new_parts{{"kart_mods", QJsonObject{{"MW_00", 2}, {"MG_01", 2}}}};
+        QVERIFY(KartMod::SyncMods(base, mods, new_parts, &error));
+        QCOMPARE(KartMod::Slots(base, mods, new_parts), "MG_01=7,MW_00=11");
+        QCOMPARE(KartMod::HiddenParts(base, new_parts), QString()); // wheels/glider hiding is for karts only
+    }
+    void replaceTurnsOffTheOther() {
+        QTemporaryDir d;
+        std::unique_ptr<PluginTab> page;
+        const QString lib = d.path() + "/plugins/more-than-ctgp/karts";
+        for (const QString slug : {"MG_00", "MG_01"}) {
+            QDir().mkpath(lib + "/" + slug + "/romfs/Kart/Wing");
+            QFile info(lib + "/" + slug + "/info.json");
+            QVERIFY(info.open(QIODevice::WriteOnly));
+            info.write(QString(R"({"name":"%1","glider":"Flw"})").arg(slug).toUtf8());
+        }
+        QVERIFY(KartPage(d.path(), page));
+        QTableWidget* gliders = nullptr;
+        for (auto* t : page->findChildren<QTableWidget*>())
+            if (t->horizontalHeaderItem(0) && t->horizontalHeaderItem(0)->text() == "Glider") gliders = t;
+        QVERIFY(gliders);
+        QCOMPARE(gliders->rowCount(), 2);
+        auto* first = qobject_cast<QComboBox*>(gliders->cellWidget(0, 2));
+        auto* second = qobject_cast<QComboBox*>(gliders->cellWidget(1, 2));
+        QCOMPARE(first->count(), 3); // Off, Replace, New glider
+        first->setCurrentIndex(1);
+        second->setCurrentIndex(1);
+        QCOMPARE(first->currentIndex(), 0);
+        const auto modes = Plugin::LoadSettings(d.path(), "more-than-ctgp").value("kart_mods").toObject();
+        QCOMPARE(modes.value("MG_00").toInt(), 0);
+        QCOMPARE(modes.value("MG_01").toInt(), 1);
+        second->setCurrentIndex(2); // New glider: the other may replace again
+        first->setCurrentIndex(1);
+        QCOMPARE(second->currentIndex(), 2);
+    }
     void emblemFraming() {
         QImage image(400, 200, QImage::Format_ARGB32);
         image.fill(Qt::red);

@@ -781,15 +781,9 @@ QProcessEnvironment MainWindow::launchEnvironment() const {
         if (on) {
             env.insert(QStringLiteral("KARTRECOMP_MORE_CTGP"), QStringLiteral("1")); // the engine's More than CTGP extras (ceremony trophy, stick music)
             const QJsonObject plugin_settings = Plugin::LoadSettings(config_dir, id);
-            QStringList kartSlots;
-            const auto modes = plugin_settings.value("kart_mods").toObject();
-            for (const auto& k : KartMod::List(QDir(config_dir).filePath("plugins/more-than-ctgp/karts"))) {
-                const int body = KartMod::BodyId(k.body);
-                if (body >= 0 && modes.value(k.slug).toInt() == 2 &&
-                    QFileInfo::exists(QDir(Plugin::PluginsDir(root)).filePath("More karts/romfs/KartSlot/" + k.slug + "/Kart/Body/" + k.body + ".szs")))
-                    kartSlots << k.slug + "=" + QString::number(body);
-            }
-            if (!kartSlots.isEmpty()) env.insert("KARTRECOMP_KART_SLOTS", kartSlots.join(','));
+            // karts, tires and gliders added as new choices on the kart screen (their files are in the "More karts" mod)
+            const QString kartSlots = KartMod::Slots(QDir(config_dir).filePath("plugins/more-than-ctgp/karts"), Plugin::PluginsDir(root), plugin_settings);
+            if (!kartSlots.isEmpty()) env.insert("KARTRECOMP_KART_SLOTS", kartSlots);
             // karts drawn without wheels / glider (the mod ships empty ones, or the player chose it on the Karts page)
             const QString hidden = KartMod::HiddenParts(QDir(config_dir).filePath("plugins/more-than-ctgp/karts"), plugin_settings);
             if (!hidden.isEmpty()) env.insert("KARTRECOMP_KART_PARTS", hidden);
@@ -1052,11 +1046,11 @@ bool MainWindow::syncMorePlugin() {
             const auto modes = settings.value(QStringLiteral("kart_mods")).toObject();
             for (const auto& k : KartMod::List(karts)) {
                 const int mode = modes.value(k.slug).toInt();
-                if ((mode != 1 && mode != 2) || KartMod::BodyId(k.body) < 0) continue;
+                if ((mode != 1 && mode != 2) || k.id() < 0) continue;
                 const QImage pic = QImage(KartMod::PicturePath(karts, k)).convertToFormat(QImage::Format_RGBA8888);
                 if (pic.isNull()) continue;
                 CtgpCeremony::Rgba rgba{pic.width(), pic.height(), QByteArray(reinterpret_cast<const char*>(pic.constBits()), pic.sizeInBytes())};
-                kart_icons << KartMod::KartIcon{k.slug, k.body, mode, rgba};
+                kart_icons << KartMod::KartIcon{k.slug, k.key(), mode, rgba};
             }
         }
         const QString char_menu = QDir(mods).filePath(QLatin1String(ModAddon::kCharIcons)) + QStringLiteral("/romfs/UI/cmn/menu.sarc");
@@ -2337,7 +2331,7 @@ void MainWindow::makeKartPictures(const QString& config_dir, const QStringList& 
     const QString karts = QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/karts"));
     QList<KartMod::Imported> chosen;
     for (const auto& k : KartMod::List(karts))
-        if (slugs.contains(k.slug)) chosen << k;
+        if (slugs.contains(k.slug) && k.kind == KartMod::Body) chosen << k; // tires and gliders bring their own pictures
     const QStringList args = package.launchArguments(false);
     const auto env = package.launchEnvironment();
     const QString exe = package.executable(), workDir = package.workingDirectory();

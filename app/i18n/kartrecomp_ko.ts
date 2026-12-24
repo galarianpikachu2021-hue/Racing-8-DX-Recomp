@@ -3666,6 +3666,58 @@ This crash comes from keys older than the firmware: use prod.keys from the same 
         <source>Make pictures</source>
         <translation>그림 만들기</translation>
     </message>
+    <message>
+        <source>Import kart, tire or glider mods…</source>
+        <translation>카트, 타이어 또는 글라이더 모드 가져오기…</translation>
+    </message>
+    <message>
+        <source>Choose ZIP, RAR or 7z files (packs of them too). A kart: select its body file together with any matching wheel and exhaust files. Tire and glider mods each get a row of their own. New ones appear at the end of their column on the kart screen and use the base part’s stats.</source>
+        <translation>ZIP, RAR 또는 7z 파일(이들을 묶은 팩도 가능)을 고르세요. 카트는 차체 파일과 맞는 타이어·배기 파일을 함께 선택합니다. 타이어와 글라이더 모드는 각각 한 줄씩 생깁니다. 새것은 카트 선택 화면에서 해당 열의 끝에 나오며 기본 부품의 능력치를 씁니다.</translation>
+    </message>
+    <message>
+        <source>Karts</source>
+        <translation>카트</translation>
+    </message>
+    <message>
+        <source>Tires</source>
+        <translation>타이어</translation>
+    </message>
+    <message>
+        <source>Gliders</source>
+        <translation>글라이더</translation>
+    </message>
+    <message>
+        <source>Kart, tire and glider mods</source>
+        <translation>카트, 타이어, 글라이더 모드</translation>
+    </message>
+    <message>
+        <source>Mod archives (*.zip *.ZIP *.rar *.RAR *.7z)</source>
+        <translation>모드 압축 파일 (*.zip *.ZIP *.rar *.RAR *.7z)</translation>
+    </message>
+    <message>
+        <source>New tires</source>
+        <translation>새 타이어</translation>
+    </message>
+    <message>
+        <source>New glider</source>
+        <translation>새 글라이더</translation>
+    </message>
+    <message>
+        <source>From the mod</source>
+        <translation>모드의 그림</translation>
+    </message>
+    <message>
+        <source>The game's</source>
+        <translation>게임의 그림</translation>
+    </message>
+    <message>
+        <source>The picture the mod came with is shown on the kart screen.</source>
+        <translation>모드에 들어 있던 그림이 카트 선택 화면에 나옵니다.</translation>
+    </message>
+    <message>
+        <source>The mod has no picture: the kart screen shows the picture of the part it is based on.</source>
+        <translation>모드에 그림이 없습니다: 카트 선택 화면에는 기반 부품의 그림이 나옵니다.</translation>
+    </message>
 </context>
 <context>
     <name>PluginsPage</name>

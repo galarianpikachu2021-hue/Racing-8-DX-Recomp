@@ -3666,6 +3666,58 @@ Dieser Absturz kommt von Schlüsseln, die älter als die Firmware sind: Nutze pr
         <source>Make pictures</source>
         <translation>Bilder erzeugen</translation>
     </message>
+    <message>
+        <source>Import kart, tire or glider mods…</source>
+        <translation>Kart-, Reifen- oder Gleiter-Mods importieren…</translation>
+    </message>
+    <message>
+        <source>Choose ZIP, RAR or 7z files (packs of them too). A kart: select its body file together with any matching wheel and exhaust files. Tire and glider mods each get a row of their own. New ones appear at the end of their column on the kart screen and use the base part’s stats.</source>
+        <translation>Wähle ZIP-, RAR- oder 7z-Dateien (auch Pakete davon). Ein Kart: wähle seine Karosserie-Datei zusammen mit passenden Reifen- und Auspuff-Dateien. Reifen- und Gleiter-Mods bekommen jeweils eine eigene Zeile. Neue erscheinen am Ende ihrer Spalte im Kart-Bildschirm und nutzen die Werte des Grundteils.</translation>
+    </message>
+    <message>
+        <source>Karts</source>
+        <translation>Karts</translation>
+    </message>
+    <message>
+        <source>Tires</source>
+        <translation>Reifen</translation>
+    </message>
+    <message>
+        <source>Gliders</source>
+        <translation>Gleiter</translation>
+    </message>
+    <message>
+        <source>Kart, tire and glider mods</source>
+        <translation>Kart-, Reifen- und Gleiter-Mods</translation>
+    </message>
+    <message>
+        <source>Mod archives (*.zip *.ZIP *.rar *.RAR *.7z)</source>
+        <translation>Mod-Archive (*.zip *.ZIP *.rar *.RAR *.7z)</translation>
+    </message>
+    <message>
+        <source>New tires</source>
+        <translation>Neue Reifen</translation>
+    </message>
+    <message>
+        <source>New glider</source>
+        <translation>Neuer Gleiter</translation>
+    </message>
+    <message>
+        <source>From the mod</source>
+        <translation>Aus der Mod</translation>
+    </message>
+    <message>
+        <source>The game's</source>
+        <translation>Vom Spiel</translation>
+    </message>
+    <message>
+        <source>The picture the mod came with is shown on the kart screen.</source>
+        <translation>Das Bild, das mit der Mod kam, wird im Kart-Bildschirm gezeigt.</translation>
+    </message>
+    <message>
+        <source>The mod has no picture: the kart screen shows the picture of the part it is based on.</source>
+        <translation>Die Mod hat kein Bild: Der Kart-Bildschirm zeigt das Bild des Teils, auf dem sie beruht.</translation>
+    </message>
 </context>
 <context>
     <name>PluginsPage</name>

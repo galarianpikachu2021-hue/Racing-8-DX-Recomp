@@ -22,6 +22,7 @@
 #include "ctgp_convert.h"
 #include "ctgp_ceremony.h"
 #include "menu_merge.h"
+#include "mod_source.h"
 #include "zip_archive.h"
 
 namespace CharMod {
@@ -111,84 +112,13 @@ QString RomfsPath(const QString& entry_name) {
 }
 
 namespace {
-/// One file of a download (zip entry or file of a folder) and how to write it out.
-struct SourceFile {
-    QString name; ///< path inside the download, '/'-separated
-    std::function<bool(const QString& dest, QString* error)> write;
-};
-
-/// A zip, a folder, or (through the system's own archive tool: 7z, bsdtar, unrar or tar) a rar / 7z file, as a list of files. `keep`
-/// holds a temporary folder for an unpacked archive as long as the files are used.
-bool ListSource(const QString& path, QList<SourceFile>* files, std::shared_ptr<ZipArchive>* zip_keep, std::shared_ptr<QTemporaryDir>* dir_keep,
-                const QString& work_dir, QString* error) {
-    const QFileInfo info(path);
-    QString folder;
-    if (info.isDir()) {
-        folder = path;
-    } else if (info.suffix().compare(QLatin1String("zip"), Qt::CaseInsensitive) == 0) {
-        auto zip = std::make_shared<ZipArchive>();
-        if (!zip->open(path, error)) return false;
-        *zip_keep = zip;
-        for (const ZipEntry& e : zip->entries()) {
-            if (e.is_directory()) continue;
-            const ZipEntry* entry = &e;
-            files->append({e.name, [zip, entry](const QString& dest, QString* err) { return zip->extract(*entry, dest, err); }});
-        }
-        return true;
-    } else {
-        QDir().mkpath(work_dir);
-        auto tmp = std::make_shared<QTemporaryDir>(QDir(work_dir).filePath(QStringLiteral("unpack-XXXXXX")));
-        if (!tmp->isValid()) {
-            if (error) *error = QStringLiteral("cannot make a folder to unpack into");
-            return false;
-        }
-        // The archive tools a system may have (Windows 10+ ships tar.exe = bsdtar, which reads rar and 7z).
-        const QList<QPair<QString, QStringList>> tools = {
-            {QStringLiteral("7z"), {QStringLiteral("x"), QStringLiteral("-y"), QStringLiteral("-o") + tmp->path(), path}},
-            {QStringLiteral("bsdtar"), {QStringLiteral("-xf"), path, QStringLiteral("-C"), tmp->path()}},
-            {QStringLiteral("unrar"), {QStringLiteral("x"), QStringLiteral("-o+"), QStringLiteral("-inul"), path, tmp->path() + QLatin1Char('/')}},
-            {QStringLiteral("tar"), {QStringLiteral("-xf"), path, QStringLiteral("-C"), tmp->path()}},
-        };
-        bool done = false;
-        for (const auto& [tool, args] : tools) {
-            if (QStandardPaths::findExecutable(tool).isEmpty()) continue;
-            QProcess p;
-            p.start(tool, args);
-            if (p.waitForFinished(30 * 60 * 1000) && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0) {
-                done = true;
-                break;
-            }
-            QDir(tmp->path()).removeRecursively();
-            QDir().mkpath(tmp->path());
-        }
-        if (!done) {
-            if (error) *error = QStringLiteral("cannot unpack %1: unpack it yourself and add the folder (no tool for this kind of archive)").arg(info.fileName());
-            return false;
-        }
-        *dir_keep = tmp;
-        folder = tmp->path();
-    }
-    QDirIterator it(folder, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        const QString file = it.next();
-        const QString rel = QDir(folder).relativeFilePath(file);
-        files->append({rel, [file](const QString& dest, QString* err) {
-                           QDir().mkpath(QFileInfo(dest).absolutePath());
-                           QFile::remove(dest);
-                           if (QFile::copy(file, dest)) return true;
-                           if (err) *err = QStringLiteral("cannot copy %1").arg(file);
-                           return false;
-                       }});
-    }
-    return true;
-}
+using SourceFile = ModSource::File;
 } // namespace
 
 bool ImportAll(const QString& path, const QString& chars_dir, QList<Imported>* out, QString* error, const std::function<bool(int, int)>& progress) {
-    QList<SourceFile> files;
-    std::shared_ptr<ZipArchive> zip_keep;
-    std::shared_ptr<QTemporaryDir> dir_keep;
-    if (!ListSource(path, &files, &zip_keep, &dir_keep, QDir(chars_dir).filePath(QStringLiteral("../.work")), error)) return false;
+    ModSource::Source source;
+    if (!ModSource::Open(path, QDir(chars_dir).filePath(QStringLiteral("../.work")), &source, error, 0)) return false;
+    const QList<SourceFile>& files = source.files;
     // Each data root (".../romfs/" or a folder holding Driver/, Kart/... directly) is one character: a download may hold several
     // (variants of one character, or a whole pack of them).
     struct Group {

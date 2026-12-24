@@ -78,7 +78,18 @@ is saved but not yet enforced in races.
 
 ## Kart mods (replace or new kart)
 
-The **Karts** page lists the kart mods added there (one body each, `<config folder>/plugins/more-than-ctgp/karts/MK_<nn>`). Per kart:
+The **Karts** page has three boxes: **Karts** (bodies), **Tires** and **Gliders**. **Import kart, tire or glider mods…** takes zip /
+rar / 7z files, packs of them too (a rar of rars): a set with one kart body is one kart (its wheel, glider, Parts.bin and exhaust files
+with it); without a body every tire and every glider of every mod folder in it is an entry of its own (a tire pack with 10 tires = 10
+rows, named "<pack> – <tire>"). Library `<config folder>/plugins/more-than-ctgp/karts/`: `MK_<nn>` karts, `MW_<nn>` tires, `MG_<nn>`
+gliders (`info.json` has `body`, `tire` or `glider` = the part code, e.g. `Zst`, `Flw`: the game's ETireID / glider lists, 4.0.1 rodata
+0x387080 / 0x38681c, id = place - 1). A tire's / glider's picture is the PNG it came with (any name containing `tc_KP_T_<code>` /
+`tc_KP_G_<code>`, e.g. `greentc_KP_G_Flw^l.png`), or the part's texture out of a `UI/cmn/menu.sarc` the pack ships; without one the
+kart screen shows the base part's. Tire / glider rows: Mode = Off / Replace / New tires (New glider). Only one entry can replace a part:
+choosing Replace turns off the others that replace the same part (and the mod build keeps the first, it never fails on a clash; a
+tire / glider entry beats the same file a kart brings along).
+
+Per kart:
 
 | column | setting | meaning |
 |---|---|---|
@@ -92,8 +103,14 @@ The **Karts** page lists the kart mods added there (one body each, `<config fold
 `mn_L_KartParts_00`, after `!More Char icons`).
 
 Engine side (only with the plugin on):
-- `KARTRECOMP_KART_SLOTS=MK_02=34,...` = the New-kart rows and their base body id; the kart screen's wheel is native
-  (`kart_runtime/kart_carousel.h`), each row's picture too (`kart_runtime/kart_row_picture.h`, main+0x473f50).
+- `KARTRECOMP_KART_SLOTS=MK_02=34,MW_08=11,MG_09=7` = the New rows (karts, tires, gliders) and their base part's id (`KartMod::Slots`);
+  the kart screen's three columns are native (`kart_runtime/kart_carousel.h`), each row's picture too (`kart_runtime/kart_row_picture.h`,
+  main+0x473f50). Plugin side `KartSlotWheels` / `KartRowIcons` in ctgp_dx.cpp: rows added after the game's fill of each column (before
+  its locked "?" row), picks per player per column; a racer's three picks are packed into one number (body 6 bits, tire 5, glider 5:
+  at most 63 / 31 / 31 added) that its load tag carries; `Kart/Tire*` files come from the racer's added tires, `Kart/Wing*` from its
+  added glider, other `Kart/` files from its added kart (`CharSlotPath`). Verified 2026-12-24 (runs ti-kpt2: Blue Standard tires +
+  Balloon Yoshi glider picked, kart screen preview and race glide show them, every computer racer loads the game's own; ti-kpt3:
+  added kart still served).
 - `KARTRECOMP_KART_PARTS=MK_02=wg,9=w` (w wheels, g glider; a New kart by slug, a replaced body by its body id). The kart model
   build main+0x16def4 is native (`kart_runtime/kart_parts_visible.h`): it notes each racer's kart model and asks the plugin
   (`KartPartFlags` in ctgp_dx.cpp: a racer on an added kart follows that kart, everyone else their body). A racer's tires are ONE

@@ -3822,10 +3822,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..478f2dd792
+index 0000000000..764d30553b
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3948 @@
+@@ -0,0 +1,3965 @@
 +#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
@@ -6471,46 +6471,53 @@ index 0000000000..478f2dd792
 +    }
 +}
 +
-+// 4.0.1 body carousel. Keep real body IDs in guest rows, saves and race descriptors.
++// 4.0.1 kart screen columns (0 bodies, 1 tires, 2 gliders). Keep real part IDs in guest rows, saves and race descriptors.
 +// Only the host tracks which of the otherwise identical rows a player picked.
-+struct KartSlot { std::string slug; u32 body; };
-+std::vector<KartSlot> g_karts;
-+std::array<u32, 4> g_kart_pick{};
-+std::array<u32, 12> g_kart_loaded{};
-+thread_local u32 t_kart = 0;
++struct KartSlot { std::string slug; u32 body; }; ///< body: the base part's id (body, tire or glider id by the list it is in)
++std::array<std::vector<KartSlot>, 3> g_part_slots; ///< added bodies (MK_), tires (MW_), gliders (MG_)
++std::vector<KartSlot>& g_karts = g_part_slots[0];
++std::array<std::array<u32, 3>, 4> g_kart_pick{}; ///< per player and column: added slot number (index + 1), 0 = the game's
++/// A racer's three picks in one number (body 6 bits, tire 5, glider 5): racer load tags keep it in their top 16 bits.
++constexpr u32 PackParts(const std::array<u32, 3>& p) { return p[0] | (p[1] << 6) | (p[2] << 11); }
++constexpr u32 PartPick(u32 packed, int kind) { return kind == 0 ? packed & 63 : kind == 1 ? (packed >> 6) & 31 : (packed >> 11) & 31; }
++constexpr u32 kMaxSlots[3] = {63, 31, 31};
++std::array<u32, 12> g_kart_loaded{}; ///< per racer: PackParts of what its buffers were loaded with
++thread_local u32 t_kart = 0;         ///< the racer being loaded on this thread: PackParts
 +struct KartWheel {
 +    u64 rows = 0;      ///< the wheel's rows (guest)
 +    u32 capacity = 0;  ///< rows allocated
 +    u32 first = 0;     ///< the first added row
-+    std::vector<u32> choices; ///< per added row: kart slot number (index in g_karts + 1)
++    u32 kind = 0;      ///< 0 bodies, 1 tires, 2 gliders
++    std::vector<u32> choices; ///< per added row: slot number (index in g_part_slots[kind] + 1)
 +};
 +std::map<u64, KartWheel> g_wheels;
 +
-+/// Extra karts on the kart screen's body wheel (native main+0x474660 / 0x474bf0 / 0x4c1bfc, kart_runtime/kart_carousel.h): room for
++/// Extra karts, tires and gliders on the kart screen's columns (native main+0x474660 / 0x474bf0 / 0x4c1bfc, kart_runtime/kart_carousel.h): room for
 +/// them when the wheel is made, rows copied from their base body after the game's fill (only bodies the player may pick in this
 +/// mode, so restrictions and unlocks stay the game's), and which added row each player confirmed.
 +struct KartSlotWheels final : KartRuntime::KartCarouselEvents {
 +    u32 Capacity(KartRuntime::GuestMemory&, u32 kind, u32 rows) override {
-+        return kind == 0 ? rows + static_cast<u32>(g_karts.size()) : rows;
++        return kind <= 2 ? rows + static_cast<u32>(g_part_slots[kind].size()) : rows;
 +    }
 +    void Built(KartRuntime::GuestMemory&, u64 wheel, u32 kind, u64 rows, u32 capacity) override {
 +        std::scoped_lock lk{g_char_lock};
-+        if (kind == 0) g_wheels[wheel] = {rows, capacity, 0, {}};
++        if (kind <= 2 && !g_part_slots[kind].empty()) g_wheels[wheel] = {rows, capacity, 0, kind, {}};
 +        else g_wheels.erase(wheel);
 +    }
 +    void Filled(KartRuntime::GuestMemory& m, u64 wheel, u32 kind) override {
-+        if (kind != 0 || m.U32(wheel + 0xb8) != 1) return;
++        if (kind > 2 || m.U32(wheel + 0xb8) != 1) return;
 +        std::scoped_lock lk{g_char_lock};
 +        const auto it = g_wheels.find(wheel);
-+        if (it == g_wheels.end() || it->second.rows != m.U64(wheel + 0xc0)) return;
++        if (it == g_wheels.end() || it->second.rows != m.U64(wheel + 0xc0) || it->second.kind != kind) return;
 +        auto& state = it->second;
++        const auto& added = g_part_slots[kind];
 +        const u32 count = m.U32(wheel + 0xcc);
-+        if (!count || count + g_karts.size() > state.capacity) return;
++        if (!count || count + added.size() > state.capacity) return;
 +        state.choices.clear();
 +        if (CharLog()) {
 +            std::string ids;
 +            for (u32 j = 0; j < count; ++j) ids += fmt::format(" {}{}", m.U32(state.rows + 16 * j), m.U8(state.rows + 16 * j + 8) ? "h" : "");
-+            LOG_INFO(Core_ARM, "Kart carousel: game rows:{}", ids);
++            LOG_INFO(Core_ARM, "Kart carousel {}: game rows:{}", kind, ids);
 +        }
 +        // The game's last row may be the locked "?" (-1): the added karts go before it. A custom kart is always there (like a custom
 +        // character), also when its base body is still locked: its row is then the first row's with the base's id.
@@ -6518,15 +6525,15 @@ index 0000000000..478f2dd792
 +        const u32 at = locked_tail ? count - 1 : count;
 +        std::array<u64, 2> tail{};
 +        if (locked_tail) tail = {m.U64(state.rows + 16 * at), m.U64(state.rows + 16 * at + 8)};
-+        for (size_t k = 0; k < g_karts.size(); ++k) {
++        for (size_t k = 0; k < added.size(); ++k) {
 +            u64 src = state.rows; // a locked base: row 0 with the base's id
 +            for (u32 j = 0; j < at; ++j)
-+                if (m.U32(state.rows + 16 * j) == g_karts[k].body && !m.U8(state.rows + 16 * j + 8)) src = state.rows + 16 * j;
++                if (m.U32(state.rows + 16 * j) == added[k].body && !m.U8(state.rows + 16 * j + 8)) src = state.rows + 16 * j;
 +            const u64 dst = state.rows + 16 * (at + state.choices.size());
 +            const u64 w0 = m.U64(src), w1 = m.U64(src + 8);
 +            m.Set<u64>(dst, w0);
 +            m.Set<u64>(dst + 8, w1);
-+            m.Set<u32>(dst, g_karts[k].body);
++            m.Set<u32>(dst, added[k].body);
 +            m.Set<u8>(dst + 8, 0);
 +            state.choices.push_back(static_cast<u32>(k + 1));
 +        }
@@ -6540,23 +6547,23 @@ index 0000000000..478f2dd792
 +        m.Set<u32>(wheel + 0xbc, state.capacity);
 +        m.Set<u32>(wheel + 0xcc, total);
 +        m.Set<u32>(wheel + 0x31c, total);
-+        LOG_INFO(Core_ARM, "Kart carousel: {} rows of the game, {} added", count, total - count);
++        LOG_INFO(Core_ARM, "Kart carousel {}: {} rows of the game, {} added", kind, count, total - count);
 +    }
 +    void Picked(KartRuntime::GuestMemory& gm, u32 player, u32 part, u64 wheel) override {
-+        if (part != 0 || player >= 4 || !g_install_system) return;
++        if (part > 2 || player >= 4 || !g_install_system) return;
 +        auto& m = g_install_system->ApplicationMemory();
 +        std::scoped_lock lk{g_char_lock};
 +        const auto it = g_wheels.find(wheel);
-+        if (it == g_wheels.end() || it->second.rows != gm.U64(wheel + 0xc0)) return;
++        if (it == g_wheels.end() || it->second.rows != gm.U64(wheel + 0xc0) || it->second.kind != part) return;
 +        const u32 offset = gm.U32(wheel + 0x11c) - it->second.first;
 +        if (CharLog()) LOG_INFO(Core_ARM, "Kart carousel: player {} confirms row {} (id {})", player + 1, gm.U32(wheel + 0x11c),
 +                                gm.S32(gm.U64(wheel + 0xc0) + 16 * u64{gm.U32(wheel + 0x11c)}));
 +        const u32 pick = offset < it->second.choices.size() ? it->second.choices[offset] : 0;
-+        if (pick == g_kart_pick[player]) return;
-+        g_kart_pick[player] = pick;
++        if (pick == g_kart_pick[player][part]) return;
++        g_kart_pick[player][part] = pick;
 +        const u64 mgr = g_driver_loader.load(std::memory_order_relaxed);
 +        if (mgr && m.IsValidVirtualAddressRange(mgr, 0x2dc)) ResetRacerBuffers(m, mgr, player);
-+        LOG_INFO(Core_ARM, "Kart carousel: player {} picked kart slot {}", player + 1, pick);
++        LOG_INFO(Core_ARM, "Kart carousel: player {} picked {} slot {}", player + 1, part == 0 ? "kart" : part == 1 ? "tire" : "glider", pick);
 +    }
 +} g_kart_wheel_events;
 +
@@ -6565,30 +6572,31 @@ index 0000000000..478f2dd792
 +struct KartRowIcons final : KartRuntime::KartRowPictureEvents {
 +    std::map<u64, bool> own_shown; ///< per position: it shows an added kart's picture now
 +
-+    /// Which added kart the row record `row` of `wheel` is (index in g_karts), or -1.
++    /// Which added part the row record `row` of `wheel` is (index in g_part_slots[its kind]), or -1.
 +    int Slot(u64 wheel, u64 row) const {
 +        const auto it = g_wheels.find(wheel);
 +        if (it == g_wheels.end() || !row || row < it->second.rows) return -1;
 +        const u64 index = (row - it->second.rows) / 16;
 +        if ((row - it->second.rows) % 16 || index < it->second.first || index >= it->second.first + it->second.choices.size()) return -1;
 +        const u32 pick = it->second.choices[index - it->second.first];
-+        return pick >= 1 && pick <= g_karts.size() ? static_cast<int>(pick - 1) : -1;
++        return pick >= 1 && pick <= g_part_slots[it->second.kind].size() ? static_cast<int>(pick - 1) : -1;
 +    }
 +    bool Redraw(KartRuntime::GuestMemory& m, u64 elem, u64 wheel, u64 row) override {
-+        if (m.U32(wheel + 0x274) != 0) return false;
++        if (m.U32(wheel + 0x274) > 2) return false;
 +        std::scoped_lock lk{g_char_lock};
 +        const auto shown = own_shown.find(elem);
 +        return Slot(wheel, row) >= 0 || (shown != own_shown.end() && shown->second);
 +    }
 +    u64 Texture(KartRuntime::GuestMemory&, u64 elem, u64 wheel, u32 kind, s32, u64 row, u64 game_tex) override {
-+        if (kind != 0) return game_tex;
++        if (kind > 2) return game_tex;
 +        std::scoped_lock lk{g_char_lock};
 +        const int k = Slot(wheel, row);
 +        own_shown[elem] = k >= 0;
 +        if (k < 0) return game_tex;
 +        // registered at the character screen's start (with the character icons), the screen before this one
-+        const auto own = g_own_holders[2].find("tc_KP_" + g_karts[k].slug + "^l.bntx");
-+        if (CharLog()) LOG_INFO(Core_ARM, "Kart carousel: row of {} shows {}", g_karts[k].slug, own != g_own_holders[2].end() ? "its own picture" : "its base's picture (none registered)");
++        const std::string& slug = g_part_slots[kind][static_cast<size_t>(k)].slug;
++        const auto own = g_own_holders[2].find("tc_KP_" + slug + "^l.bntx");
++        if (CharLog()) LOG_INFO(Core_ARM, "Kart carousel: row of {} shows {}", slug, own != g_own_holders[2].end() ? "its own picture" : "its base's picture (none registered)");
 +        return own != g_own_holders[2].end() ? own->second : game_tex;
 +    }
 +} g_kart_row_icons;
@@ -6600,12 +6608,15 @@ index 0000000000..478f2dd792
 +    std::istringstream input(spec);
 +    for (std::string part; std::getline(input, part, ',');) {
 +        const auto eq = part.find('=');
-+        if (eq < 5 || eq > 9 || !part.starts_with("MK_") || part.size() <= eq + 1 || part.size() > eq + 3 ||
++        const int kind = part.starts_with("MK_") ? 0 : part.starts_with("MW_") ? 1 : part.starts_with("MG_") ? 2 : -1;
++        if (kind < 0 || eq < 5 || eq > 9 || part.size() <= eq + 1 || part.size() > eq + 3 ||
 +            part.find_first_not_of("0123456789", 3) != eq || part.find_first_not_of("0123456789", eq + 1) != std::string::npos) continue;
-+        const auto body = static_cast<u32>(std::atoi(part.c_str() + eq + 1));
-+        if (body < 41 && g_karts.size() < 128) g_karts.push_back({part.substr(0, eq), body});
++        static constexpr u32 kParts[3] = {41, 22, 15}; // the game's bodies, tires, gliders (4.0.1)
++        const auto id = static_cast<u32>(std::atoi(part.c_str() + eq + 1));
++        auto& list = g_part_slots[static_cast<size_t>(kind)];
++        if (id < kParts[kind] && list.size() < kMaxSlots[kind]) list.push_back({part.substr(0, eq), id});
 +    }
-+    if (g_karts.empty()) return;
++    if (g_part_slots[0].empty() && g_part_slots[1].empty() && g_part_slots[2].empty()) return;
 +    NativeGameFns::SetKartCarouselEvents(&g_kart_wheel_events);
 +    NativeGameFns::SetKartRowPictureEvents(&g_kart_row_icons);
 +}
@@ -6671,7 +6682,7 @@ index 0000000000..478f2dd792
 +        auto& m = g_install_system->ApplicationMemory();
 +        std::scoped_lock lk{g_char_lock};
 +        LoadCharSlots();
-+        if (g_char_slots.empty() && g_karts.empty()) return;
++        if (g_char_slots.empty() && g_part_slots[0].empty() && g_part_slots[1].empty() && g_part_slots[2].empty()) return;
 +        static const bool log = CharLog();
 +        bool changed = false;
 +        for (int i = 0; i < 12; ++i) {
@@ -6685,7 +6696,7 @@ index 0000000000..478f2dd792
 +            const LoadFor id = RacerIdentity(owner, driver);
 +            if (!preview && racer >= 0 && racer < 12) g_racer_by_id[static_cast<size_t>(racer)] = {id.slug, driver};
 +            g_racer_cpu[static_cast<size_t>(i)] = id.cpu;
-+            const u32 kart = !id.cpu && owner >= 0 && owner < 4 ? g_kart_pick[static_cast<size_t>(owner)] : 0;
++            const u32 kart = !id.cpu && owner >= 0 && owner < 4 ? PackParts(g_kart_pick[static_cast<size_t>(owner)]) : 0;
 +            if (id.slug == g_racer_identity[static_cast<size_t>(i)] && kart == g_kart_loaded[static_cast<size_t>(i)]) continue;
 +            g_kart_loaded[static_cast<size_t>(i)] = kart;
 +            if (log) LOG_INFO(Core_ARM, "character slots: racer {} (driver {}) now loads as '{}' (was '{}')", i, driver, id.slug,
@@ -6727,7 +6738,7 @@ index 0000000000..478f2dd792
 +        u32 kart = 0;
 +        if (racer >= 0 && racer < 12) {
 +            std::scoped_lock lk{g_char_lock};
-+            kart = g_kart_loaded[static_cast<size_t>(racer)];
++            kart = PartPick(g_kart_loaded[static_cast<size_t>(racer)], 0);
 +        }
 +        u8 f = 0;
 +        if (kart && kart <= g_karts.size() && g_karts[kart - 1].body == body) {
@@ -7029,7 +7040,8 @@ index 0000000000..478f2dd792
 +        for (const CharSlot& c : g_char_slots)
 +            for (const std::string& n : c.common_icons) entries.push_back({1, n + ".bntx", c.BaseIcon(n) + ".bntx", c.slug});
 +        // added karts' pictures (the launcher's mod "!More Body icons" puts tc_KP_<slug>^l into mn_L_KartParts_00); no base to stand in for
-+        for (const KartSlot& k : g_karts) entries.push_back({2, "tc_KP_" + k.slug + "^l.bntx", {}, k.slug});
++        for (const auto& list : g_part_slots)
++            for (const KartSlot& k : list) entries.push_back({2, "tc_KP_" + k.slug + "^l.bntx", {}, k.slug});
 +        auto& mem = ctx.system.ApplicationMemory();
 +        for (int arc : {0, 1}) { // the base holders' own values while the lists are looked at
 +            ApplySlotIcons(mem, arc, {});
@@ -7718,8 +7730,13 @@ index 0000000000..478f2dd792
 +    if (path.starts_with("Kart/")) {
 +        static const bool klog = CharLog();
 +        if (klog) LOG_INFO(Core_ARM, "kart slots: {} opened (kart slot {}, racer load {})", path, t_kart, t_load_for ? t_load_for->slug : "-");
-+        if (t_kart && t_kart <= g_karts.size()) {
-+            const auto file = "KartSlot/" + g_karts[t_kart - 1].slug + "/" + path;
++        // a tire / glider file from the racer's added tires / glider, then any kart file from its added kart
++        const int own = path.starts_with("Kart/Tire") ? 1 : path.starts_with("Kart/Wing") ? 2 : -1;
++        for (const int kind : {own, 0}) {
++            if (kind < 0) continue;
++            const u32 pick = PartPick(t_kart, kind);
++            if (!pick || pick > g_part_slots[static_cast<size_t>(kind)].size()) continue;
++            const auto file = "KartSlot/" + g_part_slots[static_cast<size_t>(kind)][pick - 1].slug + "/" + path;
 +            const bool there = exists(file);
 +            if (klog) LOG_INFO(Core_ARM, "kart slots: {} -> {}", file, there ? "served" : "missing");
 +            if (there) return file;
