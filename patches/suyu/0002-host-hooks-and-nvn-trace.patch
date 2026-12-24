@@ -13852,14 +13852,14 @@ index 0000000000..b4515f5a32
 +
 +} // namespace Core::SdkTrace
 diff --git a/src/core/core.cpp b/src/core/core.cpp
-index b15af176fe..0e655434db 100644
+index b15af176fe..96a640f0c9 100644
 --- a/src/core/core.cpp
 +++ b/src/core/core.cpp
 @@ -15,6 +15,10 @@
  #include "common/string_util.h"
  #include "core/arm/exclusive_monitor.h"
  #include "core/core.h"
-+#include "kart_runtime/peer_link.h"
++#include "core/hle/service/sockets/kart_peer_link.h"
 +#include "core/nvn_host/nvn_host.h"
 +#include "core/hle/kernel/native_services.h"
 +#include "core/hle/kernel/native_game.h"
@@ -13972,22 +13972,24 @@ index b15af176fe..0e655434db 100644
  
          audio_core.emplace(system);
          LOG_INFO(Core, "SetupForApplicationProcess: audio_core done");
-@@ -402,12 +370,12 @@ struct System::Impl {
+@@ -402,14 +370,8 @@ struct System::Impl {
              LOG_ERROR(Core, "Failed to find program id for ROM");
          }
  
 -        GameSettings::LoadOverrides(program_id, gpu_core->Renderer());
-+        if (gpu_core) GameSettings::LoadOverrides(program_id, gpu_core->Renderer());
-         if (auto room_member = Network::GetRoomMember().lock()) {
-             Network::GameInfo game_info;
-             game_info.name = name;
-             game_info.id = params.program_id;
+-        if (auto room_member = Network::GetRoomMember().lock()) {
+-            Network::GameInfo game_info;
+-            game_info.name = name;
+-            game_info.id = params.program_id;
 -            game_info.version = title_version;
-+            game_info.version = title_version + " " + std::string{KartRuntime::PeerLink::kRoomMark}; // other copies offer custom content
-             room_member->SendGameInfo(game_info);
-         }
+-            room_member->SendGameInfo(game_info);
+-        }
++        if (gpu_core) GameSettings::LoadOverrides(program_id, gpu_core->Renderer());
++        KartPeerLink::SetRoomGame(name, params.program_id, title_version); // the version carries the mark, track set and pick
          return SystemResultStatus::Success;
-@@ -434,6 +402,9 @@ struct System::Impl {
+     }
+ 
+@@ -434,6 +396,9 @@ struct System::Impl {
          if (gpu_core) {
              gpu_core->ShutdownThread();
          }
@@ -13997,7 +13999,7 @@ index b15af176fe..0e655434db 100644
          kernel.CloseServices();
          kernel.ShutdownCores();
          services.reset();
-@@ -693,6 +664,10 @@ const Core::Memory::Memory& System::ApplicationMemory() const {
+@@ -693,6 +658,10 @@ const Core::Memory::Memory& System::ApplicationMemory() const {
      return impl->kernel.ApplicationProcess()->GetMemory();
  }
  
@@ -105414,10 +105416,10 @@ index 0000000000..4a62878340
 +} // namespace Service::Sockets
 diff --git a/src/core/hle/service/sockets/kart_peer_link.cpp b/src/core/hle/service/sockets/kart_peer_link.cpp
 new file mode 100644
-index 0000000000..91b7cfa724
+index 0000000000..7fc9cee9a9
 --- /dev/null
 +++ b/src/core/hle/service/sockets/kart_peer_link.cpp
-@@ -0,0 +1,190 @@
+@@ -0,0 +1,255 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: sockets for kart_runtime/peer_link.h. The game's own packets (RecvFromImpl) tell us who is in a LAN session; each new
 +// address gets a hello on PeerLink::kPort from a host UDP socket of our own, answered by a reader thread. Rooms: the member list.
@@ -105425,6 +105427,7 @@ index 0000000000..91b7cfa724
 +#include "core/hle/service/sockets/kart_peer_link.h"
 +
 +#include <map>
++#include <vector>
 +#include <atomic>
 +#include <chrono>
 +#include <memory>
@@ -105459,6 +105462,23 @@ index 0000000000..91b7cfa724
 +    std::mutex pick_mutex;
 +    PL::Pick local_pick;
 +    std::atomic<std::uint64_t> tracks{0};
++    std::mutex room_mutex;
++    Network::GameInfo room_game; ///< id 0 = no game started yet
++    std::string room_title;
++    std::string room_sent;
++    void SendRoomGame() {
++        std::scoped_lock lock{room_mutex};
++        if (room_game.id == 0) return;
++        PL::Pick pick;
++        {
++            std::scoped_lock pl{pick_mutex};
++            pick = local_pick;
++        }
++        room_game.version = PL::RoomVersion(room_title, tracks.load(), pick);
++        if (room_game.version == room_sent) return;
++        room_sent = room_game.version;
++        if (auto member = Network::GetRoomMember().lock()) member->SendGameInfo(room_game); // also kept for a later join
++    }
 +
 +    void SendRaw(std::uint32_t ip, const std::string& packet) {
 +        Network::SockAddrIn to{};
@@ -105554,26 +105574,60 @@ index 0000000000..91b7cfa724
 +
 +} // namespace
 +
-+void OnGameReceive(std::uint32_t ip) {
-+    if (ip == 0 || (ip >> 24) == 127) return;
-+    Link& l = Get();
-+    if (l.registry.NoteGamePeer(ip, NowMs())) l.Send(ip, 1);
++namespace {
++bool InRoom() {
++    const auto member = Network::GetRoomMember().lock();
++    return member && member->IsConnected();
 +}
 +
-+bool AllRecomp() {
++/// Every other room member playing a game, with what its version text says (empty outside a room).
++std::vector<PL::RoomInfo> RoomPlayers() {
++    std::vector<PL::RoomInfo> out;
 +    if (auto member = Network::GetRoomMember().lock(); member && member->IsConnected()) {
 +        for (const auto& m : member->GetMemberInformation()) {
 +            if (m.nickname == member->GetNickname()) continue;
 +            if (m.game_info.id == 0) continue; // in the room, not playing
-+            if (!PL::RoomMemberIsRecomp(m.game_info.version)) return false;
++            out.push_back(PL::ParseRoomVersion(m.game_info.version));
 +        }
 +    }
++    return out;
++}
++} // namespace
++
++void OnGameReceive(std::uint32_t ip) {
++    if (ip == 0 || (ip >> 24) == 127) return;
 +    Link& l = Get();
++    if (InRoom()) return; // room traffic: virtual addresses, the member list is the channel
++    if (l.registry.NoteGamePeer(ip, NowMs())) l.Send(ip, 1);
++}
++
++
++bool AllRecomp() {
++    Link& l = Get();
++    if (InRoom()) { // the game's packets come from the room's virtual addresses, which no hello reaches: the member list decides
++        for (const PL::RoomInfo& r : RoomPlayers())
++            if (!r.recomp || r.tracks != l.tracks.load()) return false;
++        return true;
++    }
 +    return l.registry.AllRecomp(NowMs(), l.tracks.load());
 +}
 +
 +void SetTrackSet(std::uint64_t tracks) {
-+    Get().tracks.store(tracks);
++    Link& l = Get();
++    l.tracks.store(tracks);
++    l.SendRoomGame();
++}
++
++void SetRoomGame(const std::string& name, std::uint64_t program_id, const std::string& title_version) {
++    Link& l = Get();
++    {
++        std::scoped_lock lock{l.room_mutex};
++        l.room_game.name = name;
++        l.room_game.id = program_id;
++        l.room_title = title_version;
++        l.room_sent.clear();
++    }
++    l.SendRoomGame();
 +}
 +
 +void SetLocalPick(const PL::Pick& pick) {
@@ -105591,18 +105645,31 @@ index 0000000000..91b7cfa724
 +            LOG_INFO(Network, "peer link: this copy is station {}, racing as {} (parts {:x} {:x} {:x})", pick.station,
 +                     pick.fingerprint ? pick.slot : "the game's character", pick.parts[0], pick.parts[1], pick.parts[2]);
 +        l.SendPicks();
++        l.SendRoomGame();
 +    }
 +}
 +
 +std::optional<PL::Pick> RemotePick(std::uint8_t station) {
-+    return Get().registry.PickFor(station, NowMs());
++    if (auto pick = Get().registry.PickFor(station, NowMs())) return pick;
++    for (const PL::RoomInfo& r : RoomPlayers())
++        if (r.pick && r.pick->station == station) return r.pick;
++    return std::nullopt;
 +}
 +
 +std::string Describe() {
 +    int recomp = 0;
 +    Link& l = Get();
-+    const int n = l.registry.Count(NowMs(), &recomp);
-+    const int other = l.registry.OtherTracks(NowMs(), l.tracks.load());
++    int n = 0, other = 0;
++    if (InRoom()) {
++        for (const PL::RoomInfo& r : RoomPlayers()) {
++            ++n;
++            recomp += r.recomp;
++            other += r.recomp && r.tracks != l.tracks.load();
++        }
++        return fmt::format("{} room player(s), {} Racing 8 DX{}", n, recomp, other ? fmt::format(", {} with other custom tracks", other) : "");
++    }
++    n = l.registry.Count(NowMs(), &recomp);
++    other = l.registry.OtherTracks(NowMs(), l.tracks.load());
 +    return other ? fmt::format("{} LAN peer(s), {} Racing 8 DX, {} with other custom tracks", n, recomp, other)
 +                 : fmt::format("{} LAN peer(s), {} Racing 8 DX", n, recomp);
 +}
@@ -105610,10 +105677,10 @@ index 0000000000..91b7cfa724
 +} // namespace KartPeerLink
 diff --git a/src/core/hle/service/sockets/kart_peer_link.h b/src/core/hle/service/sockets/kart_peer_link.h
 new file mode 100644
-index 0000000000..dfddc01e2e
+index 0000000000..43348cfac9
 --- /dev/null
 +++ b/src/core/hle/service/sockets/kart_peer_link.h
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,30 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: which local-play peers run Racing 8 DX (kart_runtime/peer_link.h; sockets in kart_peer_link.cpp).
 +#pragma once
@@ -105630,6 +105697,9 @@ index 0000000000..dfddc01e2e
 +void OnGameReceive(std::uint32_t ip);
 +/// This copy's custom track set (fingerprint of its course table; 0 = none). Set before the first session.
 +void SetTrackSet(std::uint64_t tracks);
++/// The game a room member reports (name, program id, title version); the peer link adds its mark, track set and pick to the version
++/// and sends it again whenever they change.
++void SetRoomGame(const std::string& name, std::uint64_t program_id, const std::string& title_version);
 +/// Every LAN peer heard recently and every room member playing a game is a Racing 8 DX copy with our protocol and, on LAN, the same
 +/// track set.
 +bool AllRecomp();
@@ -127107,10 +127177,10 @@ index 0000000000..d73a18f153
 +} // namespace KartRuntime
 diff --git a/src/kart_runtime/peer_link.h b/src/kart_runtime/peer_link.h
 new file mode 100644
-index 0000000000..e639d275bb
+index 0000000000..e7db11a1ee
 --- /dev/null
 +++ b/src/kart_runtime/peer_link.h
-@@ -0,0 +1,208 @@
+@@ -0,0 +1,264 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: who else in a local-play session runs Racing 8 DX. The game's own traffic says nothing about that, so a copy greets
 +// every address the game hears from with a small UDP hello on its own port (kPort); another copy answers, Eden or a console does
@@ -127128,6 +127198,7 @@ index 0000000000..e639d275bb
 +#pragma once
 +
 +#include <cstdint>
++#include <cstdio>
 +#include <cstring>
 +#include <map>
 +#include <mutex>
@@ -127316,6 +127387,61 @@ index 0000000000..e639d275bb
 +/// True when a room member's reported game version shows a Racing 8 DX copy with our protocol.
 +inline bool RoomMemberIsRecomp(std::string_view version) {
 +    return version.find(kRoomMark) != std::string_view::npos;
++}
++
++/// Rooms (Wireless Play over a room server) relay no UDP of ours, but every member's game version text reaches everyone: a copy
++/// reports "<title version> R8DX/2 t=<track set hex>[ p=<pick packet hex>]" and changes it when its pick changes.
++inline std::string RoomVersion(std::string_view title_version, std::uint64_t tracks, const Pick& pick) {
++    static constexpr char kHex[] = "0123456789abcdef";
++    std::string out{title_version};
++    out += ' ';
++    out += kRoomMark;
++    char t[20];
++    std::snprintf(t, sizeof(t), " t=%016llx", static_cast<unsigned long long>(tracks));
++    out += t;
++    if (pick.station != 0xff) {
++        out += " p=";
++        for (const char c : EncodePick(pick)) {
++            out += kHex[(static_cast<unsigned char>(c) >> 4) & 15];
++            out += kHex[static_cast<unsigned char>(c) & 15];
++        }
++    }
++    return out;
++}
++
++struct RoomInfo {
++    bool recomp = false;
++    std::uint64_t tracks = 0;
++    std::optional<Pick> pick;
++};
++
++inline RoomInfo ParseRoomVersion(std::string_view version) {
++    RoomInfo r;
++    const std::size_t mark = version.find(kRoomMark);
++    if (mark == std::string_view::npos) return r;
++    r.recomp = true;
++    const auto field = [&](std::string_view key) -> std::string_view {
++        const std::size_t at = version.find(key, mark);
++        if (at == std::string_view::npos) return {};
++        const std::size_t from = at + key.size(), end = version.find(' ', from);
++        return version.substr(from, end == std::string_view::npos ? std::string_view::npos : end - from);
++    };
++    const auto nibble = [](char c) -> int {
++        return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
++    };
++    for (const char c : field(" t=")) {
++        if (nibble(c) < 0) break;
++        r.tracks = (r.tracks << 4) | static_cast<std::uint64_t>(nibble(c));
++    }
++    const std::string_view hex = field(" p=");
++    std::string bytes;
++    for (std::size_t i = 0; i + 1 < hex.size(); i += 2) {
++        const int hi = nibble(hex[i]), lo = nibble(hex[i + 1]);
++        if (hi < 0 || lo < 0) return r;
++        bytes.push_back(static_cast<char>(hi * 16 + lo));
++    }
++    if (!bytes.empty()) r.pick = DecodePick(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size());
++    return r;
 +}
 +
 +} // namespace KartRuntime::PeerLink

@@ -330,7 +330,9 @@ Spec: docs/dev/superpowers/specs/2026-12-24-multiplayer-custom-content-design.md
 **Who runs Racing 8 DX.** The engine's peer link (`kart_runtime/peer_link.h`, sockets in `core/hle/service/sockets/kart_peer_link.cpp`)
 greets every address the game receives a packet from with a small UDP hello on port 52190. Another Racing 8 DX copy answers, Eden or
 a console does not. Copies then send each other a keep-alive or their player's pick every second. Room members (Wireless Play over a
-room server) are recognised by "R8DX/2" in the game version they report (core.cpp). The hello carries the protocol number (2) and
+room server) are recognised by "R8DX/2" in the game version they report: "<version> R8DX/2 t=<track set> p=<pick packet in hex>",
+sent again by the peer link whenever the pick changes (`KartPeerLink::SetRoomGame`, `PeerLink::RoomVersion`/`ParseRoomVersion`).
+Inside a room only the member list counts (the game's packets come from the room's virtual addresses, which get no hello). The hello carries the protocol number (2) and
 a fingerprint of this copy's custom course table (every course id >= 124 and every cup; logged at start as `CTGP: custom track set
 <hex>`), because the vote sends course numbers: two copies with different track mods would race different tracks under one number.
 
@@ -362,7 +364,9 @@ Verified (LAN rigs `local/exp/lanrun2.sh`, `lanrun_eden.sh`):
 - host on slot MC_26 (Vampire Waluigi): the host sees it, Eden sees Waluigi;
 - both copies on slots (MC_26 / MC_27): each sees the other's slot (run lanc18);
 - both on slots and the added kart MK_00: each serves the other's added kart (lanc21; TAS `KART_DOWN=11`);
+- the same over Wireless Play in a room (rig `local/exp/roomrun2.sh`, `WIRELESS=1`): custom tracks on, custom cup raced, slots and
+  added karts carry over (room2);
 - offline GP with a slot unchanged (off1).
 
-Not done yet: sending a slot to a copy that does not have it (it shows the base for now), rooms (Wireless Play over a room server) not tested, CTGP DX on consoles / Eden 3.0.3 (the game refuses 3.0.3 <-> 4.0.1: error
+Not done yet: sending a slot to a copy that does not have it (it shows the base for now) (Wireless Play over a room server) not tested, CTGP DX on consoles / Eden 3.0.3 (the game refuses 3.0.3 <-> 4.0.1: error
 2618-0751).
