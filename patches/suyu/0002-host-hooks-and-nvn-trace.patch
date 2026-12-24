@@ -1079,10 +1079,10 @@ index 0000000000..378f8717d5
 +} // namespace KartLayout
 diff --git a/src/common/kart_native_fns.h b/src/common/kart_native_fns.h
 new file mode 100644
-index 0000000000..6b660c2dd3
+index 0000000000..74ba3b382c
 --- /dev/null
 +++ b/src/common/kart_native_fns.h
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,173 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: where the game functions that have host rewrites (core/arm/recomp/native_game_fns.cpp) start, found by their
 +// instruction pattern. Shared by the exporter (which keeps a hook check at their start, also inside hot regions) and the engine
@@ -1122,7 +1122,7 @@ index 0000000000..6b660c2dd3
 +}
 +
 +/// Functions known by their whole code: the rewrite copies the algorithm, so it may only stand in for exactly that code.
-+enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial, MsgLabelIndex, ButtonIcon, ArenaFill, ArenaTick, SplitViews, RacerNames, KartWheelBuild, KartWheelFill, KartRowPicture, KartModelBuild, KartPartPick, CourseButton, CourseScene, GpStart, CourseInfo,
++enum class Id { SzsStream, SzsWhole, SzsEncode, NameListAdd, FindByName, VisibleRuns, BindBlock, DrawElements, BufferView, DrawPart, BindTexture, BindMaterial, MsgLabelIndex, ButtonIcon, ArenaFill, ArenaTick, SplitViews, RacerNames, KartWheelBuild, KartWheelFill, KartRowPicture, KartModelBuild, KartModelFree, KartPartPick, CourseButton, CourseScene, GpStart, CourseInfo,
 +    Hot6a1240, Hot5b8fcc, Hot6a6360, Hot68bbc4, HotAd0380, Hot6a5e70, Hot8cb0d0, Hot7f0588, Hot592808, Hot7ef838, Hot6a30e4, HotAdc02c, HotA72c68, Hot7ef09c, Hot5a5d40, Hot78a4e0, HotA76844, Hot5ba450, Hot104a40, Hot5baff0, Hot6770b4, Hot63593c, Hot69eb14, Hot7872dc, HotA7a320, Hot789484, Hot1598dc, HotAe1230, HotA77bec, Hot78d334, Hot7f76c4, Hot7efbd4, Hot19b894, Hot5a5398, Hot59e434, Hot59efbc, Hot61d2c4, HotA74a68, Hot7b49dc, Hot7bb668, HotA70950, Hot626900, Hot5a5828, Hot15ca98,
 +};
 +struct Function {
@@ -1156,6 +1156,7 @@ index 0000000000..6b660c2dd3
 +    {Id::KartWheelFill, "kart-wheel-fill", {0xf81b0ff9, 0xa9015ff8}, 89, 0x208434b7689a4b6f, 0x474bf0},     // ... its rows
 +    {Id::KartRowPicture, "kart-row-picture", {0xd10203ff, 0xa9045ff8}, 324, 0x0d1bd9f3c0b983ad, 0x473f50}, // ... a position's picture
 +    {Id::KartModelBuild, "kart-model-build", {0xd101c3ff, 0xfd000be8}, 118, 0x2988b0c61630550f, 0x16def4}, // a racer's kart + driver models (hidden wheels/glider)
++    {Id::KartModelFree, "kart-model-free", {0xf81e0ff3, 0xa9017bfd}, 9, 0x7cf2ab8514727c2d, 0x17249c}, // the kart model is freed (hidden parts entry goes)
 +    {Id::KartPartPick, "kart-part-pick", {0xd10183ff, 0xa90357f6}, 249, 0xc5f575f1c45b1588, 0x4c1bfc},     // ... a player's pick
 +    {Id::RacerNames, "racer-names", {0xd10303ff, 0xa9066ffc}, 217, 0xbc0df3e6e807c454, 0x5334ac},  // racers' name plates (race, results)
 +    {Id::CourseButton, "course-button", {0xd10103ff, 0xa90157f6}, 114, 0x601aaed0464b9b99, 0x43c2e8}, // cup screen: a course's tag/name/picture
@@ -3821,7 +3822,7 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..da8600695e
+index 0000000000..478f2dd792
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
 @@ -0,0 +1,3948 @@
@@ -6717,7 +6718,8 @@ index 0000000000..da8600695e
 +
 +/// Karts drawn without wheels and/or glider (launcher's KARTRECOMP_KART_PARTS = "MK_00=wg,9=w": an added kart by its slug, a replaced
 +/// body by its id; w = wheels, g = glider). Asked by the native kart model build (kart_runtime/kart_parts_visible.h) per racer: a
-+/// racer on an added kart follows that kart's flags only, any other racer its body's.
++/// racer on an added kart follows that kart's flags only (when the kart built
++/// is that slot's base body), any other racer its body's.
 +struct KartPartFlags final : KartRuntime::KartPartEvents {
 +    std::map<std::string, u8> by_slug;
 +    std::array<u8, 64> by_body{};
@@ -6728,7 +6730,7 @@ index 0000000000..da8600695e
 +            kart = g_kart_loaded[static_cast<size_t>(racer)];
 +        }
 +        u8 f = 0;
-+        if (kart && kart <= g_karts.size()) {
++        if (kart && kart <= g_karts.size() && g_karts[kart - 1].body == body) {
 +            const auto it = by_slug.find(g_karts[kart - 1].slug);
 +            f = it != by_slug.end() ? it->second : 0;
 +        } else if (body < by_body.size()) {
@@ -6738,8 +6740,7 @@ index 0000000000..da8600695e
 +                                f & 1 ? "hidden" : "drawn", f & 2 ? "hidden" : "drawn");
 +        return f;
 +    }
-+    bool HideTires(int racer, u32 body) override { return Flags(racer, body) & 1; }
-+    bool HideGlider(int racer, u32 body) override { return Flags(racer, body) & 2; }
++    u8 Hide(int racer, u32 body) override { return Flags(racer, body); }
 +} g_kart_part_flags;
 +
 +void InstallKartParts() {
@@ -9636,10 +9637,10 @@ index 0000000000..b800016fc0
 +} // namespace Core::NativeFs
 diff --git a/src/core/arm/recomp/native_game_fns.cpp b/src/core/arm/recomp/native_game_fns.cpp
 new file mode 100644
-index 0000000000..03c1cf43f6
+index 0000000000..eaf1fe9078
 --- /dev/null
 +++ b/src/core/arm/recomp/native_game_fns.cpp
-@@ -0,0 +1,2419 @@
+@@ -0,0 +1,2435 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: game functions rewritten as host code (see native_game_fns.h).
 +
@@ -11502,6 +11503,20 @@ index 0000000000..03c1cf43f6
 +                                           g_kart_part_events.load(std::memory_order_acquire));
 +    });
 +}
++// A kart model is freed (main+0x17249c, vtable slot 1): its hidden-parts entry goes first.
++bool KartModelFree(RecompHooks::HookContext& ctx, size_t index, bool verify) {
++    Core::System* sys = &ctx.system;
++    const u64 kart = ctx.x[0];
++    if (verify) {
++        HotCheck(ctx, index, 0x20, [=](KartRuntime::GuestMemory& m, u64) {
++            return KartRuntime::KartModelFree(m, KartRuntime::KartModelFreeAddrs{g_kart_wheel_main}, kart, false);
++        });
++        return false;
++    }
++    return GuestTasks::Run(ctx, 0x20, [&](u64) {
++        return KartRuntime::KartModelFree(GuestTasks::Memory(*sys), KartRuntime::KartModelFreeAddrs{g_kart_wheel_main}, kart, true);
++    });
++}
 +bool KartPartPick(RecompHooks::HookContext& ctx, size_t, bool) {
 +    Core::System* sys = &ctx.system;
 +    const u64 page = ctx.x[0];
@@ -11607,6 +11622,7 @@ index 0000000000..03c1cf43f6
 +        case KartNativeFns::Id::KartWheelFill: handler = KartWheelFill; g_kart_wheel_main = load_base; break;
 +        case KartNativeFns::Id::KartRowPicture: handler = KartRowPicture; g_kart_wheel_main = load_base; break;
 +        case KartNativeFns::Id::KartModelBuild: handler = KartModelBuild; g_kart_wheel_main = load_base; break;
++        case KartNativeFns::Id::KartModelFree: handler = KartModelFree; g_kart_wheel_main = load_base; break;
 +        case KartNativeFns::Id::KartPartPick: handler = KartPartPick; g_kart_wheel_main = load_base; break;
 +        case KartNativeFns::Id::CourseButton: handler = CourseButton; g_course_button_main = load_base; break;
 +        case KartNativeFns::Id::CourseScene: handler = CourseScene; g_course_label_main = load_base; break;
@@ -11665,7 +11681,8 @@ index 0000000000..03c1cf43f6
 +            LOG_INFO(Core_ARM, "native {}: the code around it is not as expected; the game's code runs", hit.fn->name);
 +            continue;
 +        }
-+        bool check_sites = hit.fn->id == KartNativeFns::Id::KartRowPicture || hit.fn->id == KartNativeFns::Id::KartModelBuild; // coroutine ports with a lockstep check
++        bool check_sites = hit.fn->id == KartNativeFns::Id::KartRowPicture || hit.fn->id == KartNativeFns::Id::KartModelBuild ||
++                           hit.fn->id == KartNativeFns::Id::KartModelFree; // coroutine ports with a lockstep check
 +        check_sites = check_sites || hit.fn->id >= KartNativeFns::Id::Hot6a1240;
 +        if (verify && check_sites) { // hook the calls inside for the lockstep check
 +            std::vector<u32> code(hit.fn->count);
@@ -124931,10 +124948,10 @@ index 0000000000..110fd73055
 +} // namespace KartRuntime
 diff --git a/src/kart_runtime/kart_parts_visible.h b/src/kart_runtime/kart_parts_visible.h
 new file mode 100644
-index 0000000000..b8a4cb102d
+index 0000000000..c7a55da335
 --- /dev/null
 +++ b/src/kart_runtime/kart_parts_visible.h
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,216 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: hidden wheels / glider per racer.
 +//
@@ -124971,8 +124988,8 @@ index 0000000000..b8a4cb102d
 +class KartPartEvents {
 +public:
 +    virtual ~KartPartEvents() = default;
-+    virtual bool HideTires(int racer, std::uint32_t body) = 0;
-+    virtual bool HideGlider(int racer, std::uint32_t body) = 0;
++    /// Bit 0: the racer's wheels are not drawn, bit 1: its glider is not drawn.
++    virtual std::uint8_t Hide(int racer, std::uint32_t body) = 0;
 +};
 +
 +struct KartModelBuildAddrs {
@@ -124999,6 +125016,17 @@ index 0000000000..b8a4cb102d
 +        e.kart.store(kart, std::memory_order_release);
 +        if (hide) mask_.fetch_or(1u << racer, std::memory_order_release);
 +        else mask_.fetch_and(~(1u << racer), std::memory_order_release);
++    }
++
++    /// The kart model `kart` is being freed (native main+0x17249c): its racer's entry goes, so a later object at the same address is
++    /// never taken for its parts.
++    void Forget(std::uint64_t kart) {
++        for (int racer = 0; racer < kRacers; ++racer) {
++            Entry& e = entries_[static_cast<std::size_t>(racer)];
++            std::uint64_t expected = kart;
++            if (kart && e.kart.compare_exchange_strong(expected, 0, std::memory_order_acq_rel))
++                mask_.fetch_and(~(1u << racer), std::memory_order_release);
++        }
 +    }
 +
 +    /// Whether `owner` (the draw gate's x1, a draw object of class main+0x12b59c8 whose +8 is the model instance) belongs to a hidden
@@ -125083,8 +125111,7 @@ index 0000000000..b8a4cb102d
 +    if (out_kart) m.Set<std::uint64_t>(out_kart, kart);
 +    if (ev) {
 +        const std::uint32_t body = m.U32(kart + 0xb4);
-+        const std::uint8_t hide = (ev->HideTires(racer, body) ? 1 : 0) | (ev->HideGlider(racer, body) ? 2 : 0);
-+        PartsVisible().Built(kart, racer, hide);
++        PartsVisible().Built(kart, racer, static_cast<std::uint8_t>(ev->Hide(racer, body) & 3));
 +    }
 +
 +    bool big = false;
@@ -125117,6 +125144,27 @@ index 0000000000..b8a4cb102d
 +        co_await c;
 +    }
 +    co_return co_await LastCallX0{};
++}
++
++/// Native rewrite of 4.0.1 main+0x17249c (whole function, always native): the kart model's deleting destructor (vtable slot 1):
++/// main+0x172340(kart) (the destructor), then main+0x5fade4(kart) (free, a tail call in the game). The kart's KartPartsVisible entry is
++/// dropped first.
++struct KartModelFreeAddrs {
++    std::uint64_t main = 0;
++    std::uint64_t destroy = 0x172340, free = 0x5fade4;
++};
++inline GuestTask KartModelFree(GuestMemory&, KartModelFreeAddrs a, std::uint64_t kart, bool forget) {
++    if (forget) PartsVisible().Forget(kart);
++    GuestCall d;
++    d.fn = a.main + a.destroy;
++    d.x = {kart, 0, 0, 0, 0, 0, 0, 0};
++    d.unused = 0xfe;
++    co_await d;
++    GuestCall f;
++    f.fn = a.main + a.free;
++    f.x = {kart, 0, 0, 0, 0, 0, 0, 0};
++    f.unused = 0xfe;
++    co_return co_await f;
 +}
 +
 +} // namespace KartRuntime

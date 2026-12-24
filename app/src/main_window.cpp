@@ -773,6 +773,7 @@ QProcessEnvironment MainWindow::launchEnvironment() const {
     if (multiplayer_page) multiplayer_page->apply(env);
     {   // "More than CTGP" plugin: its Grand Prix choices -> the engine's extra tables (docs/MORE_THAN_CTGP.md)
         env.remove("KARTRECOMP_KART_SLOTS");
+        env.remove("KARTRECOMP_KART_PARTS");
         const QString root = package.root();
         const QString config_dir = QFileInfo(package.configFile()).absolutePath();
         const QString id = QStringLiteral("more-than-ctgp");
