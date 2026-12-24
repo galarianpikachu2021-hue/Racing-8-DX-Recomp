@@ -191,6 +191,152 @@
         <source>The game is running: controls can be changed after it closes.</source>
         <translation>Het spel draait: de besturing kan worden gewijzigd nadat het is gesloten.</translation>
     </message>
+    <message>
+        <source>Shortcuts (every controller)</source>
+        <translation>Sneltoetsen (elke controller)</translation>
+    </message>
+    <message>
+        <source>→ Open the in-game menu (mods and settings)</source>
+        <translation>→ Het spelmenu openen (mods en instellingen)</translation>
+    </message>
+    <message>
+        <source>→ Close the game</source>
+        <translation>→ Het spel sluiten</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Standaard</translation>
+    </message>
+    <message>
+        <source>One button, or several held together. F10 on the keyboard always opens the menu.</source>
+        <translation>Eén knop, of meerdere tegelijk ingedrukt. F10 op het toetsenbord opent altijd het menu.</translation>
+    </message>
+    <message>
+        <source>Left mouse button</source>
+        <translation>Linkermuisknop</translation>
+    </message>
+    <message>
+        <source>Right mouse button</source>
+        <translation>Rechtermuisknop</translation>
+    </message>
+    <message>
+        <source>Middle mouse button</source>
+        <translation>Middelste muisknop</translation>
+    </message>
+    <message>
+        <source>Mouse back button</source>
+        <translation>Muisknop Terug</translation>
+    </message>
+    <message>
+        <source>Mouse forward button</source>
+        <translation>Muisknop Vooruit</translation>
+    </message>
+    <message>
+        <source>Mouse extra button 1</source>
+        <translation>Extra muisknop 1</translation>
+    </message>
+    <message>
+        <source>Mouse extra button 2</source>
+        <translation>Extra muisknop 2</translation>
+    </message>
+    <message>
+        <source>Mouse button %1</source>
+        <translation>Muisknop %1</translation>
+    </message>
+    <message>
+        <source>Press the key for in-game %1
+(or click a mouse button here)</source>
+        <translation>Druk op de toets voor %1 in het spel
+(of klik hier met een muisknop)</translation>
+    </message>
+    <message>
+        <source>The controller didn't answer: nothing changed.</source>
+        <translation>De controller gaf geen antwoord: er is niets gewijzigd.</translation>
+    </message>
+    <message>
+        <source>Now: %1</source>
+        <translation>Nu: %1</translation>
+    </message>
+    <message>
+        <source>Use a joystick</source>
+        <translation>Een joystick gebruiken</translation>
+    </message>
+    <message>
+        <source>Move the joystick you want a bit: it is found by its movement.</source>
+        <translation>Beweeg de gewenste joystick een beetje: hij wordt herkend aan zijn beweging.</translation>
+    </message>
+    <message>
+        <source>Move the joystick for in-game %1 a bit</source>
+        <translation>Beweeg de joystick voor %1 in het spel een beetje</translation>
+    </message>
+    <message>
+        <source>Or pick each direction:</source>
+        <translation>Of kies elke richting:</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>Omhoog</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>Omlaag</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Links</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Rechts</translation>
+    </message>
+    <message>
+        <source>(not set)</source>
+        <translation>(niet ingesteld)</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Opslaan</translation>
+    </message>
+    <message>
+        <source>in-game %1 is now %2.</source>
+        <translation>%1 in het spel is nu %2.</translation>
+    </message>
+    <message>
+        <source>That overlaps the other shortcut: nothing changed.</source>
+        <translation>Dat overlapt met de andere sneltoets: er is niets gewijzigd.</translation>
+    </message>
+    <message>
+        <source>No controller button opens the in-game menu now (F10 still does).</source>
+        <translation>Geen enkele controllerknop opent nu het spelmenu (F10 wel nog).</translation>
+    </message>
+    <message>
+        <source>No controller button closes the game now.</source>
+        <translation>Geen enkele controllerknop sluit nu het spel.</translation>
+    </message>
+    <message>
+        <source>%1 now opens the in-game menu.</source>
+        <translation>%1 opent nu het spelmenu.</translation>
+    </message>
+    <message>
+        <source>%1 now closes the game.</source>
+        <translation>%1 sluit nu het spel.</translation>
+    </message>
+    <message>
+        <source>Press a controller button for the in-game menu, or hold several,
+then let go</source>
+        <translation>Druk op een controllerknop voor het spelmenu, of houd er meerdere ingedrukt
+en laat dan los</translation>
+    </message>
+    <message>
+        <source>Press a controller button for closing the game, or hold several,
+then let go</source>
+        <translation>Druk op een controllerknop om het spel te sluiten, of houd er meerdere ingedrukt
+en laat dan los</translation>
+    </message>
+    <message>
+        <source>The controller didn't answer: the shortcut is unchanged.</source>
+        <translation>De controller gaf geen antwoord: de sneltoets blijft ongewijzigd.</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
@@ -1060,6 +1206,582 @@ Het duurt een paar minuten en neemt ongeveer 5 GB in beslag. Doorgaan?</translat
         <source>Exclusive</source>
         <translation>Exclusief</translation>
     </message>
+    <message>
+        <source>Storage</source>
+        <translation>Opslag</translation>
+    </message>
+    <message>
+        <source>Graphics</source>
+        <translation>Grafisch</translation>
+    </message>
+    <message>
+        <source>Plugins</source>
+        <translation>Plug-ins</translation>
+    </message>
+    <message>
+        <source>Miis</source>
+        <translation>Mii's</translation>
+    </message>
+    <message>
+        <source>Online play</source>
+        <translation>Online spelen</translation>
+    </message>
+    <message>
+        <source>Achievements</source>
+        <translation>Prestaties</translation>
+    </message>
+    <message>
+        <source>The game is being moved. Wait until it is done, or cancel it on the Storage tab.</source>
+        <translation>Het spel wordt verplaatst. Wacht tot dat klaar is, of annuleer het op het tabblad Opslag.</translation>
+    </message>
+    <message>
+        <source>Match the screen</source>
+        <translation>Aan het scherm aanpassen</translation>
+    </message>
+    <message>
+        <source>21:9 (ultrawide)</source>
+        <translation>21:9 (ultrabreed)</translation>
+    </message>
+    <message>
+        <source>32:9 (super ultrawide)</source>
+        <translation>32:9 (superultrabreed)</translation>
+    </message>
+    <message>
+        <source>16:10 (Steam Deck)</source>
+        <translation>16:10 (Steam Deck)</translation>
+    </message>
+    <message>
+        <source>4:3</source>
+        <translation>4:3</translation>
+    </message>
+    <message>
+        <source>4:3, 16:10, 21:9, 32:9 and matching the screen: the game is drawn in that shape, not stretched, and the menus and HUD are laid out for it (made from your game's files when you choose it). Needs a game built with this version (Setup, Build): an older build stays 16:9. Stretch stretches the 16:9 picture.</source>
+        <translation>4:3, 16:10, 21:9, 32:9 en aan het scherm aanpassen: het spel wordt in die vorm getekend, niet uitgerekt, en de menu's en HUD worden ervoor ingedeeld (gemaakt uit je spelbestanden wanneer je dit kiest). Vereist een spel dat met deze versie is gebouwd (Installatie, Bouwen): een oudere build blijft 16:9. Uitrekken rekt het 16:9-beeld uit.</translation>
+    </message>
+    <message>
+        <source>Aspect ratio:</source>
+        <translation>Beeldverhouding:</translation>
+    </message>
+    <message>
+        <source>The size of the final picture, the HUD included. The 3D scene can be drawn smaller and upscaled (Graphics tab).</source>
+        <translation>De grootte van het uiteindelijke beeld, inclusief HUD. De 3D-scène kan kleiner worden getekend en opgeschaald (tabblad Grafisch).</translation>
+    </message>
+    <message>
+        <source>Resolution:</source>
+        <translation>Resolutie:</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Venster</translation>
+    </message>
+    <message>
+        <source>Fullscreen (borderless)</source>
+        <translation>Volledig scherm (randloos)</translation>
+    </message>
+    <message>
+        <source>Fullscreen (exclusive)</source>
+        <translation>Volledig scherm (exclusief)</translation>
+    </message>
+    <message>
+        <source>Window:</source>
+        <translation>Venster:</translation>
+    </message>
+    <message>
+        <source>The language the game runs in. It can also be changed in game, which overrides this. Not every text is translated, so another language can still fall back to English in places.</source>
+        <translation>De taal waarin het spel draait. Die kan ook in het spel worden gewijzigd, wat dan voorrang heeft. Niet elke tekst is vertaald, dus een andere taal kan op plaatsen terugvallen op Engels.</translation>
+    </message>
+    <message>
+        <source>Game language:</source>
+        <translation>Speltaal:</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Stereo</translation>
+    </message>
+    <message>
+        <source>5.1 surround</source>
+        <translation>5.1-surround</translation>
+    </message>
+    <message>
+        <source>5.1: the game mixes for six speakers, as a console set to 5.1 does. With fewer speakers the system mixes it down, so it is safe to leave on.</source>
+        <translation>5.1: het spel mixt voor zes luidsprekers, net als een console die op 5.1 is ingesteld. Met minder luidsprekers mixt het systeem het terug, dus je kunt het gerust aan laten.</translation>
+    </message>
+    <message>
+        <source>Audio:</source>
+        <translation>Geluid:</translation>
+    </message>
+    <message>
+        <source>Show what I'm playing on Discord</source>
+        <translation>Op Discord tonen wat ik speel</translation>
+    </message>
+    <message>
+        <source>Discord Rich Presence: your Discord status shows the course you race on and for how long. The launcher talks only to the Discord app running on this computer.</source>
+        <translation>Discord Rich Presence: je Discord-status toont het circuit waarop je racet en hoe lang al. De launcher praat alleen met de Discord-app die op deze computer draait.</translation>
+    </message>
+    <message>
+        <source>Discord application ID (from discord.com/developers)</source>
+        <translation>Discord-applicatie-ID (van discord.com/developers)</translation>
+    </message>
+    <message>
+        <source>The application whose name Discord shows ("Playing ..."). Create one at discord.com/developers/applications, upload a picture named kartrecomp under Rich Presence &gt; Art Assets, and paste its Application ID here.</source>
+        <translation>De applicatie waarvan Discord de naam toont („Speelt ...”). Maak er een aan op discord.com/developers/applications, upload onder Rich Presence &gt; Art Assets een afbeelding met de naam kartrecomp en plak hier de Application ID.</translation>
+    </message>
+    <message>
+        <source>Discord ID:</source>
+        <translation>Discord-ID:</translation>
+    </message>
+    <message>
+        <source>In game, F10 (or L3 + R3 on a controller) opens the settings menu; it shares its settings with this launcher.</source>
+        <translation>In het spel opent F10 (of L3 + R3 op een controller) het instellingenmenu; dat deelt zijn instellingen met deze launcher.</translation>
+    </message>
+    <message>
+        <source>RecompLauncher keeps this up to date</source>
+        <translation>RecompLauncher houdt dit up-to-date</translation>
+    </message>
+    <message>
+        <source>Updates: releases only</source>
+        <translation>Updates: alleen releases</translation>
+    </message>
+    <message>
+        <source>Updates: releases and betas</source>
+        <translation>Updates: releases en bèta's</translation>
+    </message>
+    <message>
+        <source>Betas are test versions: they arrive earlier and may have bugs. Switching back to releases only keeps what you have; the launcher offers the next full release.</source>
+        <translation>Bèta's zijn testversies: ze komen eerder en kunnen fouten bevatten. Als je terugschakelt naar alleen releases, houd je wat je hebt; de launcher biedt de volgende volledige release aan.</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Geavanceerd</translation>
+    </message>
+    <message>
+        <source>Pins each of the game's main threads (and the renderer's) to its own CPU, so the caches stay warm. It helps a little in heavy moments. Leave it off if the CPU is busy with other programs. Needs 6 or more CPU threads.</source>
+        <translation>Koppelt elke hoofdthread van het spel (en die van de renderer) aan een eigen CPU, zodat de caches warm blijven. Dat helpt een beetje op zware momenten. Laat het uit als de CPU druk is met andere programma's. Vereist 6 of meer CPU-threads.</translation>
+    </message>
+    <message>
+        <source>Pin CPU threads:</source>
+        <translation>CPU-threads koppelen:</translation>
+    </message>
+    <message>
+        <source>Preloads gperftools' tcmalloc: worth several fps in split-screen races. Install the gperftools package (libtcmalloc_minimal.so.4) to use it.</source>
+        <translation>Laadt tcmalloc van gperftools vooraf: levert in races met gedeeld scherm enkele fps op. Installeer het pakket gperftools (libtcmalloc_minimal.so.4) om het te gebruiken.</translation>
+    </message>
+    <message>
+        <source>Record graphics trace (developer, slower)</source>
+        <translation>Grafische trace opnemen (ontwikkelaar, langzamer)</translation>
+    </message>
+    <message>
+        <source>Logs the game's NVN graphics calls to user/log (nvn_trace.txt, nvn_frames.csv and two-frame captures every 30 s).</source>
+        <translation>Legt de NVN-grafische aanroepen van het spel vast in user/log (nvn_trace.txt, nvn_frames.csv en elke 30 s opnames van twee frames).</translation>
+    </message>
+    <message>
+        <source>Packs the game built on this PC into one AppImage for this PC (never share it: it contains the translated game code).</source>
+        <translation>Verpakt het op deze pc gebouwde spel in één AppImage voor deze pc (deel het nooit: het bevat de vertaalde spelcode).</translation>
+    </message>
+    <message>
+        <source>Add-on content (NSP files) from your own dump, such as the Booster Course Pass. No rebuild is needed.</source>
+        <translation>Extra inhoud (NSP-bestanden) uit je eigen dump, zoals de Uitbreidingspas. Opnieuw bouwen is niet nodig.</translation>
+    </message>
+    <message>
+        <source>Move from More than CTGP</source>
+        <translation>Terughalen uit More than CTGP</translation>
+    </message>
+    <message>
+        <source>The plugin has no karts, characters or tracks.</source>
+        <translation>De plug-in bevat geen karts, personages of circuits.</translation>
+    </message>
+    <message>
+        <source>Tick what should go back to the Mods tab. A mod that was moved in comes back exactly as it was (all the characters it holds go together); one added on the More tab becomes a mod that replaces the original.</source>
+        <translation>Vink aan wat terug moet naar het tabblad Mods. Een mod die erheen was verplaatst, komt precies terug zoals hij was (alle personages die erin zitten gaan samen); een die op het tabblad Meer is toegevoegd, wordt een mod die het origineel vervangt.</translation>
+    </message>
+    <message>
+        <source>  (added on the More tab)</source>
+        <translation>  (toegevoegd op het tabblad Meer)</translation>
+    </message>
+    <message>
+        <source>Move back</source>
+        <translation>Terugplaatsen</translation>
+    </message>
+    <message>
+        <source>Tick all</source>
+        <translation>Alles aanvinken</translation>
+    </message>
+    <message>
+        <source>Tick none</source>
+        <translation>Alles uitvinken</translation>
+    </message>
+    <message>
+        <source>Back on the Mods tab: %1</source>
+        <translation>Weer op het tabblad Mods: %1</translation>
+    </message>
+    <message>
+        <source>Track mods</source>
+        <translation>Circuitmods</translation>
+    </message>
+    <message>
+        <source>Kart mods</source>
+        <translation>Kartmods</translation>
+    </message>
+    <message>
+        <source>Character mods</source>
+        <translation>Personagemods</translation>
+    </message>
+    <message>
+        <source>Grand Prix icons</source>
+        <translation>Grand Prix-pictogrammen</translation>
+    </message>
+    <message>
+        <source>Character icons</source>
+        <translation>Personagepictogrammen</translation>
+    </message>
+    <message>
+        <source>Kart pictures</source>
+        <translation>Kartafbeeldingen</translation>
+    </message>
+    <message>
+        <source>Character names</source>
+        <translation>Personagenamen</translation>
+    </message>
+    <message>
+        <source>Grand Prix names</source>
+        <translation>Grand Prix-namen</translation>
+    </message>
+    <message>
+        <source>Multiplayer</source>
+        <translation>Multiplayer</translation>
+    </message>
+    <message>
+        <source>CTGP DX turned on: More than CTGP's cups need it
+</source>
+        <translation>CTGP DX ingeschakeld: de cups van More than CTGP hebben het nodig
+</translation>
+    </message>
+    <message>
+        <source>Preparing your mods… the game starts when it is done.</source>
+        <translation>Je mods worden voorbereid… het spel start als dat klaar is.</translation>
+    </message>
+    <message>
+        <source>Preparing your characters… the game starts when it is done.</source>
+        <translation>Je personages worden voorbereid… het spel start als dat klaar is.</translation>
+    </message>
+    <message>
+        <source>Adapting your menu mods to this game version… the game starts when it is done.</source>
+        <translation>Je menumods worden aangepast aan deze spelversie… het spel start als dat klaar is.</translation>
+    </message>
+    <message>
+        <source>Updating the merged mod texts for this game version… the game starts when it is done.</source>
+        <translation>De samengevoegde modteksten worden bijgewerkt voor deze spelversie… het spel start als dat klaar is.</translation>
+    </message>
+    <message>
+        <source>Low (handheld effects)</source>
+        <translation>Laag (effecten van handheldmodus)</translation>
+    </message>
+    <message>
+        <source>High (docked effects)</source>
+        <translation>Hoog (effecten van tv-modus)</translation>
+    </message>
+    <message>
+        <source>High uses the game's full effects, Low its lighter ones (the console's docked and handheld modes). The resolution does not change with it.</source>
+        <translation>Hoog gebruikt alle effecten van het spel, Laag de lichtere (de tv- en handheldmodus van de console). De resolutie verandert er niet door.</translation>
+    </message>
+    <message>
+        <source>Quality:</source>
+        <translation>Kwaliteit:</translation>
+    </message>
+    <message>
+        <source>For NVIDIA GPUs. Downloads NVIDIA's DLSS SDK to this PC and builds a small plugin here, because NVIDIA's files cannot be shipped with the game. Needs the Microsoft C++ Build Tools (free) and an internet connection.</source>
+        <translation>Voor NVIDIA-gpu's. Downloadt NVIDIA's DLSS-SDK naar deze pc en bouwt hier een kleine plug-in, omdat NVIDIA's bestanden niet met het spel mogen worden meegeleverd. Vereist de Microsoft C++ Build Tools (gratis) en een internetverbinding.</translation>
+    </message>
+    <message>
+        <source>The size the 3D scene is drawn at (the HUD stays at the output resolution). Smaller than the output resolution needs a temporal upscaler.</source>
+        <translation>De grootte waarop de 3D-scène wordt getekend (de HUD blijft op de uitvoerresolutie). Kleiner dan de uitvoerresolutie vereist een temporele upscaler.</translation>
+    </message>
+    <message>
+        <source>Above 60, the renderer draws extra frames between the game's own (frame generation); the game's speed does not change and the HUD is drawn over every frame. Needs a temporal upscaler (FSR 3 is chosen when none is) and a display at least that fast for 180/240.</source>
+        <translation>Boven 60 tekent de renderer extra frames tussen die van het spel (framegeneratie); de snelheid van het spel verandert niet en de HUD wordt over elk frame getekend. Vereist een temporele upscaler (FSR 3 wordt gekozen als er geen is) en voor 180/240 een scherm dat minstens zo snel is.</translation>
+    </message>
+    <message>
+        <source>Rates above 60 need the FSR 3 or DLSS upscaler plugin.</source>
+        <translation>Snelheden boven 60 vereisen de upscaler-plug-in FSR 3 of DLSS.</translation>
+    </message>
+    <message>
+        <source>On, low latency (mailbox)</source>
+        <translation>Aan, lage vertraging (mailbox)</translation>
+    </message>
+    <message>
+        <source>On (FIFO)</source>
+        <translation>Aan (FIFO)</translation>
+    </message>
+    <message>
+        <source>Off (tearing)</source>
+        <translation>Uit (tearing)</translation>
+    </message>
+    <message>
+        <source>2000 nits</source>
+        <translation>2000 nits</translation>
+    </message>
+    <message>
+        <source>3000 nits</source>
+        <translation>3000 nits</translation>
+    </message>
+    <message>
+        <source>4000 nits</source>
+        <translation>4000 nits</translation>
+    </message>
+    <message>
+        <source>Set this to your display's real peak brightness (its HDR spec or the Windows HDR calibration value).</source>
+        <translation>Stel dit in op de werkelijke piekhelderheid van je scherm (de HDR-specificatie of de waarde van de Windows HDR-kalibratie).</translation>
+    </message>
+    <message>
+        <source>Off (SDR picture)</source>
+        <translation>Uit (SDR-beeld)</translation>
+    </message>
+    <message>
+        <source>Subtle</source>
+        <translation>Subtiel</translation>
+    </message>
+    <message>
+        <source>Natural</source>
+        <translation>Natuurlijk</translation>
+    </message>
+    <message>
+        <source>Strong</source>
+        <translation>Sterk</translation>
+    </message>
+    <message>
+        <source>Game (as graded)</source>
+        <translation>Spel (zoals gegradeerd)</translation>
+    </message>
+    <message>
+        <source>Vivid (deeper, more saturated)</source>
+        <translation>Levendig (dieper, meer verzadigd)</translation>
+    </message>
+    <message>
+        <source>HDR highlights:</source>
+        <translation>HDR-hooglichten:</translation>
+    </message>
+    <message>
+        <source>HDR colours:</source>
+        <translation>HDR-kleuren:</translation>
+    </message>
+    <message>
+        <source>Ultra quality</source>
+        <translation>Ultrakwaliteit</translation>
+    </message>
+    <message>
+        <source>16x texture filtering on surfaces and shadow maps twice as large per side. Costs some speed, most on weak GPUs; shadow detail applies from the next course.</source>
+        <translation>16x textuurfiltering op oppervlakken en schaduwkaarten die per zijde twee keer zo groot zijn. Kost wat snelheid, vooral op zwakke gpu's; het schaduwdetail geldt vanaf het volgende circuit.</translation>
+    </message>
+    <message>
+        <source>High-resolution character and kart models</source>
+        <translation>Personage- en kartmodellen in hoge resolutie</translation>
+    </message>
+    <message>
+        <source>Import the pack...</source>
+        <translation>Het pakket importeren...</translation>
+    </message>
+    <message>
+        <source>Limit to</source>
+        <translation>Beperken tot</translation>
+    </message>
+    <message>
+        <source>Game speed:</source>
+        <translation>Spelsnelheid:</translation>
+    </message>
+    <message>
+        <source>The same settings as the in-game menu (F10): a change in game is saved here too. Split-screen races run at 60 fps for every player, also with 3-4 players (the console's own draws each view at 30 fps there).</source>
+        <translation>Dezelfde instellingen als in het spelmenu (F10): een wijziging in het spel wordt ook hier opgeslagen. Races met gedeeld scherm draaien op 60 fps voor elke speler, ook met 3-4 spelers (de console zelf tekent daar elke weergave op 30 fps).</translation>
+    </message>
+    <message>
+        <source>Import again...</source>
+        <translation>Opnieuw importeren...</translation>
+    </message>
+    <message>
+        <source>The pack is imported. It replaces the characters' and karts' models with sharper ones, like the game's own models: any other mod that changes a character or kart still wins over it.</source>
+        <translation>Het pakket is geïmporteerd. Het vervangt de modellen van personages en karts door scherpere, net als de eigen modellen van het spel: elke andere mod die een personage of kart wijzigt, gaat nog steeds voor.</translation>
+    </message>
+    <message>
+        <source>Your own copy of the "High Resolution Models" pack (a zip or its folder). It is imported like any other mod and only replaces character and kart models.</source>
+        <translation>Je eigen exemplaar van het pakket „High Resolution Models” (een zip of de map ervan). Het wordt geïmporteerd zoals elke andere mod en vervangt alleen personage- en kartmodellen.</translation>
+    </message>
+    <message>
+        <source>Select the High Resolution Models zip</source>
+        <translation>Kies de zip High Resolution Models</translation>
+    </message>
+    <message>
+        <source>120 fps (built-in frame generation)</source>
+        <translation>120 fps (ingebouwde framegeneratie)</translation>
+    </message>
+    <message>
+        <source>180 fps (built-in frame generation)</source>
+        <translation>180 fps (ingebouwde framegeneratie)</translation>
+    </message>
+    <message>
+        <source>240 fps (built-in frame generation)</source>
+        <translation>240 fps (ingebouwde framegeneratie)</translation>
+    </message>
+    <message>
+        <source>120 fps (FSR 3 frame generation)</source>
+        <translation>120 fps (FSR 3-framegeneratie)</translation>
+    </message>
+    <message>
+        <source>120 fps (NVIDIA DLSS frame generation)</source>
+        <translation>120 fps (NVIDIA DLSS-framegeneratie)</translation>
+    </message>
+    <message>
+        <source>120 fps (%1)</source>
+        <translation>120 fps (%1)</translation>
+    </message>
+    <message>
+        <source>Select a plugin zip</source>
+        <translation>Kies een plug-in-zip</translation>
+    </message>
+    <message>
+        <source>Add plugin</source>
+        <translation>Plug-in toevoegen</translation>
+    </message>
+    <message>
+        <source>This zip is not a usable plugin:
+%1</source>
+        <translation>Deze zip is geen bruikbare plug-in:
+%1</translation>
+    </message>
+    <message>
+        <source>Remove plugin</source>
+        <translation>Plug-in verwijderen</translation>
+    </message>
+    <message>
+        <source>Remove the plugin %1? Your settings for it are kept.</source>
+        <translation>De plug-in %1 verwijderen? Je instellingen ervoor blijven bewaard.</translation>
+    </message>
+    <message>
+        <source>Mods for the game. Standard Mario Kart 8 Deluxe data mods work: a folder or zip with a romfs (and exefs) folder, in the usual layouts (plain, Atmosphere's atmosphere/contents/..., or yuzu's load/...). Their files are layered over the game's own. Code patches (exefs, IPS) cannot be applied to this recompiled build and are marked. Imported mods are kept with the game (see the Storage tab).</source>
+        <translation>Mods voor het spel. Gewone datamods voor Mario Kart 8 Deluxe werken: een map of zip met een romfs- (en exefs-)map, in de gebruikelijke indelingen (gewoon, atmosphere/contents/... van Atmosphere of load/... van yuzu). Hun bestanden komen over die van het spel. Codepatches (exefs, IPS) kunnen niet op deze opnieuw gecompileerde build worden toegepast en worden gemarkeerd. Geïmporteerde mods worden bij het spel bewaard (zie het tabblad Opslag).</translation>
+    </message>
+    <message>
+        <source>Update CTGP DX data…</source>
+        <translation>CTGP DX-gegevens bijwerken…</translation>
+    </message>
+    <message>
+        <source>Your CTGP DX was added by an older launcher: its data lacks the music sets, so the in-race music switch and the now-playing banner cannot work. Choose the CTGP DX zip again to read them (the tracks are not copied again).</source>
+        <translation>Je CTGP DX is door een oudere launcher toegevoegd: de gegevens bevatten de muzieksets niet, dus het wisselen van muziek tijdens de race en de banner met het huidige nummer kunnen niet werken. Kies de CTGP DX-zip opnieuw om ze te lezen (de circuits worden niet opnieuw gekopieerd).</translation>
+    </message>
+    <message>
+        <source>Move to More than CTGP</source>
+        <translation>Verplaatsen naar More than CTGP</translation>
+    </message>
+    <message>
+        <source>Moves this kart, character or track mod into the More than CTGP plugin (More tab), where it can be a new kart, a new character slot or an extra track instead of replacing the original. Nothing is lost: "Move from More than CTGP…" brings the mod folder back as it was.</source>
+        <translation>Verplaatst deze kart-, personage- of circuitmod naar de plug-in More than CTGP (tabblad Meer), waar het een nieuwe kart, een nieuw personagevak of een extra circuit kan zijn in plaats van het origineel te vervangen. Er gaat niets verloren: „Terughalen uit More than CTGP…” zet de modmap terug zoals hij was.</translation>
+    </message>
+    <message>
+        <source>Move from More than CTGP…</source>
+        <translation>Terughalen uit More than CTGP…</translation>
+    </message>
+    <message>
+        <source>Moves karts, characters and tracks from the More than CTGP plugin back here as plain mods.</source>
+        <translation>Haalt karts, personages en circuits uit de plug-in More than CTGP hierheen terug als gewone mods.</translation>
+    </message>
+    <message>
+        <source>Now on the More tab (choose there how each is used):
+%1</source>
+        <translation>Nu op het tabblad Meer (kies daar hoe elk wordt gebruikt):
+%1</translation>
+    </message>
+    <message>
+        <source>Left here (not a single kart, character or track):
+%1</source>
+        <translation>Hier gebleven (geen enkele kart, enkel personage of enkel circuit):
+%1</translation>
+    </message>
+    <message>
+        <source>Delete these %1 mods from the game folder?
+
+%2</source>
+        <translation>Deze %1 mods uit de spelmap verwijderen?
+
+%2</translation>
+    </message>
+    <message>
+        <source>New achievement: %1</source>
+        <translation>Nieuwe prestatie: %1</translation>
+    </message>
+    <message>
+        <source>New achievements:
+%1</source>
+        <translation>Nieuwe prestaties:
+%1</translation>
+    </message>
+    <message>
+        <source>Achievement unlocked</source>
+        <translation>Prestatie ontgrendeld</translation>
+    </message>
+    <message>
+        <source>CTGP DX is not added (Mods tab → Convert CTGP DX zip…). Your Grand Prix cups and extra tracks are added onto CTGP DX's cup lines, so they need it.</source>
+        <translation>CTGP DX is niet toegevoegd (tabblad Mods → CTGP DX-zip omzetten…). Je Grand Prix-cups en extra circuits worden aan de cuprijen van CTGP DX toegevoegd, dus ze hebben het nodig.</translation>
+    </message>
+    <message>
+        <source>CTGP DX is turned off (Mods tab). Your Grand Prix cups and extra tracks are added onto CTGP DX's cup lines, so they only appear with CTGP DX on. Tracks set to "Replace the original" work either way.</source>
+        <translation>CTGP DX is uitgeschakeld (tabblad Mods). Je Grand Prix-cups en extra circuits worden aan de cuprijen van CTGP DX toegevoegd, dus ze verschijnen alleen met CTGP DX aan. Circuits die op „Het origineel vervangen” staan, werken in beide gevallen.</translation>
+    </message>
+    <message>
+        <source>CTGP DX is not added yet. Choose your own CTGP Deluxe zip (the release for Mario Kart 8 Deluxe, the one with an atmosphere/contents folder) and its 16 cups and 64 tracks are added next to the game's own, with CTGP's cup screen, names, pictures and music. None of the game's courses are changed. On the cup screen, L / R scroll to the CTGP cups.</source>
+        <translation>CTGP DX is nog niet toegevoegd. Kies je eigen CTGP Deluxe-zip (de versie voor Mario Kart 8 Deluxe, die met een map atmosphere/contents) en de 16 cups en 64 circuits worden naast die van het spel toegevoegd, met het cupscherm, de namen, afbeeldingen en muziek van CTGP. Geen enkel circuit van het spel wordt gewijzigd. Blader op het cupscherm met L / R naar de CTGP-cups.</translation>
+    </message>
+    <message>
+        <source>CTGP DX: added, enabled. 16 more cups on the cup screen (L / R scroll to them); the game's own courses are untouched.</source>
+        <translation>CTGP DX: toegevoegd, ingeschakeld. 16 extra cups op het cupscherm (blader ernaartoe met L / R); de circuits van het spel blijven onaangeroerd.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;The game is running.&lt;/b&gt; Quit it to change mods: they are read when the game starts.</source>
+        <translation>&lt;b&gt;Het spel draait.&lt;/b&gt; Sluit het om mods te wijzigen: ze worden gelezen wanneer het spel start.</translation>
+    </message>
+    <message>
+        <source>Importing… the list unlocks when it is done.</source>
+        <translation>Importeren… de lijst wordt ontgrendeld als het klaar is.</translation>
+    </message>
+    <message>
+        <source>%1 mods selected: %2 on, %3 off. Enable, Disable, Remove and Move act on all of them.</source>
+        <translation>%1 mods geselecteerd: %2 aan, %3 uit. Inschakelen, Uitschakelen, Verwijderen en Verplaatsen gelden voor allemaal.</translation>
+    </message>
+    <message>
+        <source>Move %1 mods to More than CTGP</source>
+        <translation>%1 mods naar More than CTGP verplaatsen</translation>
+    </message>
+    <message>
+        <source>Move kart to More than CTGP</source>
+        <translation>Kart naar More than CTGP verplaatsen</translation>
+    </message>
+    <message>
+        <source>Move character to More than CTGP</source>
+        <translation>Personage naar More than CTGP verplaatsen</translation>
+    </message>
+    <message>
+        <source>Move track to More than CTGP</source>
+        <translation>Circuit naar More than CTGP verplaatsen</translation>
+    </message>
+    <message>
+        <source>CTGP DX data updated from %1
+</source>
+        <translation>CTGP DX-gegevens bijgewerkt vanuit %1
+</translation>
+    </message>
+    <message>
+        <source>This adds CTGP DX's 64 tracks as extra cups. None of the game's own courses are changed or replaced.
+
+%1
+
+It takes a few minutes and about 6 GB (the tracks are 4.6 GB, a cached copy of the game's menu files 1.3 GB). Continue?</source>
+        <translation>Dit voegt de 64 circuits van CTGP DX toe als extra cups. Geen enkel circuit van het spel wordt gewijzigd of vervangen.
+
+%1
+
+Het duurt een paar minuten en neemt ongeveer 6 GB in beslag (de circuits zijn 4,6 GB, een kopie in cache van de menubestanden van het spel 1,3 GB). Doorgaan?</translation>
+    </message>
+    <message>
+        <source>The pictures are drawn from the game's own kart files: build the game on the Setup tab first.</source>
+        <translation>De afbeeldingen worden getekend op basis van de eigen kartbestanden van het spel: bouw eerst het spel op het tabblad Installatie.</translation>
+    </message>
 </context>
 <context>
     <name>MiiEditor</name>
@@ -1441,6 +2163,18 @@ Voeg die toe op de pagina Installatie.</translation>
         <source>Black</source>
         <translation>Zwart</translation>
     </message>
+    <message>
+        <source>Whole body</source>
+        <translation>Hele lichaam</translation>
+    </message>
+    <message>
+        <source>Helmet</source>
+        <translation>Helm</translation>
+    </message>
+    <message>
+        <source>Mii racers wear a helmet in the game. While you change the hair it is taken off so the hair can be seen.</source>
+        <translation>Mii-coureurs dragen in het spel een helm. Terwijl je het haar wijzigt, wordt die afgezet zodat het haar te zien is.</translation>
+    </message>
 </context>
 <context>
     <name>PressDialog</name>
@@ -1702,6 +2436,18 @@ Doorgaan?</translation>
         <source>Launcher language:</source>
         <translation>Taal van de launcher:</translation>
     </message>
+    <message>
+        <source>Delete the build files after building (saves about 5 GB)</source>
+        <translation>De bouwbestanden na het bouwen verwijderen (bespaart ongeveer 5 GB)</translation>
+    </message>
+    <message>
+        <source>The game runs from the built module alone. The read game code and the compiled pieces are kept only so that a later build can reuse them; without them the next build takes a few minutes longer.</source>
+        <translation>Het spel draait alleen op de gebouwde module. De gelezen spelcode en de gecompileerde onderdelen worden alleen bewaard zodat een latere build ze kan hergebruiken; zonder die bestanden duurt de volgende build een paar minuten langer.</translation>
+    </message>
+    <message>
+        <source>The game in this folder was built by another version of this program, so Play is off. Press Rebuild game, or use the version it was built with. (A game copied from another computer needs the same version there too.)</source>
+        <translation>Het spel in deze map is met een andere versie van dit programma gebouwd, dus Spelen staat uit. Druk op Spel opnieuw bouwen, of gebruik de versie waarmee het is gebouwd. (Een spel dat van een andere computer is gekopieerd, heeft daar ook dezelfde versie nodig.)</translation>
+    </message>
 </context>
 <context>
     <name>Updater</name>
@@ -1780,6 +2526,42 @@ Doorgaan?</translation>
     <message>
         <source>Could not replace %1.</source>
         <translation>Kan %1 niet vervangen.</translation>
+    </message>
+    <message>
+        <source>Racing 8 DX Recomp %1 is available%2 (you have %3).</source>
+        <translation>Racing 8 DX Recomp %1 is beschikbaar%2 (je hebt %3).</translation>
+    </message>
+    <message>
+        <source> (a beta)</source>
+        <translation> (een bèta)</translation>
+    </message>
+    <message>
+        <source>Changes to the game itself take effect after you press "Build game" on the Setup page again.</source>
+        <translation>Wijzigingen aan het spel zelf gelden nadat je op de pagina Installatie opnieuw op „Spel bouwen” hebt gedrukt.</translation>
+    </message>
+    <message>
+        <source>This release has no checksum file, so the launcher will not replace itself. Opening the release page.</source>
+        <translation>Deze release heeft geen controlesombestand, dus de launcher vervangt zichzelf niet. De releasepagina wordt geopend.</translation>
+    </message>
+    <message>
+        <source>The checksum could not be read: %1</source>
+        <translation>Kan de controlesom niet lezen: %1</translation>
+    </message>
+    <message>
+        <source>Could not write %1 (is the folder writable?).</source>
+        <translation>Kan %1 niet schrijven (is de map beschrijfbaar?).</translation>
+    </message>
+    <message>
+        <source>Downloading the new launcher… %1%</source>
+        <translation>Nieuwe launcher wordt gedownload… %1%</translation>
+    </message>
+    <message>
+        <source>The download does not match its published checksum, so it was discarded. Try again later.</source>
+        <translation>De download komt niet overeen met de gepubliceerde controlesom en is daarom verwijderd. Probeer het later opnieuw.</translation>
+    </message>
+    <message>
+        <source>Could not replace %1: %2</source>
+        <translation>Kan %1 niet vervangen: %2</translation>
     </message>
 </context>
 <context>
@@ -2208,12 +2990,1088 @@ Deze crash komt door sleutels die ouder zijn dan de firmware: gebruik prod.keys 
         <source>%1: checksum mismatch</source>
         <translation>%1: controlesom klopt niet</translation>
     </message>
+    <message>
+        <source>The game's own UI files are missing (%1).</source>
+        <translation>De eigen UI-bestanden van het spel ontbreken (%1).</translation>
+    </message>
+    <message>
+        <source>Could not write %1.</source>
+        <translation>Kan %1 niet schrijven.</translation>
+    </message>
+    <message>
+        <source>This zip has no CTGPDX.nro: choose the CTGP Deluxe release for Mario Kart 8 Deluxe.</source>
+        <translation>Deze zip bevat geen CTGPDX.nro: kies de CTGP Deluxe-release voor Mario Kart 8 Deluxe.</translation>
+    </message>
+    <message>
+        <source>Cannot read %1</source>
+        <translation>Kan %1 niet lezen</translation>
+    </message>
+    <message>
+        <source>The game is kept in %1, which is not there. Is the SD card or drive connected?</source>
+        <translation>Het spel staat in %1, maar die bestaat niet. Is de SD-kaart of schijf aangesloten?</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Opnieuw proberen</translation>
+    </message>
+    <message>
+        <source>Use this device's folders this time</source>
+        <translation>Deze keer de mappen van dit apparaat gebruiken</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Afsluiten</translation>
+    </message>
+    <message>
+        <source>CTGP DX's own code is a 32-bit plugin for game version 3.0.3; this build recreates it for 3.0.4 and 4.0.1 instead (docs/dev/CTGP_PORT.md). Its 64 tracks are new courses next to the game's own, with CTGP's cup screen (press L / R there to reach the CTGP cups), its names, pictures and music. Race music set, race timer and online mode are in the in-game menu (F10, the CTGP rows), and the race has CTGP's speedometer and its music switch (L / R in the intro). Not recreated: CTGP's own settings page (its settings are the F10 rows).</source>
+        <translation>De eigen code van CTGP DX is een 32-bits plug-in voor spelversie 3.0.3; deze build maakt die in plaats daarvan na voor 3.0.4 en 4.0.1 (docs/dev/CTGP_PORT.md). De 64 circuits zijn nieuwe circuits naast die van het spel, met het cupscherm van CTGP (druk daar op L / R om de CTGP-cups te bereiken) en de namen, afbeeldingen en muziek ervan. De muziekset voor races, de racetimer en de onlinemodus zitten in het spelmenu (F10, de CTGP-regels), en de race heeft de snelheidsmeter van CTGP en de muziekschakelaar (L / R in de intro). Niet nagemaakt: de eigen instellingenpagina van CTGP (die instellingen zijn de F10-regels).</translation>
+    </message>
+    <message>
+        <source>Not enough free disk space in %1: the build needs about 6 GB there.</source>
+        <translation>Niet genoeg vrije schijfruimte in %1: het bouwen heeft daar ongeveer 6 GB nodig.</translation>
+    </message>
+    <message>
+        <source>Not enough free disk space in %1: the game needs about %2 GB there (your game files are on another disk and are copied over).</source>
+        <translation>Niet genoeg vrije schijfruimte in %1: het spel heeft daar ongeveer %2 GB nodig (je spelbestanden staan op een andere schijf en worden overgekopieerd).</translation>
+    </message>
+    <message>
+        <source>Preparing the shaders</source>
+        <translation>De shaders worden voorbereid</translation>
+    </message>
 </context>
 <context>
     <name>LauncherChrome</name>
     <message>
         <source>Light mode</source>
         <translation>Lichte modus</translation>
+    </message>
+</context>
+<context>
+    <name>AchievementsPage</name>
+    <message>
+        <source>Achievement</source>
+        <translation>Prestatie</translation>
+    </message>
+    <message>
+        <source>What to do</source>
+        <translation>Wat je moet doen</translation>
+    </message>
+    <message>
+        <source>Earned</source>
+        <translation>Behaald</translation>
+    </message>
+    <message>
+        <source>Achievements are kept by this launcher, not in your game save. The save is only read. 50cc and 100cc share one record in the game's save, so they unlock together.</source>
+        <translation>Prestaties worden door deze launcher bijgehouden, niet in je opslagbestand van het spel. Dat opslagbestand wordt alleen gelezen. 50cc en 100cc delen in het opslagbestand van het spel één record, dus ze worden samen ontgrendeld.</translation>
+    </message>
+    <message>
+        <source>No game save found yet. Play a Grand Prix first.</source>
+        <translation>Nog geen opslagbestand van het spel gevonden. Speel eerst een Grand Prix.</translation>
+    </message>
+    <message>
+        <source>%1 of %2 achievements earned.</source>
+        <translation>%1 van %2 prestaties behaald.</translation>
+    </message>
+    <message>
+        <source>(%1 of %2 earned so far.)</source>
+        <translation>(tot nu toe %1 van %2 behaald.)</translation>
+    </message>
+</context>
+<context>
+    <name>MultiplayerPage</name>
+    <message>
+        <source>Play with other people over the internet: &lt;b&gt;Rooms&lt;/b&gt; play the game's &lt;i&gt;Wireless Play&lt;/i&gt;. One player hosts the room on their PC from this launcher.</source>
+        <translation>Speel met anderen via internet: &lt;b&gt;Kamers&lt;/b&gt; spelen de &lt;i&gt;draadloze modus&lt;/i&gt; van het spel. Eén speler host de kamer op zijn pc vanuit deze launcher.</translation>
+    </message>
+    <message>
+        <source>leave empty to keep the current name</source>
+        <translation>leeg laten om de huidige naam te houden</translation>
+    </message>
+    <message>
+        <source>Your console profile's name (up to 10 characters). The game shows it for you, and friends see it in Wireless Play. It is saved in the game's profile when the game starts.</source>
+        <translation>De naam van je consoleprofiel (tot 10 tekens). Het spel toont hem voor jou, en vrienden zien hem in de draadloze modus. Hij wordt in het profiel van het spel opgeslagen wanneer het spel start.</translation>
+    </message>
+    <message>
+        <source>Profile name:</source>
+        <translation>Profielnaam:</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Uit</translation>
+    </message>
+    <message>
+        <source>Rooms (Wireless Play, hosted on your PC)</source>
+        <translation>Kamers (draadloze modus, gehost op je pc)</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Online play:&lt;/b&gt;</source>
+        <translation>&lt;b&gt;Online spelen:&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>Room</source>
+        <translation>Kamer</translation>
+    </message>
+    <message>
+        <source>Host a room on this computer</source>
+        <translation>Een kamer hosten op deze computer</translation>
+    </message>
+    <message>
+        <source>Join a room</source>
+        <translation>Deelnemen aan een kamer</translation>
+    </message>
+    <message>
+        <source>I want to:</source>
+        <translation>Ik wil:</translation>
+    </message>
+    <message>
+        <source>empty: your profile name</source>
+        <translation>leeg: je profielnaam</translation>
+    </message>
+    <message>
+        <source>Your name in the room (4 to 20 letters, digits, spaces, . _ -). Empty: the profile name above.</source>
+        <translation>Je naam in de kamer (4 tot 20 letters, cijfers, spaties, . _ -). Leeg: de profielnaam hierboven.</translation>
+    </message>
+    <message>
+        <source>Room nickname:</source>
+        <translation>Bijnaam in de kamer:</translation>
+    </message>
+    <message>
+        <source>Racing 8 DX Recomp</source>
+        <translation>Racing 8 DX Recomp</translation>
+    </message>
+    <message>
+        <source>Room name:</source>
+        <translation>Kamernaam:</translation>
+    </message>
+    <message>
+        <source>Players in the room:</source>
+        <translation>Spelers in de kamer:</translation>
+    </message>
+    <message>
+        <source>the host's address, e.g. 203.0.113.7 or rooms.example.org</source>
+        <translation>het adres van de host, bijv. 203.0.113.7 of rooms.example.org</translation>
+    </message>
+    <message>
+        <source>Room address:</source>
+        <translation>Kameradres:</translation>
+    </message>
+    <message>
+        <source>Port (UDP):</source>
+        <translation>Poort (UDP):</translation>
+    </message>
+    <message>
+        <source>optional; everyone in the room uses the same one</source>
+        <translation>optioneel; iedereen in de kamer gebruikt hetzelfde</translation>
+    </message>
+    <message>
+        <source>Room password:</source>
+        <translation>Kamerwachtwoord:</translation>
+    </message>
+    <message>
+        <source>Copy join details</source>
+        <translation>Verbindingsgegevens kopiëren</translation>
+    </message>
+    <message>
+        <source>Copies this computer's address and the port, to send to the people who join.</source>
+        <translation>Kopieert het adres van deze computer en de poort, om te sturen naar de mensen die meedoen.</translation>
+    </message>
+    <message>
+        <source>This computer:</source>
+        <translation>Deze computer:</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;How to play in a room:&lt;/b&gt; everyone chooses Rooms here and presses Play. In the game, open &lt;i&gt;Wireless Play&lt;/i&gt;: one player chooses &lt;i&gt;Create Room&lt;/i&gt;, the others pick that session from the lobby list. Games of different versions (3.0.4 / 4.0.1) cannot play together.</source>
+        <translation>&lt;b&gt;Zo speel je in een kamer:&lt;/b&gt; iedereen kiest hier Kamers en drukt op Spelen. Open in het spel de &lt;i&gt;draadloze modus&lt;/i&gt;: één speler kiest &lt;i&gt;Kamer aanmaken&lt;/i&gt;, de anderen kiezen die sessie uit de lobbylijst. Spellen van verschillende versies (3.0.4 / 4.0.1) kunnen niet samen spelen.</translation>
+    </message>
+    <message>
+        <source>Copied: %1</source>
+        <translation>Gekopieerd: %1</translation>
+    </message>
+    <message>
+        <source>&lt;your address&gt;</source>
+        <translation>&lt;jouw adres&gt;</translation>
+    </message>
+    <message>
+        <source> (password: %1)</source>
+        <translation> (wachtwoord: %1)</translation>
+    </message>
+    <message>
+        <source>no network found</source>
+        <translation>geen netwerk gevonden</translation>
+    </message>
+    <message>
+        <source> (on your network)</source>
+        <translation> (op je netwerk)</translation>
+    </message>
+    <message>
+        <source>Online play is off: the game plays as before (Wireless Play finds nothing, Online Play returns to the menu).</source>
+        <translation>Online spelen staat uit: het spel werkt zoals voorheen (de draadloze modus vindt niets, Online spelen keert terug naar het menu).</translation>
+    </message>
+    <message>
+        <source>You host the room while the game runs. Players on your network join with the address above; players elsewhere need your public address and UDP port %1 forwarded to this computer on your router.</source>
+        <translation>Je host de kamer terwijl het spel draait. Spelers op je netwerk doen mee met het adres hierboven; spelers elders hebben je openbare adres nodig, en UDP-poort %1 moet op je router naar deze computer worden doorgestuurd.</translation>
+    </message>
+    <message>
+        <source>The game joins the room when it starts; the host's session then appears in Wireless Play's lobby.</source>
+        <translation>Het spel neemt deel aan de kamer wanneer het start; de sessie van de host verschijnt dan in de lobby van de draadloze modus.</translation>
+    </message>
+    <message>
+        <source>The room nickname must be 4 to 20 letters, digits, spaces, dots, dashes or underscores (it is the profile name when left empty).</source>
+        <translation>De bijnaam in de kamer moet uit 4 tot 20 letters, cijfers, spaties, punten, streepjes of onderstrepingstekens bestaan (als je dit leeg laat, is het de profielnaam).</translation>
+    </message>
+    <message>
+        <source>Enter the room's address.</source>
+        <translation>Voer het adres van de kamer in.</translation>
+    </message>
+    <message>
+        <source>The password cannot contain '@' or ':'.</source>
+        <translation>Het wachtwoord mag geen '@' of ':' bevatten.</translation>
+    </message>
+</context>
+<context>
+    <name>PluginTab</name>
+    <message>
+        <source>Choose image…</source>
+        <translation>Afbeelding kiezen…</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Wissen</translation>
+    </message>
+    <message>
+        <source>Choose an image</source>
+        <translation>Kies een afbeelding</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.bmp *.webp)</source>
+        <translation>Afbeeldingen (*.png *.jpg *.jpeg *.bmp *.webp)</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Standaard</translation>
+    </message>
+    <message>
+        <source>Choose picture…</source>
+        <translation>Afbeelding kiezen…</translation>
+    </message>
+    <message>
+        <source>Adjust picture…</source>
+        <translation>Afbeelding aanpassen…</translation>
+    </message>
+    <message>
+        <source>Use the default</source>
+        <translation>De standaard gebruiken</translation>
+    </message>
+    <message>
+        <source>Choose a picture</source>
+        <translation>Kies een afbeelding</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Afbeelding</translation>
+    </message>
+    <message>
+        <source>Could not save the picture.</source>
+        <translation>Kan de afbeelding niet opslaan.</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>Aanzetten</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>Uitzetten</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Verwijderen</translation>
+    </message>
+    <message>
+        <source>Move to Mods tab</source>
+        <translation>Naar het tabblad Mods verplaatsen</translation>
+    </message>
+    <message>
+        <source>Makes the selected ones plain mods again (Mods tab). One that was moved in from the Mods tab comes back as it was.</source>
+        <translation>Maakt van de geselecteerde weer gewone mods (tabblad Mods). Een die vanuit het tabblad Mods was verplaatst, komt terug zoals hij was.</translation>
+    </message>
+    <message>
+        <source>Remove %1 from your library?</source>
+        <translation>%1 uit je bibliotheek verwijderen?</translation>
+    </message>
+    <message>
+        <source>Remove these %1 from your library?
+
+%2</source>
+        <translation>Deze %1 uit je bibliotheek verwijderen?
+
+%2</translation>
+    </message>
+    <message>
+        <source>Custom tracks</source>
+        <translation>Eigen circuits</translation>
+    </message>
+    <message>
+        <source>Track mods you add here are only listed here. Each one is added as an extra track by default (the original course stays); every four extra tracks make one of your Grand Prix cups below. Battle arenas are added to the battle arena screen instead (press L or R there for the next page). The game's and CTGP's own tracks are never changed.</source>
+        <translation>Circuitmods die je hier toevoegt, staan alleen hier vermeld. Elk wordt standaard als extra circuit toegevoegd (het originele circuit blijft); elke vier extra circuits vormen een van je Grand Prix-cups hieronder. Vechtarena's worden in plaats daarvan aan het arenascherm toegevoegd (druk daar op L of R voor de volgende pagina). De circuits van het spel en van CTGP worden nooit gewijzigd.</translation>
+    </message>
+    <message>
+        <source>Track</source>
+        <translation>Circuit</translation>
+    </message>
+    <message>
+        <source>Made for</source>
+        <translation>Gemaakt voor</translation>
+    </message>
+    <message>
+        <source>Tag</source>
+        <translation>Label</translation>
+    </message>
+    <message>
+        <source>Use as</source>
+        <translation>Gebruiken als</translation>
+    </message>
+    <message>
+        <source>Grand Prix</source>
+        <translation>Grand Prix</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>Plaats</translation>
+    </message>
+    <message>
+        <source>Add track…</source>
+        <translation>Circuit toevoegen…</translation>
+    </message>
+    <message>
+        <source>Choose one or more track mod zips (mods that change one course).</source>
+        <translation>Kies een of meer zips met circuitmods (mods die één circuit wijzigen).</translation>
+    </message>
+    <message>
+        <source>Add CTGP DX first (Mods tab): the custom tracks are built on its course table.</source>
+        <translation>Voeg eerst CTGP DX toe (tabblad Mods): de eigen circuits zijn gebouwd op de circuittabel ervan.</translation>
+    </message>
+    <message>
+        <source>Choose track mod zips</source>
+        <translation>Kies zips met circuitmods</translation>
+    </message>
+    <message>
+        <source>Zip files (*.zip)</source>
+        <translation>Zipbestanden (*.zip)</translation>
+    </message>
+    <message>
+        <source>Adding %1…</source>
+        <translation>%1 wordt toegevoegd…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuleren</translation>
+    </message>
+    <message>
+        <source>Auto (GP %1)</source>
+        <translation>Auto (GP %1)</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Auto (track %1)</source>
+        <translation>Auto (circuit %1)</translation>
+    </message>
+    <message>
+        <source>No free place: all 8 Grand Prix cups are full.</source>
+        <translation>Geen vrije plaats: alle 8 Grand Prix-cups zijn vol.</translation>
+    </message>
+    <message>
+        <source>Raced in Custom GP %1, track %2.</source>
+        <translation>Wordt gereden in Eigen GP %1, circuit %2.</translation>
+    </message>
+    <message>
+        <source>Custom GP %1 needs 4 tracks before it can be raced.</source>
+        <translation>Eigen GP %1 heeft 4 circuits nodig voordat erin kan worden gereden.</translation>
+    </message>
+    <message>
+        <source>No custom tracks yet: press &lt;b&gt;Add track…&lt;/b&gt; and choose track mod zips.</source>
+        <translation>Nog geen eigen circuits: druk op &lt;b&gt;Circuit toevoegen…&lt;/b&gt; en kies zips met circuitmods.</translation>
+    </message>
+    <message>
+        <source>Auto (none)</source>
+        <translation>Auto (geen)</translation>
+    </message>
+    <message>
+        <source>Auto (%1)</source>
+        <translation>Auto (%1)</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Geen</translation>
+    </message>
+    <message>
+        <source>The console tag shown before the track's name in the game, like the game's own retro tracks.</source>
+        <translation>Het consolelabel dat in het spel vóór de naam van het circuit wordt getoond, zoals bij de retrocircuits van het spel zelf.</translation>
+    </message>
+    <message>
+        <source>Extra arena</source>
+        <translation>Extra arena</translation>
+    </message>
+    <message>
+        <source>Extra track</source>
+        <translation>Extra circuit</translation>
+    </message>
+    <message>
+        <source>Replace the original</source>
+        <translation>Het origineel vervangen</translation>
+    </message>
+    <message>
+        <source>Arenas (L / R)</source>
+        <translation>Arena's (L / R)</translation>
+    </message>
+    <message>
+        <source>Extra arenas are on more pages of the battle arena screen: press L or R there to turn the page.</source>
+        <translation>Extra arena's staan op meer pagina's van het arenascherm: druk daar op L of R om de pagina om te slaan.</translation>
+    </message>
+    <message>
+        <source>Track 1</source>
+        <translation>Circuit 1</translation>
+    </message>
+    <message>
+        <source>Track 2</source>
+        <translation>Circuit 2</translation>
+    </message>
+    <message>
+        <source>Track 3</source>
+        <translation>Circuit 3</translation>
+    </message>
+    <message>
+        <source>Track 4</source>
+        <translation>Circuit 4</translation>
+    </message>
+    <message>
+        <source>Custom characters</source>
+        <translation>Eigen personages</translation>
+    </message>
+    <message>
+        <source>Character mods you add here are only listed here. Each one either replaces the character it was made for, or gets a new slot of its own on the character screen (scroll sideways past the last column) with that character's stats, voice and animations. The game's own characters stay as they are unless you choose Replace.</source>
+        <translation>Personagemods die je hier toevoegt, staan alleen hier vermeld. Elk vervangt het personage waarvoor het is gemaakt, of krijgt een eigen nieuw vak op het personagescherm (blader zijwaarts voorbij de laatste kolom) met de statistieken, stem en animaties van dat personage. De personages van het spel blijven zoals ze zijn, tenzij je Vervangen kiest.</translation>
+    </message>
+    <message>
+        <source>Character</source>
+        <translation>Personage</translation>
+    </message>
+    <message>
+        <source>Names</source>
+        <translation>Namen</translation>
+    </message>
+    <message>
+        <source>Computer players</source>
+        <translation>Computerspelers</translation>
+    </message>
+    <message>
+        <source>New slots: the name shown for each driver of the mod, starting with the mod's own name (clear a box to get it back); the faded text is the racer whose place it takes.</source>
+        <translation>Nieuwe vakken: de naam die voor elke coureur van de mod wordt getoond, te beginnen met de eigen naam van de mod (maak een vak leeg om die terug te krijgen); de vage tekst is de coureur wiens plaats hij inneemt.</translation>
+    </message>
+    <message>
+        <source>Add character…</source>
+        <translation>Personage toevoegen…</translation>
+    </message>
+    <message>
+        <source>Choose one or more character mods (zip, rar or 7z that change a driver: Driver/&lt;name&gt;.szs). A download with several characters or variants adds each of them.</source>
+        <translation>Kies een of meer personagemods (zip, rar of 7z die een coureur wijzigen: Driver/&lt;name&gt;.szs). Een download met meerdere personages of varianten voegt ze allemaal toe.</translation>
+    </message>
+    <message>
+        <source>Choose character mods</source>
+        <translation>Kies personagemods</translation>
+    </message>
+    <message>
+        <source>Mod archives (*.zip *.rar *.7z);;All files (*)</source>
+        <translation>Modarchieven (*.zip *.rar *.7z);;Alle bestanden (*)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 holds %n characters.</source>
+        <translation><numerusform>%1 bevat %n personages.</numerusform><numerusform>%1 bevat %n personages.</numerusform></translation>
+    </message>
+    <message>
+        <source>Add them all as new characters (the game's own characters stay as they are), or let each one replace the character it was made for? You can still change each one in the list.</source>
+        <translation>Ze allemaal als nieuwe personages toevoegen (de personages van het spel blijven zoals ze zijn), of elk het personage laten vervangen waarvoor het is gemaakt? Je kunt elk nog in de lijst wijzigen.</translation>
+    </message>
+    <message>
+        <source>New characters (keep the originals)</source>
+        <translation>Nieuwe personages (originelen behouden)</translation>
+    </message>
+    <message>
+        <source>Replace the originals</source>
+        <translation>De originelen vervangen</translation>
+    </message>
+    <message>
+        <source>No custom characters yet: press &lt;b&gt;Add character…&lt;/b&gt; and choose character mods (zip, rar, 7z).</source>
+        <translation>Nog geen eigen personages: druk op &lt;b&gt;Personage toevoegen…&lt;/b&gt; en kies personagemods (zip, rar, 7z).</translation>
+    </message>
+    <message>
+        <source>Name of the driver in %1's place (new slot). Clear it to go back to the mod's own name.</source>
+        <translation>Naam van de coureur op de plaats van %1 (nieuw vak). Maak leeg om terug te gaan naar de eigen naam van de mod.</translation>
+    </message>
+    <message>
+        <source>New slot</source>
+        <translation>Nieuw vak</translation>
+    </message>
+    <message>
+        <source>May pick it</source>
+        <translation>Mag dit kiezen</translation>
+    </message>
+    <message>
+        <source>New slots only: whether computer racers may choose this character.</source>
+        <translation>Alleen bij nieuwe vakken: of computercoureurs dit personage mogen kiezen.</translation>
+    </message>
+    <message>
+        <source>Import kart ZIPs…</source>
+        <translation>Kart-ZIP's importeren…</translation>
+    </message>
+    <message>
+        <source>Select one body ZIP together with any matching wheel and exhaust ZIPs. Parts and effects files apply game-wide. New karts appear at the end of the body carousel and use the base kart’s stats and icon.</source>
+        <translation>Kies één ZIP met een carrosserie samen met eventuele bijbehorende ZIP's met banden en uitlaten. Parts- en effectbestanden gelden voor het hele spel. Nieuwe karts verschijnen aan het einde van de carrosseriekeuze en gebruiken de statistieken en het pictogram van de basiskart.</translation>
+    </message>
+    <message>
+        <source>Kart</source>
+        <translation>Kart</translation>
+    </message>
+    <message>
+        <source>Replaces</source>
+        <translation>Vervangt</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>Modus</translation>
+    </message>
+    <message>
+        <source>Wheels</source>
+        <translation>Banden</translation>
+    </message>
+    <message>
+        <source>Glider</source>
+        <translation>Glider</translation>
+    </message>
+    <message>
+        <source>Extra files</source>
+        <translation>Extra bestanden</translation>
+    </message>
+    <message>
+        <source>Kart mods</source>
+        <translation>Kartmods</translation>
+    </message>
+    <message>
+        <source>Could not remove: %1</source>
+        <translation>Kan niet verwijderen: %1</translation>
+    </message>
+    <message>
+        <source>Make pictures for the selected karts…</source>
+        <translation>Afbeeldingen maken voor de geselecteerde karts…</translation>
+    </message>
+    <message>
+        <source>Draws each selected kart the way the game's own kart pictures look, for the kart selection screen.</source>
+        <translation>Tekent elke geselecteerde kart zoals de eigen kartafbeeldingen van het spel eruitzien, voor het kartkeuzescherm.</translation>
+    </message>
+    <message>
+        <source>Kart and companion ZIPs</source>
+        <translation>Kart- en bijbehorende ZIP's</translation>
+    </message>
+    <message>
+        <source>ZIP archives (*.zip *.ZIP)</source>
+        <translation>ZIP-archieven (*.zip *.ZIP)</translation>
+    </message>
+    <message>
+        <source>Kart import</source>
+        <translation>Kartimport</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Uit</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Vervangen</translation>
+    </message>
+    <message>
+        <source>New kart</source>
+        <translation>Nieuwe kart</translation>
+    </message>
+    <message>
+        <source>Use the included tires</source>
+        <translation>De meegeleverde banden gebruiken</translation>
+    </message>
+    <message>
+        <source>Invisible wheels</source>
+        <translation>Onzichtbare banden</translation>
+    </message>
+    <message>
+        <source>Invisible wheels: whichever tires are picked, this kart is drawn without wheels (it drives the same).</source>
+        <translation>Onzichtbare banden: welke banden je ook kiest, deze kart wordt zonder banden getekend (hij rijdt hetzelfde).</translation>
+    </message>
+    <message>
+        <source>Normal glider</source>
+        <translation>Normale glider</translation>
+    </message>
+    <message>
+        <source>Invisible glider</source>
+        <translation>Onzichtbare glider</translation>
+    </message>
+    <message>
+        <source>Invisible glider: whichever glider is picked, none is drawn when it opens (gliding works the same).</source>
+        <translation>Onzichtbare glider: welke glider je ook kiest, er wordt er geen getekend wanneer hij opengaat (zweven werkt hetzelfde).</translation>
+    </message>
+    <message>
+        <source>Make picture…</source>
+        <translation>Afbeelding maken…</translation>
+    </message>
+    <message>
+        <source>Draws this kart the way the game's own kart pictures look.</source>
+        <translation>Tekent deze kart zoals de eigen kartafbeeldingen van het spel eruitzien.</translation>
+    </message>
+    <message>
+        <source>This kart replaces a body the game does not list (%1), so there is no picture to match.</source>
+        <translation>Deze kart vervangt een carrosserie die niet in de lijst van het spel staat (%1), dus er is geen afbeelding om op af te stemmen.</translation>
+    </message>
+    <message>
+        <source>Add Parts.bin / exhaust ZIPs…</source>
+        <translation>Parts.bin- / uitlaat-ZIP's toevoegen…</translation>
+    </message>
+    <message>
+        <source>Some karts come with a Parts.bin or an exhaust edit (elink2.bin) that sets where the driver, wheels and exhaust sit. Add those ZIPs here; files of the same name are replaced.</source>
+        <translation>Sommige karts worden geleverd met een Parts.bin of een uitlaataanpassing (elink2.bin) die bepaalt waar de coureur, banden en uitlaat zitten. Voeg die ZIP's hier toe; bestanden met dezelfde naam worden vervangen.</translation>
+    </message>
+    <message>
+        <source>Parts.bin and exhaust ZIPs</source>
+        <translation>Parts.bin- en uitlaat-ZIP's</translation>
+    </message>
+    <message>
+        <source>Kart files</source>
+        <translation>Kartbestanden</translation>
+    </message>
+    <message>
+        <source>Make kart pictures</source>
+        <translation>Kartafbeeldingen maken</translation>
+    </message>
+    <message>
+        <source>Draw a new picture of this kart for the kart selection screen? It replaces the kart's current picture.</source>
+        <translation>Een nieuwe afbeelding van deze kart tekenen voor het kartkeuzescherm? Die vervangt de huidige afbeelding van de kart.</translation>
+    </message>
+    <message>
+        <source>Draw new pictures of these %1 karts for the kart selection screen? They replace the karts' current pictures.</source>
+        <translation>Nieuwe afbeeldingen van deze %1 karts tekenen voor het kartkeuzescherm? Die vervangen de huidige afbeeldingen van de karts.</translation>
+    </message>
+    <message>
+        <source>Make picture</source>
+        <translation>Afbeelding maken</translation>
+    </message>
+    <message>
+        <source>Make pictures</source>
+        <translation>Afbeeldingen maken</translation>
+    </message>
+</context>
+<context>
+    <name>PluginsPage</name>
+    <message>
+        <source>Plugins change the game or this launcher: new cups, menus, settings tabs and more. A plugin is a zip with a plugin.json (see docs/PLUGINS.md); ordinary mods go in on the Mods tab. A plugin's settings are on the tab it adds, which shows while the plugin is on.</source>
+        <translation>Plug-ins wijzigen het spel of deze launcher: nieuwe cups, menu's, instellingentabbladen en meer. Een plug-in is een zip met een plugin.json (zie docs/PLUGINS.md); gewone mods horen op het tabblad Mods. De instellingen van een plug-in staan op het tabblad dat hij toevoegt, dat zichtbaar is zolang de plug-in aan staat.</translation>
+    </message>
+    <message>
+        <source>Add plugin…</source>
+        <translation>Plug-in toevoegen…</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>Uitschakelen</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Verwijderen</translation>
+    </message>
+    <message>
+        <source>No plugin installed</source>
+        <translation>Geen plug-in geïnstalleerd</translation>
+    </message>
+    <message>
+        <source>Set up the game first (Setup tab).</source>
+        <translation>Stel eerst het spel in (tabblad Installatie).</translation>
+    </message>
+    <message>
+        <source>Press &lt;b&gt;Add plugin…&lt;/b&gt; and choose a plugin zip. Its settings tab appears next to the others.</source>
+        <translation>Druk op &lt;b&gt;Plug-in toevoegen…&lt;/b&gt; en kies een plug-in-zip. Het instellingentabblad verschijnt naast de andere.</translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <translation>door %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;On.&lt;/b&gt;</source>
+        <translation>&lt;b&gt;Aan.&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Off:&lt;/b&gt; the game plays without it and its tabs are hidden.</source>
+        <translation>&lt;b&gt;Uit:&lt;/b&gt; het spel speelt zonder de plug-in en de tabbladen ervan zijn verborgen.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Settings: the %1 tab.</source>
+        <translation><numerusform>Instellingen: het tabblad %1.</numerusform><numerusform>Instellingen: het tabblad %1.</numerusform></translation>
+    </message>
+    <message>
+        <source>Game updates: %1</source>
+        <translation>Spelupdates: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;The game is running or something is being imported.&lt;/b&gt; Plugins can be changed afterwards.</source>
+        <translation>&lt;b&gt;Het spel draait of er wordt iets geïmporteerd.&lt;/b&gt; Plug-ins kunnen daarna worden gewijzigd.</translation>
+    </message>
+    <message>
+        <source>Enable</source>
+        <translation>Inschakelen</translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <source>Fit the emblem</source>
+        <translation>Het embleem passend maken</translation>
+    </message>
+    <message>
+        <source>Drag to move it, scroll or use the slider to zoom. Only the circle shows on the cup.</source>
+        <translation>Sleep om het te verplaatsen, scrol of gebruik de schuifregelaar om te zoomen. Alleen de cirkel is op de cup te zien.</translation>
+    </message>
+    <message>
+        <source>Could not create %1</source>
+        <translation>Kan %1 niet aanmaken</translation>
+    </message>
+    <message>
+        <source>Could not copy %1 to %2</source>
+        <translation>Kan %1 niet naar %2 kopiëren</translation>
+    </message>
+</context>
+<context>
+    <name>StoragePage</name>
+    <message>
+        <source>Where the game is kept: your game files, the built game, mods, saves and the build's work files. Put them on an SD card or another drive when this one is full; the game is then built and played from there. The settings stay on this device.</source>
+        <translation>Waar het spel wordt bewaard: je spelbestanden, het gebouwde spel, mods, opslagbestanden en de werkbestanden van de build. Zet ze op een SD-kaart of een andere schijf als deze vol is; het spel wordt dan daar gebouwd en gespeeld. De instellingen blijven op dit apparaat.</translation>
+    </message>
+    <message>
+        <source>Measuring...</source>
+        <translation>Meten...</translation>
+    </message>
+    <message>
+        <source>Keep the game on:</source>
+        <translation>Het spel bewaren op:</translation>
+    </message>
+    <message>
+        <source>Choose folder...</source>
+        <translation>Map kiezen...</translation>
+    </message>
+    <message>
+        <source>Move everything there</source>
+        <translation>Alles daarheen verplaatsen</translation>
+    </message>
+    <message>
+        <source>Use it without moving</source>
+        <translation>Gebruiken zonder te verplaatsen</translation>
+    </message>
+    <message>
+        <source>The files stay where they are. The launcher uses what is in the new place, or starts empty there (then use the Setup page).</source>
+        <translation>De bestanden blijven waar ze zijn. De launcher gebruikt wat op de nieuwe plek staat, of begint daar leeg (gebruik dan de pagina Installatie).</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuleren</translation>
+    </message>
+    <message>
+        <source>Cancelling…</source>
+        <translation>Annuleren…</translation>
+    </message>
+    <message>
+        <source>Save folder</source>
+        <translation>Map met opslagbestanden</translation>
+    </message>
+    <message>
+        <source>Your game save can be kept in a folder of its own, for example a cloud-synced folder for backups, while the rest of the game stays where it is.</source>
+        <translation>Je opslagbestand van het spel kan in een eigen map worden bewaard, bijvoorbeeld een met de cloud gesynchroniseerde map voor back-ups, terwijl de rest van het spel blijft waar het is.</translation>
+    </message>
+    <message>
+        <source>Choose save folder...</source>
+        <translation>Map voor opslagbestand kiezen...</translation>
+    </message>
+    <message>
+        <source>Reset to default</source>
+        <translation>Standaard herstellen</translation>
+    </message>
+    <message>
+        <source>Where should your save be kept?</source>
+        <translation>Waar moet je opslagbestand worden bewaard?</translation>
+    </message>
+    <message>
+        <source>Saves are in: %1</source>
+        <translation>Opslagbestanden staan in: %1</translation>
+    </message>
+    <message>
+        <source>Saves are in: %1 (default)</source>
+        <translation>Opslagbestanden staan in: %1 (standaard)</translation>
+    </message>
+    <message>
+        <source>Keep your save in %1?</source>
+        <translation>Je opslagbestand in %1 bewaren?</translation>
+    </message>
+    <message>
+        <source>Move my save there</source>
+        <translation>Mijn opslagbestand daarheen verplaatsen</translation>
+    </message>
+    <message>
+        <source>Your save stays where it is. The game uses what is in the new folder (an empty folder starts a new save).</source>
+        <translation>Je opslagbestand blijft waar het is. Het spel gebruikt wat in de nieuwe map staat (een lege map begint een nieuw opslagbestand).</translation>
+    </message>
+    <message>
+        <source>%1 already holds a save. Replace it with yours?</source>
+        <translation>%1 bevat al een opslagbestand. Vervangen door dat van jou?</translation>
+    </message>
+    <message>
+        <source>Nothing was changed: %1</source>
+        <translation>Er is niets gewijzigd: %1</translation>
+    </message>
+    <message>
+        <source>This device (standard folders), %1 free</source>
+        <translation>Dit apparaat (standaardmappen), %1 vrij</translation>
+    </message>
+    <message>
+        <source>%1 (%2), %3 free of %4</source>
+        <translation>%1 (%2), %3 vrij van %4</translation>
+    </message>
+    <message>
+        <source>%1, %2 free</source>
+        <translation>%1, %2 vrij</translation>
+    </message>
+    <message>
+        <source>Now in: %1 (%2 free)</source>
+        <translation>Nu in: %1 (%2 vrij)</translation>
+    </message>
+    <message>
+        <source>linked from another folder</source>
+        <translation>gekoppeld vanuit een andere map</translation>
+    </message>
+    <message>
+        <source>Game files: %1
+Built game: %2
+Mods: %3
+Saves, firmware and the rest: %4
+Build files and caches: %5
+Together: %6</source>
+        <translation>Spelbestanden: %1
+Gebouwd spel: %2
+Mods: %3
+Opslagbestanden, firmware en de rest: %4
+Bouwbestanden en caches: %5
+Samen: %6</translation>
+    </message>
+    <message>
+        <source>Where should the game be kept?</source>
+        <translation>Waar moet het spel worden bewaard?</translation>
+    </message>
+    <message>
+        <source>%1 already holds game data: it can be used, but nothing can be moved onto it.</source>
+        <translation>%1 bevat al spelgegevens: die kunnen worden gebruikt, maar er kan niets naartoe worden verplaatst.</translation>
+    </message>
+    <message>
+        <source>New place: %1</source>
+        <translation>Nieuwe plek: %1</translation>
+    </message>
+    <message>
+        <source>Close the game (or let the build finish) before changing this.</source>
+        <translation>Sluit het spel (of laat het bouwen afronden) voordat je dit wijzigt.</translation>
+    </message>
+    <message>
+        <source>Could not write %1</source>
+        <translation>Kan %1 niet schrijven</translation>
+    </message>
+    <message>
+        <source>Move the game</source>
+        <translation>Het spel verplaatsen</translation>
+    </message>
+    <message>
+        <source>Move everything to %1?
+
+The files are copied first and removed from %2 only when all of them have arrived. This can take a while on an SD card. The launcher restarts afterwards.</source>
+        <translation>Alles naar %1 verplaatsen?
+
+De bestanden worden eerst gekopieerd en pas uit %2 verwijderd als ze allemaal zijn aangekomen. Op een SD-kaart kan dit even duren. Daarna start de launcher opnieuw.</translation>
+    </message>
+    <message>
+        <source>Something is using the files (the game, a build or a mod import). Try again when it is done.</source>
+        <translation>Iets gebruikt de bestanden (het spel, een build of een modimport). Probeer het opnieuw als dat klaar is.</translation>
+    </message>
+    <message>
+        <source>%1 of %2: %3</source>
+        <translation>%1 van %2: %3</translation>
+    </message>
+    <message>
+        <source>Nothing was moved: %1</source>
+        <translation>Er is niets verplaatst: %1</translation>
+    </message>
+    <message>
+        <source>Done. The launcher now restarts.</source>
+        <translation>Klaar. De launcher start nu opnieuw.</translation>
+    </message>
+    <message>
+        <source>Done, but some old files could not be removed: %1. You can delete that folder by hand. The launcher now restarts.</source>
+        <translation>Klaar, maar sommige oude bestanden konden niet worden verwijderd: %1. Je kunt die map handmatig verwijderen. De launcher start nu opnieuw.</translation>
+    </message>
+    <message>
+        <source>Use the game data that is already in %1?</source>
+        <translation>De spelgegevens gebruiken die al in %1 staan?</translation>
+    </message>
+    <message>
+        <source>Start with an empty place in %1? The game must then be set up there (Setup page).</source>
+        <translation>Beginnen met een lege plek in %1? Het spel moet daar dan worden ingesteld (pagina Installatie).</translation>
+    </message>
+    <message>
+        <source>Storage</source>
+        <translation>Opslag</translation>
+    </message>
+    <message>
+        <source>The files in %1 stay there. The launcher restarts.</source>
+        <translation>De bestanden in %1 blijven daar. De launcher start opnieuw.</translation>
+    </message>
+    <message>
+        <source>Bring in your files from another emulator</source>
+        <translation>Je bestanden uit een andere emulator overnemen</translation>
+    </message>
+    <message>
+        <source>Eden, yuzu, suyu, citron or sudachi: pick what to copy over. Your emulator's folders are only read, never changed, and anything here that would be replaced (your save, your keys) is kept as a backup first. The game files are copied, not moved, so they use space twice.</source>
+        <translation>Eden, yuzu, suyu, citron of sudachi: kies wat je wilt overkopiëren. De mappen van je emulator worden alleen gelezen en nooit gewijzigd, en van alles wat hier zou worden vervangen (je opslagbestand, je sleutels) wordt eerst een back-up bewaard. De spelbestanden worden gekopieerd, niet verplaatst, dus ze nemen twee keer ruimte in.</translation>
+    </message>
+    <message>
+        <source>From:</source>
+        <translation>Van:</translation>
+    </message>
+    <message>
+        <source>Choose emulator folder...</source>
+        <translation>Emulatormap kiezen...</translation>
+    </message>
+    <message>
+        <source>The emulator's data folder: the one that holds nand, keys and load.</source>
+        <translation>De gegevensmap van de emulator: die met nand, keys en load erin.</translation>
+    </message>
+    <message>
+        <source>Copy the selected files here</source>
+        <translation>De geselecteerde bestanden hierheen kopiëren</translation>
+    </message>
+    <message>
+        <source>No emulator found: use Choose emulator folder...</source>
+        <translation>Geen emulator gevonden: gebruik Emulatormap kiezen...</translation>
+    </message>
+    <message>
+        <source>The emulator's data folder (holds nand, keys and load)</source>
+        <translation>De gegevensmap van de emulator (bevat nand, keys en load)</translation>
+    </message>
+    <message>
+        <source>Nothing selected.</source>
+        <translation>Niets geselecteerd.</translation>
+    </message>
+    <message>
+        <source>Looking in %1…</source>
+        <translation>Zoeken in %1…</translation>
+    </message>
+    <message>
+        <source>Keys (prod.keys%1)</source>
+        <translation>Sleutels (prod.keys%1)</translation>
+    </message>
+    <message>
+        <source> and title.keys</source>
+        <translation> en title.keys</translation>
+    </message>
+    <message>
+        <source>Firmware (%1 files, %2)</source>
+        <translation>Firmware (%1 bestanden, %2)</translation>
+    </message>
+    <message>
+        <source>Mods for Mario Kart 8 Deluxe (%1 mods, %2)</source>
+        <translation>Mods voor Mario Kart 8 Deluxe (%1 mods, %2)</translation>
+    </message>
+    <message>
+        <source>Your Mario Kart 8 Deluxe save (last played %1)</source>
+        <translation>Je opslagbestand van Mario Kart 8 Deluxe (laatst gespeeld %1)</translation>
+    </message>
+    <message>
+        <source>Game files: </source>
+        <translation>Spelbestanden: </translation>
+    </message>
+    <message>
+        <source>the game (%1)</source>
+        <translation>het spel (%1)</translation>
+    </message>
+    <message>
+        <source>the update (%1)</source>
+        <translation>de update (%1)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n DLC file(s)</source>
+        <translation><numerusform>%n DLC-bestand(en)</numerusform><numerusform>%n DLC-bestand(en)</numerusform></translation>
+    </message>
+    <message>
+        <source>, </source>
+        <translation>, </translation>
+    </message>
+    <message>
+        <source> (copied: needs the same space again)</source>
+        <translation> (gekopieerd: heeft dezelfde ruimte nog eens nodig)</translation>
+    </message>
+    <message>
+        <source>Nothing for Mario Kart 8 Deluxe was found in that folder.</source>
+        <translation>In die map is niets voor Mario Kart 8 Deluxe gevonden.</translation>
+    </message>
+    <message>
+        <source>No game folder is listed in that emulator's settings: add the game files on the Setup page.</source>
+        <translation>In de instellingen van die emulator staat geen spelmap: voeg de spelbestanden toe op de pagina Installatie.</translation>
+    </message>
+    <message>
+        <source>No Mario Kart 8 Deluxe .nsp file was found in that emulator's game folders (files are recognised by a name with "Mario Kart", "MK8" or the title id). Add them on the Setup page.</source>
+        <translation>In de spelmappen van die emulator is geen .nsp-bestand van Mario Kart 8 Deluxe gevonden (bestanden worden herkend aan een naam met „Mario Kart”, „MK8” of de title-id). Voeg ze toe op de pagina Installatie.</translation>
+    </message>
+    <message>
+        <source>Replace your save?</source>
+        <translation>Je opslagbestand vervangen?</translation>
+    </message>
+    <message>
+        <source>You already have a Mario Kart 8 Deluxe save here. Importing replaces it with the one from %1 (yours is kept as a backup next to it). Continue?</source>
+        <translation>Je hebt hier al een opslagbestand van Mario Kart 8 Deluxe. Importeren vervangt het door dat uit %1 (dat van jou wordt als back-up ernaast bewaard). Doorgaan?</translation>
+    </message>
+    <message>
+        <source>keys</source>
+        <translation>sleutels</translation>
+    </message>
+    <message>
+        <source>firmware</source>
+        <translation>firmware</translation>
+    </message>
+    <message>
+        <source>mods</source>
+        <translation>mods</translation>
+    </message>
+    <message>
+        <source>save</source>
+        <translation>opslagbestand</translation>
+    </message>
+    <message>
+        <source>game files</source>
+        <translation>spelbestanden</translation>
+    </message>
+    <message>
+        <source>Cancelled.</source>
+        <translation>Geannuleerd.</translation>
+    </message>
+    <message>
+        <source>Copied: %1. </source>
+        <translation>Gekopieerd: %1. </translation>
+    </message>
+    <message>
+        <source>Copied: %1. Your emulator's files were not changed.</source>
+        <translation>Gekopieerd: %1. De bestanden van je emulator zijn niet gewijzigd.</translation>
+    </message>
+    <message>
+        <source> Go to the Setup page to build the game.</source>
+        <translation> Ga naar de pagina Installatie om het spel te bouwen.</translation>
     </message>
 </context>
 </TS>

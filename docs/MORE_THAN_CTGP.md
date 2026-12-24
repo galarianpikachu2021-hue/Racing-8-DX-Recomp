@@ -76,6 +76,33 @@ model. `KickPreview` marks the player's buffers empty when the slot under the cu
 Limits: the race icons follow one chosen slot (single player); the "!" new-character badges still show on slot pages; the CPU switch
 is saved but not yet enforced in races.
 
+## Kart mods (replace or new kart)
+
+The **Karts** page lists the kart mods added there (one body each, `<config folder>/plugins/more-than-ctgp/karts/MK_<nn>`). Per kart:
+
+| column | setting | meaning |
+|---|---|---|
+| Mode | `kart_mods` → `MK_<nn>` = 0 off, 1 Replace, 2 New kart | Replace swaps the body it was made for; New kart adds a row to the kart screen's body wheel (same stats as that body) |
+| Wheels | `kart_wheels` → `MK_<nn>` = `hidden` | "Invisible wheels": whatever tires are picked, this kart is drawn without wheels (it drives the same). For mods whose body has its own wheels and ships an empty tire |
+| Glider | `kart_glider` → `MK_<nn>` = `hidden` | "Invisible glider": no glider is drawn when it opens (gliding works the same) |
+| Picture | Make picture… | draws the kart the way the game's own kart pictures look (the game's icons show the body and arms without wheels: same camera per body type, glossy paint, outline and rim; the result is fitted into the space the original kart takes in its icon, so moved or resized bodies still line up), after a confirmation; Replace swaps the body's picture, New kart gets `tc_KP_<slug>^l` |
+| Extra files | Add Parts.bin / exhaust ZIPs… | adds a mod's Parts.bin / elink2.bin (where driver, wheels and exhaust sit) from zips to the kart; these two files are game-wide (`Common/Mush/Parts.bin`), so when two enabled karts carry one, only one of them is used |
+
+**Make pictures for the selected karts…** does several at once. Pictures go into the mod folder `!More Body icons` (menu.sarc
+`mn_L_KartParts_00`, after `!More Char icons`).
+
+Engine side (only with the plugin on):
+- `KARTRECOMP_KART_SLOTS=MK_02=34,...` = the New-kart rows and their base body id; the kart screen's wheel is native
+  (`kart_runtime/kart_carousel.h`), each row's picture too (`kart_runtime/kart_row_picture.h`, main+0x473f50).
+- `KARTRECOMP_KART_PARTS=MK_02=wg,9=w` (w wheels, g glider; a New kart by slug, a replaced body by its body id). The kart model
+  build main+0x16def4 is native (`kart_runtime/kart_parts_visible.h`): it notes each racer's kart model and asks the plugin
+  (`KartPartFlags` in ctgp_dx.cpp: a racer on an added kart follows that kart, everyone else their body). A racer's tires are ONE
+  model instance `[[kart+0x68]+0x50]`, the glider `[[kart+0x50]+0x30]`; the model files are shared between racers, so hiding is per
+  instance: the native draw gate main+0x6a1240 returns 0 ("nothing to draw", all passes incl. shadows) for draw objects whose +8 is
+  a hidden instance. Physics untouched. Verified 2026-12-23: flagged bike drives and glides with no wheel/glider drawn (runs
+  ti-kph7/kph8), New-kart flags only on the player who picked it (kph2 log), vanilla unchanged (kph10), lockstep check 0
+  differences (kph9).
+
 ## Track mods (extra track or replace)
 
 Ordinary track mods change one of the game's courses (for example `romfs/Course/Cnsw_34/course_model.szs`, Rock Rock Mountain). **Add track

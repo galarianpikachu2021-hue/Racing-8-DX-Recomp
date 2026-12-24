@@ -191,6 +191,152 @@
         <source>The game is running: controls can be changed after it closes.</source>
         <translation>ゲームが起動中です。操作はゲームを閉じてから変更できます。</translation>
     </message>
+    <message>
+        <source>Shortcuts (every controller)</source>
+        <translation>ショートカット（すべてのコントローラー）</translation>
+    </message>
+    <message>
+        <source>→ Open the in-game menu (mods and settings)</source>
+        <translation>→ ゲーム内メニュー（Modと設定）を開く</translation>
+    </message>
+    <message>
+        <source>→ Close the game</source>
+        <translation>→ ゲームを閉じる</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>標準</translation>
+    </message>
+    <message>
+        <source>One button, or several held together. F10 on the keyboard always opens the menu.</source>
+        <translation>1つのボタン、または複数のボタンの同時押しです。キーボードのF10ではいつでもメニューが開きます。</translation>
+    </message>
+    <message>
+        <source>Left mouse button</source>
+        <translation>マウスの左ボタン</translation>
+    </message>
+    <message>
+        <source>Right mouse button</source>
+        <translation>マウスの右ボタン</translation>
+    </message>
+    <message>
+        <source>Middle mouse button</source>
+        <translation>マウスの中ボタン</translation>
+    </message>
+    <message>
+        <source>Mouse back button</source>
+        <translation>マウスの「戻る」ボタン</translation>
+    </message>
+    <message>
+        <source>Mouse forward button</source>
+        <translation>マウスの「進む」ボタン</translation>
+    </message>
+    <message>
+        <source>Mouse extra button 1</source>
+        <translation>マウスの拡張ボタン1</translation>
+    </message>
+    <message>
+        <source>Mouse extra button 2</source>
+        <translation>マウスの拡張ボタン2</translation>
+    </message>
+    <message>
+        <source>Mouse button %1</source>
+        <translation>マウスボタン%1</translation>
+    </message>
+    <message>
+        <source>Press the key for in-game %1
+(or click a mouse button here)</source>
+        <translation>ゲーム内の%1に使うキーを押してください
+（またはここでマウスボタンをクリック）</translation>
+    </message>
+    <message>
+        <source>The controller didn't answer: nothing changed.</source>
+        <translation>コントローラーが応答しません。何も変更されていません。</translation>
+    </message>
+    <message>
+        <source>Now: %1</source>
+        <translation>現在: %1</translation>
+    </message>
+    <message>
+        <source>Use a joystick</source>
+        <translation>ジョイスティックを使う</translation>
+    </message>
+    <message>
+        <source>Move the joystick you want a bit: it is found by its movement.</source>
+        <translation>使いたいジョイスティックを少し動かしてください。動きから検出します。</translation>
+    </message>
+    <message>
+        <source>Move the joystick for in-game %1 a bit</source>
+        <translation>ゲーム内の%1に使うジョイスティックを少し動かしてください</translation>
+    </message>
+    <message>
+        <source>Or pick each direction:</source>
+        <translation>または方向ごとに選んでください:</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>上</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>下</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>左</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>右</translation>
+    </message>
+    <message>
+        <source>(not set)</source>
+        <translation>（未設定）</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>in-game %1 is now %2.</source>
+        <translation>ゲーム内の%1が%2になりました。</translation>
+    </message>
+    <message>
+        <source>That overlaps the other shortcut: nothing changed.</source>
+        <translation>もう一方のショートカットと重なっています。何も変更されていません。</translation>
+    </message>
+    <message>
+        <source>No controller button opens the in-game menu now (F10 still does).</source>
+        <translation>ゲーム内メニューを開くコントローラーのボタンはなくなりました（F10は引き続き使えます）。</translation>
+    </message>
+    <message>
+        <source>No controller button closes the game now.</source>
+        <translation>ゲームを閉じるコントローラーのボタンはなくなりました。</translation>
+    </message>
+    <message>
+        <source>%1 now opens the in-game menu.</source>
+        <translation>%1でゲーム内メニューが開くようになりました。</translation>
+    </message>
+    <message>
+        <source>%1 now closes the game.</source>
+        <translation>%1でゲームが閉じるようになりました。</translation>
+    </message>
+    <message>
+        <source>Press a controller button for the in-game menu, or hold several,
+then let go</source>
+        <translation>ゲーム内メニューに使うコントローラーのボタンを押すか、複数を同時に押して、
+離してください</translation>
+    </message>
+    <message>
+        <source>Press a controller button for closing the game, or hold several,
+then let go</source>
+        <translation>ゲームを閉じるのに使うコントローラーのボタンを押すか、複数を同時に押して、
+離してください</translation>
+    </message>
+    <message>
+        <source>The controller didn't answer: the shortcut is unchanged.</source>
+        <translation>コントローラーが応答しません。ショートカットは変更されていません。</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
@@ -1060,6 +1206,582 @@ It takes a few minutes and about 5 GB. Continue?</source>
         <source>Exclusive</source>
         <translation>排他的</translation>
     </message>
+    <message>
+        <source>Storage</source>
+        <translation>ストレージ</translation>
+    </message>
+    <message>
+        <source>Graphics</source>
+        <translation>グラフィック</translation>
+    </message>
+    <message>
+        <source>Plugins</source>
+        <translation>プラグイン</translation>
+    </message>
+    <message>
+        <source>Miis</source>
+        <translation>Mii</translation>
+    </message>
+    <message>
+        <source>Online play</source>
+        <translation>オンラインプレイ</translation>
+    </message>
+    <message>
+        <source>Achievements</source>
+        <translation>実績</translation>
+    </message>
+    <message>
+        <source>The game is being moved. Wait until it is done, or cancel it on the Storage tab.</source>
+        <translation>ゲームを移動中です。完了するまで待つか、「ストレージ」タブでキャンセルしてください。</translation>
+    </message>
+    <message>
+        <source>Match the screen</source>
+        <translation>画面に合わせる</translation>
+    </message>
+    <message>
+        <source>21:9 (ultrawide)</source>
+        <translation>21:9（ウルトラワイド）</translation>
+    </message>
+    <message>
+        <source>32:9 (super ultrawide)</source>
+        <translation>32:9（スーパーウルトラワイド）</translation>
+    </message>
+    <message>
+        <source>16:10 (Steam Deck)</source>
+        <translation>16:10（Steam Deck）</translation>
+    </message>
+    <message>
+        <source>4:3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>4:3, 16:10, 21:9, 32:9 and matching the screen: the game is drawn in that shape, not stretched, and the menus and HUD are laid out for it (made from your game's files when you choose it). Needs a game built with this version (Setup, Build): an older build stays 16:9. Stretch stretches the 16:9 picture.</source>
+        <translation>4:3、16:10、21:9、32:9、画面に合わせる：ゲームは引き伸ばしではなくその形で描画され、メニューとHUDもそれに合わせて配置されます（選んだときに自分のゲームファイルから作られます）。このバージョンでビルドしたゲームが必要です（セットアップ、ビルド）。古いビルドは16:9のままです。「引き伸ばす」は16:9の画像を引き伸ばします。</translation>
+    </message>
+    <message>
+        <source>Aspect ratio:</source>
+        <translation>アスペクト比:</translation>
+    </message>
+    <message>
+        <source>The size of the final picture, the HUD included. The 3D scene can be drawn smaller and upscaled (Graphics tab).</source>
+        <translation>HUDを含む最終的な画像のサイズです。3Dシーンはこれより小さく描画してアップスケールできます（「グラフィック」タブ）。</translation>
+    </message>
+    <message>
+        <source>Resolution:</source>
+        <translation>解像度:</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>ウィンドウ</translation>
+    </message>
+    <message>
+        <source>Fullscreen (borderless)</source>
+        <translation>全画面（枠なし）</translation>
+    </message>
+    <message>
+        <source>Fullscreen (exclusive)</source>
+        <translation>全画面（排他的）</translation>
+    </message>
+    <message>
+        <source>Window:</source>
+        <translation>ウィンドウ:</translation>
+    </message>
+    <message>
+        <source>The language the game runs in. It can also be changed in game, which overrides this. Not every text is translated, so another language can still fall back to English in places.</source>
+        <translation>ゲームが動作する言語です。ゲーム内でも変更でき、そちらが優先されます。すべての文章が翻訳されているわけではないので、他の言語でも一部が英語になることがあります。</translation>
+    </message>
+    <message>
+        <source>Game language:</source>
+        <translation>ゲームの言語:</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>ステレオ</translation>
+    </message>
+    <message>
+        <source>5.1 surround</source>
+        <translation>5.1サラウンド</translation>
+    </message>
+    <message>
+        <source>5.1: the game mixes for six speakers, as a console set to 5.1 does. With fewer speakers the system mixes it down, so it is safe to leave on.</source>
+        <translation>5.1：本体を5.1に設定した場合と同じように、ゲームは6つのスピーカー向けに音をミックスします。スピーカーが少ない場合はシステムがダウンミックスするので、オンのままで問題ありません。</translation>
+    </message>
+    <message>
+        <source>Audio:</source>
+        <translation>オーディオ:</translation>
+    </message>
+    <message>
+        <source>Show what I'm playing on Discord</source>
+        <translation>プレイ中の内容をDiscordに表示する</translation>
+    </message>
+    <message>
+        <source>Discord Rich Presence: your Discord status shows the course you race on and for how long. The launcher talks only to the Discord app running on this computer.</source>
+        <translation>Discord Rich Presence：Discordのステータスに、走っているコースと時間が表示されます。ランチャーはこのPCで動いているDiscordアプリとだけ通信します。</translation>
+    </message>
+    <message>
+        <source>Discord application ID (from discord.com/developers)</source>
+        <translation>DiscordアプリケーションID（discord.com/developersで取得）</translation>
+    </message>
+    <message>
+        <source>The application whose name Discord shows ("Playing ..."). Create one at discord.com/developers/applications, upload a picture named kartrecomp under Rich Presence &gt; Art Assets, and paste its Application ID here.</source>
+        <translation>Discordに名前が表示されるアプリケーション（「... をプレイ中」）です。discord.com/developers/applicationsで作成し、Rich Presence &gt; Art Assetsでkartrecompという名前の画像をアップロードして、そのApplication IDをここに貼り付けてください。</translation>
+    </message>
+    <message>
+        <source>Discord ID:</source>
+        <translation>Discord ID:</translation>
+    </message>
+    <message>
+        <source>In game, F10 (or L3 + R3 on a controller) opens the settings menu; it shares its settings with this launcher.</source>
+        <translation>ゲーム中にF10（コントローラーではL3 + R3）を押すと設定メニューが開きます。設定はこのランチャーと共有されます。</translation>
+    </message>
+    <message>
+        <source>RecompLauncher keeps this up to date</source>
+        <translation>RecompLauncherが最新の状態に保ちます</translation>
+    </message>
+    <message>
+        <source>Updates: releases only</source>
+        <translation>アップデート：正式版のみ</translation>
+    </message>
+    <message>
+        <source>Updates: releases and betas</source>
+        <translation>アップデート：正式版とベータ版</translation>
+    </message>
+    <message>
+        <source>Betas are test versions: they arrive earlier and may have bugs. Switching back to releases only keeps what you have; the launcher offers the next full release.</source>
+        <translation>ベータ版はテスト版です。早く届きますが、不具合があるかもしれません。正式版のみに戻しても今のバージョンはそのまま残り、ランチャーは次の正式版を案内します。</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>詳細設定</translation>
+    </message>
+    <message>
+        <source>Pins each of the game's main threads (and the renderer's) to its own CPU, so the caches stay warm. It helps a little in heavy moments. Leave it off if the CPU is busy with other programs. Needs 6 or more CPU threads.</source>
+        <translation>ゲームの主要スレッド（とレンダラーのスレッド）をそれぞれ専用のCPUに固定し、キャッシュが保たれるようにします。重い場面で少し効果があります。他のプログラムでCPUが忙しいときはオフのままにしてください。6スレッド以上のCPUが必要です。</translation>
+    </message>
+    <message>
+        <source>Pin CPU threads:</source>
+        <translation>CPUスレッドを固定:</translation>
+    </message>
+    <message>
+        <source>Preloads gperftools' tcmalloc: worth several fps in split-screen races. Install the gperftools package (libtcmalloc_minimal.so.4) to use it.</source>
+        <translation>gperftoolsのtcmallocを先読みします。画面分割のレースで数FPS向上します。使うにはgperftoolsパッケージ（libtcmalloc_minimal.so.4）をインストールしてください。</translation>
+    </message>
+    <message>
+        <source>Record graphics trace (developer, slower)</source>
+        <translation>グラフィックトレースを記録（開発者向け、低速）</translation>
+    </message>
+    <message>
+        <source>Logs the game's NVN graphics calls to user/log (nvn_trace.txt, nvn_frames.csv and two-frame captures every 30 s).</source>
+        <translation>ゲームのNVNグラフィック呼び出しをuser/logに記録します（nvn_trace.txt、nvn_frames.csv、30秒ごとの2フレームのキャプチャ）。</translation>
+    </message>
+    <message>
+        <source>Packs the game built on this PC into one AppImage for this PC (never share it: it contains the translated game code).</source>
+        <translation>このPCでビルドしたゲームを、このPC用の1つのAppImageにまとめます（翻訳されたゲームコードを含むので、絶対に共有しないでください）。</translation>
+    </message>
+    <message>
+        <source>Add-on content (NSP files) from your own dump, such as the Booster Course Pass. No rebuild is needed.</source>
+        <translation>コース追加パスなど、自分で吸い出した追加コンテンツ（NSPファイル）です。ビルドし直す必要はありません。</translation>
+    </message>
+    <message>
+        <source>Move from More than CTGP</source>
+        <translation>More than CTGPから移動</translation>
+    </message>
+    <message>
+        <source>The plugin has no karts, characters or tracks.</source>
+        <translation>このプラグインにはカートもキャラクターもコースもありません。</translation>
+    </message>
+    <message>
+        <source>Tick what should go back to the Mods tab. A mod that was moved in comes back exactly as it was (all the characters it holds go together); one added on the More tab becomes a mod that replaces the original.</source>
+        <translation>「Mod」タブに戻すものにチェックを入れてください。移動してきたModはそのまま元の状態で戻ります（含まれるキャラクターはまとめて移動します）。「More」タブで追加したものは、オリジナルを置き換えるModになります。</translation>
+    </message>
+    <message>
+        <source>  (added on the More tab)</source>
+        <translation>  （「More」タブで追加）</translation>
+    </message>
+    <message>
+        <source>Move back</source>
+        <translation>戻す</translation>
+    </message>
+    <message>
+        <source>Tick all</source>
+        <translation>すべて選択</translation>
+    </message>
+    <message>
+        <source>Tick none</source>
+        <translation>すべて解除</translation>
+    </message>
+    <message>
+        <source>Back on the Mods tab: %1</source>
+        <translation>「Mod」タブに戻しました: %1</translation>
+    </message>
+    <message>
+        <source>Track mods</source>
+        <translation>コースMod</translation>
+    </message>
+    <message>
+        <source>Kart mods</source>
+        <translation>カートMod</translation>
+    </message>
+    <message>
+        <source>Character mods</source>
+        <translation>キャラクターMod</translation>
+    </message>
+    <message>
+        <source>Grand Prix icons</source>
+        <translation>グランプリのアイコン</translation>
+    </message>
+    <message>
+        <source>Character icons</source>
+        <translation>キャラクターのアイコン</translation>
+    </message>
+    <message>
+        <source>Kart pictures</source>
+        <translation>カートの画像</translation>
+    </message>
+    <message>
+        <source>Character names</source>
+        <translation>キャラクター名</translation>
+    </message>
+    <message>
+        <source>Grand Prix names</source>
+        <translation>グランプリ名</translation>
+    </message>
+    <message>
+        <source>Multiplayer</source>
+        <translation>マルチプレイ</translation>
+    </message>
+    <message>
+        <source>CTGP DX turned on: More than CTGP's cups need it
+</source>
+        <translation>CTGP DXをオンにしました：More than CTGPのカップに必要です
+</translation>
+    </message>
+    <message>
+        <source>Preparing your mods… the game starts when it is done.</source>
+        <translation>Modを準備しています… 完了するとゲームが起動します。</translation>
+    </message>
+    <message>
+        <source>Preparing your characters… the game starts when it is done.</source>
+        <translation>キャラクターを準備しています… 完了するとゲームが起動します。</translation>
+    </message>
+    <message>
+        <source>Adapting your menu mods to this game version… the game starts when it is done.</source>
+        <translation>メニューのModをこのゲームバージョンに合わせています… 完了するとゲームが起動します。</translation>
+    </message>
+    <message>
+        <source>Updating the merged mod texts for this game version… the game starts when it is done.</source>
+        <translation>Modの結合テキストをこのゲームバージョン用に更新しています… 完了するとゲームが起動します。</translation>
+    </message>
+    <message>
+        <source>Low (handheld effects)</source>
+        <translation>低（携帯モードのエフェクト）</translation>
+    </message>
+    <message>
+        <source>High (docked effects)</source>
+        <translation>高（TVモードのエフェクト）</translation>
+    </message>
+    <message>
+        <source>High uses the game's full effects, Low its lighter ones (the console's docked and handheld modes). The resolution does not change with it.</source>
+        <translation>「高」はゲームのすべてのエフェクトを、「低」は軽いエフェクトを使います（本体のTVモードと携帯モード）。解像度は変わりません。</translation>
+    </message>
+    <message>
+        <source>Quality:</source>
+        <translation>品質:</translation>
+    </message>
+    <message>
+        <source>For NVIDIA GPUs. Downloads NVIDIA's DLSS SDK to this PC and builds a small plugin here, because NVIDIA's files cannot be shipped with the game. Needs the Microsoft C++ Build Tools (free) and an internet connection.</source>
+        <translation>NVIDIAのGPU向けです。NVIDIAのファイルはゲームと一緒に配布できないため、NVIDIAのDLSS SDKをこのPCにダウンロードして、ここで小さなプラグインをビルドします。Microsoft C++ Build Tools（無料）とインターネット接続が必要です。</translation>
+    </message>
+    <message>
+        <source>The size the 3D scene is drawn at (the HUD stays at the output resolution). Smaller than the output resolution needs a temporal upscaler.</source>
+        <translation>3Dシーンを描画するサイズです（HUDは出力解像度のまま）。出力解像度より小さくするにはテンポラルアップスケーラーが必要です。</translation>
+    </message>
+    <message>
+        <source>Above 60, the renderer draws extra frames between the game's own (frame generation); the game's speed does not change and the HUD is drawn over every frame. Needs a temporal upscaler (FSR 3 is chosen when none is) and a display at least that fast for 180/240.</source>
+        <translation>60を超えると、レンダラーがゲームのフレームの間に追加のフレームを描きます（フレーム生成）。ゲームの速度は変わらず、HUDはすべてのフレームの上に描かれます。テンポラルアップスケーラーが必要で（選ばれていない場合はFSR 3が選ばれます）、180/240にはそれ以上の速さのディスプレイが必要です。</translation>
+    </message>
+    <message>
+        <source>Rates above 60 need the FSR 3 or DLSS upscaler plugin.</source>
+        <translation>60を超えるにはFSR 3かDLSSのアップスケーラープラグインが必要です。</translation>
+    </message>
+    <message>
+        <source>On, low latency (mailbox)</source>
+        <translation>オン、低遅延（mailbox）</translation>
+    </message>
+    <message>
+        <source>On (FIFO)</source>
+        <translation>オン（FIFO）</translation>
+    </message>
+    <message>
+        <source>Off (tearing)</source>
+        <translation>オフ（ティアリングあり）</translation>
+    </message>
+    <message>
+        <source>2000 nits</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>3000 nits</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>4000 nits</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Set this to your display's real peak brightness (its HDR spec or the Windows HDR calibration value).</source>
+        <translation>ディスプレイの実際のピーク輝度を設定してください（HDRの仕様、またはWindows HDR Calibrationの値）。</translation>
+    </message>
+    <message>
+        <source>Off (SDR picture)</source>
+        <translation>オフ（SDR画像）</translation>
+    </message>
+    <message>
+        <source>Subtle</source>
+        <translation>控えめ</translation>
+    </message>
+    <message>
+        <source>Natural</source>
+        <translation>自然</translation>
+    </message>
+    <message>
+        <source>Strong</source>
+        <translation>強め</translation>
+    </message>
+    <message>
+        <source>Game (as graded)</source>
+        <translation>ゲーム本来（調整どおり）</translation>
+    </message>
+    <message>
+        <source>Vivid (deeper, more saturated)</source>
+        <translation>ビビッド（より深く、鮮やかに）</translation>
+    </message>
+    <message>
+        <source>HDR highlights:</source>
+        <translation>HDRハイライト:</translation>
+    </message>
+    <message>
+        <source>HDR colours:</source>
+        <translation>HDRの色:</translation>
+    </message>
+    <message>
+        <source>Ultra quality</source>
+        <translation>最高品質</translation>
+    </message>
+    <message>
+        <source>16x texture filtering on surfaces and shadow maps twice as large per side. Costs some speed, most on weak GPUs; shadow detail applies from the next course.</source>
+        <translation>表面に16倍のテクスチャフィルタリングをかけ、影のマップを縦横2倍の大きさにします。速度が少し落ち、性能の低いGPUほど影響が大きくなります。影の細かさは次のコースから反映されます。</translation>
+    </message>
+    <message>
+        <source>High-resolution character and kart models</source>
+        <translation>高解像度のキャラクターとカートのモデル</translation>
+    </message>
+    <message>
+        <source>Import the pack...</source>
+        <translation>パックを取り込む...</translation>
+    </message>
+    <message>
+        <source>Limit to</source>
+        <translation>上限</translation>
+    </message>
+    <message>
+        <source>Game speed:</source>
+        <translation>ゲーム速度:</translation>
+    </message>
+    <message>
+        <source>The same settings as the in-game menu (F10): a change in game is saved here too. Split-screen races run at 60 fps for every player, also with 3-4 players (the console's own draws each view at 30 fps there).</source>
+        <translation>ゲーム内メニュー（F10）と同じ設定で、ゲーム内での変更はここにも保存されます。画面分割のレースは3〜4人でも全員60 fpsで動きます（本体では各画面30 fpsになります）。</translation>
+    </message>
+    <message>
+        <source>Import again...</source>
+        <translation>もう一度取り込む...</translation>
+    </message>
+    <message>
+        <source>The pack is imported. It replaces the characters' and karts' models with sharper ones, like the game's own models: any other mod that changes a character or kart still wins over it.</source>
+        <translation>パックを取り込み済みです。キャラクターとカートのモデルを、ゲーム本来のモデルと同様のより鮮明なものに置き換えます。キャラクターやカートを変える他のModがある場合は、そちらが優先されます。</translation>
+    </message>
+    <message>
+        <source>Your own copy of the "High Resolution Models" pack (a zip or its folder). It is imported like any other mod and only replaces character and kart models.</source>
+        <translation>自分で用意した「High Resolution Models」パック（zipまたはそのフォルダー）です。他のModと同じように取り込まれ、キャラクターとカートのモデルだけを置き換えます。</translation>
+    </message>
+    <message>
+        <source>Select the High Resolution Models zip</source>
+        <translation>High Resolution Modelsのzipを選択</translation>
+    </message>
+    <message>
+        <source>120 fps (built-in frame generation)</source>
+        <translation>120 fps（内蔵フレーム生成）</translation>
+    </message>
+    <message>
+        <source>180 fps (built-in frame generation)</source>
+        <translation>180 fps（内蔵フレーム生成）</translation>
+    </message>
+    <message>
+        <source>240 fps (built-in frame generation)</source>
+        <translation>240 fps（内蔵フレーム生成）</translation>
+    </message>
+    <message>
+        <source>120 fps (FSR 3 frame generation)</source>
+        <translation>120 fps（FSR 3フレーム生成）</translation>
+    </message>
+    <message>
+        <source>120 fps (NVIDIA DLSS frame generation)</source>
+        <translation>120 fps（NVIDIA DLSSフレーム生成）</translation>
+    </message>
+    <message>
+        <source>120 fps (%1)</source>
+        <translation>120 fps（%1）</translation>
+    </message>
+    <message>
+        <source>Select a plugin zip</source>
+        <translation>プラグインのzipを選択</translation>
+    </message>
+    <message>
+        <source>Add plugin</source>
+        <translation>プラグインを追加</translation>
+    </message>
+    <message>
+        <source>This zip is not a usable plugin:
+%1</source>
+        <translation>このzipは使用できるプラグインではありません:
+%1</translation>
+    </message>
+    <message>
+        <source>Remove plugin</source>
+        <translation>プラグインを削除</translation>
+    </message>
+    <message>
+        <source>Remove the plugin %1? Your settings for it are kept.</source>
+        <translation>プラグイン%1を削除しますか？このプラグインの設定は残ります。</translation>
+    </message>
+    <message>
+        <source>Mods for the game. Standard Mario Kart 8 Deluxe data mods work: a folder or zip with a romfs (and exefs) folder, in the usual layouts (plain, Atmosphere's atmosphere/contents/..., or yuzu's load/...). Their files are layered over the game's own. Code patches (exefs, IPS) cannot be applied to this recompiled build and are marked. Imported mods are kept with the game (see the Storage tab).</source>
+        <translation>ゲーム用のModです。マリオカート8 デラックスの通常のデータModが使えます。romfs（とexefs）フォルダーを含むフォルダーまたはzipで、よくある構成（そのまま、Atmosphèreのatmosphere/contents/...、yuzuのload/...）に対応します。ファイルはゲーム本来のファイルの上に重ねられます。コードパッチ（exefs、IPS）はこの再コンパイル版には適用できないため、印が付きます。取り込んだModはゲームと一緒に保存されます（「ストレージ」タブを参照）。</translation>
+    </message>
+    <message>
+        <source>Update CTGP DX data…</source>
+        <translation>CTGP DXのデータを更新…</translation>
+    </message>
+    <message>
+        <source>Your CTGP DX was added by an older launcher: its data lacks the music sets, so the in-race music switch and the now-playing banner cannot work. Choose the CTGP DX zip again to read them (the tracks are not copied again).</source>
+        <translation>このCTGP DXは古いランチャーで追加されたため、音楽セットのデータがなく、レース中の音楽切り替えと再生中の曲の表示が使えません。CTGP DXのzipをもう一度選んで読み込んでください（コースは再コピーされません）。</translation>
+    </message>
+    <message>
+        <source>Move to More than CTGP</source>
+        <translation>More than CTGPに移動</translation>
+    </message>
+    <message>
+        <source>Moves this kart, character or track mod into the More than CTGP plugin (More tab), where it can be a new kart, a new character slot or an extra track instead of replacing the original. Nothing is lost: "Move from More than CTGP…" brings the mod folder back as it was.</source>
+        <translation>このカート、キャラクター、またはコースのModをMore than CTGPプラグイン（「More」タブ）に移動します。そこではオリジナルを置き換える代わりに、新しいカート、新しいキャラクター枠、追加コースにできます。何も失われません。「More than CTGPから移動…」でModフォルダーを元の状態に戻せます。</translation>
+    </message>
+    <message>
+        <source>Move from More than CTGP…</source>
+        <translation>More than CTGPから移動…</translation>
+    </message>
+    <message>
+        <source>Moves karts, characters and tracks from the More than CTGP plugin back here as plain mods.</source>
+        <translation>More than CTGPプラグインのカート、キャラクター、コースを、通常のModとしてここに戻します。</translation>
+    </message>
+    <message>
+        <source>Now on the More tab (choose there how each is used):
+%1</source>
+        <translation>「More」タブに移動しました（それぞれの使い方はそこで選びます）:
+%1</translation>
+    </message>
+    <message>
+        <source>Left here (not a single kart, character or track):
+%1</source>
+        <translation>ここに残しました（単体のカート、キャラクター、コースではありません）:
+%1</translation>
+    </message>
+    <message>
+        <source>Delete these %1 mods from the game folder?
+
+%2</source>
+        <translation>これら%1個のModをゲームフォルダーから削除しますか？
+
+%2</translation>
+    </message>
+    <message>
+        <source>New achievement: %1</source>
+        <translation>新しい実績: %1</translation>
+    </message>
+    <message>
+        <source>New achievements:
+%1</source>
+        <translation>新しい実績:
+%1</translation>
+    </message>
+    <message>
+        <source>Achievement unlocked</source>
+        <translation>実績を解除しました</translation>
+    </message>
+    <message>
+        <source>CTGP DX is not added (Mods tab → Convert CTGP DX zip…). Your Grand Prix cups and extra tracks are added onto CTGP DX's cup lines, so they need it.</source>
+        <translation>CTGP DXが追加されていません（「Mod」タブ → 「CTGP DXのzipを変換…」）。グランプリのカップと追加コースはCTGP DXのカップ列に追加されるため、CTGP DXが必要です。</translation>
+    </message>
+    <message>
+        <source>CTGP DX is turned off (Mods tab). Your Grand Prix cups and extra tracks are added onto CTGP DX's cup lines, so they only appear with CTGP DX on. Tracks set to "Replace the original" work either way.</source>
+        <translation>CTGP DXがオフになっています（「Mod」タブ）。グランプリのカップと追加コースはCTGP DXのカップ列に追加されるため、CTGP DXがオンのときだけ表示されます。「オリジナルを置き換える」に設定したコースはどちらでも使えます。</translation>
+    </message>
+    <message>
+        <source>CTGP DX is not added yet. Choose your own CTGP Deluxe zip (the release for Mario Kart 8 Deluxe, the one with an atmosphere/contents folder) and its 16 cups and 64 tracks are added next to the game's own, with CTGP's cup screen, names, pictures and music. None of the game's courses are changed. On the cup screen, L / R scroll to the CTGP cups.</source>
+        <translation>CTGP DXはまだ追加されていません。自分のCTGP Deluxeのzip（マリオカート8 デラックス用のリリースで、atmosphere/contentsフォルダーがあるもの）を選ぶと、16カップ・64コースが、CTGPのカップ画面、名前、画像、音楽とともにゲーム本来のコースに加わります。ゲームのコースは一切変更されません。カップ画面ではL / Rでスクロールすると、CTGPのカップが表示されます。</translation>
+    </message>
+    <message>
+        <source>CTGP DX: added, enabled. 16 more cups on the cup screen (L / R scroll to them); the game's own courses are untouched.</source>
+        <translation>CTGP DX：追加済み、有効。カップ画面に16カップが追加されています（L / Rでスクロール）。ゲーム本来のコースはそのままです。</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;The game is running.&lt;/b&gt; Quit it to change mods: they are read when the game starts.</source>
+        <translation>&lt;b&gt;ゲームが起動中です。&lt;/b&gt;Modはゲームの起動時に読み込まれるため、変更するにはゲームを終了してください。</translation>
+    </message>
+    <message>
+        <source>Importing… the list unlocks when it is done.</source>
+        <translation>取り込んでいます… 完了すると一覧が操作できるようになります。</translation>
+    </message>
+    <message>
+        <source>%1 mods selected: %2 on, %3 off. Enable, Disable, Remove and Move act on all of them.</source>
+        <translation>%1個のModを選択中：オン%2個、オフ%3個。「有効にする」「無効にする」「削除」「移動」はすべてに適用されます。</translation>
+    </message>
+    <message>
+        <source>Move %1 mods to More than CTGP</source>
+        <translation>%1個のModをMore than CTGPに移動</translation>
+    </message>
+    <message>
+        <source>Move kart to More than CTGP</source>
+        <translation>カートをMore than CTGPに移動</translation>
+    </message>
+    <message>
+        <source>Move character to More than CTGP</source>
+        <translation>キャラクターをMore than CTGPに移動</translation>
+    </message>
+    <message>
+        <source>Move track to More than CTGP</source>
+        <translation>コースをMore than CTGPに移動</translation>
+    </message>
+    <message>
+        <source>CTGP DX data updated from %1
+</source>
+        <translation>%1からCTGP DXのデータを更新しました
+</translation>
+    </message>
+    <message>
+        <source>This adds CTGP DX's 64 tracks as extra cups. None of the game's own courses are changed or replaced.
+
+%1
+
+It takes a few minutes and about 6 GB (the tracks are 4.6 GB, a cached copy of the game's menu files 1.3 GB). Continue?</source>
+        <translation>CTGP DXの64コースを追加カップとして加えます。ゲーム本来のコースは変更も置き換えもされません。
+
+%1
+
+数分かかり、約6 GB使います（コースが4.6 GB、ゲームのメニューファイルのキャッシュが1.3 GB）。続けますか？</translation>
+    </message>
+    <message>
+        <source>The pictures are drawn from the game's own kart files: build the game on the Setup tab first.</source>
+        <translation>画像はゲーム本来のカートのファイルから描かれます。先に「セットアップ」タブでゲームをビルドしてください。</translation>
+    </message>
 </context>
 <context>
     <name>MiiEditor</name>
@@ -1441,6 +2163,18 @@ Add it on the Setup page.</source>
         <source>Black</source>
         <translation>黒</translation>
     </message>
+    <message>
+        <source>Whole body</source>
+        <translation>全身</translation>
+    </message>
+    <message>
+        <source>Helmet</source>
+        <translation>ヘルメット</translation>
+    </message>
+    <message>
+        <source>Mii racers wear a helmet in the game. While you change the hair it is taken off so the hair can be seen.</source>
+        <translation>ゲーム内のMiiレーサーはヘルメットをかぶります。髪を変更している間は、髪が見えるようにヘルメットを外します。</translation>
+    </message>
 </context>
 <context>
     <name>PressDialog</name>
@@ -1702,6 +2436,18 @@ Continue?</source>
         <source>Launcher language:</source>
         <translation>ランチャーの言語:</translation>
     </message>
+    <message>
+        <source>Delete the build files after building (saves about 5 GB)</source>
+        <translation>ビルド後にビルド用ファイルを削除する（約5 GB節約）</translation>
+    </message>
+    <message>
+        <source>The game runs from the built module alone. The read game code and the compiled pieces are kept only so that a later build can reuse them; without them the next build takes a few minutes longer.</source>
+        <translation>ゲームはビルドしたモジュールだけで動きます。読み込んだゲームコードとコンパイル済みの部品は、後のビルドで再利用するためだけに保存されます。削除すると、次のビルドは数分長くかかります。</translation>
+    </message>
+    <message>
+        <source>The game in this folder was built by another version of this program, so Play is off. Press Rebuild game, or use the version it was built with. (A game copied from another computer needs the same version there too.)</source>
+        <translation>このフォルダーのゲームは別のバージョンのこのプログラムでビルドされたため、プレイできません。「ゲームを再ビルド」を押すか、ビルドに使ったバージョンを使ってください。（他のPCからコピーしたゲームも、同じバージョンが必要です。）</translation>
+    </message>
 </context>
 <context>
     <name>Updater</name>
@@ -1780,6 +2526,42 @@ Continue?</source>
     <message>
         <source>Could not replace %1.</source>
         <translation>%1を置き換えられませんでした。</translation>
+    </message>
+    <message>
+        <source>Racing 8 DX Recomp %1 is available%2 (you have %3).</source>
+        <translation>Racing 8 DX Recomp %1が利用できます%2（現在は%3）。</translation>
+    </message>
+    <message>
+        <source> (a beta)</source>
+        <translation>（ベータ版）</translation>
+    </message>
+    <message>
+        <source>Changes to the game itself take effect after you press "Build game" on the Setup page again.</source>
+        <translation>ゲーム自体の変更は、「セットアップ」ページでもう一度「ゲームをビルド」を押すと反映されます。</translation>
+    </message>
+    <message>
+        <source>This release has no checksum file, so the launcher will not replace itself. Opening the release page.</source>
+        <translation>このリリースにはチェックサムファイルがないため、ランチャーは自身を置き換えません。リリースページを開きます。</translation>
+    </message>
+    <message>
+        <source>The checksum could not be read: %1</source>
+        <translation>チェックサムを読み込めませんでした: %1</translation>
+    </message>
+    <message>
+        <source>Could not write %1 (is the folder writable?).</source>
+        <translation>%1を書き込めませんでした（フォルダーは書き込み可能ですか？）。</translation>
+    </message>
+    <message>
+        <source>Downloading the new launcher… %1%</source>
+        <translation>新しいランチャーをダウンロードしています… %1%</translation>
+    </message>
+    <message>
+        <source>The download does not match its published checksum, so it was discarded. Try again later.</source>
+        <translation>ダウンロードしたファイルが公開されているチェックサムと一致しないため、破棄しました。後でもう一度試してください。</translation>
+    </message>
+    <message>
+        <source>Could not replace %1: %2</source>
+        <translation>%1を置き換えられませんでした: %2</translation>
     </message>
 </context>
 <context>
@@ -2208,12 +2990,1088 @@ This crash comes from keys older than the firmware: use prod.keys from the same 
         <source>%1: checksum mismatch</source>
         <translation>%1：チェックサムが一致しません</translation>
     </message>
+    <message>
+        <source>The game's own UI files are missing (%1).</source>
+        <translation>ゲーム本来のUIファイルがありません（%1）。</translation>
+    </message>
+    <message>
+        <source>Could not write %1.</source>
+        <translation>%1を書き込めませんでした。</translation>
+    </message>
+    <message>
+        <source>This zip has no CTGPDX.nro: choose the CTGP Deluxe release for Mario Kart 8 Deluxe.</source>
+        <translation>このzipにはCTGPDX.nroがありません。マリオカート8 デラックス用のCTGP Deluxeのリリースを選んでください。</translation>
+    </message>
+    <message>
+        <source>Cannot read %1</source>
+        <translation>%1を読み込めません</translation>
+    </message>
+    <message>
+        <source>The game is kept in %1, which is not there. Is the SD card or drive connected?</source>
+        <translation>ゲームは%1に保存されていますが、見つかりません。SDカードまたはドライブは接続されていますか？</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>再試行</translation>
+    </message>
+    <message>
+        <source>Use this device's folders this time</source>
+        <translation>今回はこのデバイスのフォルダーを使う</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>終了</translation>
+    </message>
+    <message>
+        <source>CTGP DX's own code is a 32-bit plugin for game version 3.0.3; this build recreates it for 3.0.4 and 4.0.1 instead (docs/dev/CTGP_PORT.md). Its 64 tracks are new courses next to the game's own, with CTGP's cup screen (press L / R there to reach the CTGP cups), its names, pictures and music. Race music set, race timer and online mode are in the in-game menu (F10, the CTGP rows), and the race has CTGP's speedometer and its music switch (L / R in the intro). Not recreated: CTGP's own settings page (its settings are the F10 rows).</source>
+        <translation>CTGP DX独自のコードはゲームバージョン3.0.3向けの32ビットプラグインです。このビルドでは代わりに3.0.4と4.0.1向けに再現しています（docs/dev/CTGP_PORT.md）。64コースはゲーム本来のコースに加わる新コースで、CTGPのカップ画面（そこでL / Rを押すとCTGPのカップが表示されます）、名前、画像、音楽が付きます。レース音楽セット、レースタイマー、オンラインモードはゲーム内メニュー（F10、CTGPの項目）にあり、レースにはCTGPのスピードメーターと音楽切り替え（イントロ中にL / R）があります。再現していないもの：CTGP独自の設定ページ（その設定はF10の項目です）。</translation>
+    </message>
+    <message>
+        <source>Not enough free disk space in %1: the build needs about 6 GB there.</source>
+        <translation>%1の空き容量が足りません。ビルドにはそこに約6 GB必要です。</translation>
+    </message>
+    <message>
+        <source>Not enough free disk space in %1: the game needs about %2 GB there (your game files are on another disk and are copied over).</source>
+        <translation>%1の空き容量が足りません。ゲームにはそこに約%2 GB必要です（ゲームファイルは別のディスクにあるため、コピーされます）。</translation>
+    </message>
+    <message>
+        <source>Preparing the shaders</source>
+        <translation>シェーダーを準備しています</translation>
+    </message>
 </context>
 <context>
     <name>LauncherChrome</name>
     <message>
         <source>Light mode</source>
         <translation>ライトモード</translation>
+    </message>
+</context>
+<context>
+    <name>AchievementsPage</name>
+    <message>
+        <source>Achievement</source>
+        <translation>実績</translation>
+    </message>
+    <message>
+        <source>What to do</source>
+        <translation>達成条件</translation>
+    </message>
+    <message>
+        <source>Earned</source>
+        <translation>獲得状況</translation>
+    </message>
+    <message>
+        <source>Achievements are kept by this launcher, not in your game save. The save is only read. 50cc and 100cc share one record in the game's save, so they unlock together.</source>
+        <translation>実績はゲームのセーブデータではなく、このランチャーが管理します。セーブデータは読み取るだけです。ゲームのセーブでは50ccと100ccの記録が共通なので、同時に解除されます。</translation>
+    </message>
+    <message>
+        <source>No game save found yet. Play a Grand Prix first.</source>
+        <translation>ゲームのセーブデータがまだ見つかりません。先にグランプリをプレイしてください。</translation>
+    </message>
+    <message>
+        <source>%1 of %2 achievements earned.</source>
+        <translation>%2個中%1個の実績を獲得しました。</translation>
+    </message>
+    <message>
+        <source>(%1 of %2 earned so far.)</source>
+        <translation>（現在%2個中%1個獲得。）</translation>
+    </message>
+</context>
+<context>
+    <name>MultiplayerPage</name>
+    <message>
+        <source>Play with other people over the internet: &lt;b&gt;Rooms&lt;/b&gt; play the game's &lt;i&gt;Wireless Play&lt;/i&gt;. One player hosts the room on their PC from this launcher.</source>
+        <translation>インターネットで他の人と遊びます。&lt;b&gt;ルーム&lt;/b&gt;ではゲームの&lt;i&gt;ローカル通信&lt;/i&gt;でプレイします。1人がこのランチャーから自分のPCでルームを開きます。</translation>
+    </message>
+    <message>
+        <source>leave empty to keep the current name</source>
+        <translation>空欄にすると今の名前のまま</translation>
+    </message>
+    <message>
+        <source>Your console profile's name (up to 10 characters). The game shows it for you, and friends see it in Wireless Play. It is saved in the game's profile when the game starts.</source>
+        <translation>本体のユーザー名（10文字まで）です。ゲームで自分の名前として表示され、ローカル通信ではフレンドにも表示されます。ゲームの起動時にゲームのプロフィールに保存されます。</translation>
+    </message>
+    <message>
+        <source>Profile name:</source>
+        <translation>ユーザー名:</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>オフ</translation>
+    </message>
+    <message>
+        <source>Rooms (Wireless Play, hosted on your PC)</source>
+        <translation>ルーム（ローカル通信、自分のPCで開く）</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Online play:&lt;/b&gt;</source>
+        <translation>&lt;b&gt;オンラインプレイ:&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>Room</source>
+        <translation>ルーム</translation>
+    </message>
+    <message>
+        <source>Host a room on this computer</source>
+        <translation>このPCでルームを開く</translation>
+    </message>
+    <message>
+        <source>Join a room</source>
+        <translation>ルームに参加する</translation>
+    </message>
+    <message>
+        <source>I want to:</source>
+        <translation>やりたいこと:</translation>
+    </message>
+    <message>
+        <source>empty: your profile name</source>
+        <translation>空欄：ユーザー名</translation>
+    </message>
+    <message>
+        <source>Your name in the room (4 to 20 letters, digits, spaces, . _ -). Empty: the profile name above.</source>
+        <translation>ルームでの名前です（4〜20文字の英数字、スペース、. _ -）。空欄の場合は上のユーザー名になります。</translation>
+    </message>
+    <message>
+        <source>Room nickname:</source>
+        <translation>ルームでのニックネーム:</translation>
+    </message>
+    <message>
+        <source>Racing 8 DX Recomp</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Room name:</source>
+        <translation>ルーム名:</translation>
+    </message>
+    <message>
+        <source>Players in the room:</source>
+        <translation>ルームの人数:</translation>
+    </message>
+    <message>
+        <source>the host's address, e.g. 203.0.113.7 or rooms.example.org</source>
+        <translation>ホストのアドレス（例: 203.0.113.7 や rooms.example.org）</translation>
+    </message>
+    <message>
+        <source>Room address:</source>
+        <translation>ルームのアドレス:</translation>
+    </message>
+    <message>
+        <source>Port (UDP):</source>
+        <translation>ポート（UDP）:</translation>
+    </message>
+    <message>
+        <source>optional; everyone in the room uses the same one</source>
+        <translation>任意。ルームの全員が同じものを使います</translation>
+    </message>
+    <message>
+        <source>Room password:</source>
+        <translation>ルームのパスワード:</translation>
+    </message>
+    <message>
+        <source>Copy join details</source>
+        <translation>参加情報をコピー</translation>
+    </message>
+    <message>
+        <source>Copies this computer's address and the port, to send to the people who join.</source>
+        <translation>参加する人に送るため、このPCのアドレスとポートをコピーします。</translation>
+    </message>
+    <message>
+        <source>This computer:</source>
+        <translation>このPC:</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;How to play in a room:&lt;/b&gt; everyone chooses Rooms here and presses Play. In the game, open &lt;i&gt;Wireless Play&lt;/i&gt;: one player chooses &lt;i&gt;Create Room&lt;/i&gt;, the others pick that session from the lobby list. Games of different versions (3.0.4 / 4.0.1) cannot play together.</source>
+        <translation>&lt;b&gt;ルームでの遊び方:&lt;/b&gt;全員がここで「ルーム」を選んで「プレイ」を押します。ゲームで&lt;i&gt;ローカル通信&lt;/i&gt;を開き、1人が&lt;i&gt;部屋を作る&lt;/i&gt;を選び、他の人はロビーの一覧からそのセッションを選びます。異なるバージョン（3.0.4 / 4.0.1）のゲーム同士では一緒に遊べません。</translation>
+    </message>
+    <message>
+        <source>Copied: %1</source>
+        <translation>コピーしました: %1</translation>
+    </message>
+    <message>
+        <source>&lt;your address&gt;</source>
+        <translation>&lt;あなたのアドレス&gt;</translation>
+    </message>
+    <message>
+        <source> (password: %1)</source>
+        <translation>（パスワード: %1）</translation>
+    </message>
+    <message>
+        <source>no network found</source>
+        <translation>ネットワークが見つかりません</translation>
+    </message>
+    <message>
+        <source> (on your network)</source>
+        <translation>（同じネットワーク内）</translation>
+    </message>
+    <message>
+        <source>Online play is off: the game plays as before (Wireless Play finds nothing, Online Play returns to the menu).</source>
+        <translation>オンラインプレイはオフです。ゲームはこれまでどおり動きます（ローカル通信では何も見つからず、インターネットはメニューに戻ります）。</translation>
+    </message>
+    <message>
+        <source>You host the room while the game runs. Players on your network join with the address above; players elsewhere need your public address and UDP port %1 forwarded to this computer on your router.</source>
+        <translation>ゲームの起動中はあなたがルームを開きます。同じネットワークの人は上のアドレスで参加します。それ以外の人には、あなたのグローバルアドレスと、ルーターでUDPポート%1をこのPCに転送する設定が必要です。</translation>
+    </message>
+    <message>
+        <source>The game joins the room when it starts; the host's session then appears in Wireless Play's lobby.</source>
+        <translation>ゲームは起動するとルームに参加し、ホストのセッションがローカル通信のロビーに表示されます。</translation>
+    </message>
+    <message>
+        <source>The room nickname must be 4 to 20 letters, digits, spaces, dots, dashes or underscores (it is the profile name when left empty).</source>
+        <translation>ルームのニックネームは4〜20文字の英数字、スペース、ドット、ハイフン、アンダースコアにしてください（空欄の場合はユーザー名になります）。</translation>
+    </message>
+    <message>
+        <source>Enter the room's address.</source>
+        <translation>ルームのアドレスを入力してください。</translation>
+    </message>
+    <message>
+        <source>The password cannot contain '@' or ':'.</source>
+        <translation>パスワードに「@」や「:」は使えません。</translation>
+    </message>
+</context>
+<context>
+    <name>PluginTab</name>
+    <message>
+        <source>Choose image…</source>
+        <translation>画像を選択…</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>クリア</translation>
+    </message>
+    <message>
+        <source>Choose an image</source>
+        <translation>画像を選択</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.bmp *.webp)</source>
+        <translation>画像 (*.png *.jpg *.jpeg *.bmp *.webp)</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>標準</translation>
+    </message>
+    <message>
+        <source>Choose picture…</source>
+        <translation>画像を選択…</translation>
+    </message>
+    <message>
+        <source>Adjust picture…</source>
+        <translation>画像を調整…</translation>
+    </message>
+    <message>
+        <source>Use the default</source>
+        <translation>標準を使う</translation>
+    </message>
+    <message>
+        <source>Choose a picture</source>
+        <translation>画像を選択</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>画像</translation>
+    </message>
+    <message>
+        <source>Could not save the picture.</source>
+        <translation>画像を保存できませんでした。</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>オンにする</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>オフにする</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <source>Move to Mods tab</source>
+        <translation>「Mod」タブに移動</translation>
+    </message>
+    <message>
+        <source>Makes the selected ones plain mods again (Mods tab). One that was moved in from the Mods tab comes back as it was.</source>
+        <translation>選択したものを通常のModに戻します（「Mod」タブ）。「Mod」タブから移動してきたものは元の状態で戻ります。</translation>
+    </message>
+    <message>
+        <source>Remove %1 from your library?</source>
+        <translation>%1をライブラリから削除しますか？</translation>
+    </message>
+    <message>
+        <source>Remove these %1 from your library?
+
+%2</source>
+        <translation>これら%1個をライブラリから削除しますか？
+
+%2</translation>
+    </message>
+    <message>
+        <source>Custom tracks</source>
+        <translation>カスタムコース</translation>
+    </message>
+    <message>
+        <source>Track mods you add here are only listed here. Each one is added as an extra track by default (the original course stays); every four extra tracks make one of your Grand Prix cups below. Battle arenas are added to the battle arena screen instead (press L or R there for the next page). The game's and CTGP's own tracks are never changed.</source>
+        <translation>ここで追加したコースModは、ここにだけ一覧表示されます。標準ではそれぞれ追加コースになり（元のコースは残ります）、追加コース4つで下のグランプリのカップ1つになります。バトルコースは代わりにバトルコース選択画面に追加されます（そこでLかRを押すと次のページ）。ゲームとCTGPのコースは変更されません。</translation>
+    </message>
+    <message>
+        <source>Track</source>
+        <translation>コース</translation>
+    </message>
+    <message>
+        <source>Made for</source>
+        <translation>対象</translation>
+    </message>
+    <message>
+        <source>Tag</source>
+        <translation>タグ</translation>
+    </message>
+    <message>
+        <source>Use as</source>
+        <translation>使い方</translation>
+    </message>
+    <message>
+        <source>Grand Prix</source>
+        <translation>グランプリ</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>位置</translation>
+    </message>
+    <message>
+        <source>Add track…</source>
+        <translation>コースを追加…</translation>
+    </message>
+    <message>
+        <source>Choose one or more track mod zips (mods that change one course).</source>
+        <translation>コースModのzip（1つのコースを変更するMod）を1つ以上選んでください。</translation>
+    </message>
+    <message>
+        <source>Add CTGP DX first (Mods tab): the custom tracks are built on its course table.</source>
+        <translation>先にCTGP DXを追加してください（「Mod」タブ）。カスタムコースはそのコース表を基に作られます。</translation>
+    </message>
+    <message>
+        <source>Choose track mod zips</source>
+        <translation>コースModのzipを選択</translation>
+    </message>
+    <message>
+        <source>Zip files (*.zip)</source>
+        <translation>zipファイル (*.zip)</translation>
+    </message>
+    <message>
+        <source>Adding %1…</source>
+        <translation>%1を追加しています…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Auto (GP %1)</source>
+        <translation>自動（GP %1）</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自動</translation>
+    </message>
+    <message>
+        <source>Auto (track %1)</source>
+        <translation>自動（コース%1）</translation>
+    </message>
+    <message>
+        <source>No free place: all 8 Grand Prix cups are full.</source>
+        <translation>空きがありません。8つのグランプリカップがすべて埋まっています。</translation>
+    </message>
+    <message>
+        <source>Raced in Custom GP %1, track %2.</source>
+        <translation>カスタムGP %1の%2番目のコースとして走ります。</translation>
+    </message>
+    <message>
+        <source>Custom GP %1 needs 4 tracks before it can be raced.</source>
+        <translation>カスタムGP %1を走るには4コース必要です。</translation>
+    </message>
+    <message>
+        <source>No custom tracks yet: press &lt;b&gt;Add track…&lt;/b&gt; and choose track mod zips.</source>
+        <translation>カスタムコースはまだありません。&lt;b&gt;コースを追加…&lt;/b&gt;を押してコースModのzipを選んでください。</translation>
+    </message>
+    <message>
+        <source>Auto (none)</source>
+        <translation>自動（なし）</translation>
+    </message>
+    <message>
+        <source>Auto (%1)</source>
+        <translation>自動（%1）</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>なし</translation>
+    </message>
+    <message>
+        <source>The console tag shown before the track's name in the game, like the game's own retro tracks.</source>
+        <translation>ゲーム本来のレトロコースのように、ゲーム内でコース名の前に表示される機種タグです。</translation>
+    </message>
+    <message>
+        <source>Extra arena</source>
+        <translation>追加バトルコース</translation>
+    </message>
+    <message>
+        <source>Extra track</source>
+        <translation>追加コース</translation>
+    </message>
+    <message>
+        <source>Replace the original</source>
+        <translation>オリジナルを置き換える</translation>
+    </message>
+    <message>
+        <source>Arenas (L / R)</source>
+        <translation>バトルコース（L / R）</translation>
+    </message>
+    <message>
+        <source>Extra arenas are on more pages of the battle arena screen: press L or R there to turn the page.</source>
+        <translation>追加バトルコースはバトルコース選択画面の次のページ以降にあります。そこでLかRを押すとページが切り替わります。</translation>
+    </message>
+    <message>
+        <source>Track 1</source>
+        <translation>コース1</translation>
+    </message>
+    <message>
+        <source>Track 2</source>
+        <translation>コース2</translation>
+    </message>
+    <message>
+        <source>Track 3</source>
+        <translation>コース3</translation>
+    </message>
+    <message>
+        <source>Track 4</source>
+        <translation>コース4</translation>
+    </message>
+    <message>
+        <source>Custom characters</source>
+        <translation>カスタムキャラクター</translation>
+    </message>
+    <message>
+        <source>Character mods you add here are only listed here. Each one either replaces the character it was made for, or gets a new slot of its own on the character screen (scroll sideways past the last column) with that character's stats, voice and animations. The game's own characters stay as they are unless you choose Replace.</source>
+        <translation>ここで追加したキャラクターModは、ここにだけ一覧表示されます。それぞれ、対象のキャラクターを置き換えるか、そのキャラクターの性能、ボイス、アニメーションを持つ専用の新しい枠をキャラクター選択画面に追加します（最後の列より先へ横にスクロール）。「置き換える」を選ばない限り、ゲーム本来のキャラクターはそのままです。</translation>
+    </message>
+    <message>
+        <source>Character</source>
+        <translation>キャラクター</translation>
+    </message>
+    <message>
+        <source>Names</source>
+        <translation>名前</translation>
+    </message>
+    <message>
+        <source>Computer players</source>
+        <translation>コンピューター</translation>
+    </message>
+    <message>
+        <source>New slots: the name shown for each driver of the mod, starting with the mod's own name (clear a box to get it back); the faded text is the racer whose place it takes.</source>
+        <translation>新しい枠：Modの各ドライバーに表示される名前で、最初はMod自体の名前です（欄を消すと元に戻ります）。薄い文字は、その位置を使うレーサーです。</translation>
+    </message>
+    <message>
+        <source>Add character…</source>
+        <translation>キャラクターを追加…</translation>
+    </message>
+    <message>
+        <source>Choose one or more character mods (zip, rar or 7z that change a driver: Driver/&lt;name&gt;.szs). A download with several characters or variants adds each of them.</source>
+        <translation>キャラクターMod（ドライバーを変更するzip、rar、7z：Driver/&lt;name&gt;.szs）を1つ以上選んでください。複数のキャラクターやバリエーションを含むダウンロードは、すべて追加されます。</translation>
+    </message>
+    <message>
+        <source>Choose character mods</source>
+        <translation>キャラクターModを選択</translation>
+    </message>
+    <message>
+        <source>Mod archives (*.zip *.rar *.7z);;All files (*)</source>
+        <translation>Modのアーカイブ (*.zip *.rar *.7z);;すべてのファイル (*)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 holds %n characters.</source>
+        <translation><numerusform>%1には%n人のキャラクターが入っています。</numerusform></translation>
+    </message>
+    <message>
+        <source>Add them all as new characters (the game's own characters stay as they are), or let each one replace the character it was made for? You can still change each one in the list.</source>
+        <translation>すべて新しいキャラクターとして追加しますか（ゲーム本来のキャラクターはそのまま）、それともそれぞれ対象のキャラクターを置き換えますか？後から一覧で個別に変更できます。</translation>
+    </message>
+    <message>
+        <source>New characters (keep the originals)</source>
+        <translation>新しいキャラクター（オリジナルを残す）</translation>
+    </message>
+    <message>
+        <source>Replace the originals</source>
+        <translation>オリジナルを置き換える</translation>
+    </message>
+    <message>
+        <source>No custom characters yet: press &lt;b&gt;Add character…&lt;/b&gt; and choose character mods (zip, rar, 7z).</source>
+        <translation>カスタムキャラクターはまだありません。&lt;b&gt;キャラクターを追加…&lt;/b&gt;を押してキャラクターMod（zip、rar、7z）を選んでください。</translation>
+    </message>
+    <message>
+        <source>Name of the driver in %1's place (new slot). Clear it to go back to the mod's own name.</source>
+        <translation>%1の位置を使うドライバーの名前です（新しい枠）。消すとMod自体の名前に戻ります。</translation>
+    </message>
+    <message>
+        <source>New slot</source>
+        <translation>新しい枠</translation>
+    </message>
+    <message>
+        <source>May pick it</source>
+        <translation>使用を許可</translation>
+    </message>
+    <message>
+        <source>New slots only: whether computer racers may choose this character.</source>
+        <translation>新しい枠のみ：コンピューターのレーサーがこのキャラクターを選べるかどうかです。</translation>
+    </message>
+    <message>
+        <source>Import kart ZIPs…</source>
+        <translation>カートのZIPを取り込む…</translation>
+    </message>
+    <message>
+        <source>Select one body ZIP together with any matching wheel and exhaust ZIPs. Parts and effects files apply game-wide. New karts appear at the end of the body carousel and use the base kart’s stats and icon.</source>
+        <translation>本体のZIPを1つと、対応するタイヤやマフラーのZIPを一緒に選んでください。パーツやエフェクトのファイルはゲーム全体に適用されます。新しいカートはマシン選択の末尾に表示され、元のカートの性能とアイコンを使います。</translation>
+    </message>
+    <message>
+        <source>Kart</source>
+        <translation>カート</translation>
+    </message>
+    <message>
+        <source>Replaces</source>
+        <translation>置き換え先</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>モード</translation>
+    </message>
+    <message>
+        <source>Wheels</source>
+        <translation>タイヤ</translation>
+    </message>
+    <message>
+        <source>Glider</source>
+        <translation>グライダー</translation>
+    </message>
+    <message>
+        <source>Extra files</source>
+        <translation>追加ファイル</translation>
+    </message>
+    <message>
+        <source>Kart mods</source>
+        <translation>カートMod</translation>
+    </message>
+    <message>
+        <source>Could not remove: %1</source>
+        <translation>削除できませんでした: %1</translation>
+    </message>
+    <message>
+        <source>Make pictures for the selected karts…</source>
+        <translation>選択したカートの画像を作成…</translation>
+    </message>
+    <message>
+        <source>Draws each selected kart the way the game's own kart pictures look, for the kart selection screen.</source>
+        <translation>選択した各カートを、カート選択画面用にゲーム本来のカート画像と同じ見た目で描きます。</translation>
+    </message>
+    <message>
+        <source>Kart and companion ZIPs</source>
+        <translation>カートと関連ファイルのZIP</translation>
+    </message>
+    <message>
+        <source>ZIP archives (*.zip *.ZIP)</source>
+        <translation>ZIPアーカイブ (*.zip *.ZIP)</translation>
+    </message>
+    <message>
+        <source>Kart import</source>
+        <translation>カートの取り込み</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>オフ</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>置き換え</translation>
+    </message>
+    <message>
+        <source>New kart</source>
+        <translation>新しいカート</translation>
+    </message>
+    <message>
+        <source>Use the included tires</source>
+        <translation>付属のタイヤを使う</translation>
+    </message>
+    <message>
+        <source>Invisible wheels</source>
+        <translation>透明タイヤ</translation>
+    </message>
+    <message>
+        <source>Invisible wheels: whichever tires are picked, this kart is drawn without wheels (it drives the same).</source>
+        <translation>透明タイヤ：どのタイヤを選んでも、このカートはタイヤなしで描かれます（走りは同じです）。</translation>
+    </message>
+    <message>
+        <source>Normal glider</source>
+        <translation>通常のグライダー</translation>
+    </message>
+    <message>
+        <source>Invisible glider</source>
+        <translation>透明グライダー</translation>
+    </message>
+    <message>
+        <source>Invisible glider: whichever glider is picked, none is drawn when it opens (gliding works the same).</source>
+        <translation>透明グライダー：どのグライダーを選んでも、開いたときに何も描かれません（滑空は同じです）。</translation>
+    </message>
+    <message>
+        <source>Make picture…</source>
+        <translation>画像を作成…</translation>
+    </message>
+    <message>
+        <source>Draws this kart the way the game's own kart pictures look.</source>
+        <translation>このカートをゲーム本来のカート画像と同じ見た目で描きます。</translation>
+    </message>
+    <message>
+        <source>This kart replaces a body the game does not list (%1), so there is no picture to match.</source>
+        <translation>このカートはゲームの一覧にない車体（%1）を置き換えるため、合わせる画像がありません。</translation>
+    </message>
+    <message>
+        <source>Add Parts.bin / exhaust ZIPs…</source>
+        <translation>Parts.bin / マフラーのZIPを追加…</translation>
+    </message>
+    <message>
+        <source>Some karts come with a Parts.bin or an exhaust edit (elink2.bin) that sets where the driver, wheels and exhaust sit. Add those ZIPs here; files of the same name are replaced.</source>
+        <translation>カートによっては、ドライバー、タイヤ、マフラーの位置を決めるParts.binやマフラーの調整ファイル（elink2.bin）が付いています。そのZIPをここで追加してください。同じ名前のファイルは置き換えられます。</translation>
+    </message>
+    <message>
+        <source>Parts.bin and exhaust ZIPs</source>
+        <translation>Parts.binとマフラーのZIP</translation>
+    </message>
+    <message>
+        <source>Kart files</source>
+        <translation>カートのファイル</translation>
+    </message>
+    <message>
+        <source>Make kart pictures</source>
+        <translation>カートの画像を作成</translation>
+    </message>
+    <message>
+        <source>Draw a new picture of this kart for the kart selection screen? It replaces the kart's current picture.</source>
+        <translation>カート選択画面用にこのカートの新しい画像を描きますか？今の画像は置き換えられます。</translation>
+    </message>
+    <message>
+        <source>Draw new pictures of these %1 karts for the kart selection screen? They replace the karts' current pictures.</source>
+        <translation>カート選択画面用にこれら%1台のカートの新しい画像を描きますか？今の画像は置き換えられます。</translation>
+    </message>
+    <message>
+        <source>Make picture</source>
+        <translation>画像を作成</translation>
+    </message>
+    <message>
+        <source>Make pictures</source>
+        <translation>画像を作成</translation>
+    </message>
+</context>
+<context>
+    <name>PluginsPage</name>
+    <message>
+        <source>Plugins change the game or this launcher: new cups, menus, settings tabs and more. A plugin is a zip with a plugin.json (see docs/PLUGINS.md); ordinary mods go in on the Mods tab. A plugin's settings are on the tab it adds, which shows while the plugin is on.</source>
+        <translation>プラグインはゲームやこのランチャーを変更し、新しいカップ、メニュー、設定タブなどを追加します。プラグインはplugin.jsonを含むzipです（docs/PLUGINS.mdを参照）。通常のModは「Mod」タブから追加します。プラグインの設定は、そのプラグインが追加するタブにあり、オンの間だけ表示されます。</translation>
+    </message>
+    <message>
+        <source>Add plugin…</source>
+        <translation>プラグインを追加…</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>無効にする</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <source>No plugin installed</source>
+        <translation>プラグインはインストールされていません</translation>
+    </message>
+    <message>
+        <source>Set up the game first (Setup tab).</source>
+        <translation>先にゲームをセットアップしてください（「セットアップ」タブ）。</translation>
+    </message>
+    <message>
+        <source>Press &lt;b&gt;Add plugin…&lt;/b&gt; and choose a plugin zip. Its settings tab appears next to the others.</source>
+        <translation>&lt;b&gt;プラグインを追加…&lt;/b&gt;を押してプラグインのzipを選んでください。その設定タブが他のタブの隣に表示されます。</translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <translation>作者: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;On.&lt;/b&gt;</source>
+        <translation>&lt;b&gt;オン。&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Off:&lt;/b&gt; the game plays without it and its tabs are hidden.</source>
+        <translation>&lt;b&gt;オフ:&lt;/b&gt;ゲームはこのプラグインなしで動き、そのタブは非表示になります。</translation>
+    </message>
+    <message numerus="yes">
+        <source>Settings: the %1 tab.</source>
+        <translation><numerusform>設定は「%1」タブにあります。</numerusform></translation>
+    </message>
+    <message>
+        <source>Game updates: %1</source>
+        <translation>ゲームのアップデート: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;The game is running or something is being imported.&lt;/b&gt; Plugins can be changed afterwards.</source>
+        <translation>&lt;b&gt;ゲームが起動中か、何かを取り込んでいます。&lt;/b&gt;プラグインはその後で変更できます。</translation>
+    </message>
+    <message>
+        <source>Enable</source>
+        <translation>有効にする</translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <source>Fit the emblem</source>
+        <translation>エンブレムの調整</translation>
+    </message>
+    <message>
+        <source>Drag to move it, scroll or use the slider to zoom. Only the circle shows on the cup.</source>
+        <translation>ドラッグで移動し、スクロールまたはスライダーで拡大・縮小します。円の中だけがカップに表示されます。</translation>
+    </message>
+    <message>
+        <source>Could not create %1</source>
+        <translation>%1を作成できませんでした</translation>
+    </message>
+    <message>
+        <source>Could not copy %1 to %2</source>
+        <translation>%1を%2にコピーできませんでした</translation>
+    </message>
+</context>
+<context>
+    <name>StoragePage</name>
+    <message>
+        <source>Where the game is kept: your game files, the built game, mods, saves and the build's work files. Put them on an SD card or another drive when this one is full; the game is then built and played from there. The settings stay on this device.</source>
+        <translation>ゲームの保存場所です：ゲームファイル、ビルドしたゲーム、Mod、セーブ、ビルドの作業ファイル。ここの容量がいっぱいの場合はSDカードや別のドライブに置けます。その場合、ゲームはそこでビルドされ、そこから起動します。設定はこのデバイスに残ります。</translation>
+    </message>
+    <message>
+        <source>Measuring...</source>
+        <translation>計測しています...</translation>
+    </message>
+    <message>
+        <source>Keep the game on:</source>
+        <translation>ゲームの保存場所:</translation>
+    </message>
+    <message>
+        <source>Choose folder...</source>
+        <translation>フォルダーを選択...</translation>
+    </message>
+    <message>
+        <source>Move everything there</source>
+        <translation>すべてそこに移動</translation>
+    </message>
+    <message>
+        <source>Use it without moving</source>
+        <translation>移動せずに使う</translation>
+    </message>
+    <message>
+        <source>The files stay where they are. The launcher uses what is in the new place, or starts empty there (then use the Setup page).</source>
+        <translation>ファイルは今の場所に残ります。ランチャーは新しい場所にあるものを使い、何もなければ空の状態で始まります（その後「セットアップ」ページを使ってください）。</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Cancelling…</source>
+        <translation>キャンセルしています…</translation>
+    </message>
+    <message>
+        <source>Save folder</source>
+        <translation>セーブフォルダー</translation>
+    </message>
+    <message>
+        <source>Your game save can be kept in a folder of its own, for example a cloud-synced folder for backups, while the rest of the game stays where it is.</source>
+        <translation>ゲームの他のデータは今の場所に置いたまま、セーブデータだけを専用のフォルダー（バックアップ用のクラウド同期フォルダーなど）に保存できます。</translation>
+    </message>
+    <message>
+        <source>Choose save folder...</source>
+        <translation>セーブフォルダーを選択...</translation>
+    </message>
+    <message>
+        <source>Reset to default</source>
+        <translation>標準に戻す</translation>
+    </message>
+    <message>
+        <source>Where should your save be kept?</source>
+        <translation>セーブデータをどこに保存しますか？</translation>
+    </message>
+    <message>
+        <source>Saves are in: %1</source>
+        <translation>セーブの場所: %1</translation>
+    </message>
+    <message>
+        <source>Saves are in: %1 (default)</source>
+        <translation>セーブの場所: %1（標準）</translation>
+    </message>
+    <message>
+        <source>Keep your save in %1?</source>
+        <translation>セーブを%1に保存しますか？</translation>
+    </message>
+    <message>
+        <source>Move my save there</source>
+        <translation>自分のセーブをそこに移動</translation>
+    </message>
+    <message>
+        <source>Your save stays where it is. The game uses what is in the new folder (an empty folder starts a new save).</source>
+        <translation>自分のセーブは今の場所に残ります。ゲームは新しいフォルダーにあるものを使います（空のフォルダーなら新しいセーブが始まります）。</translation>
+    </message>
+    <message>
+        <source>%1 already holds a save. Replace it with yours?</source>
+        <translation>%1にはすでにセーブがあります。自分のセーブで置き換えますか？</translation>
+    </message>
+    <message>
+        <source>Nothing was changed: %1</source>
+        <translation>何も変更されていません: %1</translation>
+    </message>
+    <message>
+        <source>This device (standard folders), %1 free</source>
+        <translation>このデバイス（標準フォルダー）、空き%1</translation>
+    </message>
+    <message>
+        <source>%1 (%2), %3 free of %4</source>
+        <translation>%1（%2）、%4中%3が空き</translation>
+    </message>
+    <message>
+        <source>%1, %2 free</source>
+        <translation>%1、空き%2</translation>
+    </message>
+    <message>
+        <source>Now in: %1 (%2 free)</source>
+        <translation>現在の場所: %1（空き%2）</translation>
+    </message>
+    <message>
+        <source>linked from another folder</source>
+        <translation>別のフォルダーからリンク</translation>
+    </message>
+    <message>
+        <source>Game files: %1
+Built game: %2
+Mods: %3
+Saves, firmware and the rest: %4
+Build files and caches: %5
+Together: %6</source>
+        <translation>ゲームファイル: %1
+ビルドしたゲーム: %2
+Mod: %3
+セーブ、ファームウェアなど: %4
+ビルド用ファイルとキャッシュ: %5
+合計: %6</translation>
+    </message>
+    <message>
+        <source>Where should the game be kept?</source>
+        <translation>ゲームをどこに保存しますか？</translation>
+    </message>
+    <message>
+        <source>%1 already holds game data: it can be used, but nothing can be moved onto it.</source>
+        <translation>%1にはすでにゲームのデータがあります。それを使うことはできますが、そこに移動することはできません。</translation>
+    </message>
+    <message>
+        <source>New place: %1</source>
+        <translation>新しい場所: %1</translation>
+    </message>
+    <message>
+        <source>Close the game (or let the build finish) before changing this.</source>
+        <translation>これを変更する前に、ゲームを閉じてください（またはビルドの完了を待ってください）。</translation>
+    </message>
+    <message>
+        <source>Could not write %1</source>
+        <translation>%1に書き込めませんでした</translation>
+    </message>
+    <message>
+        <source>Move the game</source>
+        <translation>ゲームを移動</translation>
+    </message>
+    <message>
+        <source>Move everything to %1?
+
+The files are copied first and removed from %2 only when all of them have arrived. This can take a while on an SD card. The launcher restarts afterwards.</source>
+        <translation>すべてを%1に移動しますか？
+
+先にファイルをコピーし、すべてがコピーできてから%2から削除します。SDカードでは時間がかかることがあります。完了後、ランチャーは再起動します。</translation>
+    </message>
+    <message>
+        <source>Something is using the files (the game, a build or a mod import). Try again when it is done.</source>
+        <translation>ファイルが使用中です（ゲーム、ビルド、またはModの取り込み）。完了してからもう一度試してください。</translation>
+    </message>
+    <message>
+        <source>%1 of %2: %3</source>
+        <translation>%2中%1: %3</translation>
+    </message>
+    <message>
+        <source>Nothing was moved: %1</source>
+        <translation>何も移動されていません: %1</translation>
+    </message>
+    <message>
+        <source>Done. The launcher now restarts.</source>
+        <translation>完了しました。ランチャーを再起動します。</translation>
+    </message>
+    <message>
+        <source>Done, but some old files could not be removed: %1. You can delete that folder by hand. The launcher now restarts.</source>
+        <translation>完了しましたが、一部の古いファイルを削除できませんでした: %1。そのフォルダーは手動で削除できます。ランチャーを再起動します。</translation>
+    </message>
+    <message>
+        <source>Use the game data that is already in %1?</source>
+        <translation>%1にすでにあるゲームのデータを使いますか？</translation>
+    </message>
+    <message>
+        <source>Start with an empty place in %1? The game must then be set up there (Setup page).</source>
+        <translation>%1で空の状態から始めますか？その場合はそこでゲームをセットアップする必要があります（「セットアップ」ページ）。</translation>
+    </message>
+    <message>
+        <source>Storage</source>
+        <translation>ストレージ</translation>
+    </message>
+    <message>
+        <source>The files in %1 stay there. The launcher restarts.</source>
+        <translation>%1のファイルはそのまま残ります。ランチャーは再起動します。</translation>
+    </message>
+    <message>
+        <source>Bring in your files from another emulator</source>
+        <translation>他のエミュレーターからファイルを取り込む</translation>
+    </message>
+    <message>
+        <source>Eden, yuzu, suyu, citron or sudachi: pick what to copy over. Your emulator's folders are only read, never changed, and anything here that would be replaced (your save, your keys) is kept as a backup first. The game files are copied, not moved, so they use space twice.</source>
+        <translation>Eden、yuzu、suyu、citron、sudachi：コピーするものを選んでください。エミュレーターのフォルダーは読み取るだけで変更しません。ここで置き換えられるもの（セーブ、キー）は先にバックアップされます。ゲームファイルは移動ではなくコピーされるため、容量を2倍使います。</translation>
+    </message>
+    <message>
+        <source>From:</source>
+        <translation>コピー元:</translation>
+    </message>
+    <message>
+        <source>Choose emulator folder...</source>
+        <translation>エミュレーターのフォルダーを選択...</translation>
+    </message>
+    <message>
+        <source>The emulator's data folder: the one that holds nand, keys and load.</source>
+        <translation>エミュレーターのデータフォルダーです（nand、keys、loadがあるフォルダー）。</translation>
+    </message>
+    <message>
+        <source>Copy the selected files here</source>
+        <translation>選択したファイルをここにコピー</translation>
+    </message>
+    <message>
+        <source>No emulator found: use Choose emulator folder...</source>
+        <translation>エミュレーターが見つかりません。「エミュレーターのフォルダーを選択...」を使ってください</translation>
+    </message>
+    <message>
+        <source>The emulator's data folder (holds nand, keys and load)</source>
+        <translation>エミュレーターのデータフォルダー（nand、keys、loadがあるフォルダー）</translation>
+    </message>
+    <message>
+        <source>Nothing selected.</source>
+        <translation>何も選択されていません。</translation>
+    </message>
+    <message>
+        <source>Looking in %1…</source>
+        <translation>%1を調べています…</translation>
+    </message>
+    <message>
+        <source>Keys (prod.keys%1)</source>
+        <translation>キー（prod.keys%1）</translation>
+    </message>
+    <message>
+        <source> and title.keys</source>
+        <translation>とtitle.keys</translation>
+    </message>
+    <message>
+        <source>Firmware (%1 files, %2)</source>
+        <translation>ファームウェア（%1ファイル、%2）</translation>
+    </message>
+    <message>
+        <source>Mods for Mario Kart 8 Deluxe (%1 mods, %2)</source>
+        <translation>マリオカート8 デラックスのMod（%1個、%2）</translation>
+    </message>
+    <message>
+        <source>Your Mario Kart 8 Deluxe save (last played %1)</source>
+        <translation>マリオカート8 デラックスのセーブ（最終プレイ %1）</translation>
+    </message>
+    <message>
+        <source>Game files: </source>
+        <translation>ゲームファイル: </translation>
+    </message>
+    <message>
+        <source>the game (%1)</source>
+        <translation>ゲーム本体（%1）</translation>
+    </message>
+    <message>
+        <source>the update (%1)</source>
+        <translation>アップデート（%1）</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n DLC file(s)</source>
+        <translation><numerusform>DLCファイル%n個</numerusform></translation>
+    </message>
+    <message>
+        <source>, </source>
+        <translation>、</translation>
+    </message>
+    <message>
+        <source> (copied: needs the same space again)</source>
+        <translation>（コピー：同じ容量がもう一度必要です）</translation>
+    </message>
+    <message>
+        <source>Nothing for Mario Kart 8 Deluxe was found in that folder.</source>
+        <translation>そのフォルダーにはマリオカート8 デラックスに関するものが何も見つかりませんでした。</translation>
+    </message>
+    <message>
+        <source>No game folder is listed in that emulator's settings: add the game files on the Setup page.</source>
+        <translation>そのエミュレーターの設定にはゲームフォルダーが登録されていません。「セットアップ」ページでゲームファイルを追加してください。</translation>
+    </message>
+    <message>
+        <source>No Mario Kart 8 Deluxe .nsp file was found in that emulator's game folders (files are recognised by a name with "Mario Kart", "MK8" or the title id). Add them on the Setup page.</source>
+        <translation>そのエミュレーターのゲームフォルダーにマリオカート8 デラックスの.nspファイルが見つかりませんでした（ファイル名に「Mario Kart」「MK8」またはタイトルIDが含まれるもので判別します）。「セットアップ」ページで追加してください。</translation>
+    </message>
+    <message>
+        <source>Replace your save?</source>
+        <translation>セーブを置き換えますか？</translation>
+    </message>
+    <message>
+        <source>You already have a Mario Kart 8 Deluxe save here. Importing replaces it with the one from %1 (yours is kept as a backup next to it). Continue?</source>
+        <translation>ここにはすでにマリオカート8 デラックスのセーブがあります。取り込むと%1のセーブに置き換わります（今のセーブは隣にバックアップされます）。続けますか？</translation>
+    </message>
+    <message>
+        <source>keys</source>
+        <translation>キー</translation>
+    </message>
+    <message>
+        <source>firmware</source>
+        <translation>ファームウェア</translation>
+    </message>
+    <message>
+        <source>mods</source>
+        <translation>Mod</translation>
+    </message>
+    <message>
+        <source>save</source>
+        <translation>セーブ</translation>
+    </message>
+    <message>
+        <source>game files</source>
+        <translation>ゲームファイル</translation>
+    </message>
+    <message>
+        <source>Cancelled.</source>
+        <translation>キャンセルしました。</translation>
+    </message>
+    <message>
+        <source>Copied: %1. </source>
+        <translation>コピーしました: %1。</translation>
+    </message>
+    <message>
+        <source>Copied: %1. Your emulator's files were not changed.</source>
+        <translation>コピーしました: %1。エミュレーターのファイルは変更されていません。</translation>
+    </message>
+    <message>
+        <source> Go to the Setup page to build the game.</source>
+        <translation>「セットアップ」ページに移動してゲームをビルドしてください。</translation>
     </message>
 </context>
 </TS>

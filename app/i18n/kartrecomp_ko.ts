@@ -191,6 +191,152 @@
         <source>The game is running: controls can be changed after it closes.</source>
         <translation>게임이 실행 중입니다. 조작은 게임을 닫은 뒤에 바꿀 수 있습니다.</translation>
     </message>
+    <message>
+        <source>Shortcuts (every controller)</source>
+        <translation>단축키(모든 컨트롤러)</translation>
+    </message>
+    <message>
+        <source>→ Open the in-game menu (mods and settings)</source>
+        <translation>→ 게임 내 메뉴 열기(모드와 설정)</translation>
+    </message>
+    <message>
+        <source>→ Close the game</source>
+        <translation>→ 게임 닫기</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>기본값</translation>
+    </message>
+    <message>
+        <source>One button, or several held together. F10 on the keyboard always opens the menu.</source>
+        <translation>버튼 하나, 또는 여러 버튼을 함께 누른 채로 지정합니다. 키보드의 F10은 항상 메뉴를 엽니다.</translation>
+    </message>
+    <message>
+        <source>Left mouse button</source>
+        <translation>마우스 왼쪽 버튼</translation>
+    </message>
+    <message>
+        <source>Right mouse button</source>
+        <translation>마우스 오른쪽 버튼</translation>
+    </message>
+    <message>
+        <source>Middle mouse button</source>
+        <translation>마우스 가운데 버튼</translation>
+    </message>
+    <message>
+        <source>Mouse back button</source>
+        <translation>마우스 뒤로 버튼</translation>
+    </message>
+    <message>
+        <source>Mouse forward button</source>
+        <translation>마우스 앞으로 버튼</translation>
+    </message>
+    <message>
+        <source>Mouse extra button 1</source>
+        <translation>마우스 추가 버튼 1</translation>
+    </message>
+    <message>
+        <source>Mouse extra button 2</source>
+        <translation>마우스 추가 버튼 2</translation>
+    </message>
+    <message>
+        <source>Mouse button %1</source>
+        <translation>마우스 버튼 %1</translation>
+    </message>
+    <message>
+        <source>Press the key for in-game %1
+(or click a mouse button here)</source>
+        <translation>게임 내 %1에 쓸 키를 누르세요
+(또는 여기에서 마우스 버튼을 클릭)</translation>
+    </message>
+    <message>
+        <source>The controller didn't answer: nothing changed.</source>
+        <translation>컨트롤러가 응답하지 않았습니다. 아무것도 바뀌지 않았습니다.</translation>
+    </message>
+    <message>
+        <source>Now: %1</source>
+        <translation>현재: %1</translation>
+    </message>
+    <message>
+        <source>Use a joystick</source>
+        <translation>조이스틱 사용</translation>
+    </message>
+    <message>
+        <source>Move the joystick you want a bit: it is found by its movement.</source>
+        <translation>쓰려는 조이스틱을 살짝 움직이세요. 움직임으로 찾아냅니다.</translation>
+    </message>
+    <message>
+        <source>Move the joystick for in-game %1 a bit</source>
+        <translation>게임 내 %1에 쓸 조이스틱을 살짝 움직이세요</translation>
+    </message>
+    <message>
+        <source>Or pick each direction:</source>
+        <translation>또는 방향을 하나씩 지정하세요:</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>위</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>아래</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>왼쪽</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>오른쪽</translation>
+    </message>
+    <message>
+        <source>(not set)</source>
+        <translation>(지정 안 됨)</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>저장</translation>
+    </message>
+    <message>
+        <source>in-game %1 is now %2.</source>
+        <translation>이제 게임 내 %1은(는) %2입니다.</translation>
+    </message>
+    <message>
+        <source>That overlaps the other shortcut: nothing changed.</source>
+        <translation>다른 단축키와 겹칩니다. 아무것도 바뀌지 않았습니다.</translation>
+    </message>
+    <message>
+        <source>No controller button opens the in-game menu now (F10 still does).</source>
+        <translation>이제 게임 내 메뉴를 여는 컨트롤러 버튼이 없습니다(F10은 계속 작동합니다).</translation>
+    </message>
+    <message>
+        <source>No controller button closes the game now.</source>
+        <translation>이제 게임을 닫는 컨트롤러 버튼이 없습니다.</translation>
+    </message>
+    <message>
+        <source>%1 now opens the in-game menu.</source>
+        <translation>이제 %1(으)로 게임 내 메뉴를 엽니다.</translation>
+    </message>
+    <message>
+        <source>%1 now closes the game.</source>
+        <translation>이제 %1(으)로 게임을 닫습니다.</translation>
+    </message>
+    <message>
+        <source>Press a controller button for the in-game menu, or hold several,
+then let go</source>
+        <translation>게임 내 메뉴에 쓸 컨트롤러 버튼을 누르거나 여러 개를 누른 채로 있다가
+손을 떼세요</translation>
+    </message>
+    <message>
+        <source>Press a controller button for closing the game, or hold several,
+then let go</source>
+        <translation>게임 닫기에 쓸 컨트롤러 버튼을 누르거나 여러 개를 누른 채로 있다가
+손을 떼세요</translation>
+    </message>
+    <message>
+        <source>The controller didn't answer: the shortcut is unchanged.</source>
+        <translation>컨트롤러가 응답하지 않았습니다. 단축키는 바뀌지 않았습니다.</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
@@ -1060,6 +1206,582 @@ It takes a few minutes and about 5 GB. Continue?</source>
         <source>Exclusive</source>
         <translation>독점</translation>
     </message>
+    <message>
+        <source>Storage</source>
+        <translation>저장 공간</translation>
+    </message>
+    <message>
+        <source>Graphics</source>
+        <translation>그래픽</translation>
+    </message>
+    <message>
+        <source>Plugins</source>
+        <translation>플러그인</translation>
+    </message>
+    <message>
+        <source>Miis</source>
+        <translation>Mii</translation>
+    </message>
+    <message>
+        <source>Online play</source>
+        <translation>온라인 플레이</translation>
+    </message>
+    <message>
+        <source>Achievements</source>
+        <translation>도전 과제</translation>
+    </message>
+    <message>
+        <source>The game is being moved. Wait until it is done, or cancel it on the Storage tab.</source>
+        <translation>게임을 옮기고 있습니다. 끝날 때까지 기다리거나 [저장 공간] 탭에서 취소하세요.</translation>
+    </message>
+    <message>
+        <source>Match the screen</source>
+        <translation>화면에 맞추기</translation>
+    </message>
+    <message>
+        <source>21:9 (ultrawide)</source>
+        <translation>21:9(울트라와이드)</translation>
+    </message>
+    <message>
+        <source>32:9 (super ultrawide)</source>
+        <translation>32:9(슈퍼 울트라와이드)</translation>
+    </message>
+    <message>
+        <source>16:10 (Steam Deck)</source>
+        <translation>16:10(Steam Deck)</translation>
+    </message>
+    <message>
+        <source>4:3</source>
+        <translation>4:3</translation>
+    </message>
+    <message>
+        <source>4:3, 16:10, 21:9, 32:9 and matching the screen: the game is drawn in that shape, not stretched, and the menus and HUD are laid out for it (made from your game's files when you choose it). Needs a game built with this version (Setup, Build): an older build stays 16:9. Stretch stretches the 16:9 picture.</source>
+        <translation>4:3, 16:10, 21:9, 32:9, 화면에 맞추기: 게임을 늘이지 않고 그 비율로 그리며, 메뉴와 HUD도 그 비율에 맞게 배치합니다(선택할 때 게임 파일로 만듭니다). 이 버전으로 빌드한 게임이 필요합니다(설정, 빌드). 예전 빌드는 16:9로 유지됩니다. [늘이기]는 16:9 화면을 늘입니다.</translation>
+    </message>
+    <message>
+        <source>Aspect ratio:</source>
+        <translation>화면 비율:</translation>
+    </message>
+    <message>
+        <source>The size of the final picture, the HUD included. The 3D scene can be drawn smaller and upscaled (Graphics tab).</source>
+        <translation>HUD를 포함한 최종 화면의 크기입니다. 3D 장면은 이보다 작게 그린 뒤 업스케일할 수 있습니다([그래픽] 탭).</translation>
+    </message>
+    <message>
+        <source>Resolution:</source>
+        <translation>해상도:</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>창</translation>
+    </message>
+    <message>
+        <source>Fullscreen (borderless)</source>
+        <translation>전체 화면(테두리 없음)</translation>
+    </message>
+    <message>
+        <source>Fullscreen (exclusive)</source>
+        <translation>전체 화면(독점)</translation>
+    </message>
+    <message>
+        <source>Window:</source>
+        <translation>창 모드:</translation>
+    </message>
+    <message>
+        <source>The language the game runs in. It can also be changed in game, which overrides this. Not every text is translated, so another language can still fall back to English in places.</source>
+        <translation>게임에서 쓰는 언어입니다. 게임 안에서도 바꿀 수 있으며 그쪽이 우선합니다. 모든 문장이 번역된 것은 아니어서, 다른 언어에서도 일부는 영어로 나올 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Game language:</source>
+        <translation>게임 언어:</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>스테레오</translation>
+    </message>
+    <message>
+        <source>5.1 surround</source>
+        <translation>5.1 서라운드</translation>
+    </message>
+    <message>
+        <source>5.1: the game mixes for six speakers, as a console set to 5.1 does. With fewer speakers the system mixes it down, so it is safe to leave on.</source>
+        <translation>5.1: 5.1로 설정한 본체처럼 게임이 스피커 6개에 맞춰 소리를 믹싱합니다. 스피커가 더 적으면 시스템이 다운믹스하므로 켜 두어도 괜찮습니다.</translation>
+    </message>
+    <message>
+        <source>Audio:</source>
+        <translation>오디오:</translation>
+    </message>
+    <message>
+        <source>Show what I'm playing on Discord</source>
+        <translation>플레이 중인 내용을 Discord에 표시</translation>
+    </message>
+    <message>
+        <source>Discord Rich Presence: your Discord status shows the course you race on and for how long. The launcher talks only to the Discord app running on this computer.</source>
+        <translation>Discord Rich Presence: Discord 상태에 지금 달리는 코스와 플레이 시간이 표시됩니다. 런처는 이 컴퓨터에서 실행 중인 Discord 앱하고만 통신합니다.</translation>
+    </message>
+    <message>
+        <source>Discord application ID (from discord.com/developers)</source>
+        <translation>Discord 애플리케이션 ID(discord.com/developers에서 발급)</translation>
+    </message>
+    <message>
+        <source>The application whose name Discord shows ("Playing ..."). Create one at discord.com/developers/applications, upload a picture named kartrecomp under Rich Presence &gt; Art Assets, and paste its Application ID here.</source>
+        <translation>Discord에 이름이 표시되는 애플리케이션입니다("... 하는 중"). discord.com/developers/applications에서 하나 만들고 Rich Presence &gt; Art Assets에 kartrecomp라는 이름의 그림을 올린 뒤, Application ID를 여기에 붙여 넣으세요.</translation>
+    </message>
+    <message>
+        <source>Discord ID:</source>
+        <translation>Discord ID:</translation>
+    </message>
+    <message>
+        <source>In game, F10 (or L3 + R3 on a controller) opens the settings menu; it shares its settings with this launcher.</source>
+        <translation>게임 중 F10(컨트롤러는 L3 + R3)을 누르면 설정 메뉴가 열립니다. 이 런처와 설정을 공유합니다.</translation>
+    </message>
+    <message>
+        <source>RecompLauncher keeps this up to date</source>
+        <translation>RecompLauncher가 최신 상태로 유지합니다</translation>
+    </message>
+    <message>
+        <source>Updates: releases only</source>
+        <translation>업데이트: 정식 릴리스만</translation>
+    </message>
+    <message>
+        <source>Updates: releases and betas</source>
+        <translation>업데이트: 정식 릴리스와 베타</translation>
+    </message>
+    <message>
+        <source>Betas are test versions: they arrive earlier and may have bugs. Switching back to releases only keeps what you have; the launcher offers the next full release.</source>
+        <translation>베타는 시험판으로, 더 일찍 나오지만 버그가 있을 수 있습니다. 정식 릴리스만으로 다시 바꿔도 지금 버전은 그대로이며, 런처는 다음 정식 릴리스를 안내합니다.</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>고급</translation>
+    </message>
+    <message>
+        <source>Pins each of the game's main threads (and the renderer's) to its own CPU, so the caches stay warm. It helps a little in heavy moments. Leave it off if the CPU is busy with other programs. Needs 6 or more CPU threads.</source>
+        <translation>게임의 주요 스레드(와 렌더러 스레드)를 각자 전용 CPU에 고정해 캐시를 따뜻하게 유지합니다. 부하가 큰 순간에 조금 도움이 됩니다. CPU가 다른 프로그램으로 바쁠 때는 꺼 두세요. CPU 스레드가 6개 이상 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Pin CPU threads:</source>
+        <translation>CPU 스레드 고정:</translation>
+    </message>
+    <message>
+        <source>Preloads gperftools' tcmalloc: worth several fps in split-screen races. Install the gperftools package (libtcmalloc_minimal.so.4) to use it.</source>
+        <translation>gperftools의 tcmalloc을 미리 불러옵니다. 화면 분할 레이스에서 몇 FPS가 오릅니다. 사용하려면 gperftools 패키지(libtcmalloc_minimal.so.4)를 설치하세요.</translation>
+    </message>
+    <message>
+        <source>Record graphics trace (developer, slower)</source>
+        <translation>그래픽 추적 기록(개발자용, 느려짐)</translation>
+    </message>
+    <message>
+        <source>Logs the game's NVN graphics calls to user/log (nvn_trace.txt, nvn_frames.csv and two-frame captures every 30 s).</source>
+        <translation>게임의 NVN 그래픽 호출을 user/log에 기록합니다(nvn_trace.txt, nvn_frames.csv, 30초마다 두 프레임 캡처).</translation>
+    </message>
+    <message>
+        <source>Packs the game built on this PC into one AppImage for this PC (never share it: it contains the translated game code).</source>
+        <translation>이 PC에서 빌드한 게임을 이 PC용 AppImage 하나로 묶습니다(번역된 게임 코드가 들어 있으니 절대 공유하지 마세요).</translation>
+    </message>
+    <message>
+        <source>Add-on content (NSP files) from your own dump, such as the Booster Course Pass. No rebuild is needed.</source>
+        <translation>직접 덤프한 추가 콘텐츠(NSP 파일)입니다(부스터 코스 패스 등). 다시 빌드할 필요가 없습니다.</translation>
+    </message>
+    <message>
+        <source>Move from More than CTGP</source>
+        <translation>More than CTGP에서 옮기기</translation>
+    </message>
+    <message>
+        <source>The plugin has no karts, characters or tracks.</source>
+        <translation>플러그인에 카트, 캐릭터, 코스가 없습니다.</translation>
+    </message>
+    <message>
+        <source>Tick what should go back to the Mods tab. A mod that was moved in comes back exactly as it was (all the characters it holds go together); one added on the More tab becomes a mod that replaces the original.</source>
+        <translation>[모드] 탭으로 되돌릴 항목을 선택하세요. 옮겨 왔던 모드는 원래 그대로 돌아옵니다(그 모드에 든 캐릭터는 모두 함께 갑니다). More 탭에서 추가한 항목은 원본을 대체하는 모드가 됩니다.</translation>
+    </message>
+    <message>
+        <source>  (added on the More tab)</source>
+        <translation>  (More 탭에서 추가)</translation>
+    </message>
+    <message>
+        <source>Move back</source>
+        <translation>되돌리기</translation>
+    </message>
+    <message>
+        <source>Tick all</source>
+        <translation>모두 선택</translation>
+    </message>
+    <message>
+        <source>Tick none</source>
+        <translation>모두 해제</translation>
+    </message>
+    <message>
+        <source>Back on the Mods tab: %1</source>
+        <translation>[모드] 탭으로 되돌렸습니다: %1</translation>
+    </message>
+    <message>
+        <source>Track mods</source>
+        <translation>코스 모드</translation>
+    </message>
+    <message>
+        <source>Kart mods</source>
+        <translation>카트 모드</translation>
+    </message>
+    <message>
+        <source>Character mods</source>
+        <translation>캐릭터 모드</translation>
+    </message>
+    <message>
+        <source>Grand Prix icons</source>
+        <translation>그랑프리 아이콘</translation>
+    </message>
+    <message>
+        <source>Character icons</source>
+        <translation>캐릭터 아이콘</translation>
+    </message>
+    <message>
+        <source>Kart pictures</source>
+        <translation>카트 그림</translation>
+    </message>
+    <message>
+        <source>Character names</source>
+        <translation>캐릭터 이름</translation>
+    </message>
+    <message>
+        <source>Grand Prix names</source>
+        <translation>그랑프리 이름</translation>
+    </message>
+    <message>
+        <source>Multiplayer</source>
+        <translation>멀티플레이</translation>
+    </message>
+    <message>
+        <source>CTGP DX turned on: More than CTGP's cups need it
+</source>
+        <translation>CTGP DX를 켰습니다: More than CTGP의 컵에 필요합니다
+</translation>
+    </message>
+    <message>
+        <source>Preparing your mods… the game starts when it is done.</source>
+        <translation>모드를 준비하는 중… 끝나면 게임이 시작됩니다.</translation>
+    </message>
+    <message>
+        <source>Preparing your characters… the game starts when it is done.</source>
+        <translation>캐릭터를 준비하는 중… 끝나면 게임이 시작됩니다.</translation>
+    </message>
+    <message>
+        <source>Adapting your menu mods to this game version… the game starts when it is done.</source>
+        <translation>메뉴 모드를 이 게임 버전에 맞추는 중… 끝나면 게임이 시작됩니다.</translation>
+    </message>
+    <message>
+        <source>Updating the merged mod texts for this game version… the game starts when it is done.</source>
+        <translation>이 게임 버전에 맞게 모드의 합쳐진 문장을 업데이트하는 중… 끝나면 게임이 시작됩니다.</translation>
+    </message>
+    <message>
+        <source>Low (handheld effects)</source>
+        <translation>낮음(휴대 모드 효과)</translation>
+    </message>
+    <message>
+        <source>High (docked effects)</source>
+        <translation>높음(TV 모드 효과)</translation>
+    </message>
+    <message>
+        <source>High uses the game's full effects, Low its lighter ones (the console's docked and handheld modes). The resolution does not change with it.</source>
+        <translation>[높음]은 게임의 모든 효과를, [낮음]은 가벼운 효과를 씁니다(본체의 TV 모드와 휴대 모드). 해상도는 바뀌지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Quality:</source>
+        <translation>품질:</translation>
+    </message>
+    <message>
+        <source>For NVIDIA GPUs. Downloads NVIDIA's DLSS SDK to this PC and builds a small plugin here, because NVIDIA's files cannot be shipped with the game. Needs the Microsoft C++ Build Tools (free) and an internet connection.</source>
+        <translation>NVIDIA GPU용입니다. NVIDIA의 파일은 게임과 함께 배포할 수 없으므로, NVIDIA의 DLSS SDK를 이 PC에 내려받아 여기서 작은 플러그인을 빌드합니다. Microsoft C++ Build Tools(무료)와 인터넷 연결이 필요합니다.</translation>
+    </message>
+    <message>
+        <source>The size the 3D scene is drawn at (the HUD stays at the output resolution). Smaller than the output resolution needs a temporal upscaler.</source>
+        <translation>3D 장면을 그리는 크기입니다(HUD는 출력 해상도로 유지). 출력 해상도보다 작으면 시간적 업스케일러가 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Above 60, the renderer draws extra frames between the game's own (frame generation); the game's speed does not change and the HUD is drawn over every frame. Needs a temporal upscaler (FSR 3 is chosen when none is) and a display at least that fast for 180/240.</source>
+        <translation>60을 넘으면 렌더러가 게임 프레임 사이에 추가 프레임을 그립니다(프레임 생성). 게임 속도는 바뀌지 않으며 HUD는 모든 프레임 위에 그려집니다. 시간적 업스케일러(고르지 않았다면 FSR 3이 선택됨)가 필요하며, 180/240에는 그만큼 빠른 디스플레이가 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Rates above 60 need the FSR 3 or DLSS upscaler plugin.</source>
+        <translation>60을 넘으려면 FSR 3 또는 DLSS 업스케일러 플러그인이 필요합니다.</translation>
+    </message>
+    <message>
+        <source>On, low latency (mailbox)</source>
+        <translation>켬, 낮은 지연(mailbox)</translation>
+    </message>
+    <message>
+        <source>On (FIFO)</source>
+        <translation>켬(FIFO)</translation>
+    </message>
+    <message>
+        <source>Off (tearing)</source>
+        <translation>끔(티어링)</translation>
+    </message>
+    <message>
+        <source>2000 nits</source>
+        <translation>2000 nits</translation>
+    </message>
+    <message>
+        <source>3000 nits</source>
+        <translation>3000 nits</translation>
+    </message>
+    <message>
+        <source>4000 nits</source>
+        <translation>4000 nits</translation>
+    </message>
+    <message>
+        <source>Set this to your display's real peak brightness (its HDR spec or the Windows HDR calibration value).</source>
+        <translation>디스플레이의 실제 최대 밝기로 설정하세요(HDR 사양 또는 Windows HDR 보정 값).</translation>
+    </message>
+    <message>
+        <source>Off (SDR picture)</source>
+        <translation>끔(SDR 화면)</translation>
+    </message>
+    <message>
+        <source>Subtle</source>
+        <translation>은은하게</translation>
+    </message>
+    <message>
+        <source>Natural</source>
+        <translation>자연스럽게</translation>
+    </message>
+    <message>
+        <source>Strong</source>
+        <translation>강하게</translation>
+    </message>
+    <message>
+        <source>Game (as graded)</source>
+        <translation>게임(원래 색 보정)</translation>
+    </message>
+    <message>
+        <source>Vivid (deeper, more saturated)</source>
+        <translation>선명하게(더 깊고 진한 색)</translation>
+    </message>
+    <message>
+        <source>HDR highlights:</source>
+        <translation>HDR 하이라이트:</translation>
+    </message>
+    <message>
+        <source>HDR colours:</source>
+        <translation>HDR 색상:</translation>
+    </message>
+    <message>
+        <source>Ultra quality</source>
+        <translation>최고 품질</translation>
+    </message>
+    <message>
+        <source>16x texture filtering on surfaces and shadow maps twice as large per side. Costs some speed, most on weak GPUs; shadow detail applies from the next course.</source>
+        <translation>표면에 16x 텍스처 필터링을 적용하고 그림자 맵의 가로세로를 두 배로 키웁니다. 속도가 조금 떨어지며 약한 GPU일수록 더합니다. 그림자 디테일은 다음 코스부터 적용됩니다.</translation>
+    </message>
+    <message>
+        <source>High-resolution character and kart models</source>
+        <translation>고해상도 캐릭터 및 카트 모델</translation>
+    </message>
+    <message>
+        <source>Import the pack...</source>
+        <translation>팩 가져오기...</translation>
+    </message>
+    <message>
+        <source>Limit to</source>
+        <translation>제한:</translation>
+    </message>
+    <message>
+        <source>Game speed:</source>
+        <translation>게임 속도:</translation>
+    </message>
+    <message>
+        <source>The same settings as the in-game menu (F10): a change in game is saved here too. Split-screen races run at 60 fps for every player, also with 3-4 players (the console's own draws each view at 30 fps there).</source>
+        <translation>게임 내 메뉴(F10)와 같은 설정입니다. 게임 안에서 바꾼 내용도 여기에 저장됩니다. 화면 분할 레이스는 3~4인에서도 모든 플레이어가 60 fps로 달립니다(본체에서는 각 화면을 30 fps로 그립니다).</translation>
+    </message>
+    <message>
+        <source>Import again...</source>
+        <translation>다시 가져오기...</translation>
+    </message>
+    <message>
+        <source>The pack is imported. It replaces the characters' and karts' models with sharper ones, like the game's own models: any other mod that changes a character or kart still wins over it.</source>
+        <translation>팩을 가져왔습니다. 캐릭터와 카트의 모델을 게임 원래 모델처럼 더 선명한 모델로 바꿉니다. 캐릭터나 카트를 바꾸는 다른 모드가 있으면 그 모드가 우선합니다.</translation>
+    </message>
+    <message>
+        <source>Your own copy of the "High Resolution Models" pack (a zip or its folder). It is imported like any other mod and only replaces character and kart models.</source>
+        <translation>직접 구한 "High Resolution Models" 팩(zip 또는 그 폴더)입니다. 다른 모드처럼 가져오며 캐릭터와 카트 모델만 바꿉니다.</translation>
+    </message>
+    <message>
+        <source>Select the High Resolution Models zip</source>
+        <translation>High Resolution Models zip 선택</translation>
+    </message>
+    <message>
+        <source>120 fps (built-in frame generation)</source>
+        <translation>120 fps(내장 프레임 생성)</translation>
+    </message>
+    <message>
+        <source>180 fps (built-in frame generation)</source>
+        <translation>180 fps(내장 프레임 생성)</translation>
+    </message>
+    <message>
+        <source>240 fps (built-in frame generation)</source>
+        <translation>240 fps(내장 프레임 생성)</translation>
+    </message>
+    <message>
+        <source>120 fps (FSR 3 frame generation)</source>
+        <translation>120 fps(FSR 3 프레임 생성)</translation>
+    </message>
+    <message>
+        <source>120 fps (NVIDIA DLSS frame generation)</source>
+        <translation>120 fps(NVIDIA DLSS 프레임 생성)</translation>
+    </message>
+    <message>
+        <source>120 fps (%1)</source>
+        <translation>120 fps(%1)</translation>
+    </message>
+    <message>
+        <source>Select a plugin zip</source>
+        <translation>플러그인 zip 선택</translation>
+    </message>
+    <message>
+        <source>Add plugin</source>
+        <translation>플러그인 추가</translation>
+    </message>
+    <message>
+        <source>This zip is not a usable plugin:
+%1</source>
+        <translation>이 zip은 사용할 수 있는 플러그인이 아닙니다:
+%1</translation>
+    </message>
+    <message>
+        <source>Remove plugin</source>
+        <translation>플러그인 제거</translation>
+    </message>
+    <message>
+        <source>Remove the plugin %1? Your settings for it are kept.</source>
+        <translation>플러그인 %1을(를) 제거할까요? 플러그인 설정은 그대로 보관됩니다.</translation>
+    </message>
+    <message>
+        <source>Mods for the game. Standard Mario Kart 8 Deluxe data mods work: a folder or zip with a romfs (and exefs) folder, in the usual layouts (plain, Atmosphere's atmosphere/contents/..., or yuzu's load/...). Their files are layered over the game's own. Code patches (exefs, IPS) cannot be applied to this recompiled build and are marked. Imported mods are kept with the game (see the Storage tab).</source>
+        <translation>게임용 모드입니다. 일반적인 마리오 카트 8 디럭스 데이터 모드를 쓸 수 있습니다: romfs(와 exefs) 폴더가 든 폴더나 zip으로, 흔한 구조(그대로, Atmosphere의 atmosphere/contents/..., yuzu의 load/...)를 지원합니다. 파일은 게임 원래 파일 위에 덮어씌워집니다. 코드 패치(exefs, IPS)는 이 재컴파일 버전에 적용할 수 없어 표시만 됩니다. 가져온 모드는 게임과 함께 보관됩니다([저장 공간] 탭 참고).</translation>
+    </message>
+    <message>
+        <source>Update CTGP DX data…</source>
+        <translation>CTGP DX 데이터 업데이트…</translation>
+    </message>
+    <message>
+        <source>Your CTGP DX was added by an older launcher: its data lacks the music sets, so the in-race music switch and the now-playing banner cannot work. Choose the CTGP DX zip again to read them (the tracks are not copied again).</source>
+        <translation>이전 런처로 추가한 CTGP DX입니다. 데이터에 음악 세트가 없어 레이스 중 음악 전환과 재생 중인 곡 표시가 작동하지 않습니다. CTGP DX zip을 다시 골라 읽어 오세요(코스는 다시 복사하지 않습니다).</translation>
+    </message>
+    <message>
+        <source>Move to More than CTGP</source>
+        <translation>More than CTGP로 옮기기</translation>
+    </message>
+    <message>
+        <source>Moves this kart, character or track mod into the More than CTGP plugin (More tab), where it can be a new kart, a new character slot or an extra track instead of replacing the original. Nothing is lost: "Move from More than CTGP…" brings the mod folder back as it was.</source>
+        <translation>이 카트, 캐릭터 또는 코스 모드를 More than CTGP 플러그인(More 탭)으로 옮깁니다. 거기서는 원본을 대체하는 대신 새 카트, 새 캐릭터 칸, 추가 코스로 쓸 수 있습니다. 잃는 것은 없습니다. "More than CTGP에서 옮기기…"로 모드 폴더를 원래대로 되돌릴 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Move from More than CTGP…</source>
+        <translation>More than CTGP에서 옮기기…</translation>
+    </message>
+    <message>
+        <source>Moves karts, characters and tracks from the More than CTGP plugin back here as plain mods.</source>
+        <translation>More than CTGP 플러그인의 카트, 캐릭터, 코스를 일반 모드로 이곳에 되돌립니다.</translation>
+    </message>
+    <message>
+        <source>Now on the More tab (choose there how each is used):
+%1</source>
+        <translation>이제 More 탭에 있습니다(거기서 각각의 사용 방식을 고르세요):
+%1</translation>
+    </message>
+    <message>
+        <source>Left here (not a single kart, character or track):
+%1</source>
+        <translation>여기에 남겨 두었습니다(카트, 캐릭터, 코스 하나짜리가 아님):
+%1</translation>
+    </message>
+    <message>
+        <source>Delete these %1 mods from the game folder?
+
+%2</source>
+        <translation>게임 폴더에서 이 모드 %1개를 삭제할까요?
+
+%2</translation>
+    </message>
+    <message>
+        <source>New achievement: %1</source>
+        <translation>새 도전 과제: %1</translation>
+    </message>
+    <message>
+        <source>New achievements:
+%1</source>
+        <translation>새 도전 과제:
+%1</translation>
+    </message>
+    <message>
+        <source>Achievement unlocked</source>
+        <translation>도전 과제 달성</translation>
+    </message>
+    <message>
+        <source>CTGP DX is not added (Mods tab → Convert CTGP DX zip…). Your Grand Prix cups and extra tracks are added onto CTGP DX's cup lines, so they need it.</source>
+        <translation>CTGP DX가 추가되지 않았습니다([모드] 탭 → CTGP DX zip 변환…). 그랑프리 컵과 추가 코스는 CTGP DX의 컵 줄에 덧붙여지므로 CTGP DX가 필요합니다.</translation>
+    </message>
+    <message>
+        <source>CTGP DX is turned off (Mods tab). Your Grand Prix cups and extra tracks are added onto CTGP DX's cup lines, so they only appear with CTGP DX on. Tracks set to "Replace the original" work either way.</source>
+        <translation>CTGP DX가 꺼져 있습니다([모드] 탭). 그랑프리 컵과 추가 코스는 CTGP DX의 컵 줄에 덧붙여지므로 CTGP DX가 켜져 있어야 나타납니다. [원본 대체]로 설정한 코스는 어느 쪽이든 작동합니다.</translation>
+    </message>
+    <message>
+        <source>CTGP DX is not added yet. Choose your own CTGP Deluxe zip (the release for Mario Kart 8 Deluxe, the one with an atmosphere/contents folder) and its 16 cups and 64 tracks are added next to the game's own, with CTGP's cup screen, names, pictures and music. None of the game's courses are changed. On the cup screen, L / R scroll to the CTGP cups.</source>
+        <translation>CTGP DX가 아직 추가되지 않았습니다. 자신의 CTGP Deluxe zip(마리오 카트 8 디럭스용 릴리스로 atmosphere/contents 폴더가 있는 것)을 고르면, 16개 컵과 64개 코스가 CTGP의 컵 화면, 이름, 그림, 음악과 함께 게임 원래 코스 옆에 추가됩니다. 게임의 코스는 하나도 바뀌지 않습니다. 컵 화면에서 L / R로 CTGP 컵까지 넘길 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>CTGP DX: added, enabled. 16 more cups on the cup screen (L / R scroll to them); the game's own courses are untouched.</source>
+        <translation>CTGP DX: 추가됨, 켜짐. 컵 화면에 컵 16개가 더 있습니다(L / R로 넘기세요). 게임 원래 코스는 그대로입니다.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;The game is running.&lt;/b&gt; Quit it to change mods: they are read when the game starts.</source>
+        <translation>&lt;b&gt;게임이 실행 중입니다.&lt;/b&gt; 모드는 게임이 시작할 때 읽으므로, 바꾸려면 게임을 종료하세요.</translation>
+    </message>
+    <message>
+        <source>Importing… the list unlocks when it is done.</source>
+        <translation>가져오는 중… 끝나면 목록을 다시 쓸 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>%1 mods selected: %2 on, %3 off. Enable, Disable, Remove and Move act on all of them.</source>
+        <translation>모드 %1개 선택: 켜짐 %2개, 꺼짐 %3개. 켜기, 끄기, 제거, 옮기기는 선택한 모두에 적용됩니다.</translation>
+    </message>
+    <message>
+        <source>Move %1 mods to More than CTGP</source>
+        <translation>모드 %1개를 More than CTGP로 옮기기</translation>
+    </message>
+    <message>
+        <source>Move kart to More than CTGP</source>
+        <translation>카트를 More than CTGP로 옮기기</translation>
+    </message>
+    <message>
+        <source>Move character to More than CTGP</source>
+        <translation>캐릭터를 More than CTGP로 옮기기</translation>
+    </message>
+    <message>
+        <source>Move track to More than CTGP</source>
+        <translation>코스를 More than CTGP로 옮기기</translation>
+    </message>
+    <message>
+        <source>CTGP DX data updated from %1
+</source>
+        <translation>%1에서 CTGP DX 데이터를 업데이트했습니다
+</translation>
+    </message>
+    <message>
+        <source>This adds CTGP DX's 64 tracks as extra cups. None of the game's own courses are changed or replaced.
+
+%1
+
+It takes a few minutes and about 6 GB (the tracks are 4.6 GB, a cached copy of the game's menu files 1.3 GB). Continue?</source>
+        <translation>CTGP DX의 64개 코스를 추가 컵으로 넣습니다. 게임 원래 코스는 바뀌거나 대체되지 않습니다.
+
+%1
+
+몇 분 걸리며 약 6 GB를 사용합니다(코스 4.6 GB, 게임 메뉴 파일의 캐시 사본 1.3 GB). 계속할까요?</translation>
+    </message>
+    <message>
+        <source>The pictures are drawn from the game's own kart files: build the game on the Setup tab first.</source>
+        <translation>그림은 게임의 카트 파일로 그립니다. 먼저 [설정] 탭에서 게임을 빌드하세요.</translation>
+    </message>
 </context>
 <context>
     <name>MiiEditor</name>
@@ -1441,6 +2163,18 @@ Add it on the Setup page.</source>
         <source>Black</source>
         <translation>검정</translation>
     </message>
+    <message>
+        <source>Whole body</source>
+        <translation>전신</translation>
+    </message>
+    <message>
+        <source>Helmet</source>
+        <translation>헬멧</translation>
+    </message>
+    <message>
+        <source>Mii racers wear a helmet in the game. While you change the hair it is taken off so the hair can be seen.</source>
+        <translation>Mii 레이서는 게임에서 헬멧을 씁니다. 머리를 바꾸는 동안에는 머리카락이 보이도록 헬멧을 벗깁니다.</translation>
+    </message>
 </context>
 <context>
     <name>PressDialog</name>
@@ -1702,6 +2436,18 @@ Continue?</source>
         <source>Launcher language:</source>
         <translation>런처 언어:</translation>
     </message>
+    <message>
+        <source>Delete the build files after building (saves about 5 GB)</source>
+        <translation>빌드 후 빌드 파일 삭제(약 5 GB 절약)</translation>
+    </message>
+    <message>
+        <source>The game runs from the built module alone. The read game code and the compiled pieces are kept only so that a later build can reuse them; without them the next build takes a few minutes longer.</source>
+        <translation>게임은 빌드된 모듈만으로 실행됩니다. 읽어 온 게임 코드와 컴파일된 조각은 다음 빌드에서 다시 쓰기 위해서만 보관합니다. 삭제하면 다음 빌드가 몇 분 더 걸립니다.</translation>
+    </message>
+    <message>
+        <source>The game in this folder was built by another version of this program, so Play is off. Press Rebuild game, or use the version it was built with. (A game copied from another computer needs the same version there too.)</source>
+        <translation>이 폴더의 게임은 이 프로그램의 다른 버전으로 빌드되어 [플레이]를 쓸 수 없습니다. [게임 다시 빌드]를 누르거나 빌드할 때 쓴 버전을 사용하세요. (다른 컴퓨터에서 복사한 게임도 거기와 같은 버전이 필요합니다.)</translation>
+    </message>
 </context>
 <context>
     <name>Updater</name>
@@ -1780,6 +2526,42 @@ Continue?</source>
     <message>
         <source>Could not replace %1.</source>
         <translation>%1을(를) 바꿀 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Racing 8 DX Recomp %1 is available%2 (you have %3).</source>
+        <translation>Racing 8 DX Recomp %1을(를) 사용할 수 있습니다%2(현재 %3).</translation>
+    </message>
+    <message>
+        <source> (a beta)</source>
+        <translation> (베타)</translation>
+    </message>
+    <message>
+        <source>Changes to the game itself take effect after you press "Build game" on the Setup page again.</source>
+        <translation>게임 자체의 변경 사항은 [설정] 페이지에서 [게임 빌드]를 다시 누른 뒤에 적용됩니다.</translation>
+    </message>
+    <message>
+        <source>This release has no checksum file, so the launcher will not replace itself. Opening the release page.</source>
+        <translation>이 릴리스에는 체크섬 파일이 없어 런처가 스스로를 교체하지 않습니다. 릴리스 페이지를 엽니다.</translation>
+    </message>
+    <message>
+        <source>The checksum could not be read: %1</source>
+        <translation>체크섬을 읽을 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Could not write %1 (is the folder writable?).</source>
+        <translation>%1에 쓸 수 없습니다(폴더에 쓰기 권한이 있나요?).</translation>
+    </message>
+    <message>
+        <source>Downloading the new launcher… %1%</source>
+        <translation>새 런처를 내려받는 중… %1%</translation>
+    </message>
+    <message>
+        <source>The download does not match its published checksum, so it was discarded. Try again later.</source>
+        <translation>다운로드한 파일이 공개된 체크섬과 일치하지 않아 삭제했습니다. 나중에 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>Could not replace %1: %2</source>
+        <translation>%1을(를) 바꿀 수 없습니다: %2</translation>
     </message>
 </context>
 <context>
@@ -2208,12 +2990,1088 @@ This crash comes from keys older than the firmware: use prod.keys from the same 
         <source>%1: checksum mismatch</source>
         <translation>%1: 체크섬 불일치</translation>
     </message>
+    <message>
+        <source>The game's own UI files are missing (%1).</source>
+        <translation>게임의 UI 파일이 없습니다(%1).</translation>
+    </message>
+    <message>
+        <source>Could not write %1.</source>
+        <translation>%1에 쓸 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>This zip has no CTGPDX.nro: choose the CTGP Deluxe release for Mario Kart 8 Deluxe.</source>
+        <translation>이 zip에는 CTGPDX.nro가 없습니다. 마리오 카트 8 디럭스용 CTGP Deluxe 릴리스를 고르세요.</translation>
+    </message>
+    <message>
+        <source>Cannot read %1</source>
+        <translation>%1을(를) 읽을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>The game is kept in %1, which is not there. Is the SD card or drive connected?</source>
+        <translation>게임이 보관된 %1이(가) 없습니다. SD 카드나 드라이브가 연결되어 있나요?</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>다시 시도</translation>
+    </message>
+    <message>
+        <source>Use this device's folders this time</source>
+        <translation>이번에는 이 기기의 폴더 사용</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>종료</translation>
+    </message>
+    <message>
+        <source>CTGP DX's own code is a 32-bit plugin for game version 3.0.3; this build recreates it for 3.0.4 and 4.0.1 instead (docs/dev/CTGP_PORT.md). Its 64 tracks are new courses next to the game's own, with CTGP's cup screen (press L / R there to reach the CTGP cups), its names, pictures and music. Race music set, race timer and online mode are in the in-game menu (F10, the CTGP rows), and the race has CTGP's speedometer and its music switch (L / R in the intro). Not recreated: CTGP's own settings page (its settings are the F10 rows).</source>
+        <translation>CTGP DX 자체의 코드는 게임 버전 3.0.3용 32비트 플러그인이므로, 이 빌드는 대신 3.0.4와 4.0.1용으로 다시 구현했습니다(docs/dev/CTGP_PORT.md). 64개 코스는 게임 원래 코스 옆의 새 코스이며, CTGP의 컵 화면(거기서 L / R을 누르면 CTGP 컵으로 이동), 이름, 그림, 음악이 함께 들어 있습니다. 레이스 음악 세트, 레이스 타이머, 온라인 모드는 게임 내 메뉴(F10, CTGP 항목)에 있고, 레이스에는 CTGP의 속도계와 음악 전환(인트로에서 L / R)이 있습니다. 구현하지 않은 것: CTGP 자체 설정 화면(그 설정은 F10 항목에 있습니다).</translation>
+    </message>
+    <message>
+        <source>Not enough free disk space in %1: the build needs about 6 GB there.</source>
+        <translation>%1의 여유 공간이 부족합니다. 빌드에는 그곳에 약 6 GB가 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Not enough free disk space in %1: the game needs about %2 GB there (your game files are on another disk and are copied over).</source>
+        <translation>%1의 여유 공간이 부족합니다. 게임에는 그곳에 약 %2 GB가 필요합니다(게임 파일이 다른 디스크에 있어 복사해 옵니다).</translation>
+    </message>
+    <message>
+        <source>Preparing the shaders</source>
+        <translation>셰이더를 준비하는 중</translation>
+    </message>
 </context>
 <context>
     <name>LauncherChrome</name>
     <message>
         <source>Light mode</source>
         <translation>라이트 모드</translation>
+    </message>
+</context>
+<context>
+    <name>AchievementsPage</name>
+    <message>
+        <source>Achievement</source>
+        <translation>도전 과제</translation>
+    </message>
+    <message>
+        <source>What to do</source>
+        <translation>달성 방법</translation>
+    </message>
+    <message>
+        <source>Earned</source>
+        <translation>달성</translation>
+    </message>
+    <message>
+        <source>Achievements are kept by this launcher, not in your game save. The save is only read. 50cc and 100cc share one record in the game's save, so they unlock together.</source>
+        <translation>도전 과제는 게임 세이브가 아니라 이 런처에 저장됩니다. 세이브는 읽기만 합니다. 게임 세이브에서 50cc와 100cc는 기록 하나를 공유하므로 함께 잠금 해제됩니다.</translation>
+    </message>
+    <message>
+        <source>No game save found yet. Play a Grand Prix first.</source>
+        <translation>아직 게임 세이브가 없습니다. 먼저 그랑프리를 한 번 플레이하세요.</translation>
+    </message>
+    <message>
+        <source>%1 of %2 achievements earned.</source>
+        <translation>도전 과제 %2개 중 %1개를 달성했습니다.</translation>
+    </message>
+    <message>
+        <source>(%1 of %2 earned so far.)</source>
+        <translation>(지금까지 %2개 중 %1개 달성)</translation>
+    </message>
+</context>
+<context>
+    <name>MultiplayerPage</name>
+    <message>
+        <source>Play with other people over the internet: &lt;b&gt;Rooms&lt;/b&gt; play the game's &lt;i&gt;Wireless Play&lt;/i&gt;. One player hosts the room on their PC from this launcher.</source>
+        <translation>인터넷으로 다른 사람과 플레이하세요. &lt;b&gt;방&lt;/b&gt;은 게임의 &lt;i&gt;로컬 통신 플레이&lt;/i&gt;를 사용합니다. 플레이어 한 명이 이 런처에서 자신의 PC에 방을 엽니다.</translation>
+    </message>
+    <message>
+        <source>leave empty to keep the current name</source>
+        <translation>비워 두면 현재 이름을 유지합니다</translation>
+    </message>
+    <message>
+        <source>Your console profile's name (up to 10 characters). The game shows it for you, and friends see it in Wireless Play. It is saved in the game's profile when the game starts.</source>
+        <translation>본체 프로필의 이름(최대 10자)입니다. 게임에 내 이름으로 표시되며, 친구에게는 로컬 통신 플레이에서 보입니다. 게임이 시작될 때 게임의 프로필에 저장됩니다.</translation>
+    </message>
+    <message>
+        <source>Profile name:</source>
+        <translation>프로필 이름:</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>끔</translation>
+    </message>
+    <message>
+        <source>Rooms (Wireless Play, hosted on your PC)</source>
+        <translation>방(로컬 통신 플레이, 내 PC에서 열기)</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Online play:&lt;/b&gt;</source>
+        <translation>&lt;b&gt;온라인 플레이:&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>Room</source>
+        <translation>방</translation>
+    </message>
+    <message>
+        <source>Host a room on this computer</source>
+        <translation>이 컴퓨터에 방 만들기</translation>
+    </message>
+    <message>
+        <source>Join a room</source>
+        <translation>방에 참가하기</translation>
+    </message>
+    <message>
+        <source>I want to:</source>
+        <translation>원하는 작업:</translation>
+    </message>
+    <message>
+        <source>empty: your profile name</source>
+        <translation>비우면 프로필 이름 사용</translation>
+    </message>
+    <message>
+        <source>Your name in the room (4 to 20 letters, digits, spaces, . _ -). Empty: the profile name above.</source>
+        <translation>방에서 쓸 이름입니다(글자, 숫자, 공백, . _ - 4~20자). 비우면 위의 프로필 이름을 씁니다.</translation>
+    </message>
+    <message>
+        <source>Room nickname:</source>
+        <translation>방 닉네임:</translation>
+    </message>
+    <message>
+        <source>Racing 8 DX Recomp</source>
+        <translation>Racing 8 DX Recomp</translation>
+    </message>
+    <message>
+        <source>Room name:</source>
+        <translation>방 이름:</translation>
+    </message>
+    <message>
+        <source>Players in the room:</source>
+        <translation>방 인원:</translation>
+    </message>
+    <message>
+        <source>the host's address, e.g. 203.0.113.7 or rooms.example.org</source>
+        <translation>방장의 주소(예: 203.0.113.7 또는 rooms.example.org)</translation>
+    </message>
+    <message>
+        <source>Room address:</source>
+        <translation>방 주소:</translation>
+    </message>
+    <message>
+        <source>Port (UDP):</source>
+        <translation>포트(UDP):</translation>
+    </message>
+    <message>
+        <source>optional; everyone in the room uses the same one</source>
+        <translation>선택 사항. 방의 모두가 같은 것을 씁니다</translation>
+    </message>
+    <message>
+        <source>Room password:</source>
+        <translation>방 비밀번호:</translation>
+    </message>
+    <message>
+        <source>Copy join details</source>
+        <translation>참가 정보 복사</translation>
+    </message>
+    <message>
+        <source>Copies this computer's address and the port, to send to the people who join.</source>
+        <translation>참가할 사람에게 보낼 수 있도록 이 컴퓨터의 주소와 포트를 복사합니다.</translation>
+    </message>
+    <message>
+        <source>This computer:</source>
+        <translation>이 컴퓨터:</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;How to play in a room:&lt;/b&gt; everyone chooses Rooms here and presses Play. In the game, open &lt;i&gt;Wireless Play&lt;/i&gt;: one player chooses &lt;i&gt;Create Room&lt;/i&gt;, the others pick that session from the lobby list. Games of different versions (3.0.4 / 4.0.1) cannot play together.</source>
+        <translation>&lt;b&gt;방에서 플레이하는 방법:&lt;/b&gt; 모두 여기에서 [방]을 고르고 [플레이]를 누릅니다. 게임에서 &lt;i&gt;로컬 통신 플레이&lt;/i&gt;를 열고, 한 명이 &lt;i&gt;방 만들기&lt;/i&gt;를 고르면 나머지는 로비 목록에서 그 방을 고릅니다. 게임 버전이 다르면(3.0.4 / 4.0.1) 함께 플레이할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Copied: %1</source>
+        <translation>복사했습니다: %1</translation>
+    </message>
+    <message>
+        <source>&lt;your address&gt;</source>
+        <translation>&lt;내 주소&gt;</translation>
+    </message>
+    <message>
+        <source> (password: %1)</source>
+        <translation> (비밀번호: %1)</translation>
+    </message>
+    <message>
+        <source>no network found</source>
+        <translation>네트워크를 찾을 수 없음</translation>
+    </message>
+    <message>
+        <source> (on your network)</source>
+        <translation> (내 네트워크)</translation>
+    </message>
+    <message>
+        <source>Online play is off: the game plays as before (Wireless Play finds nothing, Online Play returns to the menu).</source>
+        <translation>온라인 플레이가 꺼져 있습니다. 게임은 평소처럼 동작합니다(로컬 통신 플레이에는 아무것도 없고, 인터넷 플레이는 메뉴로 돌아갑니다).</translation>
+    </message>
+    <message>
+        <source>You host the room while the game runs. Players on your network join with the address above; players elsewhere need your public address and UDP port %1 forwarded to this computer on your router.</source>
+        <translation>게임이 실행되는 동안 내가 방을 엽니다. 같은 네트워크의 플레이어는 위 주소로 참가합니다. 다른 곳의 플레이어는 내 공인 주소가 필요하며, 공유기에서 UDP 포트 %1을(를) 이 컴퓨터로 포워딩해야 합니다.</translation>
+    </message>
+    <message>
+        <source>The game joins the room when it starts; the host's session then appears in Wireless Play's lobby.</source>
+        <translation>게임은 시작할 때 방에 참가합니다. 그다음 방장의 세션이 로컬 통신 플레이의 로비에 나타납니다.</translation>
+    </message>
+    <message>
+        <source>The room nickname must be 4 to 20 letters, digits, spaces, dots, dashes or underscores (it is the profile name when left empty).</source>
+        <translation>방 닉네임은 글자, 숫자, 공백, 점, 대시, 밑줄 4~20자여야 합니다(비워 두면 프로필 이름을 씁니다).</translation>
+    </message>
+    <message>
+        <source>Enter the room's address.</source>
+        <translation>방의 주소를 입력하세요.</translation>
+    </message>
+    <message>
+        <source>The password cannot contain '@' or ':'.</source>
+        <translation>비밀번호에는 '@'나 ':'를 쓸 수 없습니다.</translation>
+    </message>
+</context>
+<context>
+    <name>PluginTab</name>
+    <message>
+        <source>Choose image…</source>
+        <translation>이미지 선택…</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>지우기</translation>
+    </message>
+    <message>
+        <source>Choose an image</source>
+        <translation>이미지 선택</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.bmp *.webp)</source>
+        <translation>이미지 (*.png *.jpg *.jpeg *.bmp *.webp)</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>기본값</translation>
+    </message>
+    <message>
+        <source>Choose picture…</source>
+        <translation>그림 선택…</translation>
+    </message>
+    <message>
+        <source>Adjust picture…</source>
+        <translation>그림 조정…</translation>
+    </message>
+    <message>
+        <source>Use the default</source>
+        <translation>기본값 사용</translation>
+    </message>
+    <message>
+        <source>Choose a picture</source>
+        <translation>그림 선택</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>그림</translation>
+    </message>
+    <message>
+        <source>Could not save the picture.</source>
+        <translation>그림을 저장할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>켜기</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>끄기</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>제거</translation>
+    </message>
+    <message>
+        <source>Move to Mods tab</source>
+        <translation>[모드] 탭으로 옮기기</translation>
+    </message>
+    <message>
+        <source>Makes the selected ones plain mods again (Mods tab). One that was moved in from the Mods tab comes back as it was.</source>
+        <translation>선택한 항목을 다시 일반 모드로 만듭니다([모드] 탭). [모드] 탭에서 옮겨 온 것은 원래대로 돌아갑니다.</translation>
+    </message>
+    <message>
+        <source>Remove %1 from your library?</source>
+        <translation>라이브러리에서 %1을(를) 제거할까요?</translation>
+    </message>
+    <message>
+        <source>Remove these %1 from your library?
+
+%2</source>
+        <translation>라이브러리에서 이 %1개를 제거할까요?
+
+%2</translation>
+    </message>
+    <message>
+        <source>Custom tracks</source>
+        <translation>커스텀 코스</translation>
+    </message>
+    <message>
+        <source>Track mods you add here are only listed here. Each one is added as an extra track by default (the original course stays); every four extra tracks make one of your Grand Prix cups below. Battle arenas are added to the battle arena screen instead (press L or R there for the next page). The game's and CTGP's own tracks are never changed.</source>
+        <translation>여기에서 추가한 코스 모드는 여기에만 나열됩니다. 기본적으로 각각 추가 코스로 들어가며(원래 코스는 그대로), 추가 코스 네 개마다 아래의 그랑프리 컵 하나가 됩니다. 배틀 코스는 대신 배틀 코스 선택 화면에 추가됩니다(거기서 L 또는 R로 다음 페이지). 게임과 CTGP의 원래 코스는 절대 바뀌지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Track</source>
+        <translation>코스</translation>
+    </message>
+    <message>
+        <source>Made for</source>
+        <translation>원래 대상</translation>
+    </message>
+    <message>
+        <source>Tag</source>
+        <translation>태그</translation>
+    </message>
+    <message>
+        <source>Use as</source>
+        <translation>사용 방식</translation>
+    </message>
+    <message>
+        <source>Grand Prix</source>
+        <translation>그랑프리</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>위치</translation>
+    </message>
+    <message>
+        <source>Add track…</source>
+        <translation>코스 추가…</translation>
+    </message>
+    <message>
+        <source>Choose one or more track mod zips (mods that change one course).</source>
+        <translation>코스 모드 zip(코스 하나를 바꾸는 모드)을 하나 이상 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Add CTGP DX first (Mods tab): the custom tracks are built on its course table.</source>
+        <translation>먼저 CTGP DX를 추가하세요([모드] 탭). 커스텀 코스는 CTGP DX의 코스 표를 바탕으로 만들어집니다.</translation>
+    </message>
+    <message>
+        <source>Choose track mod zips</source>
+        <translation>코스 모드 zip 선택</translation>
+    </message>
+    <message>
+        <source>Zip files (*.zip)</source>
+        <translation>zip 파일 (*.zip)</translation>
+    </message>
+    <message>
+        <source>Adding %1…</source>
+        <translation>%1 추가 중…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Auto (GP %1)</source>
+        <translation>자동(GP %1)</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>자동</translation>
+    </message>
+    <message>
+        <source>Auto (track %1)</source>
+        <translation>자동(코스 %1)</translation>
+    </message>
+    <message>
+        <source>No free place: all 8 Grand Prix cups are full.</source>
+        <translation>빈자리가 없습니다. 그랑프리 컵 8개가 모두 찼습니다.</translation>
+    </message>
+    <message>
+        <source>Raced in Custom GP %1, track %2.</source>
+        <translation>커스텀 GP %1의 %2번 코스로 달립니다.</translation>
+    </message>
+    <message>
+        <source>Custom GP %1 needs 4 tracks before it can be raced.</source>
+        <translation>커스텀 GP %1은(는) 코스가 4개 있어야 달릴 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>No custom tracks yet: press &lt;b&gt;Add track…&lt;/b&gt; and choose track mod zips.</source>
+        <translation>아직 커스텀 코스가 없습니다. &lt;b&gt;코스 추가…&lt;/b&gt;를 누르고 코스 모드 zip을 고르세요.</translation>
+    </message>
+    <message>
+        <source>Auto (none)</source>
+        <translation>자동(없음)</translation>
+    </message>
+    <message>
+        <source>Auto (%1)</source>
+        <translation>자동(%1)</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>없음</translation>
+    </message>
+    <message>
+        <source>The console tag shown before the track's name in the game, like the game's own retro tracks.</source>
+        <translation>게임의 레트로 코스처럼 게임에서 코스 이름 앞에 표시되는 기종 태그입니다.</translation>
+    </message>
+    <message>
+        <source>Extra arena</source>
+        <translation>추가 배틀 코스</translation>
+    </message>
+    <message>
+        <source>Extra track</source>
+        <translation>추가 코스</translation>
+    </message>
+    <message>
+        <source>Replace the original</source>
+        <translation>원본 대체</translation>
+    </message>
+    <message>
+        <source>Arenas (L / R)</source>
+        <translation>배틀 코스(L / R)</translation>
+    </message>
+    <message>
+        <source>Extra arenas are on more pages of the battle arena screen: press L or R there to turn the page.</source>
+        <translation>추가 배틀 코스는 배틀 코스 선택 화면의 다음 페이지에 있습니다. 거기서 L 또는 R을 눌러 페이지를 넘기세요.</translation>
+    </message>
+    <message>
+        <source>Track 1</source>
+        <translation>코스 1</translation>
+    </message>
+    <message>
+        <source>Track 2</source>
+        <translation>코스 2</translation>
+    </message>
+    <message>
+        <source>Track 3</source>
+        <translation>코스 3</translation>
+    </message>
+    <message>
+        <source>Track 4</source>
+        <translation>코스 4</translation>
+    </message>
+    <message>
+        <source>Custom characters</source>
+        <translation>커스텀 캐릭터</translation>
+    </message>
+    <message>
+        <source>Character mods you add here are only listed here. Each one either replaces the character it was made for, or gets a new slot of its own on the character screen (scroll sideways past the last column) with that character's stats, voice and animations. The game's own characters stay as they are unless you choose Replace.</source>
+        <translation>여기에서 추가한 캐릭터 모드는 여기에만 나열됩니다. 각각은 원래 대상 캐릭터를 대체하거나, 캐릭터 선택 화면에 자기만의 새 칸을 갖습니다(마지막 열을 지나 옆으로 넘기세요). 새 칸은 그 캐릭터의 능력치, 음성, 애니메이션을 씁니다. [대체]를 고르지 않는 한 게임 원래 캐릭터는 그대로입니다.</translation>
+    </message>
+    <message>
+        <source>Character</source>
+        <translation>캐릭터</translation>
+    </message>
+    <message>
+        <source>Names</source>
+        <translation>이름</translation>
+    </message>
+    <message>
+        <source>Computer players</source>
+        <translation>컴퓨터 플레이어</translation>
+    </message>
+    <message>
+        <source>New slots: the name shown for each driver of the mod, starting with the mod's own name (clear a box to get it back); the faded text is the racer whose place it takes.</source>
+        <translation>새 칸: 모드의 드라이버마다 표시되는 이름이며, 처음에는 모드의 이름입니다(칸을 비우면 되돌아옵니다). 흐린 글자는 그 자리를 차지하는 레이서입니다.</translation>
+    </message>
+    <message>
+        <source>Add character…</source>
+        <translation>캐릭터 추가…</translation>
+    </message>
+    <message>
+        <source>Choose one or more character mods (zip, rar or 7z that change a driver: Driver/&lt;name&gt;.szs). A download with several characters or variants adds each of them.</source>
+        <translation>캐릭터 모드를 하나 이상 선택하세요(드라이버 Driver/&lt;name&gt;.szs를 바꾸는 zip, rar, 7z). 캐릭터나 변형이 여러 개 든 다운로드는 각각 추가됩니다.</translation>
+    </message>
+    <message>
+        <source>Choose character mods</source>
+        <translation>캐릭터 모드 선택</translation>
+    </message>
+    <message>
+        <source>Mod archives (*.zip *.rar *.7z);;All files (*)</source>
+        <translation>모드 압축 파일 (*.zip *.rar *.7z);;모든 파일 (*)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 holds %n characters.</source>
+        <translation><numerusform>%1에 캐릭터 %n개가 들어 있습니다.</numerusform></translation>
+    </message>
+    <message>
+        <source>Add them all as new characters (the game's own characters stay as they are), or let each one replace the character it was made for? You can still change each one in the list.</source>
+        <translation>모두 새 캐릭터로 추가할까요(게임 원래 캐릭터는 그대로), 아니면 각각 원래 대상 캐릭터를 대체할까요? 목록에서 하나씩 바꿀 수도 있습니다.</translation>
+    </message>
+    <message>
+        <source>New characters (keep the originals)</source>
+        <translation>새 캐릭터(원본 유지)</translation>
+    </message>
+    <message>
+        <source>Replace the originals</source>
+        <translation>원본 대체</translation>
+    </message>
+    <message>
+        <source>No custom characters yet: press &lt;b&gt;Add character…&lt;/b&gt; and choose character mods (zip, rar, 7z).</source>
+        <translation>아직 커스텀 캐릭터가 없습니다. &lt;b&gt;캐릭터 추가…&lt;/b&gt;를 누르고 캐릭터 모드(zip, rar, 7z)를 고르세요.</translation>
+    </message>
+    <message>
+        <source>Name of the driver in %1's place (new slot). Clear it to go back to the mod's own name.</source>
+        <translation>%1의 자리에 들어가는 드라이버의 이름입니다(새 칸). 비우면 모드의 이름으로 돌아갑니다.</translation>
+    </message>
+    <message>
+        <source>New slot</source>
+        <translation>새 칸</translation>
+    </message>
+    <message>
+        <source>May pick it</source>
+        <translation>선택 허용</translation>
+    </message>
+    <message>
+        <source>New slots only: whether computer racers may choose this character.</source>
+        <translation>새 칸에만 해당: 컴퓨터 레이서가 이 캐릭터를 고를 수 있는지 정합니다.</translation>
+    </message>
+    <message>
+        <source>Import kart ZIPs…</source>
+        <translation>카트 ZIP 가져오기…</translation>
+    </message>
+    <message>
+        <source>Select one body ZIP together with any matching wheel and exhaust ZIPs. Parts and effects files apply game-wide. New karts appear at the end of the body carousel and use the base kart’s stats and icon.</source>
+        <translation>차체 ZIP 하나와 그에 맞는 타이어, 배기구 ZIP을 함께 선택하세요. 부품 파일과 효과 파일은 게임 전체에 적용됩니다. 새 카트는 차체 목록 끝에 나타나며 기본 카트의 능력치와 아이콘을 씁니다.</translation>
+    </message>
+    <message>
+        <source>Kart</source>
+        <translation>카트</translation>
+    </message>
+    <message>
+        <source>Replaces</source>
+        <translation>대체 대상</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>모드</translation>
+    </message>
+    <message>
+        <source>Wheels</source>
+        <translation>타이어</translation>
+    </message>
+    <message>
+        <source>Glider</source>
+        <translation>글라이더</translation>
+    </message>
+    <message>
+        <source>Extra files</source>
+        <translation>추가 파일</translation>
+    </message>
+    <message>
+        <source>Kart mods</source>
+        <translation>카트 모드</translation>
+    </message>
+    <message>
+        <source>Could not remove: %1</source>
+        <translation>제거할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Make pictures for the selected karts…</source>
+        <translation>선택한 카트의 그림 만들기…</translation>
+    </message>
+    <message>
+        <source>Draws each selected kart the way the game's own kart pictures look, for the kart selection screen.</source>
+        <translation>선택한 카트를 카트 선택 화면용으로 게임의 카트 그림과 같은 모습으로 그립니다.</translation>
+    </message>
+    <message>
+        <source>Kart and companion ZIPs</source>
+        <translation>카트 및 함께 쓰는 ZIP</translation>
+    </message>
+    <message>
+        <source>ZIP archives (*.zip *.ZIP)</source>
+        <translation>ZIP 압축 파일 (*.zip *.ZIP)</translation>
+    </message>
+    <message>
+        <source>Kart import</source>
+        <translation>카트 가져오기</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>끔</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>대체</translation>
+    </message>
+    <message>
+        <source>New kart</source>
+        <translation>새 카트</translation>
+    </message>
+    <message>
+        <source>Use the included tires</source>
+        <translation>포함된 타이어 사용</translation>
+    </message>
+    <message>
+        <source>Invisible wheels</source>
+        <translation>타이어 숨기기</translation>
+    </message>
+    <message>
+        <source>Invisible wheels: whichever tires are picked, this kart is drawn without wheels (it drives the same).</source>
+        <translation>타이어 숨기기: 어떤 타이어를 골라도 이 카트는 타이어 없이 그려집니다(주행 성능은 같습니다).</translation>
+    </message>
+    <message>
+        <source>Normal glider</source>
+        <translation>일반 글라이더</translation>
+    </message>
+    <message>
+        <source>Invisible glider</source>
+        <translation>글라이더 숨기기</translation>
+    </message>
+    <message>
+        <source>Invisible glider: whichever glider is picked, none is drawn when it opens (gliding works the same).</source>
+        <translation>글라이더 숨기기: 어떤 글라이더를 골라도 펼칠 때 그려지지 않습니다(활공은 똑같이 작동합니다).</translation>
+    </message>
+    <message>
+        <source>Make picture…</source>
+        <translation>그림 만들기…</translation>
+    </message>
+    <message>
+        <source>Draws this kart the way the game's own kart pictures look.</source>
+        <translation>이 카트를 게임의 카트 그림과 같은 모습으로 그립니다.</translation>
+    </message>
+    <message>
+        <source>This kart replaces a body the game does not list (%1), so there is no picture to match.</source>
+        <translation>이 카트는 게임 목록에 없는 차체(%1)를 대체하므로 맞출 그림이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Add Parts.bin / exhaust ZIPs…</source>
+        <translation>Parts.bin / 배기구 ZIP 추가…</translation>
+    </message>
+    <message>
+        <source>Some karts come with a Parts.bin or an exhaust edit (elink2.bin) that sets where the driver, wheels and exhaust sit. Add those ZIPs here; files of the same name are replaced.</source>
+        <translation>일부 카트에는 드라이버, 타이어, 배기구의 위치를 정하는 Parts.bin이나 배기구 수정 파일(elink2.bin)이 따로 있습니다. 그 ZIP을 여기에 추가하세요. 이름이 같은 파일은 교체됩니다.</translation>
+    </message>
+    <message>
+        <source>Parts.bin and exhaust ZIPs</source>
+        <translation>Parts.bin 및 배기구 ZIP</translation>
+    </message>
+    <message>
+        <source>Kart files</source>
+        <translation>카트 파일</translation>
+    </message>
+    <message>
+        <source>Make kart pictures</source>
+        <translation>카트 그림 만들기</translation>
+    </message>
+    <message>
+        <source>Draw a new picture of this kart for the kart selection screen? It replaces the kart's current picture.</source>
+        <translation>카트 선택 화면에 쓸 이 카트의 새 그림을 그릴까요? 카트의 현재 그림을 대체합니다.</translation>
+    </message>
+    <message>
+        <source>Draw new pictures of these %1 karts for the kart selection screen? They replace the karts' current pictures.</source>
+        <translation>카트 선택 화면에 쓸 이 카트 %1개의 새 그림을 그릴까요? 카트들의 현재 그림을 대체합니다.</translation>
+    </message>
+    <message>
+        <source>Make picture</source>
+        <translation>그림 만들기</translation>
+    </message>
+    <message>
+        <source>Make pictures</source>
+        <translation>그림 만들기</translation>
+    </message>
+</context>
+<context>
+    <name>PluginsPage</name>
+    <message>
+        <source>Plugins change the game or this launcher: new cups, menus, settings tabs and more. A plugin is a zip with a plugin.json (see docs/PLUGINS.md); ordinary mods go in on the Mods tab. A plugin's settings are on the tab it adds, which shows while the plugin is on.</source>
+        <translation>플러그인은 게임이나 이 런처를 바꿉니다: 새 컵, 메뉴, 설정 탭 등. 플러그인은 plugin.json이 든 zip입니다(docs/PLUGINS.md 참고). 일반 모드는 [모드] 탭에서 추가합니다. 플러그인의 설정은 플러그인이 추가하는 탭에 있으며, 그 탭은 플러그인이 켜져 있을 때 보입니다.</translation>
+    </message>
+    <message>
+        <source>Add plugin…</source>
+        <translation>플러그인 추가…</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>끄기</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>제거</translation>
+    </message>
+    <message>
+        <source>No plugin installed</source>
+        <translation>설치된 플러그인 없음</translation>
+    </message>
+    <message>
+        <source>Set up the game first (Setup tab).</source>
+        <translation>먼저 게임을 설정하세요([설정] 탭).</translation>
+    </message>
+    <message>
+        <source>Press &lt;b&gt;Add plugin…&lt;/b&gt; and choose a plugin zip. Its settings tab appears next to the others.</source>
+        <translation>&lt;b&gt;플러그인 추가…&lt;/b&gt;를 누르고 플러그인 zip을 고르세요. 설정 탭이 다른 탭 옆에 나타납니다.</translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <translation>제작: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;On.&lt;/b&gt;</source>
+        <translation>&lt;b&gt;켜짐.&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Off:&lt;/b&gt; the game plays without it and its tabs are hidden.</source>
+        <translation>&lt;b&gt;꺼짐:&lt;/b&gt; 이 플러그인 없이 게임이 실행되며 해당 탭은 숨겨집니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Settings: the %1 tab.</source>
+        <translation><numerusform>설정: %1 탭.</numerusform></translation>
+    </message>
+    <message>
+        <source>Game updates: %1</source>
+        <translation>게임 업데이트: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;The game is running or something is being imported.&lt;/b&gt; Plugins can be changed afterwards.</source>
+        <translation>&lt;b&gt;게임이 실행 중이거나 무언가를 가져오는 중입니다.&lt;/b&gt; 플러그인은 끝난 뒤에 바꿀 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Enable</source>
+        <translation>켜기</translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <source>Fit the emblem</source>
+        <translation>엠블럼 맞추기</translation>
+    </message>
+    <message>
+        <source>Drag to move it, scroll or use the slider to zoom. Only the circle shows on the cup.</source>
+        <translation>끌어서 옮기고, 스크롤하거나 슬라이더로 확대/축소하세요. 컵에는 원 안쪽만 보입니다.</translation>
+    </message>
+    <message>
+        <source>Could not create %1</source>
+        <translation>%1을(를) 만들 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Could not copy %1 to %2</source>
+        <translation>%1을(를) %2(으)로 복사할 수 없습니다</translation>
+    </message>
+</context>
+<context>
+    <name>StoragePage</name>
+    <message>
+        <source>Where the game is kept: your game files, the built game, mods, saves and the build's work files. Put them on an SD card or another drive when this one is full; the game is then built and played from there. The settings stay on this device.</source>
+        <translation>게임이 보관되는 곳입니다: 게임 파일, 빌드된 게임, 모드, 세이브, 빌드 작업 파일. 공간이 가득 차면 SD 카드나 다른 드라이브로 옮기세요. 그러면 거기에서 게임을 빌드하고 실행합니다. 설정은 이 기기에 남습니다.</translation>
+    </message>
+    <message>
+        <source>Measuring...</source>
+        <translation>측정 중...</translation>
+    </message>
+    <message>
+        <source>Keep the game on:</source>
+        <translation>게임 보관 위치:</translation>
+    </message>
+    <message>
+        <source>Choose folder...</source>
+        <translation>폴더 선택...</translation>
+    </message>
+    <message>
+        <source>Move everything there</source>
+        <translation>모두 그곳으로 옮기기</translation>
+    </message>
+    <message>
+        <source>Use it without moving</source>
+        <translation>옮기지 않고 사용</translation>
+    </message>
+    <message>
+        <source>The files stay where they are. The launcher uses what is in the new place, or starts empty there (then use the Setup page).</source>
+        <translation>파일은 지금 있는 곳에 남습니다. 런처는 새 위치에 있는 것을 사용하며, 비어 있으면 빈 상태로 시작합니다(이 경우 [설정] 페이지를 사용하세요).</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Cancelling…</source>
+        <translation>취소하는 중…</translation>
+    </message>
+    <message>
+        <source>Save folder</source>
+        <translation>세이브 폴더</translation>
+    </message>
+    <message>
+        <source>Your game save can be kept in a folder of its own, for example a cloud-synced folder for backups, while the rest of the game stays where it is.</source>
+        <translation>게임의 나머지는 그대로 두고, 세이브만 별도 폴더(예: 백업용 클라우드 동기화 폴더)에 보관할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Choose save folder...</source>
+        <translation>세이브 폴더 선택...</translation>
+    </message>
+    <message>
+        <source>Reset to default</source>
+        <translation>기본값으로 되돌리기</translation>
+    </message>
+    <message>
+        <source>Where should your save be kept?</source>
+        <translation>세이브를 어디에 보관할까요?</translation>
+    </message>
+    <message>
+        <source>Saves are in: %1</source>
+        <translation>세이브 위치: %1</translation>
+    </message>
+    <message>
+        <source>Saves are in: %1 (default)</source>
+        <translation>세이브 위치: %1(기본값)</translation>
+    </message>
+    <message>
+        <source>Keep your save in %1?</source>
+        <translation>세이브를 %1에 보관할까요?</translation>
+    </message>
+    <message>
+        <source>Move my save there</source>
+        <translation>내 세이브를 그곳으로 옮기기</translation>
+    </message>
+    <message>
+        <source>Your save stays where it is. The game uses what is in the new folder (an empty folder starts a new save).</source>
+        <translation>내 세이브는 지금 있는 곳에 남습니다. 게임은 새 폴더에 있는 것을 사용합니다(빈 폴더면 새 세이브로 시작).</translation>
+    </message>
+    <message>
+        <source>%1 already holds a save. Replace it with yours?</source>
+        <translation>%1에 이미 세이브가 있습니다. 내 세이브로 바꿀까요?</translation>
+    </message>
+    <message>
+        <source>Nothing was changed: %1</source>
+        <translation>아무것도 바뀌지 않았습니다: %1</translation>
+    </message>
+    <message>
+        <source>This device (standard folders), %1 free</source>
+        <translation>이 기기(기본 폴더), 여유 공간 %1</translation>
+    </message>
+    <message>
+        <source>%1 (%2), %3 free of %4</source>
+        <translation>%1 (%2), %4 중 %3 여유</translation>
+    </message>
+    <message>
+        <source>%1, %2 free</source>
+        <translation>%1, 여유 공간 %2</translation>
+    </message>
+    <message>
+        <source>Now in: %1 (%2 free)</source>
+        <translation>현재 위치: %1(여유 공간 %2)</translation>
+    </message>
+    <message>
+        <source>linked from another folder</source>
+        <translation>다른 폴더에서 링크됨</translation>
+    </message>
+    <message>
+        <source>Game files: %1
+Built game: %2
+Mods: %3
+Saves, firmware and the rest: %4
+Build files and caches: %5
+Together: %6</source>
+        <translation>게임 파일: %1
+빌드된 게임: %2
+모드: %3
+세이브, 펌웨어 등: %4
+빌드 파일과 캐시: %5
+합계: %6</translation>
+    </message>
+    <message>
+        <source>Where should the game be kept?</source>
+        <translation>게임을 어디에 보관할까요?</translation>
+    </message>
+    <message>
+        <source>%1 already holds game data: it can be used, but nothing can be moved onto it.</source>
+        <translation>%1에 이미 게임 데이터가 있습니다. 그대로 사용할 수는 있지만 그 위로 옮길 수는 없습니다.</translation>
+    </message>
+    <message>
+        <source>New place: %1</source>
+        <translation>새 위치: %1</translation>
+    </message>
+    <message>
+        <source>Close the game (or let the build finish) before changing this.</source>
+        <translation>바꾸기 전에 게임을 닫거나 빌드가 끝날 때까지 기다리세요.</translation>
+    </message>
+    <message>
+        <source>Could not write %1</source>
+        <translation>%1에 쓸 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Move the game</source>
+        <translation>게임 옮기기</translation>
+    </message>
+    <message>
+        <source>Move everything to %1?
+
+The files are copied first and removed from %2 only when all of them have arrived. This can take a while on an SD card. The launcher restarts afterwards.</source>
+        <translation>모든 것을 %1(으)로 옮길까요?
+
+파일을 먼저 복사하고, 모두 도착한 뒤에만 %2에서 삭제합니다. SD 카드에서는 시간이 걸릴 수 있습니다. 끝나면 런처가 다시 시작됩니다.</translation>
+    </message>
+    <message>
+        <source>Something is using the files (the game, a build or a mod import). Try again when it is done.</source>
+        <translation>파일을 사용 중인 작업(게임, 빌드 또는 모드 가져오기)이 있습니다. 끝난 뒤에 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>%1 of %2: %3</source>
+        <translation>%2 중 %1: %3</translation>
+    </message>
+    <message>
+        <source>Nothing was moved: %1</source>
+        <translation>아무것도 옮기지 않았습니다: %1</translation>
+    </message>
+    <message>
+        <source>Done. The launcher now restarts.</source>
+        <translation>완료했습니다. 이제 런처가 다시 시작됩니다.</translation>
+    </message>
+    <message>
+        <source>Done, but some old files could not be removed: %1. You can delete that folder by hand. The launcher now restarts.</source>
+        <translation>완료했지만 일부 이전 파일을 삭제할 수 없었습니다: %1. 그 폴더는 직접 삭제해도 됩니다. 이제 런처가 다시 시작됩니다.</translation>
+    </message>
+    <message>
+        <source>Use the game data that is already in %1?</source>
+        <translation>%1에 이미 있는 게임 데이터를 사용할까요?</translation>
+    </message>
+    <message>
+        <source>Start with an empty place in %1? The game must then be set up there (Setup page).</source>
+        <translation>%1의 빈 위치에서 시작할까요? 그곳에서 게임을 새로 설정해야 합니다([설정] 페이지).</translation>
+    </message>
+    <message>
+        <source>Storage</source>
+        <translation>저장 공간</translation>
+    </message>
+    <message>
+        <source>The files in %1 stay there. The launcher restarts.</source>
+        <translation>%1의 파일은 그대로 남습니다. 런처가 다시 시작됩니다.</translation>
+    </message>
+    <message>
+        <source>Bring in your files from another emulator</source>
+        <translation>다른 에뮬레이터에서 내 파일 가져오기</translation>
+    </message>
+    <message>
+        <source>Eden, yuzu, suyu, citron or sudachi: pick what to copy over. Your emulator's folders are only read, never changed, and anything here that would be replaced (your save, your keys) is kept as a backup first. The game files are copied, not moved, so they use space twice.</source>
+        <translation>Eden, yuzu, suyu, citron 또는 sudachi: 복사할 항목을 고르세요. 에뮬레이터 폴더는 읽기만 하고 절대 바꾸지 않으며, 여기에서 덮어쓰게 되는 것(세이브, 키)은 먼저 백업해 둡니다. 게임 파일은 옮기지 않고 복사하므로 공간을 두 배로 씁니다.</translation>
+    </message>
+    <message>
+        <source>From:</source>
+        <translation>가져올 곳:</translation>
+    </message>
+    <message>
+        <source>Choose emulator folder...</source>
+        <translation>에뮬레이터 폴더 선택...</translation>
+    </message>
+    <message>
+        <source>The emulator's data folder: the one that holds nand, keys and load.</source>
+        <translation>에뮬레이터의 데이터 폴더: nand, keys, load가 들어 있는 폴더입니다.</translation>
+    </message>
+    <message>
+        <source>Copy the selected files here</source>
+        <translation>선택한 파일을 여기로 복사</translation>
+    </message>
+    <message>
+        <source>No emulator found: use Choose emulator folder...</source>
+        <translation>에뮬레이터를 찾지 못했습니다. [에뮬레이터 폴더 선택...]을 사용하세요</translation>
+    </message>
+    <message>
+        <source>The emulator's data folder (holds nand, keys and load)</source>
+        <translation>에뮬레이터의 데이터 폴더(nand, keys, load가 있는 폴더)</translation>
+    </message>
+    <message>
+        <source>Nothing selected.</source>
+        <translation>선택한 항목이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Looking in %1…</source>
+        <translation>%1에서 찾는 중…</translation>
+    </message>
+    <message>
+        <source>Keys (prod.keys%1)</source>
+        <translation>키(prod.keys%1)</translation>
+    </message>
+    <message>
+        <source> and title.keys</source>
+        <translation> 및 title.keys</translation>
+    </message>
+    <message>
+        <source>Firmware (%1 files, %2)</source>
+        <translation>펌웨어(파일 %1개, %2)</translation>
+    </message>
+    <message>
+        <source>Mods for Mario Kart 8 Deluxe (%1 mods, %2)</source>
+        <translation>마리오 카트 8 디럭스용 모드(모드 %1개, %2)</translation>
+    </message>
+    <message>
+        <source>Your Mario Kart 8 Deluxe save (last played %1)</source>
+        <translation>내 마리오 카트 8 디럭스 세이브(마지막 플레이 %1)</translation>
+    </message>
+    <message>
+        <source>Game files: </source>
+        <translation>게임 파일: </translation>
+    </message>
+    <message>
+        <source>the game (%1)</source>
+        <translation>게임(%1)</translation>
+    </message>
+    <message>
+        <source>the update (%1)</source>
+        <translation>업데이트(%1)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n DLC file(s)</source>
+        <translation><numerusform>DLC 파일 %n개</numerusform></translation>
+    </message>
+    <message>
+        <source>, </source>
+        <translation>, </translation>
+    </message>
+    <message>
+        <source> (copied: needs the same space again)</source>
+        <translation> (복사함: 같은 공간이 한 번 더 필요)</translation>
+    </message>
+    <message>
+        <source>Nothing for Mario Kart 8 Deluxe was found in that folder.</source>
+        <translation>그 폴더에서 마리오 카트 8 디럭스 관련 항목을 찾지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>No game folder is listed in that emulator's settings: add the game files on the Setup page.</source>
+        <translation>그 에뮬레이터 설정에 게임 폴더가 없습니다. [설정] 페이지에서 게임 파일을 추가하세요.</translation>
+    </message>
+    <message>
+        <source>No Mario Kart 8 Deluxe .nsp file was found in that emulator's game folders (files are recognised by a name with "Mario Kart", "MK8" or the title id). Add them on the Setup page.</source>
+        <translation>그 에뮬레이터의 게임 폴더에서 마리오 카트 8 디럭스 .nsp 파일을 찾지 못했습니다(이름에 "Mario Kart", "MK8" 또는 타이틀 ID가 있는 파일을 인식합니다). [설정] 페이지에서 추가하세요.</translation>
+    </message>
+    <message>
+        <source>Replace your save?</source>
+        <translation>세이브를 바꿀까요?</translation>
+    </message>
+    <message>
+        <source>You already have a Mario Kart 8 Deluxe save here. Importing replaces it with the one from %1 (yours is kept as a backup next to it). Continue?</source>
+        <translation>이미 여기에 마리오 카트 8 디럭스 세이브가 있습니다. 가져오면 %1의 세이브로 바뀝니다(기존 세이브는 옆에 백업해 둡니다). 계속할까요?</translation>
+    </message>
+    <message>
+        <source>keys</source>
+        <translation>키</translation>
+    </message>
+    <message>
+        <source>firmware</source>
+        <translation>펌웨어</translation>
+    </message>
+    <message>
+        <source>mods</source>
+        <translation>모드</translation>
+    </message>
+    <message>
+        <source>save</source>
+        <translation>세이브</translation>
+    </message>
+    <message>
+        <source>game files</source>
+        <translation>게임 파일</translation>
+    </message>
+    <message>
+        <source>Cancelled.</source>
+        <translation>취소했습니다.</translation>
+    </message>
+    <message>
+        <source>Copied: %1. </source>
+        <translation>복사함: %1. </translation>
+    </message>
+    <message>
+        <source>Copied: %1. Your emulator's files were not changed.</source>
+        <translation>복사함: %1. 에뮬레이터의 파일은 바뀌지 않았습니다.</translation>
+    </message>
+    <message>
+        <source> Go to the Setup page to build the game.</source>
+        <translation> [설정] 페이지로 가서 게임을 빌드하세요.</translation>
     </message>
 </context>
 </TS>

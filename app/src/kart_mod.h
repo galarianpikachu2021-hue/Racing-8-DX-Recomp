@@ -21,8 +21,8 @@ bool ImportFolder(const QString& dir, const QString& root, const QString& name, 
 /// replacing files of the same name. A body is refused (that is a new kart). Nothing changes unless every file is good.
 bool AddCompanions(const QString& entry_dir, const QStringList& archives, QString* error);
 /// Which karts are drawn without wheels or glider (settings kart_wheels / kart_glider = "hidden"), for KARTRECOMP_KART_PARTS:
-/// "MK_00=wg,BodyK_Ten=w" (w wheels, g glider). A kart in New kart mode is named by its slug, one in Replace mode by the body it
-/// replaces; karts that are off are left out.
+/// "MK_00=wg,9=w" (w wheels, g glider). A kart in New kart mode is named by its slug, one in Replace mode by the id of the body it
+/// replaces (BodyId); karts that are off are left out.
 QString HiddenParts(const QString& root, const QJsonObject& settings);
 /// Where the kart's picture is kept (made by the Karts page): <entry>/icons/tc_KP_<K_Spo>^l.png.
 QString PicturePath(const QString& root, const Imported& kart);

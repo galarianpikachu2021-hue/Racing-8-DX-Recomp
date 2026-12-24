@@ -2668,5 +2668,2245 @@ false
 "LauncherChrome",
 "Light mode",
 false
+],
+[
+"AchievementsPage",
+"Achievement",
+false
+],
+[
+"AchievementsPage",
+"What to do",
+false
+],
+[
+"AchievementsPage",
+"Earned",
+false
+],
+[
+"AchievementsPage",
+"Achievements are kept by this launcher, not in your game save. The save is only read. 50cc and 100cc share one record in the game's save, so they unlock together.",
+false
+],
+[
+"AchievementsPage",
+"No game save found yet. Play a Grand Prix first.",
+false
+],
+[
+"AchievementsPage",
+"%1 of %2 achievements earned.",
+false
+],
+[
+"AchievementsPage",
+"(%1 of %2 earned so far.)",
+false
+],
+[
+"ControllerMapper",
+"Shortcuts (every controller)",
+false
+],
+[
+"ControllerMapper",
+"→ Open the in-game menu (mods and settings)",
+false
+],
+[
+"ControllerMapper",
+"→ Close the game",
+false
+],
+[
+"ControllerMapper",
+"Default",
+false
+],
+[
+"ControllerMapper",
+"One button, or several held together. F10 on the keyboard always opens the menu.",
+false
+],
+[
+"ControllerMapper",
+"Left mouse button",
+false
+],
+[
+"ControllerMapper",
+"Right mouse button",
+false
+],
+[
+"ControllerMapper",
+"Middle mouse button",
+false
+],
+[
+"ControllerMapper",
+"Mouse back button",
+false
+],
+[
+"ControllerMapper",
+"Mouse forward button",
+false
+],
+[
+"ControllerMapper",
+"Mouse extra button 1",
+false
+],
+[
+"ControllerMapper",
+"Mouse extra button 2",
+false
+],
+[
+"ControllerMapper",
+"Mouse button %1",
+false
+],
+[
+"ControllerMapper",
+"Press the key for in-game %1\n(or click a mouse button here)",
+false
+],
+[
+"ControllerMapper",
+"The controller didn't answer: nothing changed.",
+false
+],
+[
+"ControllerMapper",
+"Now: %1",
+false
+],
+[
+"ControllerMapper",
+"Use a joystick",
+false
+],
+[
+"ControllerMapper",
+"Move the joystick you want a bit: it is found by its movement.",
+false
+],
+[
+"ControllerMapper",
+"Move the joystick for in-game %1 a bit",
+false
+],
+[
+"ControllerMapper",
+"Or pick each direction:",
+false
+],
+[
+"ControllerMapper",
+"Up",
+false
+],
+[
+"ControllerMapper",
+"Down",
+false
+],
+[
+"ControllerMapper",
+"Left",
+false
+],
+[
+"ControllerMapper",
+"Right",
+false
+],
+[
+"ControllerMapper",
+"(not set)",
+false
+],
+[
+"ControllerMapper",
+"Save",
+false
+],
+[
+"ControllerMapper",
+"in-game %1 is now %2.",
+false
+],
+[
+"ControllerMapper",
+"That overlaps the other shortcut: nothing changed.",
+false
+],
+[
+"ControllerMapper",
+"No controller button opens the in-game menu now (F10 still does).",
+false
+],
+[
+"ControllerMapper",
+"No controller button closes the game now.",
+false
+],
+[
+"ControllerMapper",
+"%1 now opens the in-game menu.",
+false
+],
+[
+"ControllerMapper",
+"%1 now closes the game.",
+false
+],
+[
+"ControllerMapper",
+"Press a controller button for the in-game menu, or hold several,\nthen let go",
+false
+],
+[
+"ControllerMapper",
+"Press a controller button for closing the game, or hold several,\nthen let go",
+false
+],
+[
+"ControllerMapper",
+"The controller didn't answer: the shortcut is unchanged.",
+false
+],
+[
+"MainWindow",
+"Storage",
+false
+],
+[
+"MainWindow",
+"Graphics",
+false
+],
+[
+"MainWindow",
+"Plugins",
+false
+],
+[
+"MainWindow",
+"Miis",
+false
+],
+[
+"MainWindow",
+"Online play",
+false
+],
+[
+"MainWindow",
+"Achievements",
+false
+],
+[
+"MainWindow",
+"The game is being moved. Wait until it is done, or cancel it on the Storage tab.",
+false
+],
+[
+"MainWindow",
+"Match the screen",
+false
+],
+[
+"MainWindow",
+"21:9 (ultrawide)",
+false
+],
+[
+"MainWindow",
+"32:9 (super ultrawide)",
+false
+],
+[
+"MainWindow",
+"16:10 (Steam Deck)",
+false
+],
+[
+"MainWindow",
+"4:3",
+false
+],
+[
+"MainWindow",
+"4:3, 16:10, 21:9, 32:9 and matching the screen: the game is drawn in that shape, not stretched, and the menus and HUD are laid out for it (made from your game's files when you choose it). Needs a game built with this version (Setup, Build): an older build stays 16:9. Stretch stretches the 16:9 picture.",
+false
+],
+[
+"MainWindow",
+"Aspect ratio:",
+false
+],
+[
+"MainWindow",
+"The size of the final picture, the HUD included. The 3D scene can be drawn smaller and upscaled (Graphics tab).",
+false
+],
+[
+"MainWindow",
+"Resolution:",
+false
+],
+[
+"MainWindow",
+"Window",
+false
+],
+[
+"MainWindow",
+"Fullscreen (borderless)",
+false
+],
+[
+"MainWindow",
+"Fullscreen (exclusive)",
+false
+],
+[
+"MainWindow",
+"Window:",
+false
+],
+[
+"MainWindow",
+"The language the game runs in. It can also be changed in game, which overrides this. Not every text is translated, so another language can still fall back to English in places.",
+false
+],
+[
+"MainWindow",
+"Game language:",
+false
+],
+[
+"MainWindow",
+"Stereo",
+false
+],
+[
+"MainWindow",
+"5.1 surround",
+false
+],
+[
+"MainWindow",
+"5.1: the game mixes for six speakers, as a console set to 5.1 does. With fewer speakers the system mixes it down, so it is safe to leave on.",
+false
+],
+[
+"MainWindow",
+"Audio:",
+false
+],
+[
+"MainWindow",
+"Show what I'm playing on Discord",
+false
+],
+[
+"MainWindow",
+"Discord Rich Presence: your Discord status shows the course you race on and for how long. The launcher talks only to the Discord app running on this computer.",
+false
+],
+[
+"MainWindow",
+"Discord application ID (from discord.com/developers)",
+false
+],
+[
+"MainWindow",
+"The application whose name Discord shows (\"Playing ...\"). Create one at discord.com/developers/applications, upload a picture named kartrecomp under Rich Presence > Art Assets, and paste its Application ID here.",
+false
+],
+[
+"MainWindow",
+"Discord ID:",
+false
+],
+[
+"MainWindow",
+"In game, F10 (or L3 + R3 on a controller) opens the settings menu; it shares its settings with this launcher.",
+false
+],
+[
+"MainWindow",
+"RecompLauncher keeps this up to date",
+false
+],
+[
+"MainWindow",
+"Updates: releases only",
+false
+],
+[
+"MainWindow",
+"Updates: releases and betas",
+false
+],
+[
+"MainWindow",
+"Betas are test versions: they arrive earlier and may have bugs. Switching back to releases only keeps what you have; the launcher offers the next full release.",
+false
+],
+[
+"MainWindow",
+"Advanced",
+false
+],
+[
+"MainWindow",
+"Pins each of the game's main threads (and the renderer's) to its own CPU, so the caches stay warm. It helps a little in heavy moments. Leave it off if the CPU is busy with other programs. Needs 6 or more CPU threads.",
+false
+],
+[
+"MainWindow",
+"Pin CPU threads:",
+false
+],
+[
+"MainWindow",
+"Preloads gperftools' tcmalloc: worth several fps in split-screen races. Install the gperftools package (libtcmalloc_minimal.so.4) to use it.",
+false
+],
+[
+"MainWindow",
+"Record graphics trace (developer, slower)",
+false
+],
+[
+"MainWindow",
+"Logs the game's NVN graphics calls to user/log (nvn_trace.txt, nvn_frames.csv and two-frame captures every 30 s).",
+false
+],
+[
+"MainWindow",
+"Packs the game built on this PC into one AppImage for this PC (never share it: it contains the translated game code).",
+false
+],
+[
+"MainWindow",
+"Add-on content (NSP files) from your own dump, such as the Booster Course Pass. No rebuild is needed.",
+false
+],
+[
+"MainWindow",
+"Move from More than CTGP",
+false
+],
+[
+"MainWindow",
+"The plugin has no karts, characters or tracks.",
+false
+],
+[
+"MainWindow",
+"Tick what should go back to the Mods tab. A mod that was moved in comes back exactly as it was (all the characters it holds go together); one added on the More tab becomes a mod that replaces the original.",
+false
+],
+[
+"MainWindow",
+"  (added on the More tab)",
+false
+],
+[
+"MainWindow",
+"Move back",
+false
+],
+[
+"MainWindow",
+"Tick all",
+false
+],
+[
+"MainWindow",
+"Tick none",
+false
+],
+[
+"MainWindow",
+"Back on the Mods tab: %1",
+false
+],
+[
+"MainWindow",
+"Track mods",
+false
+],
+[
+"MainWindow",
+"Kart mods",
+false
+],
+[
+"MainWindow",
+"Character mods",
+false
+],
+[
+"MainWindow",
+"Grand Prix icons",
+false
+],
+[
+"MainWindow",
+"Character icons",
+false
+],
+[
+"MainWindow",
+"Kart pictures",
+false
+],
+[
+"MainWindow",
+"Character names",
+false
+],
+[
+"MainWindow",
+"Grand Prix names",
+false
+],
+[
+"MainWindow",
+"Multiplayer",
+false
+],
+[
+"MainWindow",
+"CTGP DX turned on: More than CTGP's cups need it\n",
+false
+],
+[
+"MainWindow",
+"Preparing your mods… the game starts when it is done.",
+false
+],
+[
+"MainWindow",
+"Preparing your characters… the game starts when it is done.",
+false
+],
+[
+"MainWindow",
+"Adapting your menu mods to this game version… the game starts when it is done.",
+false
+],
+[
+"MainWindow",
+"Updating the merged mod texts for this game version… the game starts when it is done.",
+false
+],
+[
+"MainWindow",
+"Low (handheld effects)",
+false
+],
+[
+"MainWindow",
+"High (docked effects)",
+false
+],
+[
+"MainWindow",
+"High uses the game's full effects, Low its lighter ones (the console's docked and handheld modes). The resolution does not change with it.",
+false
+],
+[
+"MainWindow",
+"Quality:",
+false
+],
+[
+"MainWindow",
+"For NVIDIA GPUs. Downloads NVIDIA's DLSS SDK to this PC and builds a small plugin here, because NVIDIA's files cannot be shipped with the game. Needs the Microsoft C++ Build Tools (free) and an internet connection.",
+false
+],
+[
+"MainWindow",
+"The size the 3D scene is drawn at (the HUD stays at the output resolution). Smaller than the output resolution needs a temporal upscaler.",
+false
+],
+[
+"MainWindow",
+"Above 60, the renderer draws extra frames between the game's own (frame generation); the game's speed does not change and the HUD is drawn over every frame. Needs a temporal upscaler (FSR 3 is chosen when none is) and a display at least that fast for 180/240.",
+false
+],
+[
+"MainWindow",
+"Rates above 60 need the FSR 3 or DLSS upscaler plugin.",
+false
+],
+[
+"MainWindow",
+"On, low latency (mailbox)",
+false
+],
+[
+"MainWindow",
+"On (FIFO)",
+false
+],
+[
+"MainWindow",
+"Off (tearing)",
+false
+],
+[
+"MainWindow",
+"2000 nits",
+false
+],
+[
+"MainWindow",
+"3000 nits",
+false
+],
+[
+"MainWindow",
+"4000 nits",
+false
+],
+[
+"MainWindow",
+"Set this to your display's real peak brightness (its HDR spec or the Windows HDR calibration value).",
+false
+],
+[
+"MainWindow",
+"Off (SDR picture)",
+false
+],
+[
+"MainWindow",
+"Subtle",
+false
+],
+[
+"MainWindow",
+"Natural",
+false
+],
+[
+"MainWindow",
+"Strong",
+false
+],
+[
+"MainWindow",
+"Game (as graded)",
+false
+],
+[
+"MainWindow",
+"Vivid (deeper, more saturated)",
+false
+],
+[
+"MainWindow",
+"HDR highlights:",
+false
+],
+[
+"MainWindow",
+"HDR colours:",
+false
+],
+[
+"MainWindow",
+"Ultra quality",
+false
+],
+[
+"MainWindow",
+"16x texture filtering on surfaces and shadow maps twice as large per side. Costs some speed, most on weak GPUs; shadow detail applies from the next course.",
+false
+],
+[
+"MainWindow",
+"High-resolution character and kart models",
+false
+],
+[
+"MainWindow",
+"Import the pack...",
+false
+],
+[
+"MainWindow",
+"Limit to",
+false
+],
+[
+"MainWindow",
+"Game speed:",
+false
+],
+[
+"MainWindow",
+"The same settings as the in-game menu (F10): a change in game is saved here too. Split-screen races run at 60 fps for every player, also with 3-4 players (the console's own draws each view at 30 fps there).",
+false
+],
+[
+"MainWindow",
+"Import again...",
+false
+],
+[
+"MainWindow",
+"The pack is imported. It replaces the characters' and karts' models with sharper ones, like the game's own models: any other mod that changes a character or kart still wins over it.",
+false
+],
+[
+"MainWindow",
+"Your own copy of the \"High Resolution Models\" pack (a zip or its folder). It is imported like any other mod and only replaces character and kart models.",
+false
+],
+[
+"MainWindow",
+"Select the High Resolution Models zip",
+false
+],
+[
+"MainWindow",
+"120 fps (built-in frame generation)",
+false
+],
+[
+"MainWindow",
+"180 fps (built-in frame generation)",
+false
+],
+[
+"MainWindow",
+"240 fps (built-in frame generation)",
+false
+],
+[
+"MainWindow",
+"120 fps (FSR 3 frame generation)",
+false
+],
+[
+"MainWindow",
+"120 fps (NVIDIA DLSS frame generation)",
+false
+],
+[
+"MainWindow",
+"120 fps (%1)",
+false
+],
+[
+"MainWindow",
+"Select a plugin zip",
+false
+],
+[
+"MainWindow",
+"Add plugin",
+false
+],
+[
+"MainWindow",
+"This zip is not a usable plugin:\n%1",
+false
+],
+[
+"MainWindow",
+"Remove plugin",
+false
+],
+[
+"MainWindow",
+"Remove the plugin %1? Your settings for it are kept.",
+false
+],
+[
+"MainWindow",
+"Mods for the game. Standard Mario Kart 8 Deluxe data mods work: a folder or zip with a romfs (and exefs) folder, in the usual layouts (plain, Atmosphere's atmosphere/contents/..., or yuzu's load/...). Their files are layered over the game's own. Code patches (exefs, IPS) cannot be applied to this recompiled build and are marked. Imported mods are kept with the game (see the Storage tab).",
+false
+],
+[
+"MainWindow",
+"Update CTGP DX data…",
+false
+],
+[
+"MainWindow",
+"Your CTGP DX was added by an older launcher: its data lacks the music sets, so the in-race music switch and the now-playing banner cannot work. Choose the CTGP DX zip again to read them (the tracks are not copied again).",
+false
+],
+[
+"MainWindow",
+"Move to More than CTGP",
+false
+],
+[
+"MainWindow",
+"Moves this kart, character or track mod into the More than CTGP plugin (More tab), where it can be a new kart, a new character slot or an extra track instead of replacing the original. Nothing is lost: \"Move from More than CTGP…\" brings the mod folder back as it was.",
+false
+],
+[
+"MainWindow",
+"Move from More than CTGP…",
+false
+],
+[
+"MainWindow",
+"Moves karts, characters and tracks from the More than CTGP plugin back here as plain mods.",
+false
+],
+[
+"MainWindow",
+"Now on the More tab (choose there how each is used):\n%1",
+false
+],
+[
+"MainWindow",
+"Left here (not a single kart, character or track):\n%1",
+false
+],
+[
+"MainWindow",
+"Delete these %1 mods from the game folder?\n\n%2",
+false
+],
+[
+"MainWindow",
+"New achievement: %1",
+false
+],
+[
+"MainWindow",
+"New achievements:\n%1",
+false
+],
+[
+"MainWindow",
+"Achievement unlocked",
+false
+],
+[
+"MainWindow",
+"CTGP DX is not added (Mods tab → Convert CTGP DX zip…). Your Grand Prix cups and extra tracks are added onto CTGP DX's cup lines, so they need it.",
+false
+],
+[
+"MainWindow",
+"CTGP DX is turned off (Mods tab). Your Grand Prix cups and extra tracks are added onto CTGP DX's cup lines, so they only appear with CTGP DX on. Tracks set to \"Replace the original\" work either way.",
+false
+],
+[
+"MainWindow",
+"CTGP DX is not added yet. Choose your own CTGP Deluxe zip (the release for Mario Kart 8 Deluxe, the one with an atmosphere/contents folder) and its 16 cups and 64 tracks are added next to the game's own, with CTGP's cup screen, names, pictures and music. None of the game's courses are changed. On the cup screen, L / R scroll to the CTGP cups.",
+false
+],
+[
+"MainWindow",
+"CTGP DX: added, enabled. 16 more cups on the cup screen (L / R scroll to them); the game's own courses are untouched.",
+false
+],
+[
+"MainWindow",
+"<b>The game is running.</b> Quit it to change mods: they are read when the game starts.",
+false
+],
+[
+"MainWindow",
+"Importing… the list unlocks when it is done.",
+false
+],
+[
+"MainWindow",
+"%1 mods selected: %2 on, %3 off. Enable, Disable, Remove and Move act on all of them.",
+false
+],
+[
+"MainWindow",
+"Move %1 mods to More than CTGP",
+false
+],
+[
+"MainWindow",
+"Move kart to More than CTGP",
+false
+],
+[
+"MainWindow",
+"Move character to More than CTGP",
+false
+],
+[
+"MainWindow",
+"Move track to More than CTGP",
+false
+],
+[
+"MainWindow",
+"CTGP DX data updated from %1\n",
+false
+],
+[
+"MainWindow",
+"This adds CTGP DX's 64 tracks as extra cups. None of the game's own courses are changed or replaced.\n\n%1\n\nIt takes a few minutes and about 6 GB (the tracks are 4.6 GB, a cached copy of the game's menu files 1.3 GB). Continue?",
+false
+],
+[
+"MainWindow",
+"The pictures are drawn from the game's own kart files: build the game on the Setup tab first.",
+false
+],
+[
+"Messages",
+"The game's own UI files are missing (%1).",
+false
+],
+[
+"Messages",
+"Could not write %1.",
+false
+],
+[
+"Messages",
+"This zip has no CTGPDX.nro: choose the CTGP Deluxe release for Mario Kart 8 Deluxe.",
+false
+],
+[
+"Messages",
+"Cannot read %1",
+false
+],
+[
+"Messages",
+"The game is kept in %1, which is not there. Is the SD card or drive connected?",
+false
+],
+[
+"Messages",
+"Try again",
+false
+],
+[
+"Messages",
+"Use this device's folders this time",
+false
+],
+[
+"Messages",
+"Quit",
+false
+],
+[
+"Messages",
+"CTGP DX's own code is a 32-bit plugin for game version 3.0.3; this build recreates it for 3.0.4 and 4.0.1 instead (docs/dev/CTGP_PORT.md). Its 64 tracks are new courses next to the game's own, with CTGP's cup screen (press L / R there to reach the CTGP cups), its names, pictures and music. Race music set, race timer and online mode are in the in-game menu (F10, the CTGP rows), and the race has CTGP's speedometer and its music switch (L / R in the intro). Not recreated: CTGP's own settings page (its settings are the F10 rows).",
+false
+],
+[
+"Messages",
+"Not enough free disk space in %1: the build needs about 6 GB there.",
+false
+],
+[
+"Messages",
+"Not enough free disk space in %1: the game needs about %2 GB there (your game files are on another disk and are copied over).",
+false
+],
+[
+"Messages",
+"Preparing the shaders",
+false
+],
+[
+"MiiEditor",
+"Whole body",
+false
+],
+[
+"MiiEditor",
+"Helmet",
+false
+],
+[
+"MiiEditor",
+"Mii racers wear a helmet in the game. While you change the hair it is taken off so the hair can be seen.",
+false
+],
+[
+"MultiplayerPage",
+"Play with other people over the internet: <b>Rooms</b> play the game's <i>Wireless Play</i>. One player hosts the room on their PC from this launcher.",
+false
+],
+[
+"MultiplayerPage",
+"leave empty to keep the current name",
+false
+],
+[
+"MultiplayerPage",
+"Your console profile's name (up to 10 characters). The game shows it for you, and friends see it in Wireless Play. It is saved in the game's profile when the game starts.",
+false
+],
+[
+"MultiplayerPage",
+"Profile name:",
+false
+],
+[
+"MultiplayerPage",
+"Off",
+false
+],
+[
+"MultiplayerPage",
+"Rooms (Wireless Play, hosted on your PC)",
+false
+],
+[
+"MultiplayerPage",
+"<b>Online play:</b>",
+false
+],
+[
+"MultiplayerPage",
+"Room",
+false
+],
+[
+"MultiplayerPage",
+"Host a room on this computer",
+false
+],
+[
+"MultiplayerPage",
+"Join a room",
+false
+],
+[
+"MultiplayerPage",
+"I want to:",
+false
+],
+[
+"MultiplayerPage",
+"empty: your profile name",
+false
+],
+[
+"MultiplayerPage",
+"Your name in the room (4 to 20 letters, digits, spaces, . _ -). Empty: the profile name above.",
+false
+],
+[
+"MultiplayerPage",
+"Room nickname:",
+false
+],
+[
+"MultiplayerPage",
+"Racing 8 DX Recomp",
+false
+],
+[
+"MultiplayerPage",
+"Room name:",
+false
+],
+[
+"MultiplayerPage",
+"Players in the room:",
+false
+],
+[
+"MultiplayerPage",
+"the host's address, e.g. 203.0.113.7 or rooms.example.org",
+false
+],
+[
+"MultiplayerPage",
+"Room address:",
+false
+],
+[
+"MultiplayerPage",
+"Port (UDP):",
+false
+],
+[
+"MultiplayerPage",
+"optional; everyone in the room uses the same one",
+false
+],
+[
+"MultiplayerPage",
+"Room password:",
+false
+],
+[
+"MultiplayerPage",
+"Copy join details",
+false
+],
+[
+"MultiplayerPage",
+"Copies this computer's address and the port, to send to the people who join.",
+false
+],
+[
+"MultiplayerPage",
+"This computer:",
+false
+],
+[
+"MultiplayerPage",
+"<b>How to play in a room:</b> everyone chooses Rooms here and presses Play. In the game, open <i>Wireless Play</i>: one player chooses <i>Create Room</i>, the others pick that session from the lobby list. Games of different versions (3.0.4 / 4.0.1) cannot play together.",
+false
+],
+[
+"MultiplayerPage",
+"Copied: %1",
+false
+],
+[
+"MultiplayerPage",
+"<your address>",
+false
+],
+[
+"MultiplayerPage",
+" (password: %1)",
+false
+],
+[
+"MultiplayerPage",
+"no network found",
+false
+],
+[
+"MultiplayerPage",
+" (on your network)",
+false
+],
+[
+"MultiplayerPage",
+"Online play is off: the game plays as before (Wireless Play finds nothing, Online Play returns to the menu).",
+false
+],
+[
+"MultiplayerPage",
+"You host the room while the game runs. Players on your network join with the address above; players elsewhere need your public address and UDP port %1 forwarded to this computer on your router.",
+false
+],
+[
+"MultiplayerPage",
+"The game joins the room when it starts; the host's session then appears in Wireless Play's lobby.",
+false
+],
+[
+"MultiplayerPage",
+"The room nickname must be 4 to 20 letters, digits, spaces, dots, dashes or underscores (it is the profile name when left empty).",
+false
+],
+[
+"MultiplayerPage",
+"Enter the room's address.",
+false
+],
+[
+"MultiplayerPage",
+"The password cannot contain '@' or ':'.",
+false
+],
+[
+"PluginTab",
+"Choose image…",
+false
+],
+[
+"PluginTab",
+"Clear",
+false
+],
+[
+"PluginTab",
+"Choose an image",
+false
+],
+[
+"PluginTab",
+"Images (*.png *.jpg *.jpeg *.bmp *.webp)",
+false
+],
+[
+"PluginTab",
+"Default",
+false
+],
+[
+"PluginTab",
+"Choose picture…",
+false
+],
+[
+"PluginTab",
+"Adjust picture…",
+false
+],
+[
+"PluginTab",
+"Use the default",
+false
+],
+[
+"PluginTab",
+"Choose a picture",
+false
+],
+[
+"PluginTab",
+"Picture",
+false
+],
+[
+"PluginTab",
+"Could not save the picture.",
+false
+],
+[
+"PluginTab",
+"Turn on",
+false
+],
+[
+"PluginTab",
+"Turn off",
+false
+],
+[
+"PluginTab",
+"Remove",
+false
+],
+[
+"PluginTab",
+"Move to Mods tab",
+false
+],
+[
+"PluginTab",
+"Makes the selected ones plain mods again (Mods tab). One that was moved in from the Mods tab comes back as it was.",
+false
+],
+[
+"PluginTab",
+"Remove %1 from your library?",
+false
+],
+[
+"PluginTab",
+"Remove these %1 from your library?\n\n%2",
+false
+],
+[
+"PluginTab",
+"Custom tracks",
+false
+],
+[
+"PluginTab",
+"Track mods you add here are only listed here. Each one is added as an extra track by default (the original course stays); every four extra tracks make one of your Grand Prix cups below. Battle arenas are added to the battle arena screen instead (press L or R there for the next page). The game's and CTGP's own tracks are never changed.",
+false
+],
+[
+"PluginTab",
+"Track",
+false
+],
+[
+"PluginTab",
+"Made for",
+false
+],
+[
+"PluginTab",
+"Tag",
+false
+],
+[
+"PluginTab",
+"Use as",
+false
+],
+[
+"PluginTab",
+"Grand Prix",
+false
+],
+[
+"PluginTab",
+"Place",
+false
+],
+[
+"PluginTab",
+"Add track…",
+false
+],
+[
+"PluginTab",
+"Choose one or more track mod zips (mods that change one course).",
+false
+],
+[
+"PluginTab",
+"Add CTGP DX first (Mods tab): the custom tracks are built on its course table.",
+false
+],
+[
+"PluginTab",
+"Choose track mod zips",
+false
+],
+[
+"PluginTab",
+"Zip files (*.zip)",
+false
+],
+[
+"PluginTab",
+"Adding %1…",
+false
+],
+[
+"PluginTab",
+"Cancel",
+false
+],
+[
+"PluginTab",
+"Auto (GP %1)",
+false
+],
+[
+"PluginTab",
+"Auto",
+false
+],
+[
+"PluginTab",
+"Auto (track %1)",
+false
+],
+[
+"PluginTab",
+"No free place: all 8 Grand Prix cups are full.",
+false
+],
+[
+"PluginTab",
+"Raced in Custom GP %1, track %2.",
+false
+],
+[
+"PluginTab",
+"Custom GP %1 needs 4 tracks before it can be raced.",
+false
+],
+[
+"PluginTab",
+"No custom tracks yet: press <b>Add track…</b> and choose track mod zips.",
+false
+],
+[
+"PluginTab",
+"Auto (none)",
+false
+],
+[
+"PluginTab",
+"Auto (%1)",
+false
+],
+[
+"PluginTab",
+"None",
+false
+],
+[
+"PluginTab",
+"The console tag shown before the track's name in the game, like the game's own retro tracks.",
+false
+],
+[
+"PluginTab",
+"Extra arena",
+false
+],
+[
+"PluginTab",
+"Extra track",
+false
+],
+[
+"PluginTab",
+"Replace the original",
+false
+],
+[
+"PluginTab",
+"Arenas (L / R)",
+false
+],
+[
+"PluginTab",
+"Extra arenas are on more pages of the battle arena screen: press L or R there to turn the page.",
+false
+],
+[
+"PluginTab",
+"Track 1",
+false
+],
+[
+"PluginTab",
+"Track 2",
+false
+],
+[
+"PluginTab",
+"Track 3",
+false
+],
+[
+"PluginTab",
+"Track 4",
+false
+],
+[
+"PluginTab",
+"Custom characters",
+false
+],
+[
+"PluginTab",
+"Character mods you add here are only listed here. Each one either replaces the character it was made for, or gets a new slot of its own on the character screen (scroll sideways past the last column) with that character's stats, voice and animations. The game's own characters stay as they are unless you choose Replace.",
+false
+],
+[
+"PluginTab",
+"Character",
+false
+],
+[
+"PluginTab",
+"Names",
+false
+],
+[
+"PluginTab",
+"Computer players",
+false
+],
+[
+"PluginTab",
+"New slots: the name shown for each driver of the mod, starting with the mod's own name (clear a box to get it back); the faded text is the racer whose place it takes.",
+false
+],
+[
+"PluginTab",
+"Add character…",
+false
+],
+[
+"PluginTab",
+"Choose one or more character mods (zip, rar or 7z that change a driver: Driver/<name>.szs). A download with several characters or variants adds each of them.",
+false
+],
+[
+"PluginTab",
+"Choose character mods",
+false
+],
+[
+"PluginTab",
+"Mod archives (*.zip *.rar *.7z);;All files (*)",
+false
+],
+[
+"PluginTab",
+"%1 holds %n characters.",
+true
+],
+[
+"PluginTab",
+"Add them all as new characters (the game's own characters stay as they are), or let each one replace the character it was made for? You can still change each one in the list.",
+false
+],
+[
+"PluginTab",
+"New characters (keep the originals)",
+false
+],
+[
+"PluginTab",
+"Replace the originals",
+false
+],
+[
+"PluginTab",
+"No custom characters yet: press <b>Add character…</b> and choose character mods (zip, rar, 7z).",
+false
+],
+[
+"PluginTab",
+"Name of the driver in %1's place (new slot). Clear it to go back to the mod's own name.",
+false
+],
+[
+"PluginTab",
+"New slot",
+false
+],
+[
+"PluginTab",
+"May pick it",
+false
+],
+[
+"PluginTab",
+"New slots only: whether computer racers may choose this character.",
+false
+],
+[
+"PluginTab",
+"Import kart ZIPs…",
+false
+],
+[
+"PluginTab",
+"Select one body ZIP together with any matching wheel and exhaust ZIPs. Parts and effects files apply game-wide. New karts appear at the end of the body carousel and use the base kart’s stats and icon.",
+false
+],
+[
+"PluginTab",
+"Kart",
+false
+],
+[
+"PluginTab",
+"Replaces",
+false
+],
+[
+"PluginTab",
+"Mode",
+false
+],
+[
+"PluginTab",
+"Wheels",
+false
+],
+[
+"PluginTab",
+"Glider",
+false
+],
+[
+"PluginTab",
+"Extra files",
+false
+],
+[
+"PluginTab",
+"Kart mods",
+false
+],
+[
+"PluginTab",
+"Could not remove: %1",
+false
+],
+[
+"PluginTab",
+"Make pictures for the selected karts…",
+false
+],
+[
+"PluginTab",
+"Draws each selected kart the way the game's own kart pictures look, for the kart selection screen.",
+false
+],
+[
+"PluginTab",
+"Kart and companion ZIPs",
+false
+],
+[
+"PluginTab",
+"ZIP archives (*.zip *.ZIP)",
+false
+],
+[
+"PluginTab",
+"Kart import",
+false
+],
+[
+"PluginTab",
+"Off",
+false
+],
+[
+"PluginTab",
+"Replace",
+false
+],
+[
+"PluginTab",
+"New kart",
+false
+],
+[
+"PluginTab",
+"Use the included tires",
+false
+],
+[
+"PluginTab",
+"Invisible wheels",
+false
+],
+[
+"PluginTab",
+"Invisible wheels: whichever tires are picked, this kart is drawn without wheels (it drives the same).",
+false
+],
+[
+"PluginTab",
+"Normal glider",
+false
+],
+[
+"PluginTab",
+"Invisible glider",
+false
+],
+[
+"PluginTab",
+"Invisible glider: whichever glider is picked, none is drawn when it opens (gliding works the same).",
+false
+],
+[
+"PluginTab",
+"Make picture…",
+false
+],
+[
+"PluginTab",
+"Draws this kart the way the game's own kart pictures look.",
+false
+],
+[
+"PluginTab",
+"This kart replaces a body the game does not list (%1), so there is no picture to match.",
+false
+],
+[
+"PluginTab",
+"Add Parts.bin / exhaust ZIPs…",
+false
+],
+[
+"PluginTab",
+"Some karts come with a Parts.bin or an exhaust edit (elink2.bin) that sets where the driver, wheels and exhaust sit. Add those ZIPs here; files of the same name are replaced.",
+false
+],
+[
+"PluginTab",
+"Parts.bin and exhaust ZIPs",
+false
+],
+[
+"PluginTab",
+"Kart files",
+false
+],
+[
+"PluginTab",
+"Make kart pictures",
+false
+],
+[
+"PluginTab",
+"Draw a new picture of this kart for the kart selection screen? It replaces the kart's current picture.",
+false
+],
+[
+"PluginTab",
+"Draw new pictures of these %1 karts for the kart selection screen? They replace the karts' current pictures.",
+false
+],
+[
+"PluginTab",
+"Make picture",
+false
+],
+[
+"PluginTab",
+"Make pictures",
+false
+],
+[
+"PluginsPage",
+"Plugins change the game or this launcher: new cups, menus, settings tabs and more. A plugin is a zip with a plugin.json (see docs/PLUGINS.md); ordinary mods go in on the Mods tab. A plugin's settings are on the tab it adds, which shows while the plugin is on.",
+false
+],
+[
+"PluginsPage",
+"Add plugin…",
+false
+],
+[
+"PluginsPage",
+"Disable",
+false
+],
+[
+"PluginsPage",
+"Remove",
+false
+],
+[
+"PluginsPage",
+"No plugin installed",
+false
+],
+[
+"PluginsPage",
+"Set up the game first (Setup tab).",
+false
+],
+[
+"PluginsPage",
+"Press <b>Add plugin…</b> and choose a plugin zip. Its settings tab appears next to the others.",
+false
+],
+[
+"PluginsPage",
+"by %1",
+false
+],
+[
+"PluginsPage",
+"<b>On.</b>",
+false
+],
+[
+"PluginsPage",
+"<b>Off:</b> the game plays without it and its tabs are hidden.",
+false
+],
+[
+"PluginsPage",
+"Settings: the %1 tab.",
+true
+],
+[
+"PluginsPage",
+"Game updates: %1",
+false
+],
+[
+"PluginsPage",
+"<b>The game is running or something is being imported.</b> Plugins can be changed afterwards.",
+false
+],
+[
+"PluginsPage",
+"Enable",
+false
+],
+[
+"QObject",
+"Fit the emblem",
+false
+],
+[
+"QObject",
+"Drag to move it, scroll or use the slider to zoom. Only the circle shows on the cup.",
+false
+],
+[
+"QObject",
+"Could not create %1",
+false
+],
+[
+"QObject",
+"Could not copy %1 to %2",
+false
+],
+[
+"SetupPage",
+"Delete the build files after building (saves about 5 GB)",
+false
+],
+[
+"SetupPage",
+"The game runs from the built module alone. The read game code and the compiled pieces are kept only so that a later build can reuse them; without them the next build takes a few minutes longer.",
+false
+],
+[
+"SetupPage",
+"The game in this folder was built by another version of this program, so Play is off. Press Rebuild game, or use the version it was built with. (A game copied from another computer needs the same version there too.)",
+false
+],
+[
+"StoragePage",
+"Where the game is kept: your game files, the built game, mods, saves and the build's work files. Put them on an SD card or another drive when this one is full; the game is then built and played from there. The settings stay on this device.",
+false
+],
+[
+"StoragePage",
+"Measuring...",
+false
+],
+[
+"StoragePage",
+"Keep the game on:",
+false
+],
+[
+"StoragePage",
+"Choose folder...",
+false
+],
+[
+"StoragePage",
+"Move everything there",
+false
+],
+[
+"StoragePage",
+"Use it without moving",
+false
+],
+[
+"StoragePage",
+"The files stay where they are. The launcher uses what is in the new place, or starts empty there (then use the Setup page).",
+false
+],
+[
+"StoragePage",
+"Cancel",
+false
+],
+[
+"StoragePage",
+"Cancelling…",
+false
+],
+[
+"StoragePage",
+"Save folder",
+false
+],
+[
+"StoragePage",
+"Your game save can be kept in a folder of its own, for example a cloud-synced folder for backups, while the rest of the game stays where it is.",
+false
+],
+[
+"StoragePage",
+"Choose save folder...",
+false
+],
+[
+"StoragePage",
+"Reset to default",
+false
+],
+[
+"StoragePage",
+"Where should your save be kept?",
+false
+],
+[
+"StoragePage",
+"Saves are in: %1",
+false
+],
+[
+"StoragePage",
+"Saves are in: %1 (default)",
+false
+],
+[
+"StoragePage",
+"Keep your save in %1?",
+false
+],
+[
+"StoragePage",
+"Move my save there",
+false
+],
+[
+"StoragePage",
+"Your save stays where it is. The game uses what is in the new folder (an empty folder starts a new save).",
+false
+],
+[
+"StoragePage",
+"%1 already holds a save. Replace it with yours?",
+false
+],
+[
+"StoragePage",
+"Nothing was changed: %1",
+false
+],
+[
+"StoragePage",
+"This device (standard folders), %1 free",
+false
+],
+[
+"StoragePage",
+"%1 (%2), %3 free of %4",
+false
+],
+[
+"StoragePage",
+"%1, %2 free",
+false
+],
+[
+"StoragePage",
+"Now in: %1 (%2 free)",
+false
+],
+[
+"StoragePage",
+"linked from another folder",
+false
+],
+[
+"StoragePage",
+"Game files: %1\nBuilt game: %2\nMods: %3\nSaves, firmware and the rest: %4\nBuild files and caches: %5\nTogether: %6",
+false
+],
+[
+"StoragePage",
+"Where should the game be kept?",
+false
+],
+[
+"StoragePage",
+"%1 already holds game data: it can be used, but nothing can be moved onto it.",
+false
+],
+[
+"StoragePage",
+"New place: %1",
+false
+],
+[
+"StoragePage",
+"Close the game (or let the build finish) before changing this.",
+false
+],
+[
+"StoragePage",
+"Could not write %1",
+false
+],
+[
+"StoragePage",
+"Move the game",
+false
+],
+[
+"StoragePage",
+"Move everything to %1?\n\nThe files are copied first and removed from %2 only when all of them have arrived. This can take a while on an SD card. The launcher restarts afterwards.",
+false
+],
+[
+"StoragePage",
+"Something is using the files (the game, a build or a mod import). Try again when it is done.",
+false
+],
+[
+"StoragePage",
+"%1 of %2: %3",
+false
+],
+[
+"StoragePage",
+"Nothing was moved: %1",
+false
+],
+[
+"StoragePage",
+"Done. The launcher now restarts.",
+false
+],
+[
+"StoragePage",
+"Done, but some old files could not be removed: %1. You can delete that folder by hand. The launcher now restarts.",
+false
+],
+[
+"StoragePage",
+"Use the game data that is already in %1?",
+false
+],
+[
+"StoragePage",
+"Start with an empty place in %1? The game must then be set up there (Setup page).",
+false
+],
+[
+"StoragePage",
+"Storage",
+false
+],
+[
+"StoragePage",
+"The files in %1 stay there. The launcher restarts.",
+false
+],
+[
+"StoragePage",
+"Bring in your files from another emulator",
+false
+],
+[
+"StoragePage",
+"Eden, yuzu, suyu, citron or sudachi: pick what to copy over. Your emulator's folders are only read, never changed, and anything here that would be replaced (your save, your keys) is kept as a backup first. The game files are copied, not moved, so they use space twice.",
+false
+],
+[
+"StoragePage",
+"From:",
+false
+],
+[
+"StoragePage",
+"Choose emulator folder...",
+false
+],
+[
+"StoragePage",
+"The emulator's data folder: the one that holds nand, keys and load.",
+false
+],
+[
+"StoragePage",
+"Copy the selected files here",
+false
+],
+[
+"StoragePage",
+"No emulator found: use Choose emulator folder...",
+false
+],
+[
+"StoragePage",
+"The emulator's data folder (holds nand, keys and load)",
+false
+],
+[
+"StoragePage",
+"Nothing selected.",
+false
+],
+[
+"StoragePage",
+"Looking in %1…",
+false
+],
+[
+"StoragePage",
+"Keys (prod.keys%1)",
+false
+],
+[
+"StoragePage",
+" and title.keys",
+false
+],
+[
+"StoragePage",
+"Firmware (%1 files, %2)",
+false
+],
+[
+"StoragePage",
+"Mods for Mario Kart 8 Deluxe (%1 mods, %2)",
+false
+],
+[
+"StoragePage",
+"Your Mario Kart 8 Deluxe save (last played %1)",
+false
+],
+[
+"StoragePage",
+"Game files: ",
+false
+],
+[
+"StoragePage",
+"the game (%1)",
+false
+],
+[
+"StoragePage",
+"the update (%1)",
+false
+],
+[
+"StoragePage",
+"%n DLC file(s)",
+true
+],
+[
+"StoragePage",
+", ",
+false
+],
+[
+"StoragePage",
+" (copied: needs the same space again)",
+false
+],
+[
+"StoragePage",
+"Nothing for Mario Kart 8 Deluxe was found in that folder.",
+false
+],
+[
+"StoragePage",
+"No game folder is listed in that emulator's settings: add the game files on the Setup page.",
+false
+],
+[
+"StoragePage",
+"No Mario Kart 8 Deluxe .nsp file was found in that emulator's game folders (files are recognised by a name with \"Mario Kart\", \"MK8\" or the title id). Add them on the Setup page.",
+false
+],
+[
+"StoragePage",
+"Replace your save?",
+false
+],
+[
+"StoragePage",
+"You already have a Mario Kart 8 Deluxe save here. Importing replaces it with the one from %1 (yours is kept as a backup next to it). Continue?",
+false
+],
+[
+"StoragePage",
+"keys",
+false
+],
+[
+"StoragePage",
+"firmware",
+false
+],
+[
+"StoragePage",
+"mods",
+false
+],
+[
+"StoragePage",
+"save",
+false
+],
+[
+"StoragePage",
+"game files",
+false
+],
+[
+"StoragePage",
+"Cancelled.",
+false
+],
+[
+"StoragePage",
+"Copied: %1. ",
+false
+],
+[
+"StoragePage",
+"Copied: %1. Your emulator's files were not changed.",
+false
+],
+[
+"StoragePage",
+" Go to the Setup page to build the game.",
+false
+],
+[
+"Updater",
+"Racing 8 DX Recomp %1 is available%2 (you have %3).",
+false
+],
+[
+"Updater",
+" (a beta)",
+false
+],
+[
+"Updater",
+"Changes to the game itself take effect after you press \"Build game\" on the Setup page again.",
+false
+],
+[
+"Updater",
+"This release has no checksum file, so the launcher will not replace itself. Opening the release page.",
+false
+],
+[
+"Updater",
+"The checksum could not be read: %1",
+false
+],
+[
+"Updater",
+"Could not write %1 (is the folder writable?).",
+false
+],
+[
+"Updater",
+"Downloading the new launcher… %1%",
+false
+],
+[
+"Updater",
+"The download does not match its published checksum, so it was discarded. Try again later.",
+false
+],
+[
+"Updater",
+"Could not replace %1: %2",
+false
 ]
 ]

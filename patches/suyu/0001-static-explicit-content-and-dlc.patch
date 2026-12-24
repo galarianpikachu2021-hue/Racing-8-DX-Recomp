@@ -1325,17 +1325,11 @@ index c6e62fd2a4..8fc166bcc6 100644
  
 diff --git a/src/kartrecomp_static_recomp.cmake b/src/kartrecomp_static_recomp.cmake
 new file mode 100644
-index 0000000000..afd509266c
+index 0000000000..45aeef9d7e
 --- /dev/null
 +++ b/src/kartrecomp_static_recomp.cmake
-@@ -0,0 +1,182 @@
+@@ -0,0 +1,176 @@
 +# SPDX-License-Identifier: GPL-2.0-or-later
-+# kart-recomp: the race hot-list ports (src/kart_runtime/hot) are local experiments, line-by-line translations of game code: never in a
-+# published patch or release. ON only on a machine that has that folder; it changes the exporter's hook checks too (rebuild the game).
-+option(KARTRECOMP_HOT_PORTS "Build the local race hot-list ports (src/kart_runtime/hot)" OFF)
-+if (KARTRECOMP_HOT_PORTS)
-+    add_compile_definitions(KARTRECOMP_HOT_PORTS=1)
-+endif()
 +# kart-recomp: links one export's statically recompiled modules (exefs tree with recomp_registration.c and one generated
 +# module project per NSO) into an existing target, with the registry, the shared registration code
 +# (frontend_common/kart_static_recomp.cpp) and the SUYU_RECOMP_* handshake definitions. Used by the desktop static build

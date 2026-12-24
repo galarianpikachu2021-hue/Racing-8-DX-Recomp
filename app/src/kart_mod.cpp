@@ -294,7 +294,9 @@ QString KartMod::HiddenParts(const QString& root, const QJsonObject& settings) {
         QString what;
         if (wheels.value(k.slug).toString() == "hidden") what += 'w';
         if (glider.value(k.slug).toString() == "hidden") what += 'g';
-        if (!what.isEmpty()) out << (mode == 2 ? k.slug : k.body) + '=' + what;
+        if (what.isEmpty()) continue;
+        if (mode == 2) out << k.slug + '=' + what;
+        else if (BodyId(k.body) >= 0) out << QString::number(BodyId(k.body)) + '=' + what; // the engine knows bodies by id
     }
     return out.join(',');
 }

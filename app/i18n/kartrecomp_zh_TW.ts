@@ -191,6 +191,152 @@
         <source>The game is running: controls can be changed after it closes.</source>
         <translation>遊戲正在執行：關閉遊戲後才能更改按鍵。</translation>
     </message>
+    <message>
+        <source>Shortcuts (every controller)</source>
+        <translation>快捷鍵（所有控制器）</translation>
+    </message>
+    <message>
+        <source>→ Open the in-game menu (mods and settings)</source>
+        <translation>→ 開啟遊戲內選單（模組和設定）</translation>
+    </message>
+    <message>
+        <source>→ Close the game</source>
+        <translation>→ 關閉遊戲</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>預設</translation>
+    </message>
+    <message>
+        <source>One button, or several held together. F10 on the keyboard always opens the menu.</source>
+        <translation>一個按鍵，或同時按住的數個按鍵。鍵盤上的 F10 一律可開啟選單。</translation>
+    </message>
+    <message>
+        <source>Left mouse button</source>
+        <translation>滑鼠左鍵</translation>
+    </message>
+    <message>
+        <source>Right mouse button</source>
+        <translation>滑鼠右鍵</translation>
+    </message>
+    <message>
+        <source>Middle mouse button</source>
+        <translation>滑鼠中鍵</translation>
+    </message>
+    <message>
+        <source>Mouse back button</source>
+        <translation>滑鼠返回鍵</translation>
+    </message>
+    <message>
+        <source>Mouse forward button</source>
+        <translation>滑鼠前進鍵</translation>
+    </message>
+    <message>
+        <source>Mouse extra button 1</source>
+        <translation>滑鼠額外按鍵 1</translation>
+    </message>
+    <message>
+        <source>Mouse extra button 2</source>
+        <translation>滑鼠額外按鍵 2</translation>
+    </message>
+    <message>
+        <source>Mouse button %1</source>
+        <translation>滑鼠按鍵 %1</translation>
+    </message>
+    <message>
+        <source>Press the key for in-game %1
+(or click a mouse button here)</source>
+        <translation>請按下遊戲中「%1」使用的按鍵
+（或在此處按一下滑鼠按鍵）</translation>
+    </message>
+    <message>
+        <source>The controller didn't answer: nothing changed.</source>
+        <translation>控制器沒有回應：沒有任何更改。</translation>
+    </message>
+    <message>
+        <source>Now: %1</source>
+        <translation>目前：%1</translation>
+    </message>
+    <message>
+        <source>Use a joystick</source>
+        <translation>使用類比搖桿</translation>
+    </message>
+    <message>
+        <source>Move the joystick you want a bit: it is found by its movement.</source>
+        <translation>稍微推動你想用的類比搖桿：會依據它的動作找到它。</translation>
+    </message>
+    <message>
+        <source>Move the joystick for in-game %1 a bit</source>
+        <translation>請稍微推動遊戲中「%1」使用的類比搖桿</translation>
+    </message>
+    <message>
+        <source>Or pick each direction:</source>
+        <translation>或逐一指定各方向：</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>上</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>下</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>左</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>右</translation>
+    </message>
+    <message>
+        <source>(not set)</source>
+        <translation>（未設定）</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>儲存</translation>
+    </message>
+    <message>
+        <source>in-game %1 is now %2.</source>
+        <translation>遊戲中的「%1」現在是 %2。</translation>
+    </message>
+    <message>
+        <source>That overlaps the other shortcut: nothing changed.</source>
+        <translation>這與另一個快捷鍵重疊：沒有任何更改。</translation>
+    </message>
+    <message>
+        <source>No controller button opens the in-game menu now (F10 still does).</source>
+        <translation>現在沒有任何控制器按鍵可開啟遊戲內選單（F10 仍可使用）。</translation>
+    </message>
+    <message>
+        <source>No controller button closes the game now.</source>
+        <translation>現在沒有任何控制器按鍵可關閉遊戲。</translation>
+    </message>
+    <message>
+        <source>%1 now opens the in-game menu.</source>
+        <translation>%1 現在會開啟遊戲內選單。</translation>
+    </message>
+    <message>
+        <source>%1 now closes the game.</source>
+        <translation>%1 現在會關閉遊戲。</translation>
+    </message>
+    <message>
+        <source>Press a controller button for the in-game menu, or hold several,
+then let go</source>
+        <translation>請按下用來開啟遊戲內選單的控制器按鍵，或按住數個按鍵，
+然後放開</translation>
+    </message>
+    <message>
+        <source>Press a controller button for closing the game, or hold several,
+then let go</source>
+        <translation>請按下用來關閉遊戲的控制器按鍵，或按住數個按鍵，
+然後放開</translation>
+    </message>
+    <message>
+        <source>The controller didn't answer: the shortcut is unchanged.</source>
+        <translation>控制器沒有回應：快捷鍵維持不變。</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
@@ -1060,6 +1206,582 @@ It takes a few minutes and about 5 GB. Continue?</source>
         <source>Exclusive</source>
         <translation>獨佔</translation>
     </message>
+    <message>
+        <source>Storage</source>
+        <translation>儲存空間</translation>
+    </message>
+    <message>
+        <source>Graphics</source>
+        <translation>圖形</translation>
+    </message>
+    <message>
+        <source>Plugins</source>
+        <translation>外掛程式</translation>
+    </message>
+    <message>
+        <source>Miis</source>
+        <translation>Mii</translation>
+    </message>
+    <message>
+        <source>Online play</source>
+        <translation>線上遊玩</translation>
+    </message>
+    <message>
+        <source>Achievements</source>
+        <translation>成就</translation>
+    </message>
+    <message>
+        <source>The game is being moved. Wait until it is done, or cancel it on the Storage tab.</source>
+        <translation>正在移動遊戲。請等它完成，或在「儲存空間」分頁中取消。</translation>
+    </message>
+    <message>
+        <source>Match the screen</source>
+        <translation>符合螢幕</translation>
+    </message>
+    <message>
+        <source>21:9 (ultrawide)</source>
+        <translation>21:9（超寬）</translation>
+    </message>
+    <message>
+        <source>32:9 (super ultrawide)</source>
+        <translation>32:9（特超寬）</translation>
+    </message>
+    <message>
+        <source>16:10 (Steam Deck)</source>
+        <translation>16:10（Steam Deck）</translation>
+    </message>
+    <message>
+        <source>4:3</source>
+        <translation>4:3</translation>
+    </message>
+    <message>
+        <source>4:3, 16:10, 21:9, 32:9 and matching the screen: the game is drawn in that shape, not stretched, and the menus and HUD are laid out for it (made from your game's files when you choose it). Needs a game built with this version (Setup, Build): an older build stays 16:9. Stretch stretches the 16:9 picture.</source>
+        <translation>4:3、16:10、21:9、32:9 和符合螢幕：遊戲會直接以該比例繪製，而不是拉伸，選單和 HUD 也會依此排版（在你選擇時用你的遊戲檔案製作）。需要以此版本建置的遊戲（設定，建置）：舊版建置維持 16:9。「拉伸」則會拉伸 16:9 的畫面。</translation>
+    </message>
+    <message>
+        <source>Aspect ratio:</source>
+        <translation>畫面比例：</translation>
+    </message>
+    <message>
+        <source>The size of the final picture, the HUD included. The 3D scene can be drawn smaller and upscaled (Graphics tab).</source>
+        <translation>最終畫面（含 HUD）的大小。3D 場景可以用較小的尺寸繪製再放大（「圖形」分頁）。</translation>
+    </message>
+    <message>
+        <source>Resolution:</source>
+        <translation>解析度：</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>視窗</translation>
+    </message>
+    <message>
+        <source>Fullscreen (borderless)</source>
+        <translation>全螢幕（無邊框）</translation>
+    </message>
+    <message>
+        <source>Fullscreen (exclusive)</source>
+        <translation>全螢幕（獨佔）</translation>
+    </message>
+    <message>
+        <source>Window:</source>
+        <translation>視窗：</translation>
+    </message>
+    <message>
+        <source>The language the game runs in. It can also be changed in game, which overrides this. Not every text is translated, so another language can still fall back to English in places.</source>
+        <translation>遊戲執行時使用的語言。也可以在遊戲中更改，且遊戲中的設定優先。並非所有文字都已翻譯，因此其他語言在某些地方仍可能顯示英文。</translation>
+    </message>
+    <message>
+        <source>Game language:</source>
+        <translation>遊戲語言：</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>立體聲</translation>
+    </message>
+    <message>
+        <source>5.1 surround</source>
+        <translation>5.1 環繞聲</translation>
+    </message>
+    <message>
+        <source>5.1: the game mixes for six speakers, as a console set to 5.1 does. With fewer speakers the system mixes it down, so it is safe to leave on.</source>
+        <translation>5.1：遊戲會為六個喇叭混音，就像設定為 5.1 的主機一樣。喇叭較少時系統會自動降混，因此保持開啟也沒問題。</translation>
+    </message>
+    <message>
+        <source>Audio:</source>
+        <translation>音訊：</translation>
+    </message>
+    <message>
+        <source>Show what I'm playing on Discord</source>
+        <translation>在 Discord 上顯示我正在玩的內容</translation>
+    </message>
+    <message>
+        <source>Discord Rich Presence: your Discord status shows the course you race on and for how long. The launcher talks only to the Discord app running on this computer.</source>
+        <translation>Discord Rich Presence：你的 Discord 狀態會顯示你正在哪條賽道上比賽以及已經多久。啟動器只會與這台電腦上執行的 Discord 應用程式通訊。</translation>
+    </message>
+    <message>
+        <source>Discord application ID (from discord.com/developers)</source>
+        <translation>Discord 應用程式 ID（取自 discord.com/developers）</translation>
+    </message>
+    <message>
+        <source>The application whose name Discord shows ("Playing ..."). Create one at discord.com/developers/applications, upload a picture named kartrecomp under Rich Presence &gt; Art Assets, and paste its Application ID here.</source>
+        <translation>Discord 會顯示此應用程式的名稱（"Playing ..."）。請在 discord.com/developers/applications 建立一個，在 Rich Presence &gt; Art Assets 下上傳一張名為 kartrecomp 的圖片，然後將它的 Application ID 貼到這裡。</translation>
+    </message>
+    <message>
+        <source>Discord ID:</source>
+        <translation>Discord ID：</translation>
+    </message>
+    <message>
+        <source>In game, F10 (or L3 + R3 on a controller) opens the settings menu; it shares its settings with this launcher.</source>
+        <translation>在遊戲中按 F10（或控制器上的 L3 + R3）可開啟設定選單；它與此啟動器共用設定。</translation>
+    </message>
+    <message>
+        <source>RecompLauncher keeps this up to date</source>
+        <translation>由 RecompLauncher 保持此程式為最新版本</translation>
+    </message>
+    <message>
+        <source>Updates: releases only</source>
+        <translation>更新：僅正式版</translation>
+    </message>
+    <message>
+        <source>Updates: releases and betas</source>
+        <translation>更新：正式版和測試版</translation>
+    </message>
+    <message>
+        <source>Betas are test versions: they arrive earlier and may have bugs. Switching back to releases only keeps what you have; the launcher offers the next full release.</source>
+        <translation>測試版是試用版本：它們較早推出，可能有錯誤。切換回僅正式版會保留你目前的版本；啟動器會提供下一個完整正式版。</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>進階</translation>
+    </message>
+    <message>
+        <source>Pins each of the game's main threads (and the renderer's) to its own CPU, so the caches stay warm. It helps a little in heavy moments. Leave it off if the CPU is busy with other programs. Needs 6 or more CPU threads.</source>
+        <translation>將遊戲的每個主要執行緒（以及渲染器的執行緒）固定在各自的 CPU 上，讓快取保持有效。在負載高時略有幫助。如果 CPU 正忙於其他程式，請保持關閉。需要 6 個以上的 CPU 執行緒。</translation>
+    </message>
+    <message>
+        <source>Pin CPU threads:</source>
+        <translation>固定 CPU 執行緒：</translation>
+    </message>
+    <message>
+        <source>Preloads gperftools' tcmalloc: worth several fps in split-screen races. Install the gperftools package (libtcmalloc_minimal.so.4) to use it.</source>
+        <translation>預先載入 gperftools 的 tcmalloc：在分割畫面比賽中能提升數個 FPS。要使用它，請安裝 gperftools 套件（libtcmalloc_minimal.so.4）。</translation>
+    </message>
+    <message>
+        <source>Record graphics trace (developer, slower)</source>
+        <translation>記錄圖形追蹤（開發者，較慢）</translation>
+    </message>
+    <message>
+        <source>Logs the game's NVN graphics calls to user/log (nvn_trace.txt, nvn_frames.csv and two-frame captures every 30 s).</source>
+        <translation>將遊戲的 NVN 圖形呼叫記錄到 user/log（nvn_trace.txt、nvn_frames.csv，以及每 30 秒擷取兩個影格）。</translation>
+    </message>
+    <message>
+        <source>Packs the game built on this PC into one AppImage for this PC (never share it: it contains the translated game code).</source>
+        <translation>將在此電腦上建置的遊戲封裝成一個僅供此電腦使用的 AppImage（切勿分享：其中包含轉換後的遊戲程式碼）。</translation>
+    </message>
+    <message>
+        <source>Add-on content (NSP files) from your own dump, such as the Booster Course Pass. No rebuild is needed.</source>
+        <translation>來自你自己傾印的追加內容（NSP 檔案），例如新增賽道通行證。不需要重新建置。</translation>
+    </message>
+    <message>
+        <source>Move from More than CTGP</source>
+        <translation>從 More than CTGP 移回</translation>
+    </message>
+    <message>
+        <source>The plugin has no karts, characters or tracks.</source>
+        <translation>此外掛程式中沒有任何卡丁車、角色或賽道。</translation>
+    </message>
+    <message>
+        <source>Tick what should go back to the Mods tab. A mod that was moved in comes back exactly as it was (all the characters it holds go together); one added on the More tab becomes a mod that replaces the original.</source>
+        <translation>勾選要移回「模組」分頁的項目。當初移入的模組會原樣移回（它包含的所有角色會一起移動）；在「More」分頁新增的則會變成取代原版的模組。</translation>
+    </message>
+    <message>
+        <source>  (added on the More tab)</source>
+        <translation>  （在「More」分頁新增）</translation>
+    </message>
+    <message>
+        <source>Move back</source>
+        <translation>移回</translation>
+    </message>
+    <message>
+        <source>Tick all</source>
+        <translation>全部勾選</translation>
+    </message>
+    <message>
+        <source>Tick none</source>
+        <translation>全部取消勾選</translation>
+    </message>
+    <message>
+        <source>Back on the Mods tab: %1</source>
+        <translation>已回到「模組」分頁：%1</translation>
+    </message>
+    <message>
+        <source>Track mods</source>
+        <translation>賽道模組</translation>
+    </message>
+    <message>
+        <source>Kart mods</source>
+        <translation>卡丁車模組</translation>
+    </message>
+    <message>
+        <source>Character mods</source>
+        <translation>角色模組</translation>
+    </message>
+    <message>
+        <source>Grand Prix icons</source>
+        <translation>大獎賽圖示</translation>
+    </message>
+    <message>
+        <source>Character icons</source>
+        <translation>角色圖示</translation>
+    </message>
+    <message>
+        <source>Kart pictures</source>
+        <translation>卡丁車圖片</translation>
+    </message>
+    <message>
+        <source>Character names</source>
+        <translation>角色名稱</translation>
+    </message>
+    <message>
+        <source>Grand Prix names</source>
+        <translation>大獎賽名稱</translation>
+    </message>
+    <message>
+        <source>Multiplayer</source>
+        <translation>多人遊戲</translation>
+    </message>
+    <message>
+        <source>CTGP DX turned on: More than CTGP's cups need it
+</source>
+        <translation>已啟用 CTGP DX：More than CTGP 的盃賽需要它
+</translation>
+    </message>
+    <message>
+        <source>Preparing your mods… the game starts when it is done.</source>
+        <translation>正在準備你的模組… 完成後遊戲會啟動。</translation>
+    </message>
+    <message>
+        <source>Preparing your characters… the game starts when it is done.</source>
+        <translation>正在準備你的角色… 完成後遊戲會啟動。</translation>
+    </message>
+    <message>
+        <source>Adapting your menu mods to this game version… the game starts when it is done.</source>
+        <translation>正在讓你的選單模組配合此遊戲版本… 完成後遊戲會啟動。</translation>
+    </message>
+    <message>
+        <source>Updating the merged mod texts for this game version… the game starts when it is done.</source>
+        <translation>正在為此遊戲版本更新合併後的模組文字… 完成後遊戲會啟動。</translation>
+    </message>
+    <message>
+        <source>Low (handheld effects)</source>
+        <translation>低（手提模式效果）</translation>
+    </message>
+    <message>
+        <source>High (docked effects)</source>
+        <translation>高（TV模式效果）</translation>
+    </message>
+    <message>
+        <source>High uses the game's full effects, Low its lighter ones (the console's docked and handheld modes). The resolution does not change with it.</source>
+        <translation>「高」使用遊戲的全部效果，「低」使用較輕的效果（主機的TV模式和手提模式）。解析度不會隨之改變。</translation>
+    </message>
+    <message>
+        <source>Quality:</source>
+        <translation>畫質：</translation>
+    </message>
+    <message>
+        <source>For NVIDIA GPUs. Downloads NVIDIA's DLSS SDK to this PC and builds a small plugin here, because NVIDIA's files cannot be shipped with the game. Needs the Microsoft C++ Build Tools (free) and an internet connection.</source>
+        <translation>適用於 NVIDIA GPU。由於 NVIDIA 的檔案不能隨遊戲散布，會將 NVIDIA 的 DLSS SDK 下載到此電腦，並在此建置一個小型外掛程式。需要 Microsoft C++ Build Tools（免費）和網際網路連線。</translation>
+    </message>
+    <message>
+        <source>The size the 3D scene is drawn at (the HUD stays at the output resolution). Smaller than the output resolution needs a temporal upscaler.</source>
+        <translation>繪製 3D 場景的尺寸（HUD 維持輸出解析度）。小於輸出解析度時需要時間性放大器。</translation>
+    </message>
+    <message>
+        <source>Above 60, the renderer draws extra frames between the game's own (frame generation); the game's speed does not change and the HUD is drawn over every frame. Needs a temporal upscaler (FSR 3 is chosen when none is) and a display at least that fast for 180/240.</source>
+        <translation>超過 60 時，渲染器會在遊戲的影格之間繪製額外的影格（影格生成）；遊戲的速度不會改變，HUD 會繪製在每個影格之上。需要時間性放大器（沒有選擇時會使用 FSR 3），180/240 則需要至少同樣快的顯示器。</translation>
+    </message>
+    <message>
+        <source>Rates above 60 need the FSR 3 or DLSS upscaler plugin.</source>
+        <translation>超過 60 的影格率需要 FSR 3 或 DLSS 放大器外掛程式。</translation>
+    </message>
+    <message>
+        <source>On, low latency (mailbox)</source>
+        <translation>開，低延遲（mailbox）</translation>
+    </message>
+    <message>
+        <source>On (FIFO)</source>
+        <translation>開（FIFO）</translation>
+    </message>
+    <message>
+        <source>Off (tearing)</source>
+        <translation>關（畫面撕裂）</translation>
+    </message>
+    <message>
+        <source>2000 nits</source>
+        <translation>2000 nits</translation>
+    </message>
+    <message>
+        <source>3000 nits</source>
+        <translation>3000 nits</translation>
+    </message>
+    <message>
+        <source>4000 nits</source>
+        <translation>4000 nits</translation>
+    </message>
+    <message>
+        <source>Set this to your display's real peak brightness (its HDR spec or the Windows HDR calibration value).</source>
+        <translation>請設為顯示器實際的峰值亮度（其 HDR 規格或 Windows HDR 校正值）。</translation>
+    </message>
+    <message>
+        <source>Off (SDR picture)</source>
+        <translation>關（SDR 畫面）</translation>
+    </message>
+    <message>
+        <source>Subtle</source>
+        <translation>輕微</translation>
+    </message>
+    <message>
+        <source>Natural</source>
+        <translation>自然</translation>
+    </message>
+    <message>
+        <source>Strong</source>
+        <translation>強烈</translation>
+    </message>
+    <message>
+        <source>Game (as graded)</source>
+        <translation>遊戲（原始調色）</translation>
+    </message>
+    <message>
+        <source>Vivid (deeper, more saturated)</source>
+        <translation>鮮豔（更深、更飽和）</translation>
+    </message>
+    <message>
+        <source>HDR highlights:</source>
+        <translation>HDR 亮部：</translation>
+    </message>
+    <message>
+        <source>HDR colours:</source>
+        <translation>HDR 色彩：</translation>
+    </message>
+    <message>
+        <source>Ultra quality</source>
+        <translation>極高畫質</translation>
+    </message>
+    <message>
+        <source>16x texture filtering on surfaces and shadow maps twice as large per side. Costs some speed, most on weak GPUs; shadow detail applies from the next course.</source>
+        <translation>表面和陰影貼圖使用 16x 紋理過濾，陰影貼圖每邊放大兩倍。會犧牲一些速度，在較弱的 GPU 上最明顯；陰影細節從下一條賽道起生效。</translation>
+    </message>
+    <message>
+        <source>High-resolution character and kart models</source>
+        <translation>高解析度角色和卡丁車模型</translation>
+    </message>
+    <message>
+        <source>Import the pack...</source>
+        <translation>匯入套件...</translation>
+    </message>
+    <message>
+        <source>Limit to</source>
+        <translation>限制為</translation>
+    </message>
+    <message>
+        <source>Game speed:</source>
+        <translation>遊戲速度：</translation>
+    </message>
+    <message>
+        <source>The same settings as the in-game menu (F10): a change in game is saved here too. Split-screen races run at 60 fps for every player, also with 3-4 players (the console's own draws each view at 30 fps there).</source>
+        <translation>與遊戲內選單（F10）相同的設定：在遊戲中的更改也會儲存在這裡。分割畫面比賽中每位玩家都以 60 fps 執行，3-4 人時也一樣（主機原版在此情況下每個畫面為 30 fps）。</translation>
+    </message>
+    <message>
+        <source>Import again...</source>
+        <translation>重新匯入...</translation>
+    </message>
+    <message>
+        <source>The pack is imported. It replaces the characters' and karts' models with sharper ones, like the game's own models: any other mod that changes a character or kart still wins over it.</source>
+        <translation>套件已匯入。它會以更清晰的模型取代角色和卡丁車的模型，如同遊戲本身的模型：任何其他更改角色或卡丁車的模組仍然優先於它。</translation>
+    </message>
+    <message>
+        <source>Your own copy of the "High Resolution Models" pack (a zip or its folder). It is imported like any other mod and only replaces character and kart models.</source>
+        <translation>你自己的 "High Resolution Models" 套件（zip 或其資料夾）。它會像其他模組一樣匯入，且只取代角色和卡丁車模型。</translation>
+    </message>
+    <message>
+        <source>Select the High Resolution Models zip</source>
+        <translation>選擇 High Resolution Models zip</translation>
+    </message>
+    <message>
+        <source>120 fps (built-in frame generation)</source>
+        <translation>120 fps（內建影格生成）</translation>
+    </message>
+    <message>
+        <source>180 fps (built-in frame generation)</source>
+        <translation>180 fps（內建影格生成）</translation>
+    </message>
+    <message>
+        <source>240 fps (built-in frame generation)</source>
+        <translation>240 fps（內建影格生成）</translation>
+    </message>
+    <message>
+        <source>120 fps (FSR 3 frame generation)</source>
+        <translation>120 fps（FSR 3 影格生成）</translation>
+    </message>
+    <message>
+        <source>120 fps (NVIDIA DLSS frame generation)</source>
+        <translation>120 fps（NVIDIA DLSS 影格生成）</translation>
+    </message>
+    <message>
+        <source>120 fps (%1)</source>
+        <translation>120 fps（%1）</translation>
+    </message>
+    <message>
+        <source>Select a plugin zip</source>
+        <translation>選擇外掛程式 zip</translation>
+    </message>
+    <message>
+        <source>Add plugin</source>
+        <translation>新增外掛程式</translation>
+    </message>
+    <message>
+        <source>This zip is not a usable plugin:
+%1</source>
+        <translation>此 zip 不是可用的外掛程式：
+%1</translation>
+    </message>
+    <message>
+        <source>Remove plugin</source>
+        <translation>移除外掛程式</translation>
+    </message>
+    <message>
+        <source>Remove the plugin %1? Your settings for it are kept.</source>
+        <translation>要移除外掛程式 %1 嗎？它的設定會保留。</translation>
+    </message>
+    <message>
+        <source>Mods for the game. Standard Mario Kart 8 Deluxe data mods work: a folder or zip with a romfs (and exefs) folder, in the usual layouts (plain, Atmosphere's atmosphere/contents/..., or yuzu's load/...). Their files are layered over the game's own. Code patches (exefs, IPS) cannot be applied to this recompiled build and are marked. Imported mods are kept with the game (see the Storage tab).</source>
+        <translation>遊戲模組。標準的《瑪利歐賽車8 豪華版》資料模組都能使用：包含 romfs（和 exefs）資料夾的資料夾或 zip，支援常見結構（直接放置、Atmosphere 的 atmosphere/contents/... 或 yuzu 的 load/...）。它們的檔案會覆蓋在遊戲原本的檔案之上。程式碼修補（exefs、IPS）無法套用於此重新編譯的版本，會被標示出來。匯入的模組會與遊戲一起保存（請參閱「儲存空間」分頁）。</translation>
+    </message>
+    <message>
+        <source>Update CTGP DX data…</source>
+        <translation>更新 CTGP DX 資料…</translation>
+    </message>
+    <message>
+        <source>Your CTGP DX was added by an older launcher: its data lacks the music sets, so the in-race music switch and the now-playing banner cannot work. Choose the CTGP DX zip again to read them (the tracks are not copied again).</source>
+        <translation>你的 CTGP DX 是由舊版啟動器新增的：它的資料缺少音樂組，因此比賽中的音樂切換和「正在播放」橫幅無法運作。請再次選擇 CTGP DX zip 以讀取它們（賽道不會重新複製）。</translation>
+    </message>
+    <message>
+        <source>Move to More than CTGP</source>
+        <translation>移到 More than CTGP</translation>
+    </message>
+    <message>
+        <source>Moves this kart, character or track mod into the More than CTGP plugin (More tab), where it can be a new kart, a new character slot or an extra track instead of replacing the original. Nothing is lost: "Move from More than CTGP…" brings the mod folder back as it was.</source>
+        <translation>將此卡丁車、角色或賽道模組移入 More than CTGP 外掛程式（「More」分頁），在那裡它可以成為新卡丁車、新角色欄位或額外賽道，而不是取代原版。不會遺失任何東西：「從 More than CTGP 移回…」會將模組資料夾原樣帶回。</translation>
+    </message>
+    <message>
+        <source>Move from More than CTGP…</source>
+        <translation>從 More than CTGP 移回…</translation>
+    </message>
+    <message>
+        <source>Moves karts, characters and tracks from the More than CTGP plugin back here as plain mods.</source>
+        <translation>將卡丁車、角色和賽道從 More than CTGP 外掛程式移回這裡，作為一般模組。</translation>
+    </message>
+    <message>
+        <source>Now on the More tab (choose there how each is used):
+%1</source>
+        <translation>現在位於「More」分頁（請在那裡選擇各項的使用方式）：
+%1</translation>
+    </message>
+    <message>
+        <source>Left here (not a single kart, character or track):
+%1</source>
+        <translation>保留在這裡（不是單一卡丁車、角色或賽道）：
+%1</translation>
+    </message>
+    <message>
+        <source>Delete these %1 mods from the game folder?
+
+%2</source>
+        <translation>要從遊戲資料夾中刪除這 %1 個模組嗎？
+
+%2</translation>
+    </message>
+    <message>
+        <source>New achievement: %1</source>
+        <translation>新成就：%1</translation>
+    </message>
+    <message>
+        <source>New achievements:
+%1</source>
+        <translation>新成就：
+%1</translation>
+    </message>
+    <message>
+        <source>Achievement unlocked</source>
+        <translation>成就已解鎖</translation>
+    </message>
+    <message>
+        <source>CTGP DX is not added (Mods tab → Convert CTGP DX zip…). Your Grand Prix cups and extra tracks are added onto CTGP DX's cup lines, so they need it.</source>
+        <translation>尚未新增 CTGP DX（「模組」分頁 → 轉換 CTGP DX zip…）。你的大獎賽盃賽和額外賽道是加在 CTGP DX 的盃賽列上，因此需要它。</translation>
+    </message>
+    <message>
+        <source>CTGP DX is turned off (Mods tab). Your Grand Prix cups and extra tracks are added onto CTGP DX's cup lines, so they only appear with CTGP DX on. Tracks set to "Replace the original" work either way.</source>
+        <translation>CTGP DX 已關閉（「模組」分頁）。你的大獎賽盃賽和額外賽道是加在 CTGP DX 的盃賽列上，因此只有在 CTGP DX 開啟時才會出現。設為「取代原版」的賽道則兩種情況下都有效。</translation>
+    </message>
+    <message>
+        <source>CTGP DX is not added yet. Choose your own CTGP Deluxe zip (the release for Mario Kart 8 Deluxe, the one with an atmosphere/contents folder) and its 16 cups and 64 tracks are added next to the game's own, with CTGP's cup screen, names, pictures and music. None of the game's courses are changed. On the cup screen, L / R scroll to the CTGP cups.</source>
+        <translation>尚未新增 CTGP DX。選擇你自己的 CTGP Deluxe zip（適用於《瑪利歐賽車8 豪華版》的版本，含 atmosphere/contents 資料夾），它的 16 個盃賽和 64 條賽道會加在遊戲原有內容旁，並帶有 CTGP 的盃賽畫面、名稱、圖片和音樂。遊戲的賽道完全不會被更改。在盃賽畫面上，按 L / R 可捲動到 CTGP 盃賽。</translation>
+    </message>
+    <message>
+        <source>CTGP DX: added, enabled. 16 more cups on the cup screen (L / R scroll to them); the game's own courses are untouched.</source>
+        <translation>CTGP DX：已新增，已啟用。盃賽畫面上多出 16 個盃賽（按 L / R 捲動到它們）；遊戲原本的賽道維持不變。</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;The game is running.&lt;/b&gt; Quit it to change mods: they are read when the game starts.</source>
+        <translation>&lt;b&gt;遊戲正在執行。&lt;/b&gt;要更改模組請先結束遊戲：模組是在遊戲啟動時讀取的。</translation>
+    </message>
+    <message>
+        <source>Importing… the list unlocks when it is done.</source>
+        <translation>正在匯入… 完成後清單會解除鎖定。</translation>
+    </message>
+    <message>
+        <source>%1 mods selected: %2 on, %3 off. Enable, Disable, Remove and Move act on all of them.</source>
+        <translation>已選擇 %1 個模組：%2 個開啟，%3 個關閉。啟用、停用、移除和移動會套用到全部。</translation>
+    </message>
+    <message>
+        <source>Move %1 mods to More than CTGP</source>
+        <translation>將 %1 個模組移到 More than CTGP</translation>
+    </message>
+    <message>
+        <source>Move kart to More than CTGP</source>
+        <translation>將卡丁車移到 More than CTGP</translation>
+    </message>
+    <message>
+        <source>Move character to More than CTGP</source>
+        <translation>將角色移到 More than CTGP</translation>
+    </message>
+    <message>
+        <source>Move track to More than CTGP</source>
+        <translation>將賽道移到 More than CTGP</translation>
+    </message>
+    <message>
+        <source>CTGP DX data updated from %1
+</source>
+        <translation>已從 %1 更新 CTGP DX 資料
+</translation>
+    </message>
+    <message>
+        <source>This adds CTGP DX's 64 tracks as extra cups. None of the game's own courses are changed or replaced.
+
+%1
+
+It takes a few minutes and about 6 GB (the tracks are 4.6 GB, a cached copy of the game's menu files 1.3 GB). Continue?</source>
+        <translation>這會將 CTGP DX 的 64 條賽道作為額外盃賽加入。遊戲原本的賽道不會被更改或取代。
+
+%1
+
+需要幾分鐘，約佔用 6 GB（賽道 4.6 GB，遊戲選單檔案的快取副本 1.3 GB）。要繼續嗎？</translation>
+    </message>
+    <message>
+        <source>The pictures are drawn from the game's own kart files: build the game on the Setup tab first.</source>
+        <translation>圖片是用遊戲本身的卡丁車檔案繪製的：請先在「設定」分頁建置遊戲。</translation>
+    </message>
 </context>
 <context>
     <name>MiiEditor</name>
@@ -1441,6 +2163,18 @@ Add it on the Setup page.</source>
         <source>Black</source>
         <translation>黑</translation>
     </message>
+    <message>
+        <source>Whole body</source>
+        <translation>全身</translation>
+    </message>
+    <message>
+        <source>Helmet</source>
+        <translation>安全帽</translation>
+    </message>
+    <message>
+        <source>Mii racers wear a helmet in the game. While you change the hair it is taken off so the hair can be seen.</source>
+        <translation>Mii 賽車手在遊戲中戴著安全帽。更改頭髮時會暫時取下，以便看見頭髮。</translation>
+    </message>
 </context>
 <context>
     <name>PressDialog</name>
@@ -1702,6 +2436,18 @@ Continue?</source>
         <source>Launcher language:</source>
         <translation>啟動器語言：</translation>
     </message>
+    <message>
+        <source>Delete the build files after building (saves about 5 GB)</source>
+        <translation>建置後刪除建置檔案（約節省 5 GB）</translation>
+    </message>
+    <message>
+        <source>The game runs from the built module alone. The read game code and the compiled pieces are kept only so that a later build can reuse them; without them the next build takes a few minutes longer.</source>
+        <translation>遊戲只靠建置好的模組就能執行。保留讀取出的遊戲程式碼和已編譯的部分，只是為了讓之後的建置可以重複使用；沒有它們的話，下次建置會多花幾分鐘。</translation>
+    </message>
+    <message>
+        <source>The game in this folder was built by another version of this program, so Play is off. Press Rebuild game, or use the version it was built with. (A game copied from another computer needs the same version there too.)</source>
+        <translation>此資料夾中的遊戲是由本程式的另一個版本建置的，因此「遊玩」已停用。請按「重新建置遊戲」，或使用建置它的版本。（從另一台電腦複製來的遊戲也需要那裡的相同版本。）</translation>
+    </message>
 </context>
 <context>
     <name>Updater</name>
@@ -1780,6 +2526,42 @@ Continue?</source>
     <message>
         <source>Could not replace %1.</source>
         <translation>無法取代 %1。</translation>
+    </message>
+    <message>
+        <source>Racing 8 DX Recomp %1 is available%2 (you have %3).</source>
+        <translation>Racing 8 DX Recomp %1 已推出%2（你的版本是 %3）。</translation>
+    </message>
+    <message>
+        <source> (a beta)</source>
+        <translation>（測試版）</translation>
+    </message>
+    <message>
+        <source>Changes to the game itself take effect after you press "Build game" on the Setup page again.</source>
+        <translation>對遊戲本身的更改，需要在「設定」頁面再次按「建置遊戲」後才會生效。</translation>
+    </message>
+    <message>
+        <source>This release has no checksum file, so the launcher will not replace itself. Opening the release page.</source>
+        <translation>此發行版沒有校驗碼檔案，因此啟動器不會自行取代。正在開啟發行頁面。</translation>
+    </message>
+    <message>
+        <source>The checksum could not be read: %1</source>
+        <translation>無法讀取校驗碼：%1</translation>
+    </message>
+    <message>
+        <source>Could not write %1 (is the folder writable?).</source>
+        <translation>無法寫入 %1（資料夾是否可寫入？）。</translation>
+    </message>
+    <message>
+        <source>Downloading the new launcher… %1%</source>
+        <translation>正在下載新的啟動器… %1%</translation>
+    </message>
+    <message>
+        <source>The download does not match its published checksum, so it was discarded. Try again later.</source>
+        <translation>下載的檔案與公布的校驗碼不符，因此已捨棄。請稍後再試。</translation>
+    </message>
+    <message>
+        <source>Could not replace %1: %2</source>
+        <translation>無法取代 %1：%2</translation>
     </message>
 </context>
 <context>
@@ -2208,12 +2990,1088 @@ This crash comes from keys older than the firmware: use prod.keys from the same 
         <source>%1: checksum mismatch</source>
         <translation>%1：檢查碼不符</translation>
     </message>
+    <message>
+        <source>The game's own UI files are missing (%1).</source>
+        <translation>缺少遊戲本身的 UI 檔案（%1）。</translation>
+    </message>
+    <message>
+        <source>Could not write %1.</source>
+        <translation>無法寫入 %1。</translation>
+    </message>
+    <message>
+        <source>This zip has no CTGPDX.nro: choose the CTGP Deluxe release for Mario Kart 8 Deluxe.</source>
+        <translation>此 zip 沒有 CTGPDX.nro：請選擇適用於《瑪利歐賽車8 豪華版》的 CTGP Deluxe 版本。</translation>
+    </message>
+    <message>
+        <source>Cannot read %1</source>
+        <translation>無法讀取 %1</translation>
+    </message>
+    <message>
+        <source>The game is kept in %1, which is not there. Is the SD card or drive connected?</source>
+        <translation>遊戲保存在 %1，但該位置不存在。SD 卡或磁碟是否已連接？</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>再試一次</translation>
+    </message>
+    <message>
+        <source>Use this device's folders this time</source>
+        <translation>這次使用此裝置的資料夾</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>結束</translation>
+    </message>
+    <message>
+        <source>CTGP DX's own code is a 32-bit plugin for game version 3.0.3; this build recreates it for 3.0.4 and 4.0.1 instead (docs/dev/CTGP_PORT.md). Its 64 tracks are new courses next to the game's own, with CTGP's cup screen (press L / R there to reach the CTGP cups), its names, pictures and music. Race music set, race timer and online mode are in the in-game menu (F10, the CTGP rows), and the race has CTGP's speedometer and its music switch (L / R in the intro). Not recreated: CTGP's own settings page (its settings are the F10 rows).</source>
+        <translation>CTGP DX 本身的程式碼是適用於遊戲版本 3.0.3 的 32 位元外掛程式；此建置改為在 3.0.4 和 4.0.1 上重新實作它（docs/dev/CTGP_PORT.md）。它的 64 條賽道是遊戲原有賽道之外的新賽道，帶有 CTGP 的盃賽畫面（在那裡按 L / R 可前往 CTGP 盃賽）、名稱、圖片和音樂。比賽音樂組、比賽計時器和線上模式位於遊戲內選單（F10，CTGP 各列），比賽中有 CTGP 的時速表和音樂切換（開場時按 L / R）。未重新實作：CTGP 自己的設定頁面（其設定即 F10 各列）。</translation>
+    </message>
+    <message>
+        <source>Not enough free disk space in %1: the build needs about 6 GB there.</source>
+        <translation>%1 的可用磁碟空間不足：建置需要那裡約 6 GB。</translation>
+    </message>
+    <message>
+        <source>Not enough free disk space in %1: the game needs about %2 GB there (your game files are on another disk and are copied over).</source>
+        <translation>%1 的可用磁碟空間不足：遊戲需要那裡約 %2 GB（你的遊戲檔案位於另一個磁碟，會複製過去）。</translation>
+    </message>
+    <message>
+        <source>Preparing the shaders</source>
+        <translation>正在準備著色器</translation>
+    </message>
 </context>
 <context>
     <name>LauncherChrome</name>
     <message>
         <source>Light mode</source>
         <translation>淺色模式</translation>
+    </message>
+</context>
+<context>
+    <name>AchievementsPage</name>
+    <message>
+        <source>Achievement</source>
+        <translation>成就</translation>
+    </message>
+    <message>
+        <source>What to do</source>
+        <translation>達成條件</translation>
+    </message>
+    <message>
+        <source>Earned</source>
+        <translation>已獲得</translation>
+    </message>
+    <message>
+        <source>Achievements are kept by this launcher, not in your game save. The save is only read. 50cc and 100cc share one record in the game's save, so they unlock together.</source>
+        <translation>成就由此啟動器保存，而不是存在你的遊戲存檔中。存檔只會被讀取。遊戲存檔中 50cc 和 100cc 共用同一筆紀錄，因此它們會一起解鎖。</translation>
+    </message>
+    <message>
+        <source>No game save found yet. Play a Grand Prix first.</source>
+        <translation>尚未找到遊戲存檔。請先玩一場大獎賽。</translation>
+    </message>
+    <message>
+        <source>%1 of %2 achievements earned.</source>
+        <translation>已獲得 %1 / %2 個成就。</translation>
+    </message>
+    <message>
+        <source>(%1 of %2 earned so far.)</source>
+        <translation>（目前已獲得 %1 / %2。）</translation>
+    </message>
+</context>
+<context>
+    <name>MultiplayerPage</name>
+    <message>
+        <source>Play with other people over the internet: &lt;b&gt;Rooms&lt;/b&gt; play the game's &lt;i&gt;Wireless Play&lt;/i&gt;. One player hosts the room on their PC from this launcher.</source>
+        <translation>透過網際網路與其他人遊玩：&lt;b&gt;房間&lt;/b&gt;使用遊戲的&lt;i&gt;無線遊玩&lt;/i&gt;。由一位玩家在自己的電腦上透過此啟動器建立房間。</translation>
+    </message>
+    <message>
+        <source>leave empty to keep the current name</source>
+        <translation>留空則保留目前的名稱</translation>
+    </message>
+    <message>
+        <source>Your console profile's name (up to 10 characters). The game shows it for you, and friends see it in Wireless Play. It is saved in the game's profile when the game starts.</source>
+        <translation>你的主機使用者名稱（最多 10 個字元）。遊戲會顯示它，朋友在無線遊玩中看得到。遊戲啟動時會儲存到遊戲的使用者資料中。</translation>
+    </message>
+    <message>
+        <source>Profile name:</source>
+        <translation>使用者名稱：</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>關</translation>
+    </message>
+    <message>
+        <source>Rooms (Wireless Play, hosted on your PC)</source>
+        <translation>房間（無線遊玩，由你的電腦主持）</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Online play:&lt;/b&gt;</source>
+        <translation>&lt;b&gt;線上遊玩：&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>Room</source>
+        <translation>房間</translation>
+    </message>
+    <message>
+        <source>Host a room on this computer</source>
+        <translation>在此電腦上主持房間</translation>
+    </message>
+    <message>
+        <source>Join a room</source>
+        <translation>加入房間</translation>
+    </message>
+    <message>
+        <source>I want to:</source>
+        <translation>我想要：</translation>
+    </message>
+    <message>
+        <source>empty: your profile name</source>
+        <translation>留空：你的使用者名稱</translation>
+    </message>
+    <message>
+        <source>Your name in the room (4 to 20 letters, digits, spaces, . _ -). Empty: the profile name above.</source>
+        <translation>你在房間中的名稱（4 到 20 個字母、數字、空格、. _ -）。留空：使用上方的使用者名稱。</translation>
+    </message>
+    <message>
+        <source>Room nickname:</source>
+        <translation>房間暱稱：</translation>
+    </message>
+    <message>
+        <source>Racing 8 DX Recomp</source>
+        <translation>Racing 8 DX Recomp</translation>
+    </message>
+    <message>
+        <source>Room name:</source>
+        <translation>房間名稱：</translation>
+    </message>
+    <message>
+        <source>Players in the room:</source>
+        <translation>房間內玩家數：</translation>
+    </message>
+    <message>
+        <source>the host's address, e.g. 203.0.113.7 or rooms.example.org</source>
+        <translation>主機的位址，例如 203.0.113.7 或 rooms.example.org</translation>
+    </message>
+    <message>
+        <source>Room address:</source>
+        <translation>房間位址：</translation>
+    </message>
+    <message>
+        <source>Port (UDP):</source>
+        <translation>連接埠（UDP）：</translation>
+    </message>
+    <message>
+        <source>optional; everyone in the room uses the same one</source>
+        <translation>選填；房間內所有人使用相同的密碼</translation>
+    </message>
+    <message>
+        <source>Room password:</source>
+        <translation>房間密碼：</translation>
+    </message>
+    <message>
+        <source>Copy join details</source>
+        <translation>複製加入資訊</translation>
+    </message>
+    <message>
+        <source>Copies this computer's address and the port, to send to the people who join.</source>
+        <translation>複製此電腦的位址和連接埠，以傳送給要加入的人。</translation>
+    </message>
+    <message>
+        <source>This computer:</source>
+        <translation>此電腦：</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;How to play in a room:&lt;/b&gt; everyone chooses Rooms here and presses Play. In the game, open &lt;i&gt;Wireless Play&lt;/i&gt;: one player chooses &lt;i&gt;Create Room&lt;/i&gt;, the others pick that session from the lobby list. Games of different versions (3.0.4 / 4.0.1) cannot play together.</source>
+        <translation>&lt;b&gt;如何在房間中遊玩：&lt;/b&gt;每個人在這裡選擇「房間」後按「遊玩」。在遊戲中開啟&lt;i&gt;無線遊玩&lt;/i&gt;：一位玩家選擇&lt;i&gt;建立房間&lt;/i&gt;，其他人從大廳清單中選擇該場次。不同版本（3.0.4 / 4.0.1）的遊戲無法一起遊玩。</translation>
+    </message>
+    <message>
+        <source>Copied: %1</source>
+        <translation>已複製：%1</translation>
+    </message>
+    <message>
+        <source>&lt;your address&gt;</source>
+        <translation>&lt;你的位址&gt;</translation>
+    </message>
+    <message>
+        <source> (password: %1)</source>
+        <translation>（密碼：%1）</translation>
+    </message>
+    <message>
+        <source>no network found</source>
+        <translation>找不到網路</translation>
+    </message>
+    <message>
+        <source> (on your network)</source>
+        <translation>（在你的網路上）</translation>
+    </message>
+    <message>
+        <source>Online play is off: the game plays as before (Wireless Play finds nothing, Online Play returns to the menu).</source>
+        <translation>線上遊玩已關閉：遊戲行為與以往相同（無線遊玩找不到任何內容，線上遊玩會返回選單）。</translation>
+    </message>
+    <message>
+        <source>You host the room while the game runs. Players on your network join with the address above; players elsewhere need your public address and UDP port %1 forwarded to this computer on your router.</source>
+        <translation>遊戲執行期間由你主持房間。同一網路上的玩家使用上方位址加入；其他地方的玩家需要你的公開位址，並在你的路由器上將 UDP 連接埠 %1 轉送到這台電腦。</translation>
+    </message>
+    <message>
+        <source>The game joins the room when it starts; the host's session then appears in Wireless Play's lobby.</source>
+        <translation>遊戲啟動時會加入房間；主機的場次之後會出現在無線遊玩的大廳中。</translation>
+    </message>
+    <message>
+        <source>The room nickname must be 4 to 20 letters, digits, spaces, dots, dashes or underscores (it is the profile name when left empty).</source>
+        <translation>房間暱稱必須是 4 到 20 個字母、數字、空格、句點、連字號或底線（留空時使用使用者名稱）。</translation>
+    </message>
+    <message>
+        <source>Enter the room's address.</source>
+        <translation>請輸入房間的位址。</translation>
+    </message>
+    <message>
+        <source>The password cannot contain '@' or ':'.</source>
+        <translation>密碼不能包含 '@' 或 ':'。</translation>
+    </message>
+</context>
+<context>
+    <name>PluginTab</name>
+    <message>
+        <source>Choose image…</source>
+        <translation>選擇圖片…</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>清除</translation>
+    </message>
+    <message>
+        <source>Choose an image</source>
+        <translation>選擇圖片</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.bmp *.webp)</source>
+        <translation>圖片 (*.png *.jpg *.jpeg *.bmp *.webp)</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>預設</translation>
+    </message>
+    <message>
+        <source>Choose picture…</source>
+        <translation>選擇圖片…</translation>
+    </message>
+    <message>
+        <source>Adjust picture…</source>
+        <translation>調整圖片…</translation>
+    </message>
+    <message>
+        <source>Use the default</source>
+        <translation>使用預設</translation>
+    </message>
+    <message>
+        <source>Choose a picture</source>
+        <translation>選擇一張圖片</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>圖片</translation>
+    </message>
+    <message>
+        <source>Could not save the picture.</source>
+        <translation>無法儲存圖片。</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>開啟</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>關閉</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Move to Mods tab</source>
+        <translation>移到「模組」分頁</translation>
+    </message>
+    <message>
+        <source>Makes the selected ones plain mods again (Mods tab). One that was moved in from the Mods tab comes back as it was.</source>
+        <translation>將所選項目重新變回一般模組（「模組」分頁）。從「模組」分頁移入的項目會原樣移回。</translation>
+    </message>
+    <message>
+        <source>Remove %1 from your library?</source>
+        <translation>要從你的收藏庫中移除 %1 嗎？</translation>
+    </message>
+    <message>
+        <source>Remove these %1 from your library?
+
+%2</source>
+        <translation>要從你的收藏庫中移除這 %1 個項目嗎？
+
+%2</translation>
+    </message>
+    <message>
+        <source>Custom tracks</source>
+        <translation>自訂賽道</translation>
+    </message>
+    <message>
+        <source>Track mods you add here are only listed here. Each one is added as an extra track by default (the original course stays); every four extra tracks make one of your Grand Prix cups below. Battle arenas are added to the battle arena screen instead (press L or R there for the next page). The game's and CTGP's own tracks are never changed.</source>
+        <translation>你在這裡新增的賽道模組只會列在這裡。每個預設作為額外賽道加入（原賽道保留）；每四條額外賽道組成下方的一個大獎賽盃賽。對戰場地則會加到對戰場地畫面（在那裡按 L 或 R 到下一頁）。遊戲和 CTGP 原有的賽道永遠不會被更改。</translation>
+    </message>
+    <message>
+        <source>Track</source>
+        <translation>賽道</translation>
+    </message>
+    <message>
+        <source>Made for</source>
+        <translation>原用於</translation>
+    </message>
+    <message>
+        <source>Tag</source>
+        <translation>標籤</translation>
+    </message>
+    <message>
+        <source>Use as</source>
+        <translation>用途</translation>
+    </message>
+    <message>
+        <source>Grand Prix</source>
+        <translation>大獎賽</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>位置</translation>
+    </message>
+    <message>
+        <source>Add track…</source>
+        <translation>新增賽道…</translation>
+    </message>
+    <message>
+        <source>Choose one or more track mod zips (mods that change one course).</source>
+        <translation>選擇一個或多個賽道模組 zip（更改一條賽道的模組）。</translation>
+    </message>
+    <message>
+        <source>Add CTGP DX first (Mods tab): the custom tracks are built on its course table.</source>
+        <translation>請先新增 CTGP DX（「模組」分頁）：自訂賽道建立在它的賽道表上。</translation>
+    </message>
+    <message>
+        <source>Choose track mod zips</source>
+        <translation>選擇賽道模組 zip</translation>
+    </message>
+    <message>
+        <source>Zip files (*.zip)</source>
+        <translation>Zip 檔案 (*.zip)</translation>
+    </message>
+    <message>
+        <source>Adding %1…</source>
+        <translation>正在新增 %1…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Auto (GP %1)</source>
+        <translation>自動（GP %1）</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自動</translation>
+    </message>
+    <message>
+        <source>Auto (track %1)</source>
+        <translation>自動（賽道 %1）</translation>
+    </message>
+    <message>
+        <source>No free place: all 8 Grand Prix cups are full.</source>
+        <translation>沒有空位：8 個大獎賽盃賽已全部額滿。</translation>
+    </message>
+    <message>
+        <source>Raced in Custom GP %1, track %2.</source>
+        <translation>在自訂 GP %1 的第 %2 條賽道比賽。</translation>
+    </message>
+    <message>
+        <source>Custom GP %1 needs 4 tracks before it can be raced.</source>
+        <translation>自訂 GP %1 需要 4 條賽道才能比賽。</translation>
+    </message>
+    <message>
+        <source>No custom tracks yet: press &lt;b&gt;Add track…&lt;/b&gt; and choose track mod zips.</source>
+        <translation>尚無自訂賽道：按&lt;b&gt;新增賽道…&lt;/b&gt;並選擇賽道模組 zip。</translation>
+    </message>
+    <message>
+        <source>Auto (none)</source>
+        <translation>自動（無）</translation>
+    </message>
+    <message>
+        <source>Auto (%1)</source>
+        <translation>自動（%1）</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>無</translation>
+    </message>
+    <message>
+        <source>The console tag shown before the track's name in the game, like the game's own retro tracks.</source>
+        <translation>遊戲中顯示在賽道名稱前的主機標籤，如同遊戲本身的復刻賽道。</translation>
+    </message>
+    <message>
+        <source>Extra arena</source>
+        <translation>額外場地</translation>
+    </message>
+    <message>
+        <source>Extra track</source>
+        <translation>額外賽道</translation>
+    </message>
+    <message>
+        <source>Replace the original</source>
+        <translation>取代原版</translation>
+    </message>
+    <message>
+        <source>Arenas (L / R)</source>
+        <translation>場地（L / R）</translation>
+    </message>
+    <message>
+        <source>Extra arenas are on more pages of the battle arena screen: press L or R there to turn the page.</source>
+        <translation>額外場地位於對戰場地畫面的其他頁面：在那裡按 L 或 R 翻頁。</translation>
+    </message>
+    <message>
+        <source>Track 1</source>
+        <translation>賽道 1</translation>
+    </message>
+    <message>
+        <source>Track 2</source>
+        <translation>賽道 2</translation>
+    </message>
+    <message>
+        <source>Track 3</source>
+        <translation>賽道 3</translation>
+    </message>
+    <message>
+        <source>Track 4</source>
+        <translation>賽道 4</translation>
+    </message>
+    <message>
+        <source>Custom characters</source>
+        <translation>自訂角色</translation>
+    </message>
+    <message>
+        <source>Character mods you add here are only listed here. Each one either replaces the character it was made for, or gets a new slot of its own on the character screen (scroll sideways past the last column) with that character's stats, voice and animations. The game's own characters stay as they are unless you choose Replace.</source>
+        <translation>你在這裡新增的角色模組只會列在這裡。每個模組可以取代它原本針對的角色，或在角色畫面上取得自己的新欄位（捲動到最後一欄之後），沿用該角色的性能、語音和動畫。除非你選擇「取代」，遊戲原本的角色維持不變。</translation>
+    </message>
+    <message>
+        <source>Character</source>
+        <translation>角色</translation>
+    </message>
+    <message>
+        <source>Names</source>
+        <translation>名稱</translation>
+    </message>
+    <message>
+        <source>Computer players</source>
+        <translation>電腦玩家</translation>
+    </message>
+    <message>
+        <source>New slots: the name shown for each driver of the mod, starting with the mod's own name (clear a box to get it back); the faded text is the racer whose place it takes.</source>
+        <translation>新欄位：模組中每位車手顯示的名稱，以模組本身的名稱開始（清空欄位即可恢復）；淡色文字是被它取代位置的賽車手。</translation>
+    </message>
+    <message>
+        <source>Add character…</source>
+        <translation>新增角色…</translation>
+    </message>
+    <message>
+        <source>Choose one or more character mods (zip, rar or 7z that change a driver: Driver/&lt;name&gt;.szs). A download with several characters or variants adds each of them.</source>
+        <translation>選擇一個或多個角色模組（更改車手的 zip、rar 或 7z：Driver/&lt;name&gt;.szs）。包含多個角色或變體的下載檔會全部新增。</translation>
+    </message>
+    <message>
+        <source>Choose character mods</source>
+        <translation>選擇角色模組</translation>
+    </message>
+    <message>
+        <source>Mod archives (*.zip *.rar *.7z);;All files (*)</source>
+        <translation>模組壓縮檔 (*.zip *.rar *.7z);;所有檔案 (*)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 holds %n characters.</source>
+        <translation><numerusform>%1 包含 %n 個角色。</numerusform></translation>
+    </message>
+    <message>
+        <source>Add them all as new characters (the game's own characters stay as they are), or let each one replace the character it was made for? You can still change each one in the list.</source>
+        <translation>要全部新增為新角色（遊戲原本的角色維持不變），還是讓每個取代它原本針對的角色？之後仍可在清單中逐一更改。</translation>
+    </message>
+    <message>
+        <source>New characters (keep the originals)</source>
+        <translation>新角色（保留原版）</translation>
+    </message>
+    <message>
+        <source>Replace the originals</source>
+        <translation>取代原版</translation>
+    </message>
+    <message>
+        <source>No custom characters yet: press &lt;b&gt;Add character…&lt;/b&gt; and choose character mods (zip, rar, 7z).</source>
+        <translation>尚無自訂角色：按&lt;b&gt;新增角色…&lt;/b&gt;並選擇角色模組（zip、rar、7z）。</translation>
+    </message>
+    <message>
+        <source>Name of the driver in %1's place (new slot). Clear it to go back to the mod's own name.</source>
+        <translation>取代 %1 位置的車手名稱（新欄位）。清空即可恢復模組本身的名稱。</translation>
+    </message>
+    <message>
+        <source>New slot</source>
+        <translation>新欄位</translation>
+    </message>
+    <message>
+        <source>May pick it</source>
+        <translation>可選用</translation>
+    </message>
+    <message>
+        <source>New slots only: whether computer racers may choose this character.</source>
+        <translation>僅限新欄位：電腦賽車手是否可以選擇此角色。</translation>
+    </message>
+    <message>
+        <source>Import kart ZIPs…</source>
+        <translation>匯入卡丁車 ZIP…</translation>
+    </message>
+    <message>
+        <source>Select one body ZIP together with any matching wheel and exhaust ZIPs. Parts and effects files apply game-wide. New karts appear at the end of the body carousel and use the base kart’s stats and icon.</source>
+        <translation>選擇一個車身 ZIP，以及相配的輪胎和排氣管 ZIP。零件和特效檔案會套用到整個遊戲。新卡丁車會出現在車身轉盤的末端，並沿用基礎卡丁車的性能和圖示。</translation>
+    </message>
+    <message>
+        <source>Kart</source>
+        <translation>卡丁車</translation>
+    </message>
+    <message>
+        <source>Replaces</source>
+        <translation>取代</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>模式</translation>
+    </message>
+    <message>
+        <source>Wheels</source>
+        <translation>輪胎</translation>
+    </message>
+    <message>
+        <source>Glider</source>
+        <translation>滑翔翼</translation>
+    </message>
+    <message>
+        <source>Extra files</source>
+        <translation>額外檔案</translation>
+    </message>
+    <message>
+        <source>Kart mods</source>
+        <translation>卡丁車模組</translation>
+    </message>
+    <message>
+        <source>Could not remove: %1</source>
+        <translation>無法移除：%1</translation>
+    </message>
+    <message>
+        <source>Make pictures for the selected karts…</source>
+        <translation>為所選卡丁車製作圖片…</translation>
+    </message>
+    <message>
+        <source>Draws each selected kart the way the game's own kart pictures look, for the kart selection screen.</source>
+        <translation>以遊戲本身卡丁車圖片的樣式繪製每個所選卡丁車，用於卡丁車選擇畫面。</translation>
+    </message>
+    <message>
+        <source>Kart and companion ZIPs</source>
+        <translation>卡丁車及配件 ZIP</translation>
+    </message>
+    <message>
+        <source>ZIP archives (*.zip *.ZIP)</source>
+        <translation>ZIP 壓縮檔 (*.zip *.ZIP)</translation>
+    </message>
+    <message>
+        <source>Kart import</source>
+        <translation>匯入卡丁車</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>關</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>取代</translation>
+    </message>
+    <message>
+        <source>New kart</source>
+        <translation>新卡丁車</translation>
+    </message>
+    <message>
+        <source>Use the included tires</source>
+        <translation>使用附帶的輪胎</translation>
+    </message>
+    <message>
+        <source>Invisible wheels</source>
+        <translation>隱形輪胎</translation>
+    </message>
+    <message>
+        <source>Invisible wheels: whichever tires are picked, this kart is drawn without wheels (it drives the same).</source>
+        <translation>隱形輪胎：無論選擇哪種輪胎，此卡丁車都不會畫出輪胎（駕駛性能相同）。</translation>
+    </message>
+    <message>
+        <source>Normal glider</source>
+        <translation>一般滑翔翼</translation>
+    </message>
+    <message>
+        <source>Invisible glider</source>
+        <translation>隱形滑翔翼</translation>
+    </message>
+    <message>
+        <source>Invisible glider: whichever glider is picked, none is drawn when it opens (gliding works the same).</source>
+        <translation>隱形滑翔翼：無論選擇哪種滑翔翼，展開時都不會畫出（滑翔性能相同）。</translation>
+    </message>
+    <message>
+        <source>Make picture…</source>
+        <translation>製作圖片…</translation>
+    </message>
+    <message>
+        <source>Draws this kart the way the game's own kart pictures look.</source>
+        <translation>以遊戲本身卡丁車圖片的樣式繪製此卡丁車。</translation>
+    </message>
+    <message>
+        <source>This kart replaces a body the game does not list (%1), so there is no picture to match.</source>
+        <translation>此卡丁車取代了遊戲未列出的車身（%1），因此沒有可比照的圖片。</translation>
+    </message>
+    <message>
+        <source>Add Parts.bin / exhaust ZIPs…</source>
+        <translation>新增 Parts.bin / 排氣管 ZIP…</translation>
+    </message>
+    <message>
+        <source>Some karts come with a Parts.bin or an exhaust edit (elink2.bin) that sets where the driver, wheels and exhaust sit. Add those ZIPs here; files of the same name are replaced.</source>
+        <translation>有些卡丁車附有 Parts.bin 或排氣管修改（elink2.bin），用來設定車手、輪胎和排氣管的位置。請在這裡新增那些 ZIP；同名檔案會被取代。</translation>
+    </message>
+    <message>
+        <source>Parts.bin and exhaust ZIPs</source>
+        <translation>Parts.bin 和排氣管 ZIP</translation>
+    </message>
+    <message>
+        <source>Kart files</source>
+        <translation>卡丁車檔案</translation>
+    </message>
+    <message>
+        <source>Make kart pictures</source>
+        <translation>製作卡丁車圖片</translation>
+    </message>
+    <message>
+        <source>Draw a new picture of this kart for the kart selection screen? It replaces the kart's current picture.</source>
+        <translation>要為卡丁車選擇畫面繪製此卡丁車的新圖片嗎？它會取代卡丁車目前的圖片。</translation>
+    </message>
+    <message>
+        <source>Draw new pictures of these %1 karts for the kart selection screen? They replace the karts' current pictures.</source>
+        <translation>要為卡丁車選擇畫面繪製這 %1 個卡丁車的新圖片嗎？它們會取代卡丁車目前的圖片。</translation>
+    </message>
+    <message>
+        <source>Make picture</source>
+        <translation>製作圖片</translation>
+    </message>
+    <message>
+        <source>Make pictures</source>
+        <translation>製作圖片</translation>
+    </message>
+</context>
+<context>
+    <name>PluginsPage</name>
+    <message>
+        <source>Plugins change the game or this launcher: new cups, menus, settings tabs and more. A plugin is a zip with a plugin.json (see docs/PLUGINS.md); ordinary mods go in on the Mods tab. A plugin's settings are on the tab it adds, which shows while the plugin is on.</source>
+        <translation>外掛程式可更改遊戲或此啟動器：新盃賽、選單、設定分頁等。外掛程式是含有 plugin.json 的 zip（請參閱 docs/PLUGINS.md）；一般模組請在「模組」分頁新增。外掛程式的設定位於它新增的分頁上，該分頁在外掛程式開啟時顯示。</translation>
+    </message>
+    <message>
+        <source>Add plugin…</source>
+        <translation>新增外掛程式…</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>停用</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>No plugin installed</source>
+        <translation>未安裝任何外掛程式</translation>
+    </message>
+    <message>
+        <source>Set up the game first (Setup tab).</source>
+        <translation>請先設定遊戲（「設定」分頁）。</translation>
+    </message>
+    <message>
+        <source>Press &lt;b&gt;Add plugin…&lt;/b&gt; and choose a plugin zip. Its settings tab appears next to the others.</source>
+        <translation>按&lt;b&gt;新增外掛程式…&lt;/b&gt;並選擇外掛程式 zip。它的設定分頁會出現在其他分頁旁。</translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <translation>作者：%1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;On.&lt;/b&gt;</source>
+        <translation>&lt;b&gt;開啟。&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Off:&lt;/b&gt; the game plays without it and its tabs are hidden.</source>
+        <translation>&lt;b&gt;關閉：&lt;/b&gt;遊戲執行時不使用它，其分頁會隱藏。</translation>
+    </message>
+    <message numerus="yes">
+        <source>Settings: the %1 tab.</source>
+        <translation><numerusform>設定：%1 分頁。</numerusform></translation>
+    </message>
+    <message>
+        <source>Game updates: %1</source>
+        <translation>遊戲更新：%1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;The game is running or something is being imported.&lt;/b&gt; Plugins can be changed afterwards.</source>
+        <translation>&lt;b&gt;遊戲正在執行，或有內容正在匯入。&lt;/b&gt;之後才能更改外掛程式。</translation>
+    </message>
+    <message>
+        <source>Enable</source>
+        <translation>啟用</translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <source>Fit the emblem</source>
+        <translation>調整徽章</translation>
+    </message>
+    <message>
+        <source>Drag to move it, scroll or use the slider to zoom. Only the circle shows on the cup.</source>
+        <translation>拖曳可移動，捲動或使用滑桿可縮放。只有圓圈內的部分會顯示在盃賽上。</translation>
+    </message>
+    <message>
+        <source>Could not create %1</source>
+        <translation>無法建立 %1</translation>
+    </message>
+    <message>
+        <source>Could not copy %1 to %2</source>
+        <translation>無法將 %1 複製到 %2</translation>
+    </message>
+</context>
+<context>
+    <name>StoragePage</name>
+    <message>
+        <source>Where the game is kept: your game files, the built game, mods, saves and the build's work files. Put them on an SD card or another drive when this one is full; the game is then built and played from there. The settings stay on this device.</source>
+        <translation>遊戲的保存位置：你的遊戲檔案、建置好的遊戲、模組、存檔以及建置的工作檔案。當此磁碟已滿時，可將它們放到 SD 卡或其他磁碟；之後遊戲會在那裡建置和執行。設定則留在此裝置上。</translation>
+    </message>
+    <message>
+        <source>Measuring...</source>
+        <translation>正在計算...</translation>
+    </message>
+    <message>
+        <source>Keep the game on:</source>
+        <translation>遊戲保存位置：</translation>
+    </message>
+    <message>
+        <source>Choose folder...</source>
+        <translation>選擇資料夾...</translation>
+    </message>
+    <message>
+        <source>Move everything there</source>
+        <translation>全部移到那裡</translation>
+    </message>
+    <message>
+        <source>Use it without moving</source>
+        <translation>直接使用，不移動</translation>
+    </message>
+    <message>
+        <source>The files stay where they are. The launcher uses what is in the new place, or starts empty there (then use the Setup page).</source>
+        <translation>檔案留在原處。啟動器會使用新位置中的內容，若為空則從頭開始（之後請使用「設定」頁面）。</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Cancelling…</source>
+        <translation>正在取消…</translation>
+    </message>
+    <message>
+        <source>Save folder</source>
+        <translation>存檔資料夾</translation>
+    </message>
+    <message>
+        <source>Your game save can be kept in a folder of its own, for example a cloud-synced folder for backups, while the rest of the game stays where it is.</source>
+        <translation>你的遊戲存檔可以保存在專屬的資料夾中，例如用於備份的雲端同步資料夾，而遊戲的其餘部分留在原處。</translation>
+    </message>
+    <message>
+        <source>Choose save folder...</source>
+        <translation>選擇存檔資料夾...</translation>
+    </message>
+    <message>
+        <source>Reset to default</source>
+        <translation>重設為預設</translation>
+    </message>
+    <message>
+        <source>Where should your save be kept?</source>
+        <translation>你的存檔要保存在哪裡？</translation>
+    </message>
+    <message>
+        <source>Saves are in: %1</source>
+        <translation>存檔位於：%1</translation>
+    </message>
+    <message>
+        <source>Saves are in: %1 (default)</source>
+        <translation>存檔位於：%1（預設）</translation>
+    </message>
+    <message>
+        <source>Keep your save in %1?</source>
+        <translation>要將存檔保存在 %1 嗎？</translation>
+    </message>
+    <message>
+        <source>Move my save there</source>
+        <translation>將我的存檔移到那裡</translation>
+    </message>
+    <message>
+        <source>Your save stays where it is. The game uses what is in the new folder (an empty folder starts a new save).</source>
+        <translation>你的存檔留在原處。遊戲會使用新資料夾中的內容（空資料夾會開始新的存檔）。</translation>
+    </message>
+    <message>
+        <source>%1 already holds a save. Replace it with yours?</source>
+        <translation>%1 已有存檔。要用你的存檔取代它嗎？</translation>
+    </message>
+    <message>
+        <source>Nothing was changed: %1</source>
+        <translation>沒有任何更改：%1</translation>
+    </message>
+    <message>
+        <source>This device (standard folders), %1 free</source>
+        <translation>此裝置（標準資料夾），可用 %1</translation>
+    </message>
+    <message>
+        <source>%1 (%2), %3 free of %4</source>
+        <translation>%1（%2），可用 %3 / 共 %4</translation>
+    </message>
+    <message>
+        <source>%1, %2 free</source>
+        <translation>%1，可用 %2</translation>
+    </message>
+    <message>
+        <source>Now in: %1 (%2 free)</source>
+        <translation>目前位於：%1（可用 %2）</translation>
+    </message>
+    <message>
+        <source>linked from another folder</source>
+        <translation>從另一個資料夾連結</translation>
+    </message>
+    <message>
+        <source>Game files: %1
+Built game: %2
+Mods: %3
+Saves, firmware and the rest: %4
+Build files and caches: %5
+Together: %6</source>
+        <translation>遊戲檔案：%1
+建置好的遊戲：%2
+模組：%3
+存檔、韌體及其他：%4
+建置檔案和快取：%5
+合計：%6</translation>
+    </message>
+    <message>
+        <source>Where should the game be kept?</source>
+        <translation>遊戲要保存在哪裡？</translation>
+    </message>
+    <message>
+        <source>%1 already holds game data: it can be used, but nothing can be moved onto it.</source>
+        <translation>%1 已有遊戲資料：可以直接使用，但無法將任何內容移到上面。</translation>
+    </message>
+    <message>
+        <source>New place: %1</source>
+        <translation>新位置：%1</translation>
+    </message>
+    <message>
+        <source>Close the game (or let the build finish) before changing this.</source>
+        <translation>更改前請先關閉遊戲（或等建置完成）。</translation>
+    </message>
+    <message>
+        <source>Could not write %1</source>
+        <translation>無法寫入 %1</translation>
+    </message>
+    <message>
+        <source>Move the game</source>
+        <translation>移動遊戲</translation>
+    </message>
+    <message>
+        <source>Move everything to %1?
+
+The files are copied first and removed from %2 only when all of them have arrived. This can take a while on an SD card. The launcher restarts afterwards.</source>
+        <translation>要將所有內容移到 %1 嗎？
+
+檔案會先複製，只有全部複製完成後才會從 %2 移除。在 SD 卡上可能需要一段時間。之後啟動器會重新啟動。</translation>
+    </message>
+    <message>
+        <source>Something is using the files (the game, a build or a mod import). Try again when it is done.</source>
+        <translation>有程式正在使用這些檔案（遊戲、建置或模組匯入）。請等它完成後再試一次。</translation>
+    </message>
+    <message>
+        <source>%1 of %2: %3</source>
+        <translation>%1 / %2：%3</translation>
+    </message>
+    <message>
+        <source>Nothing was moved: %1</source>
+        <translation>沒有移動任何內容：%1</translation>
+    </message>
+    <message>
+        <source>Done. The launcher now restarts.</source>
+        <translation>完成。啟動器現在重新啟動。</translation>
+    </message>
+    <message>
+        <source>Done, but some old files could not be removed: %1. You can delete that folder by hand. The launcher now restarts.</source>
+        <translation>完成，但有些舊檔案無法移除：%1。你可以手動刪除該資料夾。啟動器現在重新啟動。</translation>
+    </message>
+    <message>
+        <source>Use the game data that is already in %1?</source>
+        <translation>要使用 %1 中現有的遊戲資料嗎？</translation>
+    </message>
+    <message>
+        <source>Start with an empty place in %1? The game must then be set up there (Setup page).</source>
+        <translation>要在 %1 中從空白位置開始嗎？之後必須在那裡設定遊戲（「設定」頁面）。</translation>
+    </message>
+    <message>
+        <source>Storage</source>
+        <translation>儲存空間</translation>
+    </message>
+    <message>
+        <source>The files in %1 stay there. The launcher restarts.</source>
+        <translation>%1 中的檔案會留在那裡。啟動器會重新啟動。</translation>
+    </message>
+    <message>
+        <source>Bring in your files from another emulator</source>
+        <translation>從另一個模擬器帶入你的檔案</translation>
+    </message>
+    <message>
+        <source>Eden, yuzu, suyu, citron or sudachi: pick what to copy over. Your emulator's folders are only read, never changed, and anything here that would be replaced (your save, your keys) is kept as a backup first. The game files are copied, not moved, so they use space twice.</source>
+        <translation>Eden、yuzu、suyu、citron 或 sudachi：選擇要複製的內容。你的模擬器資料夾只會被讀取，絕不更改；這裡會被取代的任何內容（你的存檔、你的金鑰）都會先保留備份。遊戲檔案是複製而非移動，因此會佔用兩倍空間。</translation>
+    </message>
+    <message>
+        <source>From:</source>
+        <translation>來源：</translation>
+    </message>
+    <message>
+        <source>Choose emulator folder...</source>
+        <translation>選擇模擬器資料夾...</translation>
+    </message>
+    <message>
+        <source>The emulator's data folder: the one that holds nand, keys and load.</source>
+        <translation>模擬器的資料資料夾：包含 nand、keys 和 load 的那個。</translation>
+    </message>
+    <message>
+        <source>Copy the selected files here</source>
+        <translation>將所選檔案複製到這裡</translation>
+    </message>
+    <message>
+        <source>No emulator found: use Choose emulator folder...</source>
+        <translation>找不到模擬器：請使用「選擇模擬器資料夾...」</translation>
+    </message>
+    <message>
+        <source>The emulator's data folder (holds nand, keys and load)</source>
+        <translation>模擬器的資料資料夾（包含 nand、keys 和 load）</translation>
+    </message>
+    <message>
+        <source>Nothing selected.</source>
+        <translation>未選擇任何項目。</translation>
+    </message>
+    <message>
+        <source>Looking in %1…</source>
+        <translation>正在查看 %1…</translation>
+    </message>
+    <message>
+        <source>Keys (prod.keys%1)</source>
+        <translation>金鑰（prod.keys%1）</translation>
+    </message>
+    <message>
+        <source> and title.keys</source>
+        <translation> 和 title.keys</translation>
+    </message>
+    <message>
+        <source>Firmware (%1 files, %2)</source>
+        <translation>韌體（%1 個檔案，%2）</translation>
+    </message>
+    <message>
+        <source>Mods for Mario Kart 8 Deluxe (%1 mods, %2)</source>
+        <translation>《瑪利歐賽車8 豪華版》的模組（%1 個模組，%2）</translation>
+    </message>
+    <message>
+        <source>Your Mario Kart 8 Deluxe save (last played %1)</source>
+        <translation>你的《瑪利歐賽車8 豪華版》存檔（上次遊玩 %1）</translation>
+    </message>
+    <message>
+        <source>Game files: </source>
+        <translation>遊戲檔案：</translation>
+    </message>
+    <message>
+        <source>the game (%1)</source>
+        <translation>遊戲（%1）</translation>
+    </message>
+    <message>
+        <source>the update (%1)</source>
+        <translation>更新（%1）</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n DLC file(s)</source>
+        <translation><numerusform>%n 個 DLC 檔案</numerusform></translation>
+    </message>
+    <message>
+        <source>, </source>
+        <translation>、</translation>
+    </message>
+    <message>
+        <source> (copied: needs the same space again)</source>
+        <translation>（會複製：需要再次佔用相同空間）</translation>
+    </message>
+    <message>
+        <source>Nothing for Mario Kart 8 Deluxe was found in that folder.</source>
+        <translation>在該資料夾中找不到任何《瑪利歐賽車8 豪華版》的內容。</translation>
+    </message>
+    <message>
+        <source>No game folder is listed in that emulator's settings: add the game files on the Setup page.</source>
+        <translation>該模擬器的設定中沒有列出遊戲資料夾：請在「設定」頁面新增遊戲檔案。</translation>
+    </message>
+    <message>
+        <source>No Mario Kart 8 Deluxe .nsp file was found in that emulator's game folders (files are recognised by a name with "Mario Kart", "MK8" or the title id). Add them on the Setup page.</source>
+        <translation>在該模擬器的遊戲資料夾中找不到《瑪利歐賽車8 豪華版》的 .nsp 檔案（依檔名中的 "Mario Kart"、"MK8" 或 title id 辨識）。請在「設定」頁面新增。</translation>
+    </message>
+    <message>
+        <source>Replace your save?</source>
+        <translation>要取代你的存檔嗎？</translation>
+    </message>
+    <message>
+        <source>You already have a Mario Kart 8 Deluxe save here. Importing replaces it with the one from %1 (yours is kept as a backup next to it). Continue?</source>
+        <translation>你在這裡已有《瑪利歐賽車8 豪華版》存檔。匯入會以來自 %1 的存檔取代它（你的存檔會在旁邊保留備份）。要繼續嗎？</translation>
+    </message>
+    <message>
+        <source>keys</source>
+        <translation>金鑰</translation>
+    </message>
+    <message>
+        <source>firmware</source>
+        <translation>韌體</translation>
+    </message>
+    <message>
+        <source>mods</source>
+        <translation>模組</translation>
+    </message>
+    <message>
+        <source>save</source>
+        <translation>存檔</translation>
+    </message>
+    <message>
+        <source>game files</source>
+        <translation>遊戲檔案</translation>
+    </message>
+    <message>
+        <source>Cancelled.</source>
+        <translation>已取消。</translation>
+    </message>
+    <message>
+        <source>Copied: %1. </source>
+        <translation>已複製：%1。</translation>
+    </message>
+    <message>
+        <source>Copied: %1. Your emulator's files were not changed.</source>
+        <translation>已複製：%1。你的模擬器檔案未被更改。</translation>
+    </message>
+    <message>
+        <source> Go to the Setup page to build the game.</source>
+        <translation>請前往「設定」頁面建置遊戲。</translation>
     </message>
 </context>
 </TS>

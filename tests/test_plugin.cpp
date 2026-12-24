@@ -323,7 +323,7 @@ private slots:
                                    {"kart_wheels", QJsonObject{{"MK_00", "hidden"}, {"MK_01", "hidden"}, {"MK_02", "hidden"}}},
                                    {"kart_glider", QJsonObject{{"MK_01", "hidden"}}}};
         // Replace is named by the body it replaces, New kart by its slug; a kart that is off is left out
-        QCOMPARE(KartMod::HiddenParts(lib, settings), QStringLiteral("BodyK_Ten=w,MK_01=wg"));
+        QCOMPARE(KartMod::HiddenParts(lib, settings), QStringLiteral("9=w,MK_01=wg"));
         QVERIFY(KartMod::HiddenParts(lib, QJsonObject{{"kart_mods", QJsonObject{{"MK_00", 1}}}}).isEmpty());
     }
     // The kart pictures go into the game's own menu files (KARTRECOMP_TEST_VANILLA_CMN = a UI/cmn folder with menu.sarc and menu/).

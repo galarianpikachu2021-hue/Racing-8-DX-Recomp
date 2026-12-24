@@ -191,6 +191,152 @@
         <source>The game is running: controls can be changed after it closes.</source>
         <translation>El juego está en marcha: los controles se pueden cambiar cuando se cierre.</translation>
     </message>
+    <message>
+        <source>Shortcuts (every controller)</source>
+        <translation>Atajos (todos los mandos)</translation>
+    </message>
+    <message>
+        <source>→ Open the in-game menu (mods and settings)</source>
+        <translation>→ Abrir el menú del juego (mods y ajustes)</translation>
+    </message>
+    <message>
+        <source>→ Close the game</source>
+        <translation>→ Cerrar el juego</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Predeterminado</translation>
+    </message>
+    <message>
+        <source>One button, or several held together. F10 on the keyboard always opens the menu.</source>
+        <translation>Un botón, o varios mantenidos a la vez. F10 en el teclado abre siempre el menú.</translation>
+    </message>
+    <message>
+        <source>Left mouse button</source>
+        <translation>Botón izquierdo del ratón</translation>
+    </message>
+    <message>
+        <source>Right mouse button</source>
+        <translation>Botón derecho del ratón</translation>
+    </message>
+    <message>
+        <source>Middle mouse button</source>
+        <translation>Botón central del ratón</translation>
+    </message>
+    <message>
+        <source>Mouse back button</source>
+        <translation>Botón Atrás del ratón</translation>
+    </message>
+    <message>
+        <source>Mouse forward button</source>
+        <translation>Botón Adelante del ratón</translation>
+    </message>
+    <message>
+        <source>Mouse extra button 1</source>
+        <translation>Botón adicional 1 del ratón</translation>
+    </message>
+    <message>
+        <source>Mouse extra button 2</source>
+        <translation>Botón adicional 2 del ratón</translation>
+    </message>
+    <message>
+        <source>Mouse button %1</source>
+        <translation>Botón %1 del ratón</translation>
+    </message>
+    <message>
+        <source>Press the key for in-game %1
+(or click a mouse button here)</source>
+        <translation>Pulsa la tecla para %1 en el juego
+(o haz clic aquí con un botón del ratón)</translation>
+    </message>
+    <message>
+        <source>The controller didn't answer: nothing changed.</source>
+        <translation>El mando no ha respondido: no ha cambiado nada.</translation>
+    </message>
+    <message>
+        <source>Now: %1</source>
+        <translation>Ahora: %1</translation>
+    </message>
+    <message>
+        <source>Use a joystick</source>
+        <translation>Usar un joystick</translation>
+    </message>
+    <message>
+        <source>Move the joystick you want a bit: it is found by its movement.</source>
+        <translation>Mueve un poco el joystick que quieras: se detecta por su movimiento.</translation>
+    </message>
+    <message>
+        <source>Move the joystick for in-game %1 a bit</source>
+        <translation>Mueve un poco el joystick para %1 en el juego</translation>
+    </message>
+    <message>
+        <source>Or pick each direction:</source>
+        <translation>O elige cada dirección:</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>Arriba</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>Abajo</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Izquierda</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Derecha</translation>
+    </message>
+    <message>
+        <source>(not set)</source>
+        <translation>(sin asignar)</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Guardar</translation>
+    </message>
+    <message>
+        <source>in-game %1 is now %2.</source>
+        <translation>%1 en el juego es ahora %2.</translation>
+    </message>
+    <message>
+        <source>That overlaps the other shortcut: nothing changed.</source>
+        <translation>Eso coincide con el otro atajo: no ha cambiado nada.</translation>
+    </message>
+    <message>
+        <source>No controller button opens the in-game menu now (F10 still does).</source>
+        <translation>Ahora ningún botón del mando abre el menú del juego (F10 sí).</translation>
+    </message>
+    <message>
+        <source>No controller button closes the game now.</source>
+        <translation>Ahora ningún botón del mando cierra el juego.</translation>
+    </message>
+    <message>
+        <source>%1 now opens the in-game menu.</source>
+        <translation>%1 abre ahora el menú del juego.</translation>
+    </message>
+    <message>
+        <source>%1 now closes the game.</source>
+        <translation>%1 cierra ahora el juego.</translation>
+    </message>
+    <message>
+        <source>Press a controller button for the in-game menu, or hold several,
+then let go</source>
+        <translation>Pulsa un botón del mando para el menú del juego, o mantén varios,
+y después suéltalos</translation>
+    </message>
+    <message>
+        <source>Press a controller button for closing the game, or hold several,
+then let go</source>
+        <translation>Pulsa un botón del mando para cerrar el juego, o mantén varios,
+y después suéltalos</translation>
+    </message>
+    <message>
+        <source>The controller didn't answer: the shortcut is unchanged.</source>
+        <translation>El mando no ha respondido: el atajo no cambia.</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
@@ -1060,6 +1206,582 @@ Tarda unos minutos y ocupa unos 5 GB. ¿Continuar?</translation>
         <source>Exclusive</source>
         <translation>Exclusiva</translation>
     </message>
+    <message>
+        <source>Storage</source>
+        <translation>Almacenamiento</translation>
+    </message>
+    <message>
+        <source>Graphics</source>
+        <translation>Gráficos</translation>
+    </message>
+    <message>
+        <source>Plugins</source>
+        <translation>Plugins</translation>
+    </message>
+    <message>
+        <source>Miis</source>
+        <translation>Miis</translation>
+    </message>
+    <message>
+        <source>Online play</source>
+        <translation>Juego en línea</translation>
+    </message>
+    <message>
+        <source>Achievements</source>
+        <translation>Logros</translation>
+    </message>
+    <message>
+        <source>The game is being moved. Wait until it is done, or cancel it on the Storage tab.</source>
+        <translation>El juego se está moviendo. Espera a que termine o cancélalo en la pestaña Almacenamiento.</translation>
+    </message>
+    <message>
+        <source>Match the screen</source>
+        <translation>Ajustar a la pantalla</translation>
+    </message>
+    <message>
+        <source>21:9 (ultrawide)</source>
+        <translation>21:9 (ultrapanorámico)</translation>
+    </message>
+    <message>
+        <source>32:9 (super ultrawide)</source>
+        <translation>32:9 (súper ultrapanorámico)</translation>
+    </message>
+    <message>
+        <source>16:10 (Steam Deck)</source>
+        <translation>16:10 (Steam Deck)</translation>
+    </message>
+    <message>
+        <source>4:3</source>
+        <translation>4:3</translation>
+    </message>
+    <message>
+        <source>4:3, 16:10, 21:9, 32:9 and matching the screen: the game is drawn in that shape, not stretched, and the menus and HUD are laid out for it (made from your game's files when you choose it). Needs a game built with this version (Setup, Build): an older build stays 16:9. Stretch stretches the 16:9 picture.</source>
+        <translation>4:3, 16:10, 21:9, 32:9 y ajustar a la pantalla: el juego se dibuja con ese formato, sin estirarlo, y los menús y el HUD se distribuyen para él (se crea a partir de los archivos de tu juego cuando lo eliges). Necesita un juego compilado con esta versión (Configuración, Compilar): una compilación anterior se queda en 16:9. Estirar estira la imagen 16:9.</translation>
+    </message>
+    <message>
+        <source>Aspect ratio:</source>
+        <translation>Formato de imagen:</translation>
+    </message>
+    <message>
+        <source>The size of the final picture, the HUD included. The 3D scene can be drawn smaller and upscaled (Graphics tab).</source>
+        <translation>El tamaño de la imagen final, HUD incluido. La escena 3D se puede dibujar más pequeña y reescalar (pestaña Gráficos).</translation>
+    </message>
+    <message>
+        <source>Resolution:</source>
+        <translation>Resolución:</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Ventana</translation>
+    </message>
+    <message>
+        <source>Fullscreen (borderless)</source>
+        <translation>Pantalla completa (sin bordes)</translation>
+    </message>
+    <message>
+        <source>Fullscreen (exclusive)</source>
+        <translation>Pantalla completa (exclusiva)</translation>
+    </message>
+    <message>
+        <source>Window:</source>
+        <translation>Ventana:</translation>
+    </message>
+    <message>
+        <source>The language the game runs in. It can also be changed in game, which overrides this. Not every text is translated, so another language can still fall back to English in places.</source>
+        <translation>El idioma en el que funciona el juego. También se puede cambiar en el juego, y esa elección tiene prioridad. No todos los textos están traducidos, así que otro idioma puede volver al inglés en algunos sitios.</translation>
+    </message>
+    <message>
+        <source>Game language:</source>
+        <translation>Idioma del juego:</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Estéreo</translation>
+    </message>
+    <message>
+        <source>5.1 surround</source>
+        <translation>Envolvente 5.1</translation>
+    </message>
+    <message>
+        <source>5.1: the game mixes for six speakers, as a console set to 5.1 does. With fewer speakers the system mixes it down, so it is safe to leave on.</source>
+        <translation>5.1: el juego mezcla el sonido para seis altavoces, como una consola configurada en 5.1. Con menos altavoces, el sistema reduce la mezcla, así que se puede dejar activado sin problema.</translation>
+    </message>
+    <message>
+        <source>Audio:</source>
+        <translation>Audio:</translation>
+    </message>
+    <message>
+        <source>Show what I'm playing on Discord</source>
+        <translation>Mostrar en Discord a qué estoy jugando</translation>
+    </message>
+    <message>
+        <source>Discord Rich Presence: your Discord status shows the course you race on and for how long. The launcher talks only to the Discord app running on this computer.</source>
+        <translation>Discord Rich Presence: tu estado de Discord muestra el circuito en el que corres y desde hace cuánto. El lanzador solo se comunica con la aplicación de Discord que se ejecuta en este equipo.</translation>
+    </message>
+    <message>
+        <source>Discord application ID (from discord.com/developers)</source>
+        <translation>ID de aplicación de Discord (de discord.com/developers)</translation>
+    </message>
+    <message>
+        <source>The application whose name Discord shows ("Playing ..."). Create one at discord.com/developers/applications, upload a picture named kartrecomp under Rich Presence &gt; Art Assets, and paste its Application ID here.</source>
+        <translation>La aplicación cuyo nombre muestra Discord ("Playing ..."). Crea una en discord.com/developers/applications, sube una imagen llamada kartrecomp en Rich Presence &gt; Art Assets y pega aquí su Application ID.</translation>
+    </message>
+    <message>
+        <source>Discord ID:</source>
+        <translation>ID de Discord:</translation>
+    </message>
+    <message>
+        <source>In game, F10 (or L3 + R3 on a controller) opens the settings menu; it shares its settings with this launcher.</source>
+        <translation>En el juego, F10 (o L3 + R3 en un mando) abre el menú de ajustes; comparte sus ajustes con este lanzador.</translation>
+    </message>
+    <message>
+        <source>RecompLauncher keeps this up to date</source>
+        <translation>RecompLauncher lo mantiene actualizado</translation>
+    </message>
+    <message>
+        <source>Updates: releases only</source>
+        <translation>Actualizaciones: solo versiones finales</translation>
+    </message>
+    <message>
+        <source>Updates: releases and betas</source>
+        <translation>Actualizaciones: versiones finales y betas</translation>
+    </message>
+    <message>
+        <source>Betas are test versions: they arrive earlier and may have bugs. Switching back to releases only keeps what you have; the launcher offers the next full release.</source>
+        <translation>Las betas son versiones de prueba: llegan antes y pueden tener fallos. Si vuelves a solo versiones finales, conservas lo que tienes; el lanzador te ofrecerá la siguiente versión final.</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Avanzado</translation>
+    </message>
+    <message>
+        <source>Pins each of the game's main threads (and the renderer's) to its own CPU, so the caches stay warm. It helps a little in heavy moments. Leave it off if the CPU is busy with other programs. Needs 6 or more CPU threads.</source>
+        <translation>Fija cada uno de los hilos principales del juego (y el del renderizador) a su propia CPU, para que las cachés sigan calientes. Ayuda un poco en los momentos exigentes. Déjalo desactivado si la CPU está ocupada con otros programas. Necesita 6 o más hilos de CPU.</translation>
+    </message>
+    <message>
+        <source>Pin CPU threads:</source>
+        <translation>Fijar hilos de CPU:</translation>
+    </message>
+    <message>
+        <source>Preloads gperftools' tcmalloc: worth several fps in split-screen races. Install the gperftools package (libtcmalloc_minimal.so.4) to use it.</source>
+        <translation>Precarga tcmalloc de gperftools: supone varios FPS en carreras a pantalla dividida. Instala el paquete gperftools (libtcmalloc_minimal.so.4) para usarlo.</translation>
+    </message>
+    <message>
+        <source>Record graphics trace (developer, slower)</source>
+        <translation>Grabar traza gráfica (desarrollo, más lento)</translation>
+    </message>
+    <message>
+        <source>Logs the game's NVN graphics calls to user/log (nvn_trace.txt, nvn_frames.csv and two-frame captures every 30 s).</source>
+        <translation>Registra las llamadas gráficas NVN del juego en user/log (nvn_trace.txt, nvn_frames.csv y capturas de dos fotogramas cada 30 s).</translation>
+    </message>
+    <message>
+        <source>Packs the game built on this PC into one AppImage for this PC (never share it: it contains the translated game code).</source>
+        <translation>Empaqueta el juego compilado en este PC en un solo AppImage para este PC (no lo compartas nunca: contiene el código traducido del juego).</translation>
+    </message>
+    <message>
+        <source>Add-on content (NSP files) from your own dump, such as the Booster Course Pass. No rebuild is needed.</source>
+        <translation>Contenido adicional (archivos NSP) de tu propio volcado, como el Pase de pistas extra. No hace falta compilar de nuevo.</translation>
+    </message>
+    <message>
+        <source>Move from More than CTGP</source>
+        <translation>Traer desde More than CTGP</translation>
+    </message>
+    <message>
+        <source>The plugin has no karts, characters or tracks.</source>
+        <translation>El plugin no tiene karts, personajes ni circuitos.</translation>
+    </message>
+    <message>
+        <source>Tick what should go back to the Mods tab. A mod that was moved in comes back exactly as it was (all the characters it holds go together); one added on the More tab becomes a mod that replaces the original.</source>
+        <translation>Marca lo que debe volver a la pestaña Mods. Un mod que se movió desde allí vuelve exactamente como estaba (todos los personajes que contiene van juntos); uno añadido en la pestaña More pasa a ser un mod que sustituye al original.</translation>
+    </message>
+    <message>
+        <source>  (added on the More tab)</source>
+        <translation>  (añadido en la pestaña More)</translation>
+    </message>
+    <message>
+        <source>Move back</source>
+        <translation>Traer de vuelta</translation>
+    </message>
+    <message>
+        <source>Tick all</source>
+        <translation>Marcar todo</translation>
+    </message>
+    <message>
+        <source>Tick none</source>
+        <translation>Desmarcar todo</translation>
+    </message>
+    <message>
+        <source>Back on the Mods tab: %1</source>
+        <translation>De vuelta en la pestaña Mods: %1</translation>
+    </message>
+    <message>
+        <source>Track mods</source>
+        <translation>Mods de circuitos</translation>
+    </message>
+    <message>
+        <source>Kart mods</source>
+        <translation>Mods de karts</translation>
+    </message>
+    <message>
+        <source>Character mods</source>
+        <translation>Mods de personajes</translation>
+    </message>
+    <message>
+        <source>Grand Prix icons</source>
+        <translation>Iconos de Grand Prix</translation>
+    </message>
+    <message>
+        <source>Character icons</source>
+        <translation>Iconos de personajes</translation>
+    </message>
+    <message>
+        <source>Kart pictures</source>
+        <translation>Imágenes de karts</translation>
+    </message>
+    <message>
+        <source>Character names</source>
+        <translation>Nombres de personajes</translation>
+    </message>
+    <message>
+        <source>Grand Prix names</source>
+        <translation>Nombres de Grand Prix</translation>
+    </message>
+    <message>
+        <source>Multiplayer</source>
+        <translation>Multijugador</translation>
+    </message>
+    <message>
+        <source>CTGP DX turned on: More than CTGP's cups need it
+</source>
+        <translation>CTGP DX activado: las copas de More than CTGP lo necesitan
+</translation>
+    </message>
+    <message>
+        <source>Preparing your mods… the game starts when it is done.</source>
+        <translation>Preparando tus mods… el juego se iniciará cuando termine.</translation>
+    </message>
+    <message>
+        <source>Preparing your characters… the game starts when it is done.</source>
+        <translation>Preparando tus personajes… el juego se iniciará cuando termine.</translation>
+    </message>
+    <message>
+        <source>Adapting your menu mods to this game version… the game starts when it is done.</source>
+        <translation>Adaptando tus mods de menú a esta versión del juego… el juego se iniciará cuando termine.</translation>
+    </message>
+    <message>
+        <source>Updating the merged mod texts for this game version… the game starts when it is done.</source>
+        <translation>Actualizando los textos combinados de los mods para esta versión del juego… el juego se iniciará cuando termine.</translation>
+    </message>
+    <message>
+        <source>Low (handheld effects)</source>
+        <translation>Baja (efectos del modo portátil)</translation>
+    </message>
+    <message>
+        <source>High (docked effects)</source>
+        <translation>Alta (efectos del modo televisor)</translation>
+    </message>
+    <message>
+        <source>High uses the game's full effects, Low its lighter ones (the console's docked and handheld modes). The resolution does not change with it.</source>
+        <translation>Alta usa todos los efectos del juego; Baja, los más ligeros (los modos televisor y portátil de la consola). La resolución no cambia con esta opción.</translation>
+    </message>
+    <message>
+        <source>Quality:</source>
+        <translation>Calidad:</translation>
+    </message>
+    <message>
+        <source>For NVIDIA GPUs. Downloads NVIDIA's DLSS SDK to this PC and builds a small plugin here, because NVIDIA's files cannot be shipped with the game. Needs the Microsoft C++ Build Tools (free) and an internet connection.</source>
+        <translation>Para GPU NVIDIA. Descarga el SDK de DLSS de NVIDIA en este PC y compila aquí un pequeño plugin, porque los archivos de NVIDIA no se pueden distribuir con el juego. Necesita Microsoft C++ Build Tools (gratis) y conexión a internet.</translation>
+    </message>
+    <message>
+        <source>The size the 3D scene is drawn at (the HUD stays at the output resolution). Smaller than the output resolution needs a temporal upscaler.</source>
+        <translation>El tamaño al que se dibuja la escena 3D (el HUD se queda en la resolución de salida). Si es menor que la resolución de salida, hace falta un reescalador temporal.</translation>
+    </message>
+    <message>
+        <source>Above 60, the renderer draws extra frames between the game's own (frame generation); the game's speed does not change and the HUD is drawn over every frame. Needs a temporal upscaler (FSR 3 is chosen when none is) and a display at least that fast for 180/240.</source>
+        <translation>Por encima de 60, el renderizador dibuja fotogramas adicionales entre los del juego (generación de fotogramas); la velocidad del juego no cambia y el HUD se dibuja sobre cada fotograma. Necesita un reescalador temporal (si no hay ninguno elegido, se usa FSR 3) y, para 180/240, una pantalla al menos así de rápida.</translation>
+    </message>
+    <message>
+        <source>Rates above 60 need the FSR 3 or DLSS upscaler plugin.</source>
+        <translation>Las frecuencias superiores a 60 necesitan el plugin de reescalado FSR 3 o DLSS.</translation>
+    </message>
+    <message>
+        <source>On, low latency (mailbox)</source>
+        <translation>Activada, baja latencia (mailbox)</translation>
+    </message>
+    <message>
+        <source>On (FIFO)</source>
+        <translation>Activada (FIFO)</translation>
+    </message>
+    <message>
+        <source>Off (tearing)</source>
+        <translation>Desactivada (con tearing)</translation>
+    </message>
+    <message>
+        <source>2000 nits</source>
+        <translation>2000 nits</translation>
+    </message>
+    <message>
+        <source>3000 nits</source>
+        <translation>3000 nits</translation>
+    </message>
+    <message>
+        <source>4000 nits</source>
+        <translation>4000 nits</translation>
+    </message>
+    <message>
+        <source>Set this to your display's real peak brightness (its HDR spec or the Windows HDR calibration value).</source>
+        <translation>Ajústalo al brillo máximo real de tu pantalla (según sus especificaciones HDR o el valor de la calibración HDR de Windows).</translation>
+    </message>
+    <message>
+        <source>Off (SDR picture)</source>
+        <translation>Desactivado (imagen SDR)</translation>
+    </message>
+    <message>
+        <source>Subtle</source>
+        <translation>Sutil</translation>
+    </message>
+    <message>
+        <source>Natural</source>
+        <translation>Natural</translation>
+    </message>
+    <message>
+        <source>Strong</source>
+        <translation>Intenso</translation>
+    </message>
+    <message>
+        <source>Game (as graded)</source>
+        <translation>Juego (según su etalonaje)</translation>
+    </message>
+    <message>
+        <source>Vivid (deeper, more saturated)</source>
+        <translation>Vivos (más profundos y saturados)</translation>
+    </message>
+    <message>
+        <source>HDR highlights:</source>
+        <translation>Altas luces HDR:</translation>
+    </message>
+    <message>
+        <source>HDR colours:</source>
+        <translation>Colores HDR:</translation>
+    </message>
+    <message>
+        <source>Ultra quality</source>
+        <translation>Calidad ultra</translation>
+    </message>
+    <message>
+        <source>16x texture filtering on surfaces and shadow maps twice as large per side. Costs some speed, most on weak GPUs; shadow detail applies from the next course.</source>
+        <translation>Filtrado de texturas 16x en las superficies y mapas de sombras el doble de grandes por lado. Cuesta algo de velocidad, sobre todo en GPU poco potentes; el detalle de las sombras se aplica a partir del siguiente circuito.</translation>
+    </message>
+    <message>
+        <source>High-resolution character and kart models</source>
+        <translation>Modelos de personajes y karts en alta resolución</translation>
+    </message>
+    <message>
+        <source>Import the pack...</source>
+        <translation>Importar el pack...</translation>
+    </message>
+    <message>
+        <source>Limit to</source>
+        <translation>Limitar a</translation>
+    </message>
+    <message>
+        <source>Game speed:</source>
+        <translation>Velocidad del juego:</translation>
+    </message>
+    <message>
+        <source>The same settings as the in-game menu (F10): a change in game is saved here too. Split-screen races run at 60 fps for every player, also with 3-4 players (the console's own draws each view at 30 fps there).</source>
+        <translation>Los mismos ajustes que el menú del juego (F10): un cambio en el juego también se guarda aquí. Las carreras a pantalla dividida van a 60 FPS para cada jugador, también con 3-4 jugadores (en la consola, cada vista se dibuja a 30 FPS en ese caso).</translation>
+    </message>
+    <message>
+        <source>Import again...</source>
+        <translation>Importar de nuevo...</translation>
+    </message>
+    <message>
+        <source>The pack is imported. It replaces the characters' and karts' models with sharper ones, like the game's own models: any other mod that changes a character or kart still wins over it.</source>
+        <translation>El pack está importado. Sustituye los modelos de los personajes y karts por otros más nítidos, como si fueran los del propio juego: cualquier otro mod que cambie un personaje o un kart sigue teniendo prioridad sobre él.</translation>
+    </message>
+    <message>
+        <source>Your own copy of the "High Resolution Models" pack (a zip or its folder). It is imported like any other mod and only replaces character and kart models.</source>
+        <translation>Tu propia copia del pack "High Resolution Models" (un zip o su carpeta). Se importa como cualquier otro mod y solo sustituye modelos de personajes y karts.</translation>
+    </message>
+    <message>
+        <source>Select the High Resolution Models zip</source>
+        <translation>Elige el zip de High Resolution Models</translation>
+    </message>
+    <message>
+        <source>120 fps (built-in frame generation)</source>
+        <translation>120 FPS (generación de fotogramas integrada)</translation>
+    </message>
+    <message>
+        <source>180 fps (built-in frame generation)</source>
+        <translation>180 FPS (generación de fotogramas integrada)</translation>
+    </message>
+    <message>
+        <source>240 fps (built-in frame generation)</source>
+        <translation>240 FPS (generación de fotogramas integrada)</translation>
+    </message>
+    <message>
+        <source>120 fps (FSR 3 frame generation)</source>
+        <translation>120 FPS (generación de fotogramas FSR 3)</translation>
+    </message>
+    <message>
+        <source>120 fps (NVIDIA DLSS frame generation)</source>
+        <translation>120 FPS (generación de fotogramas NVIDIA DLSS)</translation>
+    </message>
+    <message>
+        <source>120 fps (%1)</source>
+        <translation>120 FPS (%1)</translation>
+    </message>
+    <message>
+        <source>Select a plugin zip</source>
+        <translation>Elige el zip de un plugin</translation>
+    </message>
+    <message>
+        <source>Add plugin</source>
+        <translation>Añadir plugin</translation>
+    </message>
+    <message>
+        <source>This zip is not a usable plugin:
+%1</source>
+        <translation>Este zip no es un plugin utilizable:
+%1</translation>
+    </message>
+    <message>
+        <source>Remove plugin</source>
+        <translation>Quitar plugin</translation>
+    </message>
+    <message>
+        <source>Remove the plugin %1? Your settings for it are kept.</source>
+        <translation>¿Quitar el plugin %1? Se conservan tus ajustes para él.</translation>
+    </message>
+    <message>
+        <source>Mods for the game. Standard Mario Kart 8 Deluxe data mods work: a folder or zip with a romfs (and exefs) folder, in the usual layouts (plain, Atmosphere's atmosphere/contents/..., or yuzu's load/...). Their files are layered over the game's own. Code patches (exefs, IPS) cannot be applied to this recompiled build and are marked. Imported mods are kept with the game (see the Storage tab).</source>
+        <translation>Mods para el juego. Funcionan los mods de datos habituales de Mario Kart 8 Deluxe: una carpeta o un zip con una carpeta romfs (y exefs), en las estructuras habituales (simple, atmosphere/contents/... de Atmosphere o load/... de yuzu). Sus archivos se superponen a los del juego. Los parches de código (exefs, IPS) no se pueden aplicar a esta versión recompilada y se marcan. Los mods importados se guardan con el juego (mira la pestaña Almacenamiento).</translation>
+    </message>
+    <message>
+        <source>Update CTGP DX data…</source>
+        <translation>Actualizar datos de CTGP DX…</translation>
+    </message>
+    <message>
+        <source>Your CTGP DX was added by an older launcher: its data lacks the music sets, so the in-race music switch and the now-playing banner cannot work. Choose the CTGP DX zip again to read them (the tracks are not copied again).</source>
+        <translation>Un lanzador anterior añadió tu CTGP DX: a sus datos les faltan los conjuntos de música, así que no pueden funcionar el cambio de música en carrera ni el aviso de la canción que suena. Elige de nuevo el zip de CTGP DX para leerlos (los circuitos no se vuelven a copiar).</translation>
+    </message>
+    <message>
+        <source>Move to More than CTGP</source>
+        <translation>Mover a More than CTGP</translation>
+    </message>
+    <message>
+        <source>Moves this kart, character or track mod into the More than CTGP plugin (More tab), where it can be a new kart, a new character slot or an extra track instead of replacing the original. Nothing is lost: "Move from More than CTGP…" brings the mod folder back as it was.</source>
+        <translation>Mueve este mod de kart, personaje o circuito al plugin More than CTGP (pestaña More), donde puede ser un kart nuevo, un hueco de personaje nuevo o un circuito adicional en lugar de sustituir al original. No se pierde nada: "Traer desde More than CTGP…" recupera la carpeta del mod tal como estaba.</translation>
+    </message>
+    <message>
+        <source>Move from More than CTGP…</source>
+        <translation>Traer desde More than CTGP…</translation>
+    </message>
+    <message>
+        <source>Moves karts, characters and tracks from the More than CTGP plugin back here as plain mods.</source>
+        <translation>Devuelve aquí, como mods normales, karts, personajes y circuitos del plugin More than CTGP.</translation>
+    </message>
+    <message>
+        <source>Now on the More tab (choose there how each is used):
+%1</source>
+        <translation>Ahora en la pestaña More (elige allí cómo se usa cada uno):
+%1</translation>
+    </message>
+    <message>
+        <source>Left here (not a single kart, character or track):
+%1</source>
+        <translation>Se han quedado aquí (no son un solo kart, personaje o circuito):
+%1</translation>
+    </message>
+    <message>
+        <source>Delete these %1 mods from the game folder?
+
+%2</source>
+        <translation>¿Borrar estos %1 mods de la carpeta del juego?
+
+%2</translation>
+    </message>
+    <message>
+        <source>New achievement: %1</source>
+        <translation>Nuevo logro: %1</translation>
+    </message>
+    <message>
+        <source>New achievements:
+%1</source>
+        <translation>Nuevos logros:
+%1</translation>
+    </message>
+    <message>
+        <source>Achievement unlocked</source>
+        <translation>Logro desbloqueado</translation>
+    </message>
+    <message>
+        <source>CTGP DX is not added (Mods tab → Convert CTGP DX zip…). Your Grand Prix cups and extra tracks are added onto CTGP DX's cup lines, so they need it.</source>
+        <translation>CTGP DX no está añadido (pestaña Mods → Convertir zip de CTGP DX…). Tus copas de Grand Prix y circuitos adicionales se añaden a las filas de copas de CTGP DX, así que lo necesitan.</translation>
+    </message>
+    <message>
+        <source>CTGP DX is turned off (Mods tab). Your Grand Prix cups and extra tracks are added onto CTGP DX's cup lines, so they only appear with CTGP DX on. Tracks set to "Replace the original" work either way.</source>
+        <translation>CTGP DX está desactivado (pestaña Mods). Tus copas de Grand Prix y circuitos adicionales se añaden a las filas de copas de CTGP DX, así que solo aparecen con CTGP DX activado. Los circuitos configurados como "Sustituir el original" funcionan en ambos casos.</translation>
+    </message>
+    <message>
+        <source>CTGP DX is not added yet. Choose your own CTGP Deluxe zip (the release for Mario Kart 8 Deluxe, the one with an atmosphere/contents folder) and its 16 cups and 64 tracks are added next to the game's own, with CTGP's cup screen, names, pictures and music. None of the game's courses are changed. On the cup screen, L / R scroll to the CTGP cups.</source>
+        <translation>CTGP DX aún no está añadido. Elige tu propio zip de CTGP Deluxe (la versión para Mario Kart 8 Deluxe, la que tiene una carpeta atmosphere/contents) y sus 16 copas y 64 circuitos se añaden junto a los del juego, con la pantalla de copas, los nombres, las imágenes y la música de CTGP. No se cambia ningún circuito del juego. En la pantalla de copas, L / R desplazan hasta las copas de CTGP.</translation>
+    </message>
+    <message>
+        <source>CTGP DX: added, enabled. 16 more cups on the cup screen (L / R scroll to them); the game's own courses are untouched.</source>
+        <translation>CTGP DX: añadido y activado. 16 copas más en la pantalla de copas (L / R para llegar a ellas); los circuitos del juego no se tocan.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;The game is running.&lt;/b&gt; Quit it to change mods: they are read when the game starts.</source>
+        <translation>&lt;b&gt;El juego está en marcha.&lt;/b&gt; Ciérralo para cambiar los mods: se leen cuando el juego se inicia.</translation>
+    </message>
+    <message>
+        <source>Importing… the list unlocks when it is done.</source>
+        <translation>Importando… la lista se desbloquea cuando termine.</translation>
+    </message>
+    <message>
+        <source>%1 mods selected: %2 on, %3 off. Enable, Disable, Remove and Move act on all of them.</source>
+        <translation>%1 mods seleccionados: %2 activados, %3 desactivados. Activar, Desactivar, Quitar y Mover actúan sobre todos ellos.</translation>
+    </message>
+    <message>
+        <source>Move %1 mods to More than CTGP</source>
+        <translation>Mover %1 mods a More than CTGP</translation>
+    </message>
+    <message>
+        <source>Move kart to More than CTGP</source>
+        <translation>Mover kart a More than CTGP</translation>
+    </message>
+    <message>
+        <source>Move character to More than CTGP</source>
+        <translation>Mover personaje a More than CTGP</translation>
+    </message>
+    <message>
+        <source>Move track to More than CTGP</source>
+        <translation>Mover circuito a More than CTGP</translation>
+    </message>
+    <message>
+        <source>CTGP DX data updated from %1
+</source>
+        <translation>Datos de CTGP DX actualizados desde %1
+</translation>
+    </message>
+    <message>
+        <source>This adds CTGP DX's 64 tracks as extra cups. None of the game's own courses are changed or replaced.
+
+%1
+
+It takes a few minutes and about 6 GB (the tracks are 4.6 GB, a cached copy of the game's menu files 1.3 GB). Continue?</source>
+        <translation>Esto añade los 64 circuitos de CTGP DX como copas adicionales. No se cambia ni se sustituye ningún circuito del juego.
+
+%1
+
+Tarda unos minutos y ocupa unos 6 GB (los circuitos son 4,6 GB, y una copia en caché de los archivos de menú del juego, 1,3 GB). ¿Continuar?</translation>
+    </message>
+    <message>
+        <source>The pictures are drawn from the game's own kart files: build the game on the Setup tab first.</source>
+        <translation>Las imágenes se dibujan a partir de los archivos de karts del propio juego: compila primero el juego en la pestaña Configuración.</translation>
+    </message>
 </context>
 <context>
     <name>MiiEditor</name>
@@ -1441,6 +2163,18 @@ Añádelo en la página Configuración.</translation>
         <source>Black</source>
         <translation>Negro</translation>
     </message>
+    <message>
+        <source>Whole body</source>
+        <translation>Cuerpo entero</translation>
+    </message>
+    <message>
+        <source>Helmet</source>
+        <translation>Casco</translation>
+    </message>
+    <message>
+        <source>Mii racers wear a helmet in the game. While you change the hair it is taken off so the hair can be seen.</source>
+        <translation>Los pilotos Mii llevan casco en el juego. Mientras cambias el peinado, se quita para que se vea el pelo.</translation>
+    </message>
 </context>
 <context>
     <name>PressDialog</name>
@@ -1702,6 +2436,18 @@ Continue?</source>
         <source>Launcher language:</source>
         <translation>Idioma del lanzador:</translation>
     </message>
+    <message>
+        <source>Delete the build files after building (saves about 5 GB)</source>
+        <translation>Borrar los archivos de compilación al terminar (ahorra unos 5 GB)</translation>
+    </message>
+    <message>
+        <source>The game runs from the built module alone. The read game code and the compiled pieces are kept only so that a later build can reuse them; without them the next build takes a few minutes longer.</source>
+        <translation>El juego funciona solo con el módulo compilado. El código del juego leído y las partes compiladas se guardan únicamente para que una compilación posterior pueda reutilizarlos; sin ellos, la siguiente compilación tarda unos minutos más.</translation>
+    </message>
+    <message>
+        <source>The game in this folder was built by another version of this program, so Play is off. Press Rebuild game, or use the version it was built with. (A game copied from another computer needs the same version there too.)</source>
+        <translation>El juego de esta carpeta lo compiló otra versión de este programa, así que Jugar está desactivado. Pulsa Recompilar el juego o usa la versión con la que se compiló. (Un juego copiado de otro equipo también necesita allí la misma versión.)</translation>
+    </message>
 </context>
 <context>
     <name>Updater</name>
@@ -1780,6 +2526,42 @@ Continue?</source>
     <message>
         <source>Could not replace %1.</source>
         <translation>No se ha podido sustituir %1.</translation>
+    </message>
+    <message>
+        <source>Racing 8 DX Recomp %1 is available%2 (you have %3).</source>
+        <translation>Racing 8 DX Recomp %1 está disponible%2 (tienes la %3).</translation>
+    </message>
+    <message>
+        <source> (a beta)</source>
+        <translation> (una beta)</translation>
+    </message>
+    <message>
+        <source>Changes to the game itself take effect after you press "Build game" on the Setup page again.</source>
+        <translation>Los cambios del propio juego se aplican cuando vuelves a pulsar "Compilar el juego" en la página Configuración.</translation>
+    </message>
+    <message>
+        <source>This release has no checksum file, so the launcher will not replace itself. Opening the release page.</source>
+        <translation>Esta versión no tiene archivo de suma de comprobación, así que el lanzador no se sustituirá a sí mismo. Abriendo la página de la versión.</translation>
+    </message>
+    <message>
+        <source>The checksum could not be read: %1</source>
+        <translation>No se ha podido leer la suma de comprobación: %1</translation>
+    </message>
+    <message>
+        <source>Could not write %1 (is the folder writable?).</source>
+        <translation>No se ha podido escribir %1 (¿se puede escribir en la carpeta?).</translation>
+    </message>
+    <message>
+        <source>Downloading the new launcher… %1%</source>
+        <translation>Descargando el nuevo lanzador… %1%</translation>
+    </message>
+    <message>
+        <source>The download does not match its published checksum, so it was discarded. Try again later.</source>
+        <translation>La descarga no coincide con su suma de comprobación publicada, así que se ha descartado. Vuelve a intentarlo más tarde.</translation>
+    </message>
+    <message>
+        <source>Could not replace %1: %2</source>
+        <translation>No se ha podido sustituir %1: %2</translation>
     </message>
 </context>
 <context>
@@ -2208,12 +2990,1088 @@ Este fallo se debe a claves más antiguas que el firmware: usa un prod.keys de l
         <source>%1: checksum mismatch</source>
         <translation>%1: la suma de comprobación no coincide</translation>
     </message>
+    <message>
+        <source>The game's own UI files are missing (%1).</source>
+        <translation>Faltan los archivos de interfaz del propio juego (%1).</translation>
+    </message>
+    <message>
+        <source>Could not write %1.</source>
+        <translation>No se ha podido escribir %1.</translation>
+    </message>
+    <message>
+        <source>This zip has no CTGPDX.nro: choose the CTGP Deluxe release for Mario Kart 8 Deluxe.</source>
+        <translation>Este zip no tiene CTGPDX.nro: elige la versión de CTGP Deluxe para Mario Kart 8 Deluxe.</translation>
+    </message>
+    <message>
+        <source>Cannot read %1</source>
+        <translation>No se puede leer %1</translation>
+    </message>
+    <message>
+        <source>The game is kept in %1, which is not there. Is the SD card or drive connected?</source>
+        <translation>El juego se guarda en %1, que no está disponible. ¿Está conectada la tarjeta SD o la unidad?</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Volver a intentarlo</translation>
+    </message>
+    <message>
+        <source>Use this device's folders this time</source>
+        <translation>Usar esta vez las carpetas de este dispositivo</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Salir</translation>
+    </message>
+    <message>
+        <source>CTGP DX's own code is a 32-bit plugin for game version 3.0.3; this build recreates it for 3.0.4 and 4.0.1 instead (docs/dev/CTGP_PORT.md). Its 64 tracks are new courses next to the game's own, with CTGP's cup screen (press L / R there to reach the CTGP cups), its names, pictures and music. Race music set, race timer and online mode are in the in-game menu (F10, the CTGP rows), and the race has CTGP's speedometer and its music switch (L / R in the intro). Not recreated: CTGP's own settings page (its settings are the F10 rows).</source>
+        <translation>El código propio de CTGP DX es un plugin de 32 bits para la versión 3.0.3 del juego; en su lugar, esta compilación lo recrea para 3.0.4 y 4.0.1 (docs/dev/CTGP_PORT.md). Sus 64 circuitos son pistas nuevas junto a las del juego, con la pantalla de copas de CTGP (pulsa L / R allí para llegar a las copas de CTGP), sus nombres, imágenes y música. El conjunto de música de carrera, el cronómetro de carrera y el modo en línea están en el menú del juego (F10, las filas CTGP), y la carrera tiene el velocímetro de CTGP y su cambio de música (L / R en la introducción). No se ha recreado: la página de ajustes propia de CTGP (sus ajustes son las filas de F10).</translation>
+    </message>
+    <message>
+        <source>Not enough free disk space in %1: the build needs about 6 GB there.</source>
+        <translation>No hay suficiente espacio libre en %1: la compilación necesita unos 6 GB allí.</translation>
+    </message>
+    <message>
+        <source>Not enough free disk space in %1: the game needs about %2 GB there (your game files are on another disk and are copied over).</source>
+        <translation>No hay suficiente espacio libre en %1: el juego necesita unos %2 GB allí (los archivos de tu juego están en otro disco y se copian).</translation>
+    </message>
+    <message>
+        <source>Preparing the shaders</source>
+        <translation>Preparando los shaders</translation>
+    </message>
 </context>
 <context>
     <name>LauncherChrome</name>
     <message>
         <source>Light mode</source>
         <translation>Modo claro</translation>
+    </message>
+</context>
+<context>
+    <name>AchievementsPage</name>
+    <message>
+        <source>Achievement</source>
+        <translation>Logro</translation>
+    </message>
+    <message>
+        <source>What to do</source>
+        <translation>Qué hay que hacer</translation>
+    </message>
+    <message>
+        <source>Earned</source>
+        <translation>Conseguido</translation>
+    </message>
+    <message>
+        <source>Achievements are kept by this launcher, not in your game save. The save is only read. 50cc and 100cc share one record in the game's save, so they unlock together.</source>
+        <translation>Los logros los guarda este lanzador, no la partida guardada del juego. La partida solo se lee. 50cc y 100cc comparten un mismo registro en la partida del juego, así que se desbloquean a la vez.</translation>
+    </message>
+    <message>
+        <source>No game save found yet. Play a Grand Prix first.</source>
+        <translation>Aún no se ha encontrado ninguna partida guardada. Juega antes un Grand Prix.</translation>
+    </message>
+    <message>
+        <source>%1 of %2 achievements earned.</source>
+        <translation>%1 de %2 logros conseguidos.</translation>
+    </message>
+    <message>
+        <source>(%1 of %2 earned so far.)</source>
+        <translation>(%1 de %2 conseguidos hasta ahora.)</translation>
+    </message>
+</context>
+<context>
+    <name>MultiplayerPage</name>
+    <message>
+        <source>Play with other people over the internet: &lt;b&gt;Rooms&lt;/b&gt; play the game's &lt;i&gt;Wireless Play&lt;/i&gt;. One player hosts the room on their PC from this launcher.</source>
+        <translation>Juega con otras personas por internet: las &lt;b&gt;Salas&lt;/b&gt; usan el &lt;i&gt;Juego inalámbrico&lt;/i&gt; del juego. Un jugador crea la sala en su PC desde este lanzador.</translation>
+    </message>
+    <message>
+        <source>leave empty to keep the current name</source>
+        <translation>déjalo vacío para conservar el nombre actual</translation>
+    </message>
+    <message>
+        <source>Your console profile's name (up to 10 characters). The game shows it for you, and friends see it in Wireless Play. It is saved in the game's profile when the game starts.</source>
+        <translation>El nombre del perfil de tu consola (hasta 10 caracteres). El juego lo muestra para ti, y tus amigos lo ven en Juego inalámbrico. Se guarda en el perfil del juego cuando este se inicia.</translation>
+    </message>
+    <message>
+        <source>Profile name:</source>
+        <translation>Nombre de perfil:</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Desactivado</translation>
+    </message>
+    <message>
+        <source>Rooms (Wireless Play, hosted on your PC)</source>
+        <translation>Salas (Juego inalámbrico, alojado en tu PC)</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Online play:&lt;/b&gt;</source>
+        <translation>&lt;b&gt;Juego en línea:&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>Room</source>
+        <translation>Sala</translation>
+    </message>
+    <message>
+        <source>Host a room on this computer</source>
+        <translation>Crear una sala en este equipo</translation>
+    </message>
+    <message>
+        <source>Join a room</source>
+        <translation>Unirme a una sala</translation>
+    </message>
+    <message>
+        <source>I want to:</source>
+        <translation>Quiero:</translation>
+    </message>
+    <message>
+        <source>empty: your profile name</source>
+        <translation>vacío: tu nombre de perfil</translation>
+    </message>
+    <message>
+        <source>Your name in the room (4 to 20 letters, digits, spaces, . _ -). Empty: the profile name above.</source>
+        <translation>Tu nombre en la sala (de 4 a 20 letras, dígitos, espacios, . _ -). Vacío: el nombre de perfil de arriba.</translation>
+    </message>
+    <message>
+        <source>Room nickname:</source>
+        <translation>Apodo en la sala:</translation>
+    </message>
+    <message>
+        <source>Racing 8 DX Recomp</source>
+        <translation>Racing 8 DX Recomp</translation>
+    </message>
+    <message>
+        <source>Room name:</source>
+        <translation>Nombre de la sala:</translation>
+    </message>
+    <message>
+        <source>Players in the room:</source>
+        <translation>Jugadores en la sala:</translation>
+    </message>
+    <message>
+        <source>the host's address, e.g. 203.0.113.7 or rooms.example.org</source>
+        <translation>la dirección del anfitrión, p. ej. 203.0.113.7 o rooms.example.org</translation>
+    </message>
+    <message>
+        <source>Room address:</source>
+        <translation>Dirección de la sala:</translation>
+    </message>
+    <message>
+        <source>Port (UDP):</source>
+        <translation>Puerto (UDP):</translation>
+    </message>
+    <message>
+        <source>optional; everyone in the room uses the same one</source>
+        <translation>opcional; todos en la sala usan la misma</translation>
+    </message>
+    <message>
+        <source>Room password:</source>
+        <translation>Contraseña de la sala:</translation>
+    </message>
+    <message>
+        <source>Copy join details</source>
+        <translation>Copiar datos para unirse</translation>
+    </message>
+    <message>
+        <source>Copies this computer's address and the port, to send to the people who join.</source>
+        <translation>Copia la dirección de este equipo y el puerto para enviárselos a quienes vayan a unirse.</translation>
+    </message>
+    <message>
+        <source>This computer:</source>
+        <translation>Este equipo:</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;How to play in a room:&lt;/b&gt; everyone chooses Rooms here and presses Play. In the game, open &lt;i&gt;Wireless Play&lt;/i&gt;: one player chooses &lt;i&gt;Create Room&lt;/i&gt;, the others pick that session from the lobby list. Games of different versions (3.0.4 / 4.0.1) cannot play together.</source>
+        <translation>&lt;b&gt;Cómo jugar en una sala:&lt;/b&gt; todos eligen Salas aquí y pulsan Jugar. En el juego, abre &lt;i&gt;Juego inalámbrico&lt;/i&gt;: un jugador elige &lt;i&gt;Crear sala&lt;/i&gt; y los demás seleccionan esa partida en la lista de la sala de espera. Los juegos de versiones distintas (3.0.4 / 4.0.1) no pueden jugar juntos.</translation>
+    </message>
+    <message>
+        <source>Copied: %1</source>
+        <translation>Copiado: %1</translation>
+    </message>
+    <message>
+        <source>&lt;your address&gt;</source>
+        <translation>&lt;tu dirección&gt;</translation>
+    </message>
+    <message>
+        <source> (password: %1)</source>
+        <translation> (contraseña: %1)</translation>
+    </message>
+    <message>
+        <source>no network found</source>
+        <translation>no se ha encontrado ninguna red</translation>
+    </message>
+    <message>
+        <source> (on your network)</source>
+        <translation> (en tu red)</translation>
+    </message>
+    <message>
+        <source>Online play is off: the game plays as before (Wireless Play finds nothing, Online Play returns to the menu).</source>
+        <translation>El juego en línea está desactivado: el juego funciona como antes (Juego inalámbrico no encuentra nada y Juego en línea vuelve al menú).</translation>
+    </message>
+    <message>
+        <source>You host the room while the game runs. Players on your network join with the address above; players elsewhere need your public address and UDP port %1 forwarded to this computer on your router.</source>
+        <translation>La sala está alojada en tu equipo mientras el juego está en marcha. Los jugadores de tu red se unen con la dirección de arriba; los de fuera necesitan tu dirección pública y que redirijas el puerto UDP %1 a este equipo en tu router.</translation>
+    </message>
+    <message>
+        <source>The game joins the room when it starts; the host's session then appears in Wireless Play's lobby.</source>
+        <translation>El juego se une a la sala al iniciarse; la partida del anfitrión aparece entonces en la sala de espera de Juego inalámbrico.</translation>
+    </message>
+    <message>
+        <source>The room nickname must be 4 to 20 letters, digits, spaces, dots, dashes or underscores (it is the profile name when left empty).</source>
+        <translation>El apodo en la sala debe tener de 4 a 20 letras, dígitos, espacios, puntos, guiones o guiones bajos (si se deja vacío, se usa el nombre de perfil).</translation>
+    </message>
+    <message>
+        <source>Enter the room's address.</source>
+        <translation>Introduce la dirección de la sala.</translation>
+    </message>
+    <message>
+        <source>The password cannot contain '@' or ':'.</source>
+        <translation>La contraseña no puede contener '@' ni ':'.</translation>
+    </message>
+</context>
+<context>
+    <name>PluginTab</name>
+    <message>
+        <source>Choose image…</source>
+        <translation>Elegir imagen…</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Borrar</translation>
+    </message>
+    <message>
+        <source>Choose an image</source>
+        <translation>Elige una imagen</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.bmp *.webp)</source>
+        <translation>Imágenes (*.png *.jpg *.jpeg *.bmp *.webp)</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Predeterminado</translation>
+    </message>
+    <message>
+        <source>Choose picture…</source>
+        <translation>Elegir imagen…</translation>
+    </message>
+    <message>
+        <source>Adjust picture…</source>
+        <translation>Ajustar imagen…</translation>
+    </message>
+    <message>
+        <source>Use the default</source>
+        <translation>Usar la predeterminada</translation>
+    </message>
+    <message>
+        <source>Choose a picture</source>
+        <translation>Elige una imagen</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Imagen</translation>
+    </message>
+    <message>
+        <source>Could not save the picture.</source>
+        <translation>No se ha podido guardar la imagen.</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>Activar</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>Desactivar</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>Move to Mods tab</source>
+        <translation>Mover a la pestaña Mods</translation>
+    </message>
+    <message>
+        <source>Makes the selected ones plain mods again (Mods tab). One that was moved in from the Mods tab comes back as it was.</source>
+        <translation>Vuelve a convertir los seleccionados en mods normales (pestaña Mods). Uno que se movió desde la pestaña Mods vuelve como estaba.</translation>
+    </message>
+    <message>
+        <source>Remove %1 from your library?</source>
+        <translation>¿Quitar %1 de tu biblioteca?</translation>
+    </message>
+    <message>
+        <source>Remove these %1 from your library?
+
+%2</source>
+        <translation>¿Quitar estos %1 de tu biblioteca?
+
+%2</translation>
+    </message>
+    <message>
+        <source>Custom tracks</source>
+        <translation>Circuitos personalizados</translation>
+    </message>
+    <message>
+        <source>Track mods you add here are only listed here. Each one is added as an extra track by default (the original course stays); every four extra tracks make one of your Grand Prix cups below. Battle arenas are added to the battle arena screen instead (press L or R there for the next page). The game's and CTGP's own tracks are never changed.</source>
+        <translation>Los mods de circuitos que añadas aquí solo aparecen aquí. Cada uno se añade de forma predeterminada como circuito adicional (el circuito original se queda); cada cuatro circuitos adicionales forman una de tus copas de Grand Prix de abajo. Los escenarios de batalla se añaden en cambio a la pantalla de escenarios de batalla (pulsa L o R allí para ver la página siguiente). Los circuitos del juego y de CTGP no se cambian nunca.</translation>
+    </message>
+    <message>
+        <source>Track</source>
+        <translation>Circuito</translation>
+    </message>
+    <message>
+        <source>Made for</source>
+        <translation>Hecho para</translation>
+    </message>
+    <message>
+        <source>Tag</source>
+        <translation>Etiqueta</translation>
+    </message>
+    <message>
+        <source>Use as</source>
+        <translation>Usar como</translation>
+    </message>
+    <message>
+        <source>Grand Prix</source>
+        <translation>Grand Prix</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>Posición</translation>
+    </message>
+    <message>
+        <source>Add track…</source>
+        <translation>Añadir circuito…</translation>
+    </message>
+    <message>
+        <source>Choose one or more track mod zips (mods that change one course).</source>
+        <translation>Elige uno o varios zips de mods de circuitos (mods que cambian un circuito).</translation>
+    </message>
+    <message>
+        <source>Add CTGP DX first (Mods tab): the custom tracks are built on its course table.</source>
+        <translation>Añade primero CTGP DX (pestaña Mods): los circuitos personalizados se basan en su tabla de circuitos.</translation>
+    </message>
+    <message>
+        <source>Choose track mod zips</source>
+        <translation>Elige zips de mods de circuitos</translation>
+    </message>
+    <message>
+        <source>Zip files (*.zip)</source>
+        <translation>Archivos zip (*.zip)</translation>
+    </message>
+    <message>
+        <source>Adding %1…</source>
+        <translation>Añadiendo %1…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Auto (GP %1)</source>
+        <translation>Automático (GP %1)</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Automático</translation>
+    </message>
+    <message>
+        <source>Auto (track %1)</source>
+        <translation>Automático (circuito %1)</translation>
+    </message>
+    <message>
+        <source>No free place: all 8 Grand Prix cups are full.</source>
+        <translation>No queda sitio libre: las 8 copas de Grand Prix están llenas.</translation>
+    </message>
+    <message>
+        <source>Raced in Custom GP %1, track %2.</source>
+        <translation>Se corre en el GP personalizado %1, circuito %2.</translation>
+    </message>
+    <message>
+        <source>Custom GP %1 needs 4 tracks before it can be raced.</source>
+        <translation>El GP personalizado %1 necesita 4 circuitos para poder correrse.</translation>
+    </message>
+    <message>
+        <source>No custom tracks yet: press &lt;b&gt;Add track…&lt;/b&gt; and choose track mod zips.</source>
+        <translation>Aún no hay circuitos personalizados: pulsa &lt;b&gt;Añadir circuito…&lt;/b&gt; y elige zips de mods de circuitos.</translation>
+    </message>
+    <message>
+        <source>Auto (none)</source>
+        <translation>Automático (ninguna)</translation>
+    </message>
+    <message>
+        <source>Auto (%1)</source>
+        <translation>Automático (%1)</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Ninguna</translation>
+    </message>
+    <message>
+        <source>The console tag shown before the track's name in the game, like the game's own retro tracks.</source>
+        <translation>La etiqueta de consola que aparece delante del nombre del circuito en el juego, como en los circuitos retro del propio juego.</translation>
+    </message>
+    <message>
+        <source>Extra arena</source>
+        <translation>Escenario adicional</translation>
+    </message>
+    <message>
+        <source>Extra track</source>
+        <translation>Circuito adicional</translation>
+    </message>
+    <message>
+        <source>Replace the original</source>
+        <translation>Sustituir el original</translation>
+    </message>
+    <message>
+        <source>Arenas (L / R)</source>
+        <translation>Escenarios (L / R)</translation>
+    </message>
+    <message>
+        <source>Extra arenas are on more pages of the battle arena screen: press L or R there to turn the page.</source>
+        <translation>Los escenarios adicionales están en más páginas de la pantalla de escenarios de batalla: pulsa L o R allí para pasar de página.</translation>
+    </message>
+    <message>
+        <source>Track 1</source>
+        <translation>Circuito 1</translation>
+    </message>
+    <message>
+        <source>Track 2</source>
+        <translation>Circuito 2</translation>
+    </message>
+    <message>
+        <source>Track 3</source>
+        <translation>Circuito 3</translation>
+    </message>
+    <message>
+        <source>Track 4</source>
+        <translation>Circuito 4</translation>
+    </message>
+    <message>
+        <source>Custom characters</source>
+        <translation>Personajes personalizados</translation>
+    </message>
+    <message>
+        <source>Character mods you add here are only listed here. Each one either replaces the character it was made for, or gets a new slot of its own on the character screen (scroll sideways past the last column) with that character's stats, voice and animations. The game's own characters stay as they are unless you choose Replace.</source>
+        <translation>Los mods de personajes que añadas aquí solo aparecen aquí. Cada uno sustituye al personaje para el que se hizo u ocupa un hueco nuevo propio en la pantalla de personajes (desplázate de lado más allá de la última columna) con las características, la voz y las animaciones de ese personaje. Los personajes del juego se quedan como están, salvo que elijas Sustituir.</translation>
+    </message>
+    <message>
+        <source>Character</source>
+        <translation>Personaje</translation>
+    </message>
+    <message>
+        <source>Names</source>
+        <translation>Nombres</translation>
+    </message>
+    <message>
+        <source>Computer players</source>
+        <translation>Jugadores controlados por la consola</translation>
+    </message>
+    <message>
+        <source>New slots: the name shown for each driver of the mod, starting with the mod's own name (clear a box to get it back); the faded text is the racer whose place it takes.</source>
+        <translation>Huecos nuevos: el nombre que se muestra para cada piloto del mod, empezando por el nombre del propio mod (borra una casilla para recuperarlo); el texto atenuado es el piloto cuyo lugar ocupa.</translation>
+    </message>
+    <message>
+        <source>Add character…</source>
+        <translation>Añadir personaje…</translation>
+    </message>
+    <message>
+        <source>Choose one or more character mods (zip, rar or 7z that change a driver: Driver/&lt;name&gt;.szs). A download with several characters or variants adds each of them.</source>
+        <translation>Elige uno o varios mods de personajes (zip, rar o 7z que cambian un piloto: Driver/&lt;name&gt;.szs). Una descarga con varios personajes o variantes añade cada uno de ellos.</translation>
+    </message>
+    <message>
+        <source>Choose character mods</source>
+        <translation>Elige mods de personajes</translation>
+    </message>
+    <message>
+        <source>Mod archives (*.zip *.rar *.7z);;All files (*)</source>
+        <translation>Archivos de mods (*.zip *.rar *.7z);;Todos los archivos (*)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 holds %n characters.</source>
+        <translation><numerusform>%1 contiene %n personajes.</numerusform><numerusform>%1 contiene %n personajes.</numerusform></translation>
+    </message>
+    <message>
+        <source>Add them all as new characters (the game's own characters stay as they are), or let each one replace the character it was made for? You can still change each one in the list.</source>
+        <translation>¿Añadirlos todos como personajes nuevos (los del juego se quedan como están) o que cada uno sustituya al personaje para el que se hizo? Podrás seguir cambiando cada uno en la lista.</translation>
+    </message>
+    <message>
+        <source>New characters (keep the originals)</source>
+        <translation>Personajes nuevos (conservar los originales)</translation>
+    </message>
+    <message>
+        <source>Replace the originals</source>
+        <translation>Sustituir los originales</translation>
+    </message>
+    <message>
+        <source>No custom characters yet: press &lt;b&gt;Add character…&lt;/b&gt; and choose character mods (zip, rar, 7z).</source>
+        <translation>Aún no hay personajes personalizados: pulsa &lt;b&gt;Añadir personaje…&lt;/b&gt; y elige mods de personajes (zip, rar, 7z).</translation>
+    </message>
+    <message>
+        <source>Name of the driver in %1's place (new slot). Clear it to go back to the mod's own name.</source>
+        <translation>Nombre del piloto que ocupa el lugar de %1 (hueco nuevo). Bórralo para volver al nombre del propio mod.</translation>
+    </message>
+    <message>
+        <source>New slot</source>
+        <translation>Hueco nuevo</translation>
+    </message>
+    <message>
+        <source>May pick it</source>
+        <translation>Pueden elegirlo</translation>
+    </message>
+    <message>
+        <source>New slots only: whether computer racers may choose this character.</source>
+        <translation>Solo en huecos nuevos: si los pilotos controlados por la consola pueden elegir este personaje.</translation>
+    </message>
+    <message>
+        <source>Import kart ZIPs…</source>
+        <translation>Importar ZIP de karts…</translation>
+    </message>
+    <message>
+        <source>Select one body ZIP together with any matching wheel and exhaust ZIPs. Parts and effects files apply game-wide. New karts appear at the end of the body carousel and use the base kart’s stats and icon.</source>
+        <translation>Elige un ZIP de carrocería junto con los ZIP de ruedas y tubos de escape que correspondan. Los archivos de piezas y efectos se aplican a todo el juego. Los karts nuevos aparecen al final del carrusel de carrocerías y usan las características y el icono del kart base.</translation>
+    </message>
+    <message>
+        <source>Kart</source>
+        <translation>Kart</translation>
+    </message>
+    <message>
+        <source>Replaces</source>
+        <translation>Sustituye a</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>Modo</translation>
+    </message>
+    <message>
+        <source>Wheels</source>
+        <translation>Ruedas</translation>
+    </message>
+    <message>
+        <source>Glider</source>
+        <translation>Ala delta</translation>
+    </message>
+    <message>
+        <source>Extra files</source>
+        <translation>Archivos adicionales</translation>
+    </message>
+    <message>
+        <source>Kart mods</source>
+        <translation>Mods de karts</translation>
+    </message>
+    <message>
+        <source>Could not remove: %1</source>
+        <translation>No se ha podido quitar: %1</translation>
+    </message>
+    <message>
+        <source>Make pictures for the selected karts…</source>
+        <translation>Crear imágenes para los karts seleccionados…</translation>
+    </message>
+    <message>
+        <source>Draws each selected kart the way the game's own kart pictures look, for the kart selection screen.</source>
+        <translation>Dibuja cada kart seleccionado con el aspecto de las imágenes de karts del propio juego, para la pantalla de selección de kart.</translation>
+    </message>
+    <message>
+        <source>Kart and companion ZIPs</source>
+        <translation>ZIP de karts y complementos</translation>
+    </message>
+    <message>
+        <source>ZIP archives (*.zip *.ZIP)</source>
+        <translation>Archivos ZIP (*.zip *.ZIP)</translation>
+    </message>
+    <message>
+        <source>Kart import</source>
+        <translation>Importación de karts</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Desactivado</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Sustituir</translation>
+    </message>
+    <message>
+        <source>New kart</source>
+        <translation>Kart nuevo</translation>
+    </message>
+    <message>
+        <source>Use the included tires</source>
+        <translation>Usar las ruedas incluidas</translation>
+    </message>
+    <message>
+        <source>Invisible wheels</source>
+        <translation>Ruedas invisibles</translation>
+    </message>
+    <message>
+        <source>Invisible wheels: whichever tires are picked, this kart is drawn without wheels (it drives the same).</source>
+        <translation>Ruedas invisibles: elijas las ruedas que elijas, este kart se dibuja sin ruedas (se conduce igual).</translation>
+    </message>
+    <message>
+        <source>Normal glider</source>
+        <translation>Ala delta normal</translation>
+    </message>
+    <message>
+        <source>Invisible glider</source>
+        <translation>Ala delta invisible</translation>
+    </message>
+    <message>
+        <source>Invisible glider: whichever glider is picked, none is drawn when it opens (gliding works the same).</source>
+        <translation>Ala delta invisible: elijas el ala delta que elijas, no se dibuja ninguna al desplegarse (el planeo funciona igual).</translation>
+    </message>
+    <message>
+        <source>Make picture…</source>
+        <translation>Crear imagen…</translation>
+    </message>
+    <message>
+        <source>Draws this kart the way the game's own kart pictures look.</source>
+        <translation>Dibuja este kart con el aspecto de las imágenes de karts del propio juego.</translation>
+    </message>
+    <message>
+        <source>This kart replaces a body the game does not list (%1), so there is no picture to match.</source>
+        <translation>Este kart sustituye a una carrocería que el juego no muestra (%1), así que no hay ninguna imagen a la que parecerse.</translation>
+    </message>
+    <message>
+        <source>Add Parts.bin / exhaust ZIPs…</source>
+        <translation>Añadir ZIP de Parts.bin / escape…</translation>
+    </message>
+    <message>
+        <source>Some karts come with a Parts.bin or an exhaust edit (elink2.bin) that sets where the driver, wheels and exhaust sit. Add those ZIPs here; files of the same name are replaced.</source>
+        <translation>Algunos karts vienen con un Parts.bin o una modificación del escape (elink2.bin) que fija dónde van el piloto, las ruedas y el escape. Añade aquí esos ZIP; los archivos con el mismo nombre se sustituyen.</translation>
+    </message>
+    <message>
+        <source>Parts.bin and exhaust ZIPs</source>
+        <translation>ZIP de Parts.bin y escape</translation>
+    </message>
+    <message>
+        <source>Kart files</source>
+        <translation>Archivos del kart</translation>
+    </message>
+    <message>
+        <source>Make kart pictures</source>
+        <translation>Crear imágenes de karts</translation>
+    </message>
+    <message>
+        <source>Draw a new picture of this kart for the kart selection screen? It replaces the kart's current picture.</source>
+        <translation>¿Dibujar una imagen nueva de este kart para la pantalla de selección de kart? Sustituye a la imagen actual del kart.</translation>
+    </message>
+    <message>
+        <source>Draw new pictures of these %1 karts for the kart selection screen? They replace the karts' current pictures.</source>
+        <translation>¿Dibujar imágenes nuevas de estos %1 karts para la pantalla de selección de kart? Sustituyen a las imágenes actuales de los karts.</translation>
+    </message>
+    <message>
+        <source>Make picture</source>
+        <translation>Crear imagen</translation>
+    </message>
+    <message>
+        <source>Make pictures</source>
+        <translation>Crear imágenes</translation>
+    </message>
+</context>
+<context>
+    <name>PluginsPage</name>
+    <message>
+        <source>Plugins change the game or this launcher: new cups, menus, settings tabs and more. A plugin is a zip with a plugin.json (see docs/PLUGINS.md); ordinary mods go in on the Mods tab. A plugin's settings are on the tab it adds, which shows while the plugin is on.</source>
+        <translation>Los plugins cambian el juego o este lanzador: copas nuevas, menús, pestañas de ajustes y más. Un plugin es un zip con un plugin.json (mira docs/PLUGINS.md); los mods normales van en la pestaña Mods. Los ajustes de un plugin están en la pestaña que añade, que se muestra mientras el plugin está activado.</translation>
+    </message>
+    <message>
+        <source>Add plugin…</source>
+        <translation>Añadir plugin…</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>Desactivar</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>No plugin installed</source>
+        <translation>No hay ningún plugin instalado</translation>
+    </message>
+    <message>
+        <source>Set up the game first (Setup tab).</source>
+        <translation>Configura primero el juego (pestaña Configuración).</translation>
+    </message>
+    <message>
+        <source>Press &lt;b&gt;Add plugin…&lt;/b&gt; and choose a plugin zip. Its settings tab appears next to the others.</source>
+        <translation>Pulsa &lt;b&gt;Añadir plugin…&lt;/b&gt; y elige el zip de un plugin. Su pestaña de ajustes aparece junto a las demás.</translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <translation>de %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;On.&lt;/b&gt;</source>
+        <translation>&lt;b&gt;Activado.&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Off:&lt;/b&gt; the game plays without it and its tabs are hidden.</source>
+        <translation>&lt;b&gt;Desactivado:&lt;/b&gt; el juego funciona sin él y sus pestañas están ocultas.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Settings: the %1 tab.</source>
+        <translation><numerusform>Ajustes: la pestaña %1.</numerusform><numerusform>Ajustes: la pestaña %1.</numerusform></translation>
+    </message>
+    <message>
+        <source>Game updates: %1</source>
+        <translation>Actualizaciones del juego: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;The game is running or something is being imported.&lt;/b&gt; Plugins can be changed afterwards.</source>
+        <translation>&lt;b&gt;El juego está en marcha o se está importando algo.&lt;/b&gt; Los plugins se podrán cambiar después.</translation>
+    </message>
+    <message>
+        <source>Enable</source>
+        <translation>Activar</translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <source>Fit the emblem</source>
+        <translation>Ajustar el emblema</translation>
+    </message>
+    <message>
+        <source>Drag to move it, scroll or use the slider to zoom. Only the circle shows on the cup.</source>
+        <translation>Arrastra para moverlo y usa la rueda o el control deslizante para hacer zoom. En la copa solo se ve el círculo.</translation>
+    </message>
+    <message>
+        <source>Could not create %1</source>
+        <translation>No se ha podido crear %1</translation>
+    </message>
+    <message>
+        <source>Could not copy %1 to %2</source>
+        <translation>No se ha podido copiar %1 a %2</translation>
+    </message>
+</context>
+<context>
+    <name>StoragePage</name>
+    <message>
+        <source>Where the game is kept: your game files, the built game, mods, saves and the build's work files. Put them on an SD card or another drive when this one is full; the game is then built and played from there. The settings stay on this device.</source>
+        <translation>Dónde se guarda el juego: los archivos de tu juego, el juego compilado, los mods, las partidas y los archivos de trabajo de la compilación. Ponlos en una tarjeta SD u otra unidad cuando esta esté llena; el juego se compilará y se ejecutará desde allí. Los ajustes se quedan en este dispositivo.</translation>
+    </message>
+    <message>
+        <source>Measuring...</source>
+        <translation>Calculando...</translation>
+    </message>
+    <message>
+        <source>Keep the game on:</source>
+        <translation>Guardar el juego en:</translation>
+    </message>
+    <message>
+        <source>Choose folder...</source>
+        <translation>Elegir carpeta...</translation>
+    </message>
+    <message>
+        <source>Move everything there</source>
+        <translation>Mover todo allí</translation>
+    </message>
+    <message>
+        <source>Use it without moving</source>
+        <translation>Usarlo sin mover</translation>
+    </message>
+    <message>
+        <source>The files stay where they are. The launcher uses what is in the new place, or starts empty there (then use the Setup page).</source>
+        <translation>Los archivos se quedan donde están. El lanzador usa lo que haya en el nuevo lugar o empieza allí desde cero (después usa la página Configuración).</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Cancelling…</source>
+        <translation>Cancelando…</translation>
+    </message>
+    <message>
+        <source>Save folder</source>
+        <translation>Carpeta de partidas</translation>
+    </message>
+    <message>
+        <source>Your game save can be kept in a folder of its own, for example a cloud-synced folder for backups, while the rest of the game stays where it is.</source>
+        <translation>La partida guardada del juego puede estar en una carpeta propia, por ejemplo una carpeta sincronizada en la nube como copia de seguridad, mientras el resto del juego se queda donde está.</translation>
+    </message>
+    <message>
+        <source>Choose save folder...</source>
+        <translation>Elegir carpeta de partidas...</translation>
+    </message>
+    <message>
+        <source>Reset to default</source>
+        <translation>Restablecer la predeterminada</translation>
+    </message>
+    <message>
+        <source>Where should your save be kept?</source>
+        <translation>¿Dónde quieres guardar tu partida?</translation>
+    </message>
+    <message>
+        <source>Saves are in: %1</source>
+        <translation>Las partidas están en: %1</translation>
+    </message>
+    <message>
+        <source>Saves are in: %1 (default)</source>
+        <translation>Las partidas están en: %1 (predeterminada)</translation>
+    </message>
+    <message>
+        <source>Keep your save in %1?</source>
+        <translation>¿Guardar tu partida en %1?</translation>
+    </message>
+    <message>
+        <source>Move my save there</source>
+        <translation>Mover mi partida allí</translation>
+    </message>
+    <message>
+        <source>Your save stays where it is. The game uses what is in the new folder (an empty folder starts a new save).</source>
+        <translation>Tu partida se queda donde está. El juego usa lo que haya en la nueva carpeta (una carpeta vacía empieza una partida nueva).</translation>
+    </message>
+    <message>
+        <source>%1 already holds a save. Replace it with yours?</source>
+        <translation>%1 ya contiene una partida. ¿Sustituirla por la tuya?</translation>
+    </message>
+    <message>
+        <source>Nothing was changed: %1</source>
+        <translation>No se ha cambiado nada: %1</translation>
+    </message>
+    <message>
+        <source>This device (standard folders), %1 free</source>
+        <translation>Este dispositivo (carpetas estándar), %1 libres</translation>
+    </message>
+    <message>
+        <source>%1 (%2), %3 free of %4</source>
+        <translation>%1 (%2), %3 libres de %4</translation>
+    </message>
+    <message>
+        <source>%1, %2 free</source>
+        <translation>%1, %2 libres</translation>
+    </message>
+    <message>
+        <source>Now in: %1 (%2 free)</source>
+        <translation>Ahora en: %1 (%2 libres)</translation>
+    </message>
+    <message>
+        <source>linked from another folder</source>
+        <translation>enlazado desde otra carpeta</translation>
+    </message>
+    <message>
+        <source>Game files: %1
+Built game: %2
+Mods: %3
+Saves, firmware and the rest: %4
+Build files and caches: %5
+Together: %6</source>
+        <translation>Archivos del juego: %1
+Juego compilado: %2
+Mods: %3
+Partidas, firmware y demás: %4
+Archivos de compilación y cachés: %5
+En total: %6</translation>
+    </message>
+    <message>
+        <source>Where should the game be kept?</source>
+        <translation>¿Dónde quieres guardar el juego?</translation>
+    </message>
+    <message>
+        <source>%1 already holds game data: it can be used, but nothing can be moved onto it.</source>
+        <translation>%1 ya contiene datos del juego: se puede usar, pero no se puede mover nada encima.</translation>
+    </message>
+    <message>
+        <source>New place: %1</source>
+        <translation>Nuevo lugar: %1</translation>
+    </message>
+    <message>
+        <source>Close the game (or let the build finish) before changing this.</source>
+        <translation>Cierra el juego (o deja que termine la compilación) antes de cambiar esto.</translation>
+    </message>
+    <message>
+        <source>Could not write %1</source>
+        <translation>No se ha podido escribir %1</translation>
+    </message>
+    <message>
+        <source>Move the game</source>
+        <translation>Mover el juego</translation>
+    </message>
+    <message>
+        <source>Move everything to %1?
+
+The files are copied first and removed from %2 only when all of them have arrived. This can take a while on an SD card. The launcher restarts afterwards.</source>
+        <translation>¿Mover todo a %1?
+
+Primero se copian los archivos y solo se eliminan de %2 cuando han llegado todos. En una tarjeta SD puede tardar un rato. Después, el lanzador se reinicia.</translation>
+    </message>
+    <message>
+        <source>Something is using the files (the game, a build or a mod import). Try again when it is done.</source>
+        <translation>Algo está usando los archivos (el juego, una compilación o una importación de mods). Vuelve a intentarlo cuando termine.</translation>
+    </message>
+    <message>
+        <source>%1 of %2: %3</source>
+        <translation>%1 de %2: %3</translation>
+    </message>
+    <message>
+        <source>Nothing was moved: %1</source>
+        <translation>No se ha movido nada: %1</translation>
+    </message>
+    <message>
+        <source>Done. The launcher now restarts.</source>
+        <translation>Hecho. El lanzador se reinicia ahora.</translation>
+    </message>
+    <message>
+        <source>Done, but some old files could not be removed: %1. You can delete that folder by hand. The launcher now restarts.</source>
+        <translation>Hecho, pero no se han podido eliminar algunos archivos antiguos: %1. Puedes borrar esa carpeta a mano. El lanzador se reinicia ahora.</translation>
+    </message>
+    <message>
+        <source>Use the game data that is already in %1?</source>
+        <translation>¿Usar los datos del juego que ya están en %1?</translation>
+    </message>
+    <message>
+        <source>Start with an empty place in %1? The game must then be set up there (Setup page).</source>
+        <translation>¿Empezar desde cero en %1? Habrá que configurar allí el juego (página Configuración).</translation>
+    </message>
+    <message>
+        <source>Storage</source>
+        <translation>Almacenamiento</translation>
+    </message>
+    <message>
+        <source>The files in %1 stay there. The launcher restarts.</source>
+        <translation>Los archivos de %1 se quedan allí. El lanzador se reinicia.</translation>
+    </message>
+    <message>
+        <source>Bring in your files from another emulator</source>
+        <translation>Trae tus archivos desde otro emulador</translation>
+    </message>
+    <message>
+        <source>Eden, yuzu, suyu, citron or sudachi: pick what to copy over. Your emulator's folders are only read, never changed, and anything here that would be replaced (your save, your keys) is kept as a backup first. The game files are copied, not moved, so they use space twice.</source>
+        <translation>Eden, yuzu, suyu, citron o sudachi: elige qué copiar. Las carpetas de tu emulador solo se leen, nunca se cambian, y de todo lo que aquí se vaya a sustituir (tu partida, tus claves) se guarda antes una copia de seguridad. Los archivos del juego se copian, no se mueven, así que ocupan el doble de espacio.</translation>
+    </message>
+    <message>
+        <source>From:</source>
+        <translation>Desde:</translation>
+    </message>
+    <message>
+        <source>Choose emulator folder...</source>
+        <translation>Elegir carpeta del emulador...</translation>
+    </message>
+    <message>
+        <source>The emulator's data folder: the one that holds nand, keys and load.</source>
+        <translation>La carpeta de datos del emulador: la que contiene nand, keys y load.</translation>
+    </message>
+    <message>
+        <source>Copy the selected files here</source>
+        <translation>Copiar aquí los archivos seleccionados</translation>
+    </message>
+    <message>
+        <source>No emulator found: use Choose emulator folder...</source>
+        <translation>No se ha encontrado ningún emulador: usa Elegir carpeta del emulador...</translation>
+    </message>
+    <message>
+        <source>The emulator's data folder (holds nand, keys and load)</source>
+        <translation>La carpeta de datos del emulador (contiene nand, keys y load)</translation>
+    </message>
+    <message>
+        <source>Nothing selected.</source>
+        <translation>No hay nada seleccionado.</translation>
+    </message>
+    <message>
+        <source>Looking in %1…</source>
+        <translation>Buscando en %1…</translation>
+    </message>
+    <message>
+        <source>Keys (prod.keys%1)</source>
+        <translation>Claves (prod.keys%1)</translation>
+    </message>
+    <message>
+        <source> and title.keys</source>
+        <translation> y title.keys</translation>
+    </message>
+    <message>
+        <source>Firmware (%1 files, %2)</source>
+        <translation>Firmware (%1 archivos, %2)</translation>
+    </message>
+    <message>
+        <source>Mods for Mario Kart 8 Deluxe (%1 mods, %2)</source>
+        <translation>Mods para Mario Kart 8 Deluxe (%1 mods, %2)</translation>
+    </message>
+    <message>
+        <source>Your Mario Kart 8 Deluxe save (last played %1)</source>
+        <translation>Tu partida de Mario Kart 8 Deluxe (última vez jugada: %1)</translation>
+    </message>
+    <message>
+        <source>Game files: </source>
+        <translation>Archivos del juego: </translation>
+    </message>
+    <message>
+        <source>the game (%1)</source>
+        <translation>el juego (%1)</translation>
+    </message>
+    <message>
+        <source>the update (%1)</source>
+        <translation>la actualización (%1)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n DLC file(s)</source>
+        <translation><numerusform>%n archivo(s) DLC</numerusform><numerusform>%n archivo(s) DLC</numerusform></translation>
+    </message>
+    <message>
+        <source>, </source>
+        <translation>, </translation>
+    </message>
+    <message>
+        <source> (copied: needs the same space again)</source>
+        <translation> (copiados: necesitan de nuevo el mismo espacio)</translation>
+    </message>
+    <message>
+        <source>Nothing for Mario Kart 8 Deluxe was found in that folder.</source>
+        <translation>No se ha encontrado nada de Mario Kart 8 Deluxe en esa carpeta.</translation>
+    </message>
+    <message>
+        <source>No game folder is listed in that emulator's settings: add the game files on the Setup page.</source>
+        <translation>La configuración de ese emulador no tiene ninguna carpeta de juegos: añade los archivos del juego en la página Configuración.</translation>
+    </message>
+    <message>
+        <source>No Mario Kart 8 Deluxe .nsp file was found in that emulator's game folders (files are recognised by a name with "Mario Kart", "MK8" or the title id). Add them on the Setup page.</source>
+        <translation>No se ha encontrado ningún archivo .nsp de Mario Kart 8 Deluxe en las carpetas de juegos de ese emulador (los archivos se reconocen por un nombre con "Mario Kart", "MK8" o el title id). Añádelos en la página Configuración.</translation>
+    </message>
+    <message>
+        <source>Replace your save?</source>
+        <translation>¿Sustituir tu partida?</translation>
+    </message>
+    <message>
+        <source>You already have a Mario Kart 8 Deluxe save here. Importing replaces it with the one from %1 (yours is kept as a backup next to it). Continue?</source>
+        <translation>Ya tienes aquí una partida de Mario Kart 8 Deluxe. Al importar, se sustituye por la de %1 (la tuya se guarda como copia de seguridad al lado). ¿Continuar?</translation>
+    </message>
+    <message>
+        <source>keys</source>
+        <translation>claves</translation>
+    </message>
+    <message>
+        <source>firmware</source>
+        <translation>firmware</translation>
+    </message>
+    <message>
+        <source>mods</source>
+        <translation>mods</translation>
+    </message>
+    <message>
+        <source>save</source>
+        <translation>partida</translation>
+    </message>
+    <message>
+        <source>game files</source>
+        <translation>archivos del juego</translation>
+    </message>
+    <message>
+        <source>Cancelled.</source>
+        <translation>Cancelado.</translation>
+    </message>
+    <message>
+        <source>Copied: %1. </source>
+        <translation>Copiado: %1. </translation>
+    </message>
+    <message>
+        <source>Copied: %1. Your emulator's files were not changed.</source>
+        <translation>Copiado: %1. Los archivos de tu emulador no se han cambiado.</translation>
+    </message>
+    <message>
+        <source> Go to the Setup page to build the game.</source>
+        <translation> Ve a la página Configuración para compilar el juego.</translation>
     </message>
 </context>
 </TS>

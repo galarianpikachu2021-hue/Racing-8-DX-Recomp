@@ -191,6 +191,152 @@
         <source>The game is running: controls can be changed after it closes.</source>
         <translation>Игра запущена: управление можно изменить после её закрытия.</translation>
     </message>
+    <message>
+        <source>Shortcuts (every controller)</source>
+        <translation>Сочетания (все контроллеры)</translation>
+    </message>
+    <message>
+        <source>→ Open the in-game menu (mods and settings)</source>
+        <translation>→ Открыть внутриигровое меню (моды и настройки)</translation>
+    </message>
+    <message>
+        <source>→ Close the game</source>
+        <translation>→ Закрыть игру</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>По умолчанию</translation>
+    </message>
+    <message>
+        <source>One button, or several held together. F10 on the keyboard always opens the menu.</source>
+        <translation>Одна кнопка или несколько, удерживаемых вместе. F10 на клавиатуре всегда открывает меню.</translation>
+    </message>
+    <message>
+        <source>Left mouse button</source>
+        <translation>Левая кнопка мыши</translation>
+    </message>
+    <message>
+        <source>Right mouse button</source>
+        <translation>Правая кнопка мыши</translation>
+    </message>
+    <message>
+        <source>Middle mouse button</source>
+        <translation>Средняя кнопка мыши</translation>
+    </message>
+    <message>
+        <source>Mouse back button</source>
+        <translation>Кнопка мыши «Назад»</translation>
+    </message>
+    <message>
+        <source>Mouse forward button</source>
+        <translation>Кнопка мыши «Вперёд»</translation>
+    </message>
+    <message>
+        <source>Mouse extra button 1</source>
+        <translation>Дополнительная кнопка мыши 1</translation>
+    </message>
+    <message>
+        <source>Mouse extra button 2</source>
+        <translation>Дополнительная кнопка мыши 2</translation>
+    </message>
+    <message>
+        <source>Mouse button %1</source>
+        <translation>Кнопка мыши %1</translation>
+    </message>
+    <message>
+        <source>Press the key for in-game %1
+(or click a mouse button here)</source>
+        <translation>Нажмите клавишу для действия «%1» в игре
+(или щёлкните здесь кнопкой мыши)</translation>
+    </message>
+    <message>
+        <source>The controller didn't answer: nothing changed.</source>
+        <translation>Контроллер не ответил: ничего не изменено.</translation>
+    </message>
+    <message>
+        <source>Now: %1</source>
+        <translation>Сейчас: %1</translation>
+    </message>
+    <message>
+        <source>Use a joystick</source>
+        <translation>Использовать стик</translation>
+    </message>
+    <message>
+        <source>Move the joystick you want a bit: it is found by its movement.</source>
+        <translation>Слегка наклоните нужный стик: он определяется по движению.</translation>
+    </message>
+    <message>
+        <source>Move the joystick for in-game %1 a bit</source>
+        <translation>Слегка наклоните стик для действия «%1» в игре</translation>
+    </message>
+    <message>
+        <source>Or pick each direction:</source>
+        <translation>Или выберите каждое направление:</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>Вверх</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>Вниз</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Влево</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Вправо</translation>
+    </message>
+    <message>
+        <source>(not set)</source>
+        <translation>(не задано)</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Сохранить</translation>
+    </message>
+    <message>
+        <source>in-game %1 is now %2.</source>
+        <translation>«%1» в игре теперь: %2.</translation>
+    </message>
+    <message>
+        <source>That overlaps the other shortcut: nothing changed.</source>
+        <translation>Это пересекается с другим сочетанием: ничего не изменено.</translation>
+    </message>
+    <message>
+        <source>No controller button opens the in-game menu now (F10 still does).</source>
+        <translation>Теперь ни одна кнопка контроллера не открывает внутриигровое меню (F10 по-прежнему открывает).</translation>
+    </message>
+    <message>
+        <source>No controller button closes the game now.</source>
+        <translation>Теперь ни одна кнопка контроллера не закрывает игру.</translation>
+    </message>
+    <message>
+        <source>%1 now opens the in-game menu.</source>
+        <translation>%1 теперь открывает внутриигровое меню.</translation>
+    </message>
+    <message>
+        <source>%1 now closes the game.</source>
+        <translation>%1 теперь закрывает игру.</translation>
+    </message>
+    <message>
+        <source>Press a controller button for the in-game menu, or hold several,
+then let go</source>
+        <translation>Нажмите кнопку контроллера для внутриигрового меню или удерживайте несколько,
+затем отпустите</translation>
+    </message>
+    <message>
+        <source>Press a controller button for closing the game, or hold several,
+then let go</source>
+        <translation>Нажмите кнопку контроллера для закрытия игры или удерживайте несколько,
+затем отпустите</translation>
+    </message>
+    <message>
+        <source>The controller didn't answer: the shortcut is unchanged.</source>
+        <translation>Контроллер не ответил: сочетание не изменено.</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
@@ -1060,6 +1206,582 @@ It takes a few minutes and about 5 GB. Continue?</source>
         <source>Exclusive</source>
         <translation>Эксклюзивный</translation>
     </message>
+    <message>
+        <source>Storage</source>
+        <translation>Хранилище</translation>
+    </message>
+    <message>
+        <source>Graphics</source>
+        <translation>Графика</translation>
+    </message>
+    <message>
+        <source>Plugins</source>
+        <translation>Плагины</translation>
+    </message>
+    <message>
+        <source>Miis</source>
+        <translation>Mii</translation>
+    </message>
+    <message>
+        <source>Online play</source>
+        <translation>Сетевая игра</translation>
+    </message>
+    <message>
+        <source>Achievements</source>
+        <translation>Достижения</translation>
+    </message>
+    <message>
+        <source>The game is being moved. Wait until it is done, or cancel it on the Storage tab.</source>
+        <translation>Игра перемещается. Дождитесь окончания или отмените перемещение на вкладке «Хранилище».</translation>
+    </message>
+    <message>
+        <source>Match the screen</source>
+        <translation>По размеру экрана</translation>
+    </message>
+    <message>
+        <source>21:9 (ultrawide)</source>
+        <translation>21:9 (сверхширокий)</translation>
+    </message>
+    <message>
+        <source>32:9 (super ultrawide)</source>
+        <translation>32:9 (суперширокий)</translation>
+    </message>
+    <message>
+        <source>16:10 (Steam Deck)</source>
+        <translation>16:10 (Steam Deck)</translation>
+    </message>
+    <message>
+        <source>4:3</source>
+        <translation>4:3</translation>
+    </message>
+    <message>
+        <source>4:3, 16:10, 21:9, 32:9 and matching the screen: the game is drawn in that shape, not stretched, and the menus and HUD are laid out for it (made from your game's files when you choose it). Needs a game built with this version (Setup, Build): an older build stays 16:9. Stretch stretches the 16:9 picture.</source>
+        <translation>4:3, 16:10, 21:9, 32:9 и «По размеру экрана»: игра рисуется в этом формате, а не растягивается, а меню и интерфейс в гонке компонуются под него (создаются из файлов вашей игры, когда вы выбираете формат). Нужна игра, собранная этой версией (Установка, Собрать): более старая сборка остаётся 16:9. «Растянуть» растягивает картинку 16:9.</translation>
+    </message>
+    <message>
+        <source>Aspect ratio:</source>
+        <translation>Формат изображения:</translation>
+    </message>
+    <message>
+        <source>The size of the final picture, the HUD included. The 3D scene can be drawn smaller and upscaled (Graphics tab).</source>
+        <translation>Размер итогового изображения вместе с интерфейсом. 3D-сцену можно рисовать меньше и масштабировать (вкладка «Графика»).</translation>
+    </message>
+    <message>
+        <source>Resolution:</source>
+        <translation>Разрешение:</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>В окне</translation>
+    </message>
+    <message>
+        <source>Fullscreen (borderless)</source>
+        <translation>Полный экран (без рамок)</translation>
+    </message>
+    <message>
+        <source>Fullscreen (exclusive)</source>
+        <translation>Полный экран (эксклюзивный)</translation>
+    </message>
+    <message>
+        <source>Window:</source>
+        <translation>Окно:</translation>
+    </message>
+    <message>
+        <source>The language the game runs in. It can also be changed in game, which overrides this. Not every text is translated, so another language can still fall back to English in places.</source>
+        <translation>Язык, на котором работает игра. Его также можно изменить в самой игре, и тогда он имеет приоритет. Не все тексты переведены, поэтому на другом языке местами может появляться английский.</translation>
+    </message>
+    <message>
+        <source>Game language:</source>
+        <translation>Язык игры:</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Стерео</translation>
+    </message>
+    <message>
+        <source>5.1 surround</source>
+        <translation>Объёмный звук 5.1</translation>
+    </message>
+    <message>
+        <source>5.1: the game mixes for six speakers, as a console set to 5.1 does. With fewer speakers the system mixes it down, so it is safe to leave on.</source>
+        <translation>5.1: игра сводит звук на шесть динамиков, как консоль с настройкой 5.1. Если динамиков меньше, система сводит его сама, так что можно смело оставлять включённым.</translation>
+    </message>
+    <message>
+        <source>Audio:</source>
+        <translation>Звук:</translation>
+    </message>
+    <message>
+        <source>Show what I'm playing on Discord</source>
+        <translation>Показывать в Discord, во что я играю</translation>
+    </message>
+    <message>
+        <source>Discord Rich Presence: your Discord status shows the course you race on and for how long. The launcher talks only to the Discord app running on this computer.</source>
+        <translation>Discord Rich Presence: в статусе Discord видно, на какой трассе вы гоняете и как долго. Лаунчер общается только с приложением Discord, запущенным на этом компьютере.</translation>
+    </message>
+    <message>
+        <source>Discord application ID (from discord.com/developers)</source>
+        <translation>ID приложения Discord (с сайта discord.com/developers)</translation>
+    </message>
+    <message>
+        <source>The application whose name Discord shows ("Playing ..."). Create one at discord.com/developers/applications, upload a picture named kartrecomp under Rich Presence &gt; Art Assets, and paste its Application ID here.</source>
+        <translation>Приложение, название которого показывает Discord («Играет в ...»). Создайте его на discord.com/developers/applications, загрузите картинку с именем kartrecomp в разделе Rich Presence &gt; Art Assets и вставьте сюда его Application ID.</translation>
+    </message>
+    <message>
+        <source>Discord ID:</source>
+        <translation>Discord ID:</translation>
+    </message>
+    <message>
+        <source>In game, F10 (or L3 + R3 on a controller) opens the settings menu; it shares its settings with this launcher.</source>
+        <translation>В игре F10 (или L3 + R3 на контроллере) открывает меню настроек; настройки у него общие с этим лаунчером.</translation>
+    </message>
+    <message>
+        <source>RecompLauncher keeps this up to date</source>
+        <translation>RecompLauncher поддерживает это в актуальном состоянии</translation>
+    </message>
+    <message>
+        <source>Updates: releases only</source>
+        <translation>Обновления: только релизы</translation>
+    </message>
+    <message>
+        <source>Updates: releases and betas</source>
+        <translation>Обновления: релизы и бета-версии</translation>
+    </message>
+    <message>
+        <source>Betas are test versions: they arrive earlier and may have bugs. Switching back to releases only keeps what you have; the launcher offers the next full release.</source>
+        <translation>Бета-версии — тестовые: они выходят раньше и могут содержать ошибки. Возврат к «только релизы» сохраняет то, что у вас есть; лаунчер предложит следующий полный релиз.</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Дополнительно</translation>
+    </message>
+    <message>
+        <source>Pins each of the game's main threads (and the renderer's) to its own CPU, so the caches stay warm. It helps a little in heavy moments. Leave it off if the CPU is busy with other programs. Needs 6 or more CPU threads.</source>
+        <translation>Закрепляет каждый из основных потоков игры (и поток рендерера) за своим процессором, чтобы кэши оставались «тёплыми». Немного помогает в тяжёлые моменты. Оставьте выключенным, если процессор занят другими программами. Нужно 6 или больше потоков процессора.</translation>
+    </message>
+    <message>
+        <source>Pin CPU threads:</source>
+        <translation>Закрепить потоки ЦП:</translation>
+    </message>
+    <message>
+        <source>Preloads gperftools' tcmalloc: worth several fps in split-screen races. Install the gperftools package (libtcmalloc_minimal.so.4) to use it.</source>
+        <translation>Предзагружает tcmalloc из gperftools: даёт несколько FPS в гонках на разделённом экране. Установите пакет gperftools (libtcmalloc_minimal.so.4), чтобы использовать его.</translation>
+    </message>
+    <message>
+        <source>Record graphics trace (developer, slower)</source>
+        <translation>Записывать графическую трассировку (для разработчиков, медленнее)</translation>
+    </message>
+    <message>
+        <source>Logs the game's NVN graphics calls to user/log (nvn_trace.txt, nvn_frames.csv and two-frame captures every 30 s).</source>
+        <translation>Записывает графические вызовы NVN игры в user/log (nvn_trace.txt, nvn_frames.csv и захваты двух кадров каждые 30 с).</translation>
+    </message>
+    <message>
+        <source>Packs the game built on this PC into one AppImage for this PC (never share it: it contains the translated game code).</source>
+        <translation>Упаковывает собранную на этом ПК игру в один AppImage для этого ПК (никогда не распространяйте его: он содержит переведённый код игры).</translation>
+    </message>
+    <message>
+        <source>Add-on content (NSP files) from your own dump, such as the Booster Course Pass. No rebuild is needed.</source>
+        <translation>Дополнительный контент (файлы NSP) из вашего собственного дампа, например «Пропуск на дополнительные трассы». Пересборка не нужна.</translation>
+    </message>
+    <message>
+        <source>Move from More than CTGP</source>
+        <translation>Перенести из More than CTGP</translation>
+    </message>
+    <message>
+        <source>The plugin has no karts, characters or tracks.</source>
+        <translation>В плагине нет картов, персонажей и трасс.</translation>
+    </message>
+    <message>
+        <source>Tick what should go back to the Mods tab. A mod that was moved in comes back exactly as it was (all the characters it holds go together); one added on the More tab becomes a mod that replaces the original.</source>
+        <translation>Отметьте, что нужно вернуть на вкладку «Моды». Мод, перенесённый оттуда, возвращается в точности как был (все его персонажи переносятся вместе); добавленный на вкладке «More» становится модом, заменяющим оригинал.</translation>
+    </message>
+    <message>
+        <source>  (added on the More tab)</source>
+        <translation>  (добавлено на вкладке «More»)</translation>
+    </message>
+    <message>
+        <source>Move back</source>
+        <translation>Перенести обратно</translation>
+    </message>
+    <message>
+        <source>Tick all</source>
+        <translation>Отметить все</translation>
+    </message>
+    <message>
+        <source>Tick none</source>
+        <translation>Снять все отметки</translation>
+    </message>
+    <message>
+        <source>Back on the Mods tab: %1</source>
+        <translation>Снова на вкладке «Моды»: %1</translation>
+    </message>
+    <message>
+        <source>Track mods</source>
+        <translation>Моды трасс</translation>
+    </message>
+    <message>
+        <source>Kart mods</source>
+        <translation>Моды картов</translation>
+    </message>
+    <message>
+        <source>Character mods</source>
+        <translation>Моды персонажей</translation>
+    </message>
+    <message>
+        <source>Grand Prix icons</source>
+        <translation>Значки Гран-при</translation>
+    </message>
+    <message>
+        <source>Character icons</source>
+        <translation>Значки персонажей</translation>
+    </message>
+    <message>
+        <source>Kart pictures</source>
+        <translation>Картинки картов</translation>
+    </message>
+    <message>
+        <source>Character names</source>
+        <translation>Имена персонажей</translation>
+    </message>
+    <message>
+        <source>Grand Prix names</source>
+        <translation>Названия Гран-при</translation>
+    </message>
+    <message>
+        <source>Multiplayer</source>
+        <translation>Мультиплеер</translation>
+    </message>
+    <message>
+        <source>CTGP DX turned on: More than CTGP's cups need it
+</source>
+        <translation>CTGP DX включён: он нужен кубкам More than CTGP
+</translation>
+    </message>
+    <message>
+        <source>Preparing your mods… the game starts when it is done.</source>
+        <translation>Подготовка модов… игра запустится, когда всё будет готово.</translation>
+    </message>
+    <message>
+        <source>Preparing your characters… the game starts when it is done.</source>
+        <translation>Подготовка персонажей… игра запустится, когда всё будет готово.</translation>
+    </message>
+    <message>
+        <source>Adapting your menu mods to this game version… the game starts when it is done.</source>
+        <translation>Моды меню адаптируются к этой версии игры… игра запустится, когда всё будет готово.</translation>
+    </message>
+    <message>
+        <source>Updating the merged mod texts for this game version… the game starts when it is done.</source>
+        <translation>Объединённые тексты модов обновляются для этой версии игры… игра запустится, когда всё будет готово.</translation>
+    </message>
+    <message>
+        <source>Low (handheld effects)</source>
+        <translation>Низкое (эффекты портативного режима)</translation>
+    </message>
+    <message>
+        <source>High (docked effects)</source>
+        <translation>Высокое (эффекты режима в доке)</translation>
+    </message>
+    <message>
+        <source>High uses the game's full effects, Low its lighter ones (the console's docked and handheld modes). The resolution does not change with it.</source>
+        <translation>«Высокое» использует все эффекты игры, «Низкое» — более лёгкие (режимы консоли в доке и в руках). Разрешение от этого не меняется.</translation>
+    </message>
+    <message>
+        <source>Quality:</source>
+        <translation>Качество:</translation>
+    </message>
+    <message>
+        <source>For NVIDIA GPUs. Downloads NVIDIA's DLSS SDK to this PC and builds a small plugin here, because NVIDIA's files cannot be shipped with the game. Needs the Microsoft C++ Build Tools (free) and an internet connection.</source>
+        <translation>Для видеокарт NVIDIA. Скачивает DLSS SDK от NVIDIA на этот ПК и собирает здесь небольшой плагин, потому что файлы NVIDIA нельзя распространять вместе с игрой. Нужны Microsoft C++ Build Tools (бесплатно) и подключение к интернету.</translation>
+    </message>
+    <message>
+        <source>The size the 3D scene is drawn at (the HUD stays at the output resolution). Smaller than the output resolution needs a temporal upscaler.</source>
+        <translation>Размер, в котором рисуется 3D-сцена (интерфейс остаётся в выходном разрешении). Если он меньше выходного разрешения, нужен временной апскейлер.</translation>
+    </message>
+    <message>
+        <source>Above 60, the renderer draws extra frames between the game's own (frame generation); the game's speed does not change and the HUD is drawn over every frame. Needs a temporal upscaler (FSR 3 is chosen when none is) and a display at least that fast for 180/240.</source>
+        <translation>Выше 60 рендерер рисует дополнительные кадры между кадрами игры (генерация кадров); скорость игры не меняется, а интерфейс рисуется поверх каждого кадра. Нужны временной апскейлер (если не выбран никакой, включается FSR 3) и экран не медленнее этой частоты для 180/240.</translation>
+    </message>
+    <message>
+        <source>Rates above 60 need the FSR 3 or DLSS upscaler plugin.</source>
+        <translation>Для частоты выше 60 нужен плагин апскейлера FSR 3 или DLSS.</translation>
+    </message>
+    <message>
+        <source>On, low latency (mailbox)</source>
+        <translation>Вкл., малая задержка (mailbox)</translation>
+    </message>
+    <message>
+        <source>On (FIFO)</source>
+        <translation>Вкл. (FIFO)</translation>
+    </message>
+    <message>
+        <source>Off (tearing)</source>
+        <translation>Выкл. (с разрывами кадра)</translation>
+    </message>
+    <message>
+        <source>2000 nits</source>
+        <translation>2000 нит</translation>
+    </message>
+    <message>
+        <source>3000 nits</source>
+        <translation>3000 нит</translation>
+    </message>
+    <message>
+        <source>4000 nits</source>
+        <translation>4000 нит</translation>
+    </message>
+    <message>
+        <source>Set this to your display's real peak brightness (its HDR spec or the Windows HDR calibration value).</source>
+        <translation>Укажите реальную пиковую яркость вашего экрана (из его характеристик HDR или значения калибровки HDR в Windows).</translation>
+    </message>
+    <message>
+        <source>Off (SDR picture)</source>
+        <translation>Выкл. (картинка SDR)</translation>
+    </message>
+    <message>
+        <source>Subtle</source>
+        <translation>Мягкие</translation>
+    </message>
+    <message>
+        <source>Natural</source>
+        <translation>Естественные</translation>
+    </message>
+    <message>
+        <source>Strong</source>
+        <translation>Сильные</translation>
+    </message>
+    <message>
+        <source>Game (as graded)</source>
+        <translation>Как в игре (авторская цветокоррекция)</translation>
+    </message>
+    <message>
+        <source>Vivid (deeper, more saturated)</source>
+        <translation>Яркие (глубже и насыщеннее)</translation>
+    </message>
+    <message>
+        <source>HDR highlights:</source>
+        <translation>Блики HDR:</translation>
+    </message>
+    <message>
+        <source>HDR colours:</source>
+        <translation>Цвета HDR:</translation>
+    </message>
+    <message>
+        <source>Ultra quality</source>
+        <translation>Ультра-качество</translation>
+    </message>
+    <message>
+        <source>16x texture filtering on surfaces and shadow maps twice as large per side. Costs some speed, most on weak GPUs; shadow detail applies from the next course.</source>
+        <translation>16x фильтрация текстур на поверхностях и карты теней вдвое большего размера по каждой стороне. Немного снижает скорость, сильнее всего на слабых видеокартах; детализация теней применяется со следующей трассы.</translation>
+    </message>
+    <message>
+        <source>High-resolution character and kart models</source>
+        <translation>Модели персонажей и картов высокого разрешения</translation>
+    </message>
+    <message>
+        <source>Import the pack...</source>
+        <translation>Импортировать пакет...</translation>
+    </message>
+    <message>
+        <source>Limit to</source>
+        <translation>Ограничить до</translation>
+    </message>
+    <message>
+        <source>Game speed:</source>
+        <translation>Скорость игры:</translation>
+    </message>
+    <message>
+        <source>The same settings as the in-game menu (F10): a change in game is saved here too. Split-screen races run at 60 fps for every player, also with 3-4 players (the console's own draws each view at 30 fps there).</source>
+        <translation>Те же настройки, что и во внутриигровом меню (F10): изменение в игре тоже сохраняется здесь. Гонки на разделённом экране идут с 60 fps для каждого игрока, в том числе при 3–4 игроках (на консоли там каждый вид рисуется с 30 fps).</translation>
+    </message>
+    <message>
+        <source>Import again...</source>
+        <translation>Импортировать заново...</translation>
+    </message>
+    <message>
+        <source>The pack is imported. It replaces the characters' and karts' models with sharper ones, like the game's own models: any other mod that changes a character or kart still wins over it.</source>
+        <translation>Пакет импортирован. Он заменяет модели персонажей и картов на более чёткие, как обычные модели игры: любой другой мод, меняющий персонажа или карт, всё равно имеет приоритет над ним.</translation>
+    </message>
+    <message>
+        <source>Your own copy of the "High Resolution Models" pack (a zip or its folder). It is imported like any other mod and only replaces character and kart models.</source>
+        <translation>Ваша собственная копия пакета «High Resolution Models» (zip или его папка). Он импортируется как любой другой мод и заменяет только модели персонажей и картов.</translation>
+    </message>
+    <message>
+        <source>Select the High Resolution Models zip</source>
+        <translation>Выберите zip High Resolution Models</translation>
+    </message>
+    <message>
+        <source>120 fps (built-in frame generation)</source>
+        <translation>120 fps (встроенная генерация кадров)</translation>
+    </message>
+    <message>
+        <source>180 fps (built-in frame generation)</source>
+        <translation>180 fps (встроенная генерация кадров)</translation>
+    </message>
+    <message>
+        <source>240 fps (built-in frame generation)</source>
+        <translation>240 fps (встроенная генерация кадров)</translation>
+    </message>
+    <message>
+        <source>120 fps (FSR 3 frame generation)</source>
+        <translation>120 fps (генерация кадров FSR 3)</translation>
+    </message>
+    <message>
+        <source>120 fps (NVIDIA DLSS frame generation)</source>
+        <translation>120 fps (генерация кадров NVIDIA DLSS)</translation>
+    </message>
+    <message>
+        <source>120 fps (%1)</source>
+        <translation>120 fps (%1)</translation>
+    </message>
+    <message>
+        <source>Select a plugin zip</source>
+        <translation>Выберите zip плагина</translation>
+    </message>
+    <message>
+        <source>Add plugin</source>
+        <translation>Добавить плагин</translation>
+    </message>
+    <message>
+        <source>This zip is not a usable plugin:
+%1</source>
+        <translation>Этот zip не является пригодным плагином:
+%1</translation>
+    </message>
+    <message>
+        <source>Remove plugin</source>
+        <translation>Удалить плагин</translation>
+    </message>
+    <message>
+        <source>Remove the plugin %1? Your settings for it are kept.</source>
+        <translation>Удалить плагин %1? Ваши настройки для него сохранятся.</translation>
+    </message>
+    <message>
+        <source>Mods for the game. Standard Mario Kart 8 Deluxe data mods work: a folder or zip with a romfs (and exefs) folder, in the usual layouts (plain, Atmosphere's atmosphere/contents/..., or yuzu's load/...). Their files are layered over the game's own. Code patches (exefs, IPS) cannot be applied to this recompiled build and are marked. Imported mods are kept with the game (see the Storage tab).</source>
+        <translation>Моды для игры. Обычные моды данных для Mario Kart 8 Deluxe работают: папка или zip с папкой romfs (и exefs) в привычной структуре (простой, atmosphere/contents/... от Atmosphere или load/... от yuzu). Их файлы накладываются поверх файлов игры. Патчи кода (exefs, IPS) нельзя применить к этой перекомпилированной сборке, и они помечаются. Импортированные моды хранятся вместе с игрой (см. вкладку «Хранилище»).</translation>
+    </message>
+    <message>
+        <source>Update CTGP DX data…</source>
+        <translation>Обновить данные CTGP DX…</translation>
+    </message>
+    <message>
+        <source>Your CTGP DX was added by an older launcher: its data lacks the music sets, so the in-race music switch and the now-playing banner cannot work. Choose the CTGP DX zip again to read them (the tracks are not copied again).</source>
+        <translation>Ваш CTGP DX добавлен более старым лаунчером: в его данных нет наборов музыки, поэтому переключение музыки в гонке и плашка «сейчас играет» работать не могут. Выберите zip CTGP DX ещё раз, чтобы прочитать их (трассы повторно не копируются).</translation>
+    </message>
+    <message>
+        <source>Move to More than CTGP</source>
+        <translation>Перенести в More than CTGP</translation>
+    </message>
+    <message>
+        <source>Moves this kart, character or track mod into the More than CTGP plugin (More tab), where it can be a new kart, a new character slot or an extra track instead of replacing the original. Nothing is lost: "Move from More than CTGP…" brings the mod folder back as it was.</source>
+        <translation>Переносит этот мод карта, персонажа или трассы в плагин More than CTGP (вкладка «More»), где он может стать новым картом, новым слотом персонажа или дополнительной трассой вместо замены оригинала. Ничего не теряется: «Перенести из More than CTGP…» возвращает папку мода в прежнем виде.</translation>
+    </message>
+    <message>
+        <source>Move from More than CTGP…</source>
+        <translation>Перенести из More than CTGP…</translation>
+    </message>
+    <message>
+        <source>Moves karts, characters and tracks from the More than CTGP plugin back here as plain mods.</source>
+        <translation>Переносит карты, персонажей и трассы из плагина More than CTGP обратно сюда как обычные моды.</translation>
+    </message>
+    <message>
+        <source>Now on the More tab (choose there how each is used):
+%1</source>
+        <translation>Теперь на вкладке «More» (выберите там, как использовать каждый):
+%1</translation>
+    </message>
+    <message>
+        <source>Left here (not a single kart, character or track):
+%1</source>
+        <translation>Оставлено здесь (не одиночный карт, персонаж или трасса):
+%1</translation>
+    </message>
+    <message>
+        <source>Delete these %1 mods from the game folder?
+
+%2</source>
+        <translation>Удалить эти моды (%1) из папки игры?
+
+%2</translation>
+    </message>
+    <message>
+        <source>New achievement: %1</source>
+        <translation>Новое достижение: %1</translation>
+    </message>
+    <message>
+        <source>New achievements:
+%1</source>
+        <translation>Новые достижения:
+%1</translation>
+    </message>
+    <message>
+        <source>Achievement unlocked</source>
+        <translation>Достижение получено</translation>
+    </message>
+    <message>
+        <source>CTGP DX is not added (Mods tab → Convert CTGP DX zip…). Your Grand Prix cups and extra tracks are added onto CTGP DX's cup lines, so they need it.</source>
+        <translation>CTGP DX не добавлен (вкладка «Моды» → «Преобразовать zip CTGP DX…»). Ваши кубки Гран-при и дополнительные трассы добавляются в ряды кубков CTGP DX, поэтому он им нужен.</translation>
+    </message>
+    <message>
+        <source>CTGP DX is turned off (Mods tab). Your Grand Prix cups and extra tracks are added onto CTGP DX's cup lines, so they only appear with CTGP DX on. Tracks set to "Replace the original" work either way.</source>
+        <translation>CTGP DX отключён (вкладка «Моды»). Ваши кубки Гран-при и дополнительные трассы добавляются в ряды кубков CTGP DX, поэтому появляются только при включённом CTGP DX. Трассы с режимом «Заменить оригинал» работают в любом случае.</translation>
+    </message>
+    <message>
+        <source>CTGP DX is not added yet. Choose your own CTGP Deluxe zip (the release for Mario Kart 8 Deluxe, the one with an atmosphere/contents folder) and its 16 cups and 64 tracks are added next to the game's own, with CTGP's cup screen, names, pictures and music. None of the game's courses are changed. On the cup screen, L / R scroll to the CTGP cups.</source>
+        <translation>CTGP DX ещё не добавлен. Выберите свой zip CTGP Deluxe (версию для Mario Kart 8 Deluxe, ту, что с папкой atmosphere/contents), и его 16 кубков и 64 трассы будут добавлены рядом с собственными трассами игры, вместе с экраном кубков CTGP, названиями, картинками и музыкой. Ни одна трасса игры не меняется. На экране кубков L / R прокручивают к кубкам CTGP.</translation>
+    </message>
+    <message>
+        <source>CTGP DX: added, enabled. 16 more cups on the cup screen (L / R scroll to them); the game's own courses are untouched.</source>
+        <translation>CTGP DX: добавлен, включён. Ещё 16 кубков на экране кубков (прокручиваются кнопками L / R); трассы игры не затронуты.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;The game is running.&lt;/b&gt; Quit it to change mods: they are read when the game starts.</source>
+        <translation>&lt;b&gt;Игра запущена.&lt;/b&gt; Закройте её, чтобы изменить моды: они читаются при запуске игры.</translation>
+    </message>
+    <message>
+        <source>Importing… the list unlocks when it is done.</source>
+        <translation>Импорт… список разблокируется по окончании.</translation>
+    </message>
+    <message>
+        <source>%1 mods selected: %2 on, %3 off. Enable, Disable, Remove and Move act on all of them.</source>
+        <translation>Выбрано модов: %1; включено: %2, выключено: %3. «Включить», «Отключить», «Удалить» и «Перенести» действуют на все.</translation>
+    </message>
+    <message>
+        <source>Move %1 mods to More than CTGP</source>
+        <translation>Перенести моды (%1) в More than CTGP</translation>
+    </message>
+    <message>
+        <source>Move kart to More than CTGP</source>
+        <translation>Перенести карт в More than CTGP</translation>
+    </message>
+    <message>
+        <source>Move character to More than CTGP</source>
+        <translation>Перенести персонажа в More than CTGP</translation>
+    </message>
+    <message>
+        <source>Move track to More than CTGP</source>
+        <translation>Перенести трассу в More than CTGP</translation>
+    </message>
+    <message>
+        <source>CTGP DX data updated from %1
+</source>
+        <translation>Данные CTGP DX обновлены из %1
+</translation>
+    </message>
+    <message>
+        <source>This adds CTGP DX's 64 tracks as extra cups. None of the game's own courses are changed or replaced.
+
+%1
+
+It takes a few minutes and about 6 GB (the tracks are 4.6 GB, a cached copy of the game's menu files 1.3 GB). Continue?</source>
+        <translation>Это добавит 64 трассы CTGP DX как дополнительные кубки. Ни одна трасса игры не меняется и не заменяется.
+
+%1
+
+Это займёт несколько минут и около 6 ГБ (трассы — 4.6 ГБ, кэшированная копия файлов меню игры — 1.3 ГБ). Продолжить?</translation>
+    </message>
+    <message>
+        <source>The pictures are drawn from the game's own kart files: build the game on the Setup tab first.</source>
+        <translation>Картинки рисуются по файлам картов самой игры: сначала соберите игру на вкладке «Установка».</translation>
+    </message>
 </context>
 <context>
     <name>MiiEditor</name>
@@ -1441,6 +2163,18 @@ Add it on the Setup page.</source>
         <source>Black</source>
         <translation>Чёрный</translation>
     </message>
+    <message>
+        <source>Whole body</source>
+        <translation>Всё тело</translation>
+    </message>
+    <message>
+        <source>Helmet</source>
+        <translation>Шлем</translation>
+    </message>
+    <message>
+        <source>Mii racers wear a helmet in the game. While you change the hair it is taken off so the hair can be seen.</source>
+        <translation>Гонщики Mii носят в игре шлем. Пока вы меняете волосы, он снят, чтобы их было видно.</translation>
+    </message>
 </context>
 <context>
     <name>PressDialog</name>
@@ -1702,6 +2436,18 @@ Continue?</source>
         <source>Launcher language:</source>
         <translation>Язык лаунчера:</translation>
     </message>
+    <message>
+        <source>Delete the build files after building (saves about 5 GB)</source>
+        <translation>Удалять файлы сборки после её завершения (экономит около 5 ГБ)</translation>
+    </message>
+    <message>
+        <source>The game runs from the built module alone. The read game code and the compiled pieces are kept only so that a later build can reuse them; without them the next build takes a few minutes longer.</source>
+        <translation>Игра работает только из собранного модуля. Прочитанный код игры и скомпилированные части хранятся лишь для того, чтобы следующая сборка могла их использовать; без них следующая сборка займёт на несколько минут больше.</translation>
+    </message>
+    <message>
+        <source>The game in this folder was built by another version of this program, so Play is off. Press Rebuild game, or use the version it was built with. (A game copied from another computer needs the same version there too.)</source>
+        <translation>Игра в этой папке собрана другой версией этой программы, поэтому кнопка «Играть» отключена. Нажмите «Пересобрать игру» или используйте версию, которой она собиралась. (Игре, скопированной с другого компьютера, тоже нужна та же версия.)</translation>
+    </message>
 </context>
 <context>
     <name>Updater</name>
@@ -1780,6 +2526,42 @@ Continue?</source>
     <message>
         <source>Could not replace %1.</source>
         <translation>Не удалось заменить %1.</translation>
+    </message>
+    <message>
+        <source>Racing 8 DX Recomp %1 is available%2 (you have %3).</source>
+        <translation>Доступна Racing 8 DX Recomp %1%2 (у вас %3).</translation>
+    </message>
+    <message>
+        <source> (a beta)</source>
+        <translation> (бета-версия)</translation>
+    </message>
+    <message>
+        <source>Changes to the game itself take effect after you press "Build game" on the Setup page again.</source>
+        <translation>Изменения в самой игре вступят в силу после того, как вы снова нажмёте «Собрать игру» на странице «Установка».</translation>
+    </message>
+    <message>
+        <source>This release has no checksum file, so the launcher will not replace itself. Opening the release page.</source>
+        <translation>У этого релиза нет файла контрольной суммы, поэтому лаунчер не будет заменять себя. Открывается страница релиза.</translation>
+    </message>
+    <message>
+        <source>The checksum could not be read: %1</source>
+        <translation>Не удалось прочитать контрольную сумму: %1</translation>
+    </message>
+    <message>
+        <source>Could not write %1 (is the folder writable?).</source>
+        <translation>Не удалось записать %1 (доступна ли папка для записи?).</translation>
+    </message>
+    <message>
+        <source>Downloading the new launcher… %1%</source>
+        <translation>Скачивание нового лаунчера… %1%</translation>
+    </message>
+    <message>
+        <source>The download does not match its published checksum, so it was discarded. Try again later.</source>
+        <translation>Загруженный файл не совпадает с опубликованной контрольной суммой и был удалён. Повторите попытку позже.</translation>
+    </message>
+    <message>
+        <source>Could not replace %1: %2</source>
+        <translation>Не удалось заменить %1: %2</translation>
     </message>
 </context>
 <context>
@@ -2208,12 +2990,1088 @@ This crash comes from keys older than the firmware: use prod.keys from the same 
         <source>%1: checksum mismatch</source>
         <translation>%1: контрольная сумма не совпадает</translation>
     </message>
+    <message>
+        <source>The game's own UI files are missing (%1).</source>
+        <translation>Отсутствуют файлы интерфейса самой игры (%1).</translation>
+    </message>
+    <message>
+        <source>Could not write %1.</source>
+        <translation>Не удалось записать %1.</translation>
+    </message>
+    <message>
+        <source>This zip has no CTGPDX.nro: choose the CTGP Deluxe release for Mario Kart 8 Deluxe.</source>
+        <translation>В этом zip нет CTGPDX.nro: выберите версию CTGP Deluxe для Mario Kart 8 Deluxe.</translation>
+    </message>
+    <message>
+        <source>Cannot read %1</source>
+        <translation>Невозможно прочитать %1</translation>
+    </message>
+    <message>
+        <source>The game is kept in %1, which is not there. Is the SD card or drive connected?</source>
+        <translation>Игра хранится в %1, но этой папки нет. SD-карта или диск подключены?</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Повторить</translation>
+    </message>
+    <message>
+        <source>Use this device's folders this time</source>
+        <translation>Использовать папки этого устройства в этот раз</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Выйти</translation>
+    </message>
+    <message>
+        <source>CTGP DX's own code is a 32-bit plugin for game version 3.0.3; this build recreates it for 3.0.4 and 4.0.1 instead (docs/dev/CTGP_PORT.md). Its 64 tracks are new courses next to the game's own, with CTGP's cup screen (press L / R there to reach the CTGP cups), its names, pictures and music. Race music set, race timer and online mode are in the in-game menu (F10, the CTGP rows), and the race has CTGP's speedometer and its music switch (L / R in the intro). Not recreated: CTGP's own settings page (its settings are the F10 rows).</source>
+        <translation>Собственный код CTGP DX — это 32-битный плагин для версии игры 3.0.3; эта сборка воссоздаёт его для 3.0.4 и 4.0.1 (docs/dev/CTGP_PORT.md). Его 64 трассы — новые трассы рядом с собственными трассами игры, с экраном кубков CTGP (нажмите там L / R, чтобы перейти к кубкам CTGP), названиями, картинками и музыкой. Набор гоночной музыки, таймер гонки и сетевой режим находятся во внутриигровом меню (F10, строки CTGP), а в гонке есть спидометр CTGP и переключатель музыки (L / R во вступлении). Не воссоздано: собственная страница настроек CTGP (её настройки — это строки в F10).</translation>
+    </message>
+    <message>
+        <source>Not enough free disk space in %1: the build needs about 6 GB there.</source>
+        <translation>Недостаточно свободного места на диске в %1: для сборки там нужно около 6 ГБ.</translation>
+    </message>
+    <message>
+        <source>Not enough free disk space in %1: the game needs about %2 GB there (your game files are on another disk and are copied over).</source>
+        <translation>Недостаточно свободного места на диске в %1: игре нужно там около %2 ГБ (ваши файлы игры находятся на другом диске и будут скопированы).</translation>
+    </message>
+    <message>
+        <source>Preparing the shaders</source>
+        <translation>Подготовка шейдеров</translation>
+    </message>
 </context>
 <context>
     <name>LauncherChrome</name>
     <message>
         <source>Light mode</source>
         <translation>Светлая тема</translation>
+    </message>
+</context>
+<context>
+    <name>AchievementsPage</name>
+    <message>
+        <source>Achievement</source>
+        <translation>Достижение</translation>
+    </message>
+    <message>
+        <source>What to do</source>
+        <translation>Что нужно сделать</translation>
+    </message>
+    <message>
+        <source>Earned</source>
+        <translation>Получено</translation>
+    </message>
+    <message>
+        <source>Achievements are kept by this launcher, not in your game save. The save is only read. 50cc and 100cc share one record in the game's save, so they unlock together.</source>
+        <translation>Достижения хранит этот лаунчер, а не сохранение игры. Сохранение только читается. 50cc и 100cc используют в сохранении игры один общий рекорд, поэтому открываются вместе.</translation>
+    </message>
+    <message>
+        <source>No game save found yet. Play a Grand Prix first.</source>
+        <translation>Сохранение игры пока не найдено. Сначала пройдите Гран-при.</translation>
+    </message>
+    <message>
+        <source>%1 of %2 achievements earned.</source>
+        <translation>Получено достижений: %1 из %2.</translation>
+    </message>
+    <message>
+        <source>(%1 of %2 earned so far.)</source>
+        <translation>(Пока получено: %1 из %2.)</translation>
+    </message>
+</context>
+<context>
+    <name>MultiplayerPage</name>
+    <message>
+        <source>Play with other people over the internet: &lt;b&gt;Rooms&lt;/b&gt; play the game's &lt;i&gt;Wireless Play&lt;/i&gt;. One player hosts the room on their PC from this launcher.</source>
+        <translation>Играйте с другими людьми через интернет: &lt;b&gt;комнаты&lt;/b&gt; используют &lt;i&gt;беспроводную игру&lt;/i&gt; самой игры. Один игрок размещает комнату на своём ПК из этого лаунчера.</translation>
+    </message>
+    <message>
+        <source>leave empty to keep the current name</source>
+        <translation>оставьте пустым, чтобы сохранить текущее имя</translation>
+    </message>
+    <message>
+        <source>Your console profile's name (up to 10 characters). The game shows it for you, and friends see it in Wireless Play. It is saved in the game's profile when the game starts.</source>
+        <translation>Имя вашего профиля консоли (до 10 символов). Игра показывает его вам, а друзья видят его в беспроводной игре. Оно сохраняется в профиле игры при запуске игры.</translation>
+    </message>
+    <message>
+        <source>Profile name:</source>
+        <translation>Имя профиля:</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Выкл.</translation>
+    </message>
+    <message>
+        <source>Rooms (Wireless Play, hosted on your PC)</source>
+        <translation>Комнаты (беспроводная игра, размещается на вашем ПК)</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Online play:&lt;/b&gt;</source>
+        <translation>&lt;b&gt;Сетевая игра:&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>Room</source>
+        <translation>Комната</translation>
+    </message>
+    <message>
+        <source>Host a room on this computer</source>
+        <translation>Разместить комнату на этом компьютере</translation>
+    </message>
+    <message>
+        <source>Join a room</source>
+        <translation>Присоединиться к комнате</translation>
+    </message>
+    <message>
+        <source>I want to:</source>
+        <translation>Я хочу:</translation>
+    </message>
+    <message>
+        <source>empty: your profile name</source>
+        <translation>пусто: имя вашего профиля</translation>
+    </message>
+    <message>
+        <source>Your name in the room (4 to 20 letters, digits, spaces, . _ -). Empty: the profile name above.</source>
+        <translation>Ваше имя в комнате (от 4 до 20 букв, цифр, пробелов, . _ -). Пусто: имя профиля, указанное выше.</translation>
+    </message>
+    <message>
+        <source>Room nickname:</source>
+        <translation>Ник в комнате:</translation>
+    </message>
+    <message>
+        <source>Racing 8 DX Recomp</source>
+        <translation>Racing 8 DX Recomp</translation>
+    </message>
+    <message>
+        <source>Room name:</source>
+        <translation>Название комнаты:</translation>
+    </message>
+    <message>
+        <source>Players in the room:</source>
+        <translation>Игроков в комнате:</translation>
+    </message>
+    <message>
+        <source>the host's address, e.g. 203.0.113.7 or rooms.example.org</source>
+        <translation>адрес хоста, например 203.0.113.7 или rooms.example.org</translation>
+    </message>
+    <message>
+        <source>Room address:</source>
+        <translation>Адрес комнаты:</translation>
+    </message>
+    <message>
+        <source>Port (UDP):</source>
+        <translation>Порт (UDP):</translation>
+    </message>
+    <message>
+        <source>optional; everyone in the room uses the same one</source>
+        <translation>необязательно; у всех в комнате он должен быть одинаковым</translation>
+    </message>
+    <message>
+        <source>Room password:</source>
+        <translation>Пароль комнаты:</translation>
+    </message>
+    <message>
+        <source>Copy join details</source>
+        <translation>Скопировать данные для входа</translation>
+    </message>
+    <message>
+        <source>Copies this computer's address and the port, to send to the people who join.</source>
+        <translation>Копирует адрес этого компьютера и порт, чтобы отправить их тем, кто присоединяется.</translation>
+    </message>
+    <message>
+        <source>This computer:</source>
+        <translation>Этот компьютер:</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;How to play in a room:&lt;/b&gt; everyone chooses Rooms here and presses Play. In the game, open &lt;i&gt;Wireless Play&lt;/i&gt;: one player chooses &lt;i&gt;Create Room&lt;/i&gt;, the others pick that session from the lobby list. Games of different versions (3.0.4 / 4.0.1) cannot play together.</source>
+        <translation>&lt;b&gt;Как играть в комнате:&lt;/b&gt; все выбирают здесь «Комнаты» и нажимают «Играть». В игре откройте &lt;i&gt;беспроводную игру&lt;/i&gt;: один игрок выбирает &lt;i&gt;создание комнаты&lt;/i&gt;, остальные выбирают эту сессию в списке лобби. Игры разных версий (3.0.4 / 4.0.1) не могут играть вместе.</translation>
+    </message>
+    <message>
+        <source>Copied: %1</source>
+        <translation>Скопировано: %1</translation>
+    </message>
+    <message>
+        <source>&lt;your address&gt;</source>
+        <translation>&lt;ваш адрес&gt;</translation>
+    </message>
+    <message>
+        <source> (password: %1)</source>
+        <translation> (пароль: %1)</translation>
+    </message>
+    <message>
+        <source>no network found</source>
+        <translation>сеть не найдена</translation>
+    </message>
+    <message>
+        <source> (on your network)</source>
+        <translation> (в вашей сети)</translation>
+    </message>
+    <message>
+        <source>Online play is off: the game plays as before (Wireless Play finds nothing, Online Play returns to the menu).</source>
+        <translation>Сетевая игра выключена: игра работает как раньше (беспроводная игра ничего не находит, сетевая игра возвращает в меню).</translation>
+    </message>
+    <message>
+        <source>You host the room while the game runs. Players on your network join with the address above; players elsewhere need your public address and UDP port %1 forwarded to this computer on your router.</source>
+        <translation>Комната размещается у вас, пока игра запущена. Игроки в вашей сети подключаются по адресу выше; игрокам из других мест нужен ваш публичный адрес и проброс UDP-порта %1 на этот компьютер на вашем роутере.</translation>
+    </message>
+    <message>
+        <source>The game joins the room when it starts; the host's session then appears in Wireless Play's lobby.</source>
+        <translation>Игра входит в комнату при запуске; затем сессия хоста появляется в лобби беспроводной игры.</translation>
+    </message>
+    <message>
+        <source>The room nickname must be 4 to 20 letters, digits, spaces, dots, dashes or underscores (it is the profile name when left empty).</source>
+        <translation>Ник в комнате должен содержать от 4 до 20 букв, цифр, пробелов, точек, дефисов или подчёркиваний (если оставить пустым, используется имя профиля).</translation>
+    </message>
+    <message>
+        <source>Enter the room's address.</source>
+        <translation>Введите адрес комнаты.</translation>
+    </message>
+    <message>
+        <source>The password cannot contain '@' or ':'.</source>
+        <translation>Пароль не может содержать '@' или ':'.</translation>
+    </message>
+</context>
+<context>
+    <name>PluginTab</name>
+    <message>
+        <source>Choose image…</source>
+        <translation>Выбрать изображение…</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Очистить</translation>
+    </message>
+    <message>
+        <source>Choose an image</source>
+        <translation>Выберите изображение</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.bmp *.webp)</source>
+        <translation>Изображения (*.png *.jpg *.jpeg *.bmp *.webp)</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>По умолчанию</translation>
+    </message>
+    <message>
+        <source>Choose picture…</source>
+        <translation>Выбрать картинку…</translation>
+    </message>
+    <message>
+        <source>Adjust picture…</source>
+        <translation>Настроить картинку…</translation>
+    </message>
+    <message>
+        <source>Use the default</source>
+        <translation>Использовать стандартную</translation>
+    </message>
+    <message>
+        <source>Choose a picture</source>
+        <translation>Выберите картинку</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Картинка</translation>
+    </message>
+    <message>
+        <source>Could not save the picture.</source>
+        <translation>Не удалось сохранить картинку.</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>Включить</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>Выключить</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>Move to Mods tab</source>
+        <translation>Перенести на вкладку «Моды»</translation>
+    </message>
+    <message>
+        <source>Makes the selected ones plain mods again (Mods tab). One that was moved in from the Mods tab comes back as it was.</source>
+        <translation>Делает выбранные снова обычными модами (вкладка «Моды»). Перенесённые оттуда возвращаются в прежнем виде.</translation>
+    </message>
+    <message>
+        <source>Remove %1 from your library?</source>
+        <translation>Удалить %1 из вашей библиотеки?</translation>
+    </message>
+    <message>
+        <source>Remove these %1 from your library?
+
+%2</source>
+        <translation>Удалить эти элементы (%1) из вашей библиотеки?
+
+%2</translation>
+    </message>
+    <message>
+        <source>Custom tracks</source>
+        <translation>Свои трассы</translation>
+    </message>
+    <message>
+        <source>Track mods you add here are only listed here. Each one is added as an extra track by default (the original course stays); every four extra tracks make one of your Grand Prix cups below. Battle arenas are added to the battle arena screen instead (press L or R there for the next page). The game's and CTGP's own tracks are never changed.</source>
+        <translation>Добавленные здесь моды трасс только перечисляются в этом списке. Каждый по умолчанию добавляется как дополнительная трасса (оригинальная трасса остаётся); каждые четыре дополнительные трассы образуют один из ваших кубков Гран-при ниже. Боевые арены добавляются на экран боевых арен (нажмите там L или R, чтобы перейти на следующую страницу). Трассы самой игры и CTGP не меняются.</translation>
+    </message>
+    <message>
+        <source>Track</source>
+        <translation>Трасса</translation>
+    </message>
+    <message>
+        <source>Made for</source>
+        <translation>Сделана для</translation>
+    </message>
+    <message>
+        <source>Tag</source>
+        <translation>Метка</translation>
+    </message>
+    <message>
+        <source>Use as</source>
+        <translation>Использовать как</translation>
+    </message>
+    <message>
+        <source>Grand Prix</source>
+        <translation>Гран-при</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>Место</translation>
+    </message>
+    <message>
+        <source>Add track…</source>
+        <translation>Добавить трассу…</translation>
+    </message>
+    <message>
+        <source>Choose one or more track mod zips (mods that change one course).</source>
+        <translation>Выберите один или несколько zip-файлов модов трасс (модов, меняющих одну трассу).</translation>
+    </message>
+    <message>
+        <source>Add CTGP DX first (Mods tab): the custom tracks are built on its course table.</source>
+        <translation>Сначала добавьте CTGP DX (вкладка «Моды»): свои трассы строятся на его таблице трасс.</translation>
+    </message>
+    <message>
+        <source>Choose track mod zips</source>
+        <translation>Выберите zip-файлы модов трасс</translation>
+    </message>
+    <message>
+        <source>Zip files (*.zip)</source>
+        <translation>Файлы zip (*.zip)</translation>
+    </message>
+    <message>
+        <source>Adding %1…</source>
+        <translation>Добавление %1…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Auto (GP %1)</source>
+        <translation>Авто (ГП %1)</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Авто</translation>
+    </message>
+    <message>
+        <source>Auto (track %1)</source>
+        <translation>Авто (трасса %1)</translation>
+    </message>
+    <message>
+        <source>No free place: all 8 Grand Prix cups are full.</source>
+        <translation>Свободных мест нет: все 8 кубков Гран-при заполнены.</translation>
+    </message>
+    <message>
+        <source>Raced in Custom GP %1, track %2.</source>
+        <translation>Гонка проходит в своём Гран-при %1, трасса %2.</translation>
+    </message>
+    <message>
+        <source>Custom GP %1 needs 4 tracks before it can be raced.</source>
+        <translation>Своему Гран-при %1 нужно 4 трассы, чтобы в нём можно было гоняться.</translation>
+    </message>
+    <message>
+        <source>No custom tracks yet: press &lt;b&gt;Add track…&lt;/b&gt; and choose track mod zips.</source>
+        <translation>Своих трасс пока нет: нажмите &lt;b&gt;Добавить трассу…&lt;/b&gt; и выберите zip-файлы модов трасс.</translation>
+    </message>
+    <message>
+        <source>Auto (none)</source>
+        <translation>Авто (нет)</translation>
+    </message>
+    <message>
+        <source>Auto (%1)</source>
+        <translation>Авто (%1)</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Нет</translation>
+    </message>
+    <message>
+        <source>The console tag shown before the track's name in the game, like the game's own retro tracks.</source>
+        <translation>Метка консоли перед названием трассы в игре, как у ретротрасс самой игры.</translation>
+    </message>
+    <message>
+        <source>Extra arena</source>
+        <translation>Дополнительная арена</translation>
+    </message>
+    <message>
+        <source>Extra track</source>
+        <translation>Дополнительная трасса</translation>
+    </message>
+    <message>
+        <source>Replace the original</source>
+        <translation>Заменить оригинал</translation>
+    </message>
+    <message>
+        <source>Arenas (L / R)</source>
+        <translation>Арены (L / R)</translation>
+    </message>
+    <message>
+        <source>Extra arenas are on more pages of the battle arena screen: press L or R there to turn the page.</source>
+        <translation>Дополнительные арены находятся на следующих страницах экрана боевых арен: нажмите там L или R, чтобы перелистнуть страницу.</translation>
+    </message>
+    <message>
+        <source>Track 1</source>
+        <translation>Трасса 1</translation>
+    </message>
+    <message>
+        <source>Track 2</source>
+        <translation>Трасса 2</translation>
+    </message>
+    <message>
+        <source>Track 3</source>
+        <translation>Трасса 3</translation>
+    </message>
+    <message>
+        <source>Track 4</source>
+        <translation>Трасса 4</translation>
+    </message>
+    <message>
+        <source>Custom characters</source>
+        <translation>Свои персонажи</translation>
+    </message>
+    <message>
+        <source>Character mods you add here are only listed here. Each one either replaces the character it was made for, or gets a new slot of its own on the character screen (scroll sideways past the last column) with that character's stats, voice and animations. The game's own characters stay as they are unless you choose Replace.</source>
+        <translation>Добавленные здесь моды персонажей только перечисляются в этом списке. Каждый либо заменяет персонажа, для которого сделан, либо получает собственный новый слот на экране персонажей (прокрутите вбок за последний столбец) с характеристиками, голосом и анимациями этого персонажа. Персонажи самой игры остаются как есть, если вы не выберете «Заменить».</translation>
+    </message>
+    <message>
+        <source>Character</source>
+        <translation>Персонаж</translation>
+    </message>
+    <message>
+        <source>Names</source>
+        <translation>Имена</translation>
+    </message>
+    <message>
+        <source>Computer players</source>
+        <translation>Компьютерные игроки</translation>
+    </message>
+    <message>
+        <source>New slots: the name shown for each driver of the mod, starting with the mod's own name (clear a box to get it back); the faded text is the racer whose place it takes.</source>
+        <translation>Новые слоты: имя, отображаемое для каждого гонщика мода, начинается с собственного имени мода (очистите поле, чтобы вернуть его); блёклый текст — гонщик, чьё место он занимает.</translation>
+    </message>
+    <message>
+        <source>Add character…</source>
+        <translation>Добавить персонажа…</translation>
+    </message>
+    <message>
+        <source>Choose one or more character mods (zip, rar or 7z that change a driver: Driver/&lt;name&gt;.szs). A download with several characters or variants adds each of them.</source>
+        <translation>Выберите один или несколько модов персонажей (zip, rar или 7z, меняющие гонщика: Driver/&lt;name&gt;.szs). Загрузка с несколькими персонажами или вариантами добавляет каждого из них.</translation>
+    </message>
+    <message>
+        <source>Choose character mods</source>
+        <translation>Выберите моды персонажей</translation>
+    </message>
+    <message>
+        <source>Mod archives (*.zip *.rar *.7z);;All files (*)</source>
+        <translation>Архивы модов (*.zip *.rar *.7z);;Все файлы (*)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 holds %n characters.</source>
+        <translation><numerusform>Персонажей в %1: %n.</numerusform><numerusform>Персонажей в %1: %n.</numerusform><numerusform>Персонажей в %1: %n.</numerusform></translation>
+    </message>
+    <message>
+        <source>Add them all as new characters (the game's own characters stay as they are), or let each one replace the character it was made for? You can still change each one in the list.</source>
+        <translation>Добавить их всех как новых персонажей (персонажи самой игры остаются как есть) или пусть каждый заменит персонажа, для которого сделан? Вы всё равно сможете изменить каждого в списке.</translation>
+    </message>
+    <message>
+        <source>New characters (keep the originals)</source>
+        <translation>Новые персонажи (сохранить оригиналы)</translation>
+    </message>
+    <message>
+        <source>Replace the originals</source>
+        <translation>Заменить оригиналы</translation>
+    </message>
+    <message>
+        <source>No custom characters yet: press &lt;b&gt;Add character…&lt;/b&gt; and choose character mods (zip, rar, 7z).</source>
+        <translation>Своих персонажей пока нет: нажмите &lt;b&gt;Добавить персонажа…&lt;/b&gt; и выберите моды персонажей (zip, rar, 7z).</translation>
+    </message>
+    <message>
+        <source>Name of the driver in %1's place (new slot). Clear it to go back to the mod's own name.</source>
+        <translation>Имя гонщика на месте %1 (новый слот). Очистите поле, чтобы вернуть собственное имя мода.</translation>
+    </message>
+    <message>
+        <source>New slot</source>
+        <translation>Новый слот</translation>
+    </message>
+    <message>
+        <source>May pick it</source>
+        <translation>Могут выбирать</translation>
+    </message>
+    <message>
+        <source>New slots only: whether computer racers may choose this character.</source>
+        <translation>Только для новых слотов: могут ли компьютерные гонщики выбирать этого персонажа.</translation>
+    </message>
+    <message>
+        <source>Import kart ZIPs…</source>
+        <translation>Импортировать ZIP картов…</translation>
+    </message>
+    <message>
+        <source>Select one body ZIP together with any matching wheel and exhaust ZIPs. Parts and effects files apply game-wide. New karts appear at the end of the body carousel and use the base kart’s stats and icon.</source>
+        <translation>Выберите один ZIP корпуса вместе с подходящими ZIP колёс и выхлопа. Файлы деталей и эффектов применяются ко всей игре. Новые карты появляются в конце карусели корпусов и используют характеристики и значок базового карта.</translation>
+    </message>
+    <message>
+        <source>Kart</source>
+        <translation>Карт</translation>
+    </message>
+    <message>
+        <source>Replaces</source>
+        <translation>Заменяет</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>Режим</translation>
+    </message>
+    <message>
+        <source>Wheels</source>
+        <translation>Колёса</translation>
+    </message>
+    <message>
+        <source>Glider</source>
+        <translation>Дельтаплан</translation>
+    </message>
+    <message>
+        <source>Extra files</source>
+        <translation>Доп. файлы</translation>
+    </message>
+    <message>
+        <source>Kart mods</source>
+        <translation>Моды картов</translation>
+    </message>
+    <message>
+        <source>Could not remove: %1</source>
+        <translation>Не удалось удалить: %1</translation>
+    </message>
+    <message>
+        <source>Make pictures for the selected karts…</source>
+        <translation>Создать картинки для выбранных картов…</translation>
+    </message>
+    <message>
+        <source>Draws each selected kart the way the game's own kart pictures look, for the kart selection screen.</source>
+        <translation>Рисует каждый выбранный карт так, как выглядят картинки картов самой игры, для экрана выбора карта.</translation>
+    </message>
+    <message>
+        <source>Kart and companion ZIPs</source>
+        <translation>ZIP картов и дополнений</translation>
+    </message>
+    <message>
+        <source>ZIP archives (*.zip *.ZIP)</source>
+        <translation>Архивы ZIP (*.zip *.ZIP)</translation>
+    </message>
+    <message>
+        <source>Kart import</source>
+        <translation>Импорт картов</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Выкл.</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Заменить</translation>
+    </message>
+    <message>
+        <source>New kart</source>
+        <translation>Новый карт</translation>
+    </message>
+    <message>
+        <source>Use the included tires</source>
+        <translation>Использовать колёса из комплекта</translation>
+    </message>
+    <message>
+        <source>Invisible wheels</source>
+        <translation>Невидимые колёса</translation>
+    </message>
+    <message>
+        <source>Invisible wheels: whichever tires are picked, this kart is drawn without wheels (it drives the same).</source>
+        <translation>Невидимые колёса: какие бы колёса ни были выбраны, этот карт рисуется без них (ездит он так же).</translation>
+    </message>
+    <message>
+        <source>Normal glider</source>
+        <translation>Обычный дельтаплан</translation>
+    </message>
+    <message>
+        <source>Invisible glider</source>
+        <translation>Невидимый дельтаплан</translation>
+    </message>
+    <message>
+        <source>Invisible glider: whichever glider is picked, none is drawn when it opens (gliding works the same).</source>
+        <translation>Невидимый дельтаплан: какой бы дельтаплан ни был выбран, при раскрытии он не рисуется (планирование работает так же).</translation>
+    </message>
+    <message>
+        <source>Make picture…</source>
+        <translation>Создать картинку…</translation>
+    </message>
+    <message>
+        <source>Draws this kart the way the game's own kart pictures look.</source>
+        <translation>Рисует этот карт так, как выглядят картинки картов самой игры.</translation>
+    </message>
+    <message>
+        <source>This kart replaces a body the game does not list (%1), so there is no picture to match.</source>
+        <translation>Этот карт заменяет корпус, которого нет в списке игры (%1), поэтому подходящей картинки нет.</translation>
+    </message>
+    <message>
+        <source>Add Parts.bin / exhaust ZIPs…</source>
+        <translation>Добавить ZIP Parts.bin / выхлопа…</translation>
+    </message>
+    <message>
+        <source>Some karts come with a Parts.bin or an exhaust edit (elink2.bin) that sets where the driver, wheels and exhaust sit. Add those ZIPs here; files of the same name are replaced.</source>
+        <translation>Некоторые карты идут с Parts.bin или правкой выхлопа (elink2.bin), которые задают положение гонщика, колёс и выхлопа. Добавьте эти ZIP здесь; файлы с теми же именами заменяются.</translation>
+    </message>
+    <message>
+        <source>Parts.bin and exhaust ZIPs</source>
+        <translation>ZIP Parts.bin и выхлопа</translation>
+    </message>
+    <message>
+        <source>Kart files</source>
+        <translation>Файлы карта</translation>
+    </message>
+    <message>
+        <source>Make kart pictures</source>
+        <translation>Создать картинки картов</translation>
+    </message>
+    <message>
+        <source>Draw a new picture of this kart for the kart selection screen? It replaces the kart's current picture.</source>
+        <translation>Нарисовать новую картинку этого карта для экрана выбора карта? Она заменит текущую картинку карта.</translation>
+    </message>
+    <message>
+        <source>Draw new pictures of these %1 karts for the kart selection screen? They replace the karts' current pictures.</source>
+        <translation>Нарисовать новые картинки этих картов (%1) для экрана выбора карта? Они заменят текущие картинки картов.</translation>
+    </message>
+    <message>
+        <source>Make picture</source>
+        <translation>Создать картинку</translation>
+    </message>
+    <message>
+        <source>Make pictures</source>
+        <translation>Создать картинки</translation>
+    </message>
+</context>
+<context>
+    <name>PluginsPage</name>
+    <message>
+        <source>Plugins change the game or this launcher: new cups, menus, settings tabs and more. A plugin is a zip with a plugin.json (see docs/PLUGINS.md); ordinary mods go in on the Mods tab. A plugin's settings are on the tab it adds, which shows while the plugin is on.</source>
+        <translation>Плагины меняют игру или этот лаунчер: новые кубки, меню, вкладки настроек и не только. Плагин — это zip с plugin.json (см. docs/PLUGINS.md); обычные моды добавляются на вкладке «Моды». Настройки плагина находятся на вкладке, которую он добавляет и которая видна, пока плагин включён.</translation>
+    </message>
+    <message>
+        <source>Add plugin…</source>
+        <translation>Добавить плагин…</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>Отключить</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>No plugin installed</source>
+        <translation>Плагины не установлены</translation>
+    </message>
+    <message>
+        <source>Set up the game first (Setup tab).</source>
+        <translation>Сначала настройте игру (вкладка «Установка»).</translation>
+    </message>
+    <message>
+        <source>Press &lt;b&gt;Add plugin…&lt;/b&gt; and choose a plugin zip. Its settings tab appears next to the others.</source>
+        <translation>Нажмите &lt;b&gt;Добавить плагин…&lt;/b&gt; и выберите zip плагина. Его вкладка настроек появится рядом с остальными.</translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <translation>автор: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;On.&lt;/b&gt;</source>
+        <translation>&lt;b&gt;Включён.&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Off:&lt;/b&gt; the game plays without it and its tabs are hidden.</source>
+        <translation>&lt;b&gt;Выключен:&lt;/b&gt; игра работает без него, а его вкладки скрыты.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Settings: the %1 tab.</source>
+        <translation><numerusform>Настройки: вкладка %1.</numerusform><numerusform>Настройки: вкладка %1.</numerusform><numerusform>Настройки: вкладка %1.</numerusform></translation>
+    </message>
+    <message>
+        <source>Game updates: %1</source>
+        <translation>Обновления игры: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;The game is running or something is being imported.&lt;/b&gt; Plugins can be changed afterwards.</source>
+        <translation>&lt;b&gt;Игра запущена или что-то импортируется.&lt;/b&gt; Плагины можно будет изменить позже.</translation>
+    </message>
+    <message>
+        <source>Enable</source>
+        <translation>Включить</translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <source>Fit the emblem</source>
+        <translation>Подгоните эмблему</translation>
+    </message>
+    <message>
+        <source>Drag to move it, scroll or use the slider to zoom. Only the circle shows on the cup.</source>
+        <translation>Перетаскивайте, чтобы переместить; масштабируйте колесом мыши или ползунком. На кубке видно только то, что внутри круга.</translation>
+    </message>
+    <message>
+        <source>Could not create %1</source>
+        <translation>Не удалось создать %1</translation>
+    </message>
+    <message>
+        <source>Could not copy %1 to %2</source>
+        <translation>Не удалось скопировать %1 в %2</translation>
+    </message>
+</context>
+<context>
+    <name>StoragePage</name>
+    <message>
+        <source>Where the game is kept: your game files, the built game, mods, saves and the build's work files. Put them on an SD card or another drive when this one is full; the game is then built and played from there. The settings stay on this device.</source>
+        <translation>Где хранится игра: ваши файлы игры, собранная игра, моды, сохранения и рабочие файлы сборки. Перенесите их на SD-карту или другой диск, когда этот заполнится; тогда игра будет собираться и запускаться оттуда. Настройки остаются на этом устройстве.</translation>
+    </message>
+    <message>
+        <source>Measuring...</source>
+        <translation>Подсчёт размера...</translation>
+    </message>
+    <message>
+        <source>Keep the game on:</source>
+        <translation>Хранить игру в:</translation>
+    </message>
+    <message>
+        <source>Choose folder...</source>
+        <translation>Выбрать папку...</translation>
+    </message>
+    <message>
+        <source>Move everything there</source>
+        <translation>Переместить всё туда</translation>
+    </message>
+    <message>
+        <source>Use it without moving</source>
+        <translation>Использовать без перемещения</translation>
+    </message>
+    <message>
+        <source>The files stay where they are. The launcher uses what is in the new place, or starts empty there (then use the Setup page).</source>
+        <translation>Файлы остаются на месте. Лаунчер будет использовать то, что есть в новом месте, или начнёт там с нуля (тогда воспользуйтесь страницей «Установка»).</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Cancelling…</source>
+        <translation>Отмена…</translation>
+    </message>
+    <message>
+        <source>Save folder</source>
+        <translation>Папка сохранений</translation>
+    </message>
+    <message>
+        <source>Your game save can be kept in a folder of its own, for example a cloud-synced folder for backups, while the rest of the game stays where it is.</source>
+        <translation>Сохранение игры можно держать в отдельной папке, например в папке с облачной синхронизацией для резервных копий, а остальная игра останется на месте.</translation>
+    </message>
+    <message>
+        <source>Choose save folder...</source>
+        <translation>Выбрать папку сохранений...</translation>
+    </message>
+    <message>
+        <source>Reset to default</source>
+        <translation>Вернуть по умолчанию</translation>
+    </message>
+    <message>
+        <source>Where should your save be kept?</source>
+        <translation>Где хранить ваше сохранение?</translation>
+    </message>
+    <message>
+        <source>Saves are in: %1</source>
+        <translation>Сохранения находятся в: %1</translation>
+    </message>
+    <message>
+        <source>Saves are in: %1 (default)</source>
+        <translation>Сохранения находятся в: %1 (по умолчанию)</translation>
+    </message>
+    <message>
+        <source>Keep your save in %1?</source>
+        <translation>Хранить ваше сохранение в %1?</translation>
+    </message>
+    <message>
+        <source>Move my save there</source>
+        <translation>Переместить моё сохранение туда</translation>
+    </message>
+    <message>
+        <source>Your save stays where it is. The game uses what is in the new folder (an empty folder starts a new save).</source>
+        <translation>Ваше сохранение остаётся на месте. Игра будет использовать то, что есть в новой папке (в пустой папке начнётся новое сохранение).</translation>
+    </message>
+    <message>
+        <source>%1 already holds a save. Replace it with yours?</source>
+        <translation>В %1 уже есть сохранение. Заменить его вашим?</translation>
+    </message>
+    <message>
+        <source>Nothing was changed: %1</source>
+        <translation>Ничего не изменено: %1</translation>
+    </message>
+    <message>
+        <source>This device (standard folders), %1 free</source>
+        <translation>Это устройство (стандартные папки), свободно %1</translation>
+    </message>
+    <message>
+        <source>%1 (%2), %3 free of %4</source>
+        <translation>%1 (%2), свободно %3 из %4</translation>
+    </message>
+    <message>
+        <source>%1, %2 free</source>
+        <translation>%1, свободно %2</translation>
+    </message>
+    <message>
+        <source>Now in: %1 (%2 free)</source>
+        <translation>Сейчас в: %1 (свободно %2)</translation>
+    </message>
+    <message>
+        <source>linked from another folder</source>
+        <translation>ссылка из другой папки</translation>
+    </message>
+    <message>
+        <source>Game files: %1
+Built game: %2
+Mods: %3
+Saves, firmware and the rest: %4
+Build files and caches: %5
+Together: %6</source>
+        <translation>Файлы игры: %1
+Собранная игра: %2
+Моды: %3
+Сохранения, прошивка и прочее: %4
+Файлы сборки и кэши: %5
+Всего: %6</translation>
+    </message>
+    <message>
+        <source>Where should the game be kept?</source>
+        <translation>Где хранить игру?</translation>
+    </message>
+    <message>
+        <source>%1 already holds game data: it can be used, but nothing can be moved onto it.</source>
+        <translation>В %1 уже есть данные игры: ими можно пользоваться, но переместить туда ничего нельзя.</translation>
+    </message>
+    <message>
+        <source>New place: %1</source>
+        <translation>Новое место: %1</translation>
+    </message>
+    <message>
+        <source>Close the game (or let the build finish) before changing this.</source>
+        <translation>Закройте игру (или дождитесь окончания сборки), прежде чем это менять.</translation>
+    </message>
+    <message>
+        <source>Could not write %1</source>
+        <translation>Не удалось записать %1</translation>
+    </message>
+    <message>
+        <source>Move the game</source>
+        <translation>Переместить игру</translation>
+    </message>
+    <message>
+        <source>Move everything to %1?
+
+The files are copied first and removed from %2 only when all of them have arrived. This can take a while on an SD card. The launcher restarts afterwards.</source>
+        <translation>Переместить всё в %1?
+
+Сначала файлы копируются и удаляются из %2, только когда все они перенесены. На SD-карте это может занять некоторое время. После этого лаунчер перезапустится.</translation>
+    </message>
+    <message>
+        <source>Something is using the files (the game, a build or a mod import). Try again when it is done.</source>
+        <translation>Файлы кем-то используются (игрой, сборкой или импортом модов). Повторите, когда это закончится.</translation>
+    </message>
+    <message>
+        <source>%1 of %2: %3</source>
+        <translation>%1 из %2: %3</translation>
+    </message>
+    <message>
+        <source>Nothing was moved: %1</source>
+        <translation>Ничего не перемещено: %1</translation>
+    </message>
+    <message>
+        <source>Done. The launcher now restarts.</source>
+        <translation>Готово. Лаунчер сейчас перезапустится.</translation>
+    </message>
+    <message>
+        <source>Done, but some old files could not be removed: %1. You can delete that folder by hand. The launcher now restarts.</source>
+        <translation>Готово, но некоторые старые файлы удалить не удалось: %1. Эту папку можно удалить вручную. Лаунчер сейчас перезапустится.</translation>
+    </message>
+    <message>
+        <source>Use the game data that is already in %1?</source>
+        <translation>Использовать данные игры, уже имеющиеся в %1?</translation>
+    </message>
+    <message>
+        <source>Start with an empty place in %1? The game must then be set up there (Setup page).</source>
+        <translation>Начать с пустого места в %1? Тогда игру нужно будет настроить там (страница «Установка»).</translation>
+    </message>
+    <message>
+        <source>Storage</source>
+        <translation>Хранилище</translation>
+    </message>
+    <message>
+        <source>The files in %1 stay there. The launcher restarts.</source>
+        <translation>Файлы в %1 останутся там. Лаунчер перезапустится.</translation>
+    </message>
+    <message>
+        <source>Bring in your files from another emulator</source>
+        <translation>Перенесите свои файлы из другого эмулятора</translation>
+    </message>
+    <message>
+        <source>Eden, yuzu, suyu, citron or sudachi: pick what to copy over. Your emulator's folders are only read, never changed, and anything here that would be replaced (your save, your keys) is kept as a backup first. The game files are copied, not moved, so they use space twice.</source>
+        <translation>Eden, yuzu, suyu, citron или sudachi: выберите, что скопировать. Папки эмулятора только читаются и никогда не изменяются, а всё, что здесь будет заменено (ваше сохранение, ключи), сначала сохраняется в резервную копию. Файлы игры копируются, а не перемещаются, поэтому занимают место дважды.</translation>
+    </message>
+    <message>
+        <source>From:</source>
+        <translation>Откуда:</translation>
+    </message>
+    <message>
+        <source>Choose emulator folder...</source>
+        <translation>Выбрать папку эмулятора...</translation>
+    </message>
+    <message>
+        <source>The emulator's data folder: the one that holds nand, keys and load.</source>
+        <translation>Папка данных эмулятора: та, где лежат nand, keys и load.</translation>
+    </message>
+    <message>
+        <source>Copy the selected files here</source>
+        <translation>Скопировать выбранные файлы сюда</translation>
+    </message>
+    <message>
+        <source>No emulator found: use Choose emulator folder...</source>
+        <translation>Эмулятор не найден: нажмите «Выбрать папку эмулятора...»</translation>
+    </message>
+    <message>
+        <source>The emulator's data folder (holds nand, keys and load)</source>
+        <translation>Папка данных эмулятора (содержит nand, keys и load)</translation>
+    </message>
+    <message>
+        <source>Nothing selected.</source>
+        <translation>Ничего не выбрано.</translation>
+    </message>
+    <message>
+        <source>Looking in %1…</source>
+        <translation>Поиск в %1…</translation>
+    </message>
+    <message>
+        <source>Keys (prod.keys%1)</source>
+        <translation>Ключи (prod.keys%1)</translation>
+    </message>
+    <message>
+        <source> and title.keys</source>
+        <translation> и title.keys</translation>
+    </message>
+    <message>
+        <source>Firmware (%1 files, %2)</source>
+        <translation>Прошивка (файлов: %1, %2)</translation>
+    </message>
+    <message>
+        <source>Mods for Mario Kart 8 Deluxe (%1 mods, %2)</source>
+        <translation>Моды для Mario Kart 8 Deluxe (модов: %1, %2)</translation>
+    </message>
+    <message>
+        <source>Your Mario Kart 8 Deluxe save (last played %1)</source>
+        <translation>Ваше сохранение Mario Kart 8 Deluxe (последняя игра: %1)</translation>
+    </message>
+    <message>
+        <source>Game files: </source>
+        <translation>Файлы игры: </translation>
+    </message>
+    <message>
+        <source>the game (%1)</source>
+        <translation>игра (%1)</translation>
+    </message>
+    <message>
+        <source>the update (%1)</source>
+        <translation>обновление (%1)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n DLC file(s)</source>
+        <translation><numerusform>Файлов DLC: %n</numerusform><numerusform>Файлов DLC: %n</numerusform><numerusform>Файлов DLC: %n</numerusform></translation>
+    </message>
+    <message>
+        <source>, </source>
+        <translation>, </translation>
+    </message>
+    <message>
+        <source> (copied: needs the same space again)</source>
+        <translation> (копируются: нужно столько же места ещё раз)</translation>
+    </message>
+    <message>
+        <source>Nothing for Mario Kart 8 Deluxe was found in that folder.</source>
+        <translation>В этой папке ничего для Mario Kart 8 Deluxe не найдено.</translation>
+    </message>
+    <message>
+        <source>No game folder is listed in that emulator's settings: add the game files on the Setup page.</source>
+        <translation>В настройках этого эмулятора не указана ни одна папка с играми: добавьте файлы игры на странице «Установка».</translation>
+    </message>
+    <message>
+        <source>No Mario Kart 8 Deluxe .nsp file was found in that emulator's game folders (files are recognised by a name with "Mario Kart", "MK8" or the title id). Add them on the Setup page.</source>
+        <translation>В папках с играми этого эмулятора не найден файл .nsp Mario Kart 8 Deluxe (файлы распознаются по названию с «Mario Kart», «MK8» или по title id). Добавьте их на странице «Установка».</translation>
+    </message>
+    <message>
+        <source>Replace your save?</source>
+        <translation>Заменить ваше сохранение?</translation>
+    </message>
+    <message>
+        <source>You already have a Mario Kart 8 Deluxe save here. Importing replaces it with the one from %1 (yours is kept as a backup next to it). Continue?</source>
+        <translation>У вас здесь уже есть сохранение Mario Kart 8 Deluxe. Импорт заменит его сохранением из %1 (ваше будет сохранено в резервную копию рядом). Продолжить?</translation>
+    </message>
+    <message>
+        <source>keys</source>
+        <translation>ключи</translation>
+    </message>
+    <message>
+        <source>firmware</source>
+        <translation>прошивка</translation>
+    </message>
+    <message>
+        <source>mods</source>
+        <translation>моды</translation>
+    </message>
+    <message>
+        <source>save</source>
+        <translation>сохранение</translation>
+    </message>
+    <message>
+        <source>game files</source>
+        <translation>файлы игры</translation>
+    </message>
+    <message>
+        <source>Cancelled.</source>
+        <translation>Отменено.</translation>
+    </message>
+    <message>
+        <source>Copied: %1. </source>
+        <translation>Скопировано: %1. </translation>
+    </message>
+    <message>
+        <source>Copied: %1. Your emulator's files were not changed.</source>
+        <translation>Скопировано: %1. Файлы вашего эмулятора не изменялись.</translation>
+    </message>
+    <message>
+        <source> Go to the Setup page to build the game.</source>
+        <translation> Перейдите на страницу «Установка», чтобы собрать игру.</translation>
     </message>
 </context>
 </TS>
