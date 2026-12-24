@@ -447,12 +447,21 @@ QString KartMod::Slots(const QString& root, const QString& mods, const QJsonObje
     for (const auto& k : List(root)) {
         if (modes.value(k.slug).toInt() != 2 || k.id() < 0 || count[k.kind] >= kMax[k.kind]) continue;
         const QDir slot(QDir(mods).filePath("More karts/romfs/KartSlot/" + k.slug + "/Kart"));
-        const bool there = k.kind == Body ? slot.exists("Body/" + k.body + ".szs")
-                         : k.kind == Tire ? !QDir(slot.filePath("Tire")).entryList({"*.szs"}, QDir::Files).isEmpty()
-                                          : slot.exists("Wing/Wing_" + k.part + ".szs");
-        if (!there) continue;
+        QString main; // the part's main model: its fingerprint lets other Racing 8 DX copies find the same part in their own slots
+        if (k.kind == Body) main = "Body/" + k.body + ".szs";
+        else if (k.kind == Tire) {
+            const QStringList tires = QDir(slot.filePath("Tire")).entryList({"*.szs"}, QDir::Files, QDir::Name);
+            if (!tires.isEmpty()) main = "Tire/" + tires.first();
+        } else main = "Wing/Wing_" + k.part + ".szs";
+        QFile file(slot.filePath(main));
+        if (main.isEmpty() || !file.open(QIODevice::ReadOnly)) continue;
+        quint64 h = 0xcbf29ce484222325ull; // FNV-1a 64, as the engine's peer link
+        while (!file.atEnd()) {
+            const QByteArray chunk = file.read(1 << 20);
+            for (const char c : chunk) h = (h ^ static_cast<quint8>(c)) * 0x100000001b3ull;
+        }
         ++count[k.kind];
-        out << k.slug + '=' + QString::number(k.id());
+        out << k.slug + '=' + QString::number(k.id()) + ':' + QString::number(h, 16);
     }
     return out.join(',');
 }

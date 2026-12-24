@@ -190,7 +190,17 @@ private slots:
         QVERIFY(!fs.exists("Kart/Tire/TireK_Gld.szs"));
         const QJsonObject new_parts{{"kart_mods", QJsonObject{{"MW_00", 2}, {"MG_01", 2}}}};
         QVERIFY(KartMod::SyncMods(base, mods, new_parts, &error));
-        QCOMPARE(KartMod::Slots(base, mods, new_parts), "MG_01=7,MW_00=11");
+        // each entry carries the FNV-1a 64 of the part's main model (glider file, first tire by name)
+        const auto fnv = [&](const QString& path) {
+            QFile f(fs.filePath(path));
+            if (!f.open(QIODevice::ReadOnly)) return QString("missing");
+            quint64 h = 0xcbf29ce484222325ull;
+            for (const char c : f.readAll()) h = (h ^ static_cast<quint8>(c)) * 0x100000001b3ull;
+            return QString::number(h, 16);
+        };
+        const QString first_tire = QDir(fs.filePath("KartSlot/MW_00/Kart/Tire")).entryList({"*.szs"}, QDir::Files, QDir::Name).value(0);
+        QCOMPARE(KartMod::Slots(base, mods, new_parts), "MG_01=7:" + fnv("KartSlot/MG_01/Kart/Wing/Wing_Flw.szs") + ",MW_00=11:" +
+                                                            fnv("KartSlot/MW_00/Kart/Tire/" + first_tire));
         QCOMPARE(KartMod::HiddenParts(base, new_parts), QString()); // wheels/glider hiding is for karts only
     }
     void replaceTurnsOffTheOther() {

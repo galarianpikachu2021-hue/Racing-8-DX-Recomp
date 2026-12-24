@@ -345,7 +345,8 @@ player's pick by the game's station number and a fingerprint of the slot's files
 differ between installs). The session's stations are read from the game (4.0.1: `[[main+0x12f9fb8]]+0x28`, +0x20 = this copy's
 station, `[+0xf0]+0x120` = station per racer, 0xff = computer); a human racer gets its station's pick when that slot's base is its
 character, otherwise the first human pick that is. A copy without that slot shows the base. Computers get slots only when they are
-not humans.
+not humans. The pick also carries the added kart / tire / glider (fingerprint of each part's main model, computed by the launcher
+and passed as `KARTRECOMP_KART_SLOTS=MK_00=9:<fnv64 hex>,...`), so added karts carry over the same way; Eden sees the base part.
 
 **L / R on the character screen.** The Wireless / LAN Play grid does not wrap at its edges, so the slot pages are also turned by L / R
 (per-frame tick main+0x4b97a0, same vtable slot as the arena page's tick). After the turn the focus goes to a neighbour and back
@@ -357,8 +358,8 @@ Verified (LAN rigs `local/exp/lanrun2.sh`, `lanrun_eden.sh`):
 - Racing 8 DX host with Eden 4.0.1: custom tracks off, Mario Kart Stadium raced together;
 - host on slot MC_26 (Vampire Waluigi): the host sees it, Eden sees Waluigi;
 - both copies on slots (MC_26 / MC_27): each sees the other's slot (run lanc18);
+- both on slots and the added kart MK_00: each serves the other's added kart (lanc21; TAS `KART_DOWN=11`);
 - offline GP with a slot unchanged (off1).
 
-Not done yet: sending a slot to a copy that does not have it (it shows the base for now), custom karts / tires / gliders carry-over,
-rooms (Wireless Play over a room server) not tested, CTGP DX on consoles / Eden 3.0.3 (the game refuses 3.0.3 <-> 4.0.1: error
+Not done yet: sending a slot to a copy that does not have it (it shows the base for now), rooms (Wireless Play over a room server) not tested, CTGP DX on consoles / Eden 3.0.3 (the game refuses 3.0.3 <-> 4.0.1: error
 2618-0751).

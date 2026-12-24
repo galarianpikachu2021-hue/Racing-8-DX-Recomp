@@ -3837,10 +3837,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..ade28ed7fb
+index 0000000000..f14cf515d6
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,4202 @@
+@@ -0,0 +1,4251 @@
 +#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
@@ -6547,7 +6547,11 @@ index 0000000000..ade28ed7fb
 +
 +// 4.0.1 kart screen columns (0 bodies, 1 tires, 2 gliders). Keep real part IDs in guest rows, saves and race descriptors.
 +// Only the host tracks which of the otherwise identical rows a player picked.
-+struct KartSlot { std::string slug; u32 body; }; ///< body: the base part's id (body, tire or glider id by the list it is in)
++struct KartSlot {
++    std::string slug;
++    u32 body;    ///< the base part's id (body, tire or glider id by the list it is in)
++    u64 fp = 0;  ///< fingerprint of its main model (launcher, ":<hex>" in KARTRECOMP_KART_SLOTS; 0 = none: it never carries over)
++};
 +std::array<std::vector<KartSlot>, 3> g_part_slots; ///< added bodies (MK_), tires (MW_), gliders (MG_)
 +std::vector<KartSlot>& g_karts = g_part_slots[0];
 +std::array<std::array<u32, 3>, 4> g_kart_pick{}; ///< per player and column: added slot number (index + 1), 0 = the game's
@@ -6569,6 +6573,7 @@ index 0000000000..ade28ed7fb
 +/// Extra karts, tires and gliders on the kart screen's columns (native main+0x474660 / 0x474bf0 / 0x4c1bfc, kart_runtime/kart_carousel.h): room for
 +/// them when the wheel is made, rows copied from their base body after the game's fill (only bodies the player may pick in this
 +/// mode, so restrictions and unlocks stay the game's), and which added row each player confirmed.
++void AnnounceIfOnline(Core::Memory::Memory& m); // peer link pick (below), g_char_lock held
 +struct KartSlotWheels final : KartRuntime::KartCarouselEvents {
 +    u32 Capacity(KartRuntime::GuestMemory&, u32 kind, u32 rows) override {
 +        return kind <= 2 ? rows + static_cast<u32>(g_part_slots[kind].size()) : rows;
@@ -6638,6 +6643,7 @@ index 0000000000..ade28ed7fb
 +        const u64 mgr = g_driver_loader.load(std::memory_order_relaxed);
 +        if (mgr && m.IsValidVirtualAddressRange(mgr, 0x2dc)) ResetRacerBuffers(m, mgr, player);
 +        LOG_INFO(Core_ARM, "Kart carousel: player {} picked {} slot {}", player + 1, part == 0 ? "kart" : part == 1 ? "tire" : "glider", pick);
++        if (player == 0) AnnounceIfOnline(m);
 +    }
 +} g_kart_wheel_events;
 +
@@ -6681,6 +6687,11 @@ index 0000000000..ade28ed7fb
 +    if (!plugin || std::string_view(plugin) != "1" || !spec || !*spec) return;
 +    std::istringstream input(spec);
 +    for (std::string part; std::getline(input, part, ',');) {
++        u64 fp = 0;
++        if (const auto colon = part.find(':'); colon != std::string::npos) { // "MK_00=18:<fnv hex>"
++            fp = std::strtoull(part.c_str() + colon + 1, nullptr, 16);
++            part.resize(colon);
++        }
 +        const auto eq = part.find('=');
 +        const int kind = part.starts_with("MK_") ? 0 : part.starts_with("MW_") ? 1 : part.starts_with("MG_") ? 2 : -1;
 +        if (kind < 0 || eq < 5 || eq > 9 || part.size() <= eq + 1 || part.size() > eq + 3 ||
@@ -6688,7 +6699,7 @@ index 0000000000..ade28ed7fb
 +        static constexpr u32 kParts[3] = {41, 22, 15}; // the game's bodies, tires, gliders (4.0.1)
 +        const auto id = static_cast<u32>(std::atoi(part.c_str() + eq + 1));
 +        auto& list = g_part_slots[static_cast<size_t>(kind)];
-+        if (id < kParts[kind] && list.size() < kMaxSlots[kind]) list.push_back({part.substr(0, eq), id});
++        if (id < kParts[kind] && list.size() < kMaxSlots[kind]) list.push_back({part.substr(0, eq), id, fp});
 +    }
 +    if (g_part_slots[0].empty() && g_part_slots[1].empty() && g_part_slots[2].empty()) return;
 +    NativeGameFns::SetKartCarouselEvents(&g_kart_wheel_events);
@@ -6712,6 +6723,7 @@ index 0000000000..ade28ed7fb
 +struct LoadFor {
 +    std::string slug; ///< "" = the game's own files
 +    bool cpu = false;
++    u32 kart = 0;     ///< PackParts of its added body / tire / glider (players only)
 +};
 +thread_local std::optional<LoadFor> t_load_for;
 +/// The owner number of a slot's cache entries ("MC_07" -> 8; "" -> 0, the game's own files).
@@ -6774,38 +6786,79 @@ index 0000000000..ade28ed7fb
 +
 +/// Tells the other Racing 8 DX copies what this copy's player races as (g_char_lock held).
 +void AnnounceLocalPick(const Stations& st) {
-+    std::string slug;
-+    if (const auto ch = g_char_choice.find(0); ch != g_char_choice.end()) slug = ch->second.first;
-+    const auto it = std::find_if(g_char_slots.begin(), g_char_slots.end(), [&](const CharSlot& c) { return c.slug == slug; });
-+    KartPeerLink::SetLocalPick(st.local, it != g_char_slots.end() ? SlotFingerprint(*it) : 0, slug);
++    KartRuntime::PeerLink::Pick pick;
++    pick.station = st.local;
++    if (const auto ch = g_char_choice.find(0); ch != g_char_choice.end()) pick.slot = ch->second.first;
++    const auto it = std::find_if(g_char_slots.begin(), g_char_slots.end(), [&](const CharSlot& c) { return c.slug == pick.slot; });
++    pick.fingerprint = it != g_char_slots.end() ? SlotFingerprint(*it) : 0;
++    for (size_t k = 0; k < 3; ++k) {
++        const u32 n = g_kart_pick[0][k];
++        pick.parts[k] = n && n <= g_part_slots[k].size() ? g_part_slots[k][n - 1].fp : 0;
++    }
++    KartPeerLink::SetLocalPick(pick);
 +}
 +
++void AnnounceIfOnline(Core::Memory::Memory& m) {
++    const Stations st = ReadStations(m);
++    if (st.Online()) AnnounceLocalPick(st);
++}
++
++/// The added kart parts (PackParts) another copy announced, as this copy's own slot numbers (0 = the game's part: not added here).
++u32 PartsFromPick(const KartRuntime::PeerLink::Pick& pick) {
++    std::array<u32, 3> p{};
++    for (size_t k = 0; k < 3; ++k) {
++        if (!pick.parts[k]) continue;
++        const auto& list = g_part_slots[k];
++        for (size_t n = 0; n < list.size(); ++n)
++            if (list[n].fp == pick.parts[k]) p[k] = static_cast<u32>(n + 1);
++    }
++    return PackParts(p);
++}
++
++LoadFor RacerIdentityOf(int i, s32 driver);
 +/// Resolve a racer ID independently of the buffer index used for caching. Caller holds g_char_lock.
 +LoadFor RacerIdentity(int i, s32 driver) {
++    LoadFor id = RacerIdentityOf(i, driver);
++    if (!id.cpu && !g_stations.Online() && i >= 0 && i < 4) id.kart = PackParts(g_kart_pick[static_cast<size_t>(i)]);
++    return id;
++}
++
++LoadFor RacerIdentityOf(int i, s32 driver) {
 +    if (i < 8 && g_char_hover[static_cast<size_t>(i)]) return {*g_char_hover[static_cast<size_t>(i)], false}; // the screen's preview
++    if (g_stations.Online() && !g_stations.Known()) {
++        // a session's menus (kart screen preview ...) before the game has filled the stations: the players' own choices, but no
++        // computer slots (some of these racers may be other humans)
++        if (const auto ch = g_char_choice.find(i); ch != g_char_choice.end()) return {ch->second.first, false, i == 0 ? PackParts(g_kart_pick[0]) : 0};
++        return {};
++    }
 +    if (g_stations.Online()) {
 +        // A session: this copy's player is the racer on this copy's station (controller 0's choice); another human races as the
-+        // slot their copy announced, if this copy has it (else as the base, as everyone else sees them); 0xff = a computer. Until
-+        // the game has filled the stations nobody gets a slot (a later step loads them again).
-+        if (!g_stations.Known()) return {};
++        // slot their copy announced, if this copy has it (else as the base, as everyone else sees them); 0xff = a computer.
 +        if (i >= 0 && i < g_stations.Humans()) {
 +            // the racer's own station's pick when its base is this racer's character (race loads: racers in station order), else
-+            // the first human's pick that is (other screens list the racers in another order)
-+            const auto pick_of = [&](u8 sta) -> const CharSlot* {
++            // the first human's pick that is (other screens list the racers in another order); the kart parts come with the
++            // station chosen
++            const auto pick_of = [&](u8 sta, u32* kart) -> const CharSlot* {
 +                if (sta == g_stations.local) {
++                    *kart = PackParts(g_kart_pick[0]);
 +                    const auto ch = g_char_choice.find(0);
 +                    if (ch == g_char_choice.end() || ch->second.first.empty()) return nullptr;
 +                    const auto it = std::find_if(g_char_slots.begin(), g_char_slots.end(), [&](const CharSlot& c) { return c.slug == ch->second.first; });
 +                    return it != g_char_slots.end() ? &*it : nullptr;
 +                }
-+                const u64 fp = sta != 0xff ? KartPeerLink::RemotePick(sta) : 0;
-+                return fp ? SlotByFingerprint(fp) : nullptr;
++                const auto pick = sta != 0xff ? KartPeerLink::RemotePick(sta) : std::nullopt;
++                *kart = pick ? PartsFromPick(*pick) : 0;
++                return pick && pick->fingerprint ? SlotByFingerprint(pick->fingerprint) : nullptr;
 +            };
 +            const s32 cell = driver >= 0 ? CellId(driver) : -1;
-+            if (const CharSlot* c = pick_of(g_stations.of[static_cast<size_t>(i)]); c && c->base_id == cell) return {c->slug, false};
-+            for (int k = 0; k < g_stations.Humans(); ++k)
-+                if (const CharSlot* c = pick_of(g_stations.of[static_cast<size_t>(k)]); c && c->base_id == cell) return {c->slug, false};
-+            return {};
++            u32 own_kart = 0;
++            if (const CharSlot* c = pick_of(g_stations.of[static_cast<size_t>(i)], &own_kart); !c || c->base_id == cell)
++                return {c ? c->slug : std::string{}, false, own_kart};
++            for (int k = 0; k < g_stations.Humans(); ++k) {
++                u32 kart = 0;
++                if (const CharSlot* c = pick_of(g_stations.of[static_cast<size_t>(k)], &kart); c && c->base_id == cell) return {c->slug, false, kart};
++            }
++            return {{}, false, own_kart};
 +        }
 +    } else if (const auto ch = g_char_choice.find(i); ch != g_char_choice.end()) {
 +        return {ch->second.first, false};
@@ -6847,10 +6900,9 @@ index 0000000000..ade28ed7fb
 +            AnnounceLocalPick(g_stations);
 +            if (log)
 +                for (const u8 sta : g_stations.of) {
-+                    std::string from;
-+                    const u64 fp = sta != 0xff && sta != g_stations.local ? KartPeerLink::RemotePick(sta, &from) : 0;
-+                    if (fp && !SlotByFingerprint(fp))
-+                        LOG_INFO(Core_ARM, "character slots: station {} races as their {}, which this copy does not have", sta, from);
++                    const auto pick = sta != 0xff && sta != g_stations.local ? KartPeerLink::RemotePick(sta) : std::nullopt;
++                    if (pick && pick->fingerprint && !SlotByFingerprint(pick->fingerprint))
++                        LOG_INFO(Core_ARM, "character slots: station {} races as their {}, which this copy does not have", sta, pick->slot);
 +                }
 +        }
 +        if (log) {
@@ -6875,7 +6927,7 @@ index 0000000000..ade28ed7fb
 +            const LoadFor id = RacerIdentity(owner, driver);
 +            if (!preview && racer >= 0 && racer < 12) g_racer_by_id[static_cast<size_t>(racer)] = {id.slug, driver};
 +            g_racer_cpu[static_cast<size_t>(i)] = id.cpu;
-+            const u32 kart = !id.cpu && owner >= 0 && owner < 4 ? PackParts(g_kart_pick[static_cast<size_t>(owner)]) : 0;
++            const u32 kart = id.kart;
 +            if (id.slug == g_racer_identity[static_cast<size_t>(i)] && kart == g_kart_loaded[static_cast<size_t>(i)]) continue;
 +            g_kart_loaded[static_cast<size_t>(i)] = kart;
 +            if (log) LOG_INFO(Core_ARM, "character slots: racer {} (driver {}) now loads as '{}' (was '{}')", i, driver, id.slug,
@@ -7648,10 +7700,7 @@ index 0000000000..ade28ed7fb
 +                    taken.insert(s2.base_id);
 +                }
 +            g_char_preview.clear();
-+            if (player == 0) {
-+                const Stations st = ReadStations(mem);
-+                if (st.Online()) AnnounceLocalPick(st);
-+            }
++            if (player == 0) AnnounceIfOnline(mem);
 +            ApplySlotNames(mem);
 +            std::string cpu;
 +            for (const std::string& x : g_char_cpu) cpu += " " + x;
@@ -105350,10 +105399,10 @@ index 0000000000..4a62878340
 +} // namespace Service::Sockets
 diff --git a/src/core/hle/service/sockets/kart_peer_link.cpp b/src/core/hle/service/sockets/kart_peer_link.cpp
 new file mode 100644
-index 0000000000..973be18701
+index 0000000000..352472013e
 --- /dev/null
 +++ b/src/core/hle/service/sockets/kart_peer_link.cpp
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,175 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: sockets for kart_runtime/peer_link.h. The game's own packets (RecvFromImpl) tell us who is in a LAN session; each new
 +// address gets a hello on PeerLink::kPort from a host UDP socket of our own, answered by a reader thread. Rooms: the member list.
@@ -105460,10 +105509,11 @@ index 0000000000..973be18701
 +                if (const auto pick = PL::DecodePick(buffer.data(), static_cast<std::size_t>(n))) {
 +                    const auto before = l->registry.PickFor(pick->station, NowMs());
 +                    l->registry.NotePick(ip, *pick, NowMs());
-+                    if (!before || before->fingerprint != pick->fingerprint)
-+                        LOG_INFO(Network, "peer link: station {} at {}.{}.{}.{} races as {} ({:016x})", pick->station, from.ip[0],
-+                                 from.ip[1], from.ip[2], from.ip[3], pick->fingerprint ? pick->slot : "the game's character",
-+                                 pick->fingerprint);
++                    if (!before || before->fingerprint != pick->fingerprint || before->parts[0] != pick->parts[0] ||
++                        before->parts[1] != pick->parts[1] || before->parts[2] != pick->parts[2])
++                        LOG_INFO(Network, "peer link: station {} at {}.{}.{}.{} races as {} ({:016x}, parts {:x} {:x} {:x})", pick->station,
++                                 from.ip[0], from.ip[1], from.ip[2], from.ip[3], pick->fingerprint ? pick->slot : "the game's character",
++                                 pick->fingerprint, pick->parts[0], pick->parts[1], pick->parts[2]);
 +                    continue;
 +                }
 +                const auto hello = PL::Decode(buffer.data(), static_cast<std::size_t>(n));
@@ -105499,26 +105549,26 @@ index 0000000000..973be18701
 +    return Get().registry.AllRecomp(NowMs());
 +}
 +
-+void SetLocalPick(std::uint8_t station, std::uint64_t fingerprint, const std::string& slot) {
++void SetLocalPick(const PL::Pick& pick) {
 +    Link& l = Get();
 +    bool changed;
 +    {
 +        std::scoped_lock lock{l.pick_mutex};
-+        changed = l.local_pick.station != station || l.local_pick.fingerprint != fingerprint;
-+        l.local_pick = {station, fingerprint, slot};
++        const PL::Pick& old = l.local_pick;
++        changed = old.station != pick.station || old.fingerprint != pick.fingerprint || old.parts[0] != pick.parts[0] ||
++                  old.parts[1] != pick.parts[1] || old.parts[2] != pick.parts[2];
++        l.local_pick = pick;
 +    }
 +    if (changed) {
-+        if (station != 0xff)
-+            LOG_INFO(Network, "peer link: this copy is station {}, racing as {}", station, fingerprint ? slot : "the game's character");
++        if (pick.station != 0xff)
++            LOG_INFO(Network, "peer link: this copy is station {}, racing as {} (parts {:x} {:x} {:x})", pick.station,
++                     pick.fingerprint ? pick.slot : "the game's character", pick.parts[0], pick.parts[1], pick.parts[2]);
 +        l.SendPicks();
 +    }
 +}
 +
-+std::uint64_t RemotePick(std::uint8_t station, std::string* slot) {
-+    const auto pick = Get().registry.PickFor(station, NowMs());
-+    if (!pick) return 0;
-+    if (slot) *slot = pick->slot;
-+    return pick->fingerprint;
++std::optional<PL::Pick> RemotePick(std::uint8_t station) {
++    return Get().registry.PickFor(station, NowMs());
 +}
 +
 +std::string Describe() {
@@ -105530,16 +105580,19 @@ index 0000000000..973be18701
 +} // namespace KartPeerLink
 diff --git a/src/core/hle/service/sockets/kart_peer_link.h b/src/core/hle/service/sockets/kart_peer_link.h
 new file mode 100644
-index 0000000000..51aa68cf10
+index 0000000000..aeb7978227
 --- /dev/null
 +++ b/src/core/hle/service/sockets/kart_peer_link.h
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,24 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: which local-play peers run Racing 8 DX (kart_runtime/peer_link.h; sockets in kart_peer_link.cpp).
 +#pragma once
 +
 +#include <cstdint>
++#include <optional>
 +#include <string>
++
++#include "kart_runtime/peer_link.h"
 +
 +namespace KartPeerLink {
 +
@@ -105547,11 +105600,10 @@ index 0000000000..51aa68cf10
 +void OnGameReceive(std::uint32_t ip);
 +/// Every LAN peer heard recently and every room member playing a game is a Racing 8 DX copy with our protocol.
 +bool AllRecomp();
-+/// This copy's player in the running session: game station `station` races as the slot with `fingerprint` (0 = the game's own
-+/// character; station 0xff = no session). Sent to every Racing 8 DX peer now and again every second.
-+void SetLocalPick(std::uint8_t station, std::uint64_t fingerprint, const std::string& slot);
-+/// The fingerprint a Racing 8 DX peer announced for `station` (0 = none / the game's own); `slot` gets the sender's slot name.
-+std::uint64_t RemotePick(std::uint8_t station, std::string* slot = nullptr);
++/// This copy's player in the running session (pick.station 0xff = no session): sent to every Racing 8 DX peer now and every second.
++void SetLocalPick(const KartRuntime::PeerLink::Pick& pick);
++/// What a Racing 8 DX peer announced for `station`, if any.
++std::optional<KartRuntime::PeerLink::Pick> RemotePick(std::uint8_t station);
 +/// One line for logs.
 +std::string Describe();
 +
@@ -127022,10 +127074,10 @@ index 0000000000..d73a18f153
 +} // namespace KartRuntime
 diff --git a/src/kart_runtime/peer_link.h b/src/kart_runtime/peer_link.h
 new file mode 100644
-index 0000000000..78e373b6e6
+index 0000000000..d780f3bc10
 --- /dev/null
 +++ b/src/kart_runtime/peer_link.h
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,192 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: who else in a local-play session runs Racing 8 DX. The game's own traffic says nothing about that, so a copy greets
 +// every address the game hears from with a small UDP hello on its own port (kPort); another copy answers, Eden or a console does
@@ -127084,10 +127136,12 @@ index 0000000000..78e373b6e6
 +    return h;
 +}
 +
-+/// Pick packet: "R8DX", u8 3, u32 protocol, u8 station, u64 fingerprint (little endian; 0 = the game's own character), slot name.
++/// Pick packet: "R8DX", u8 3, u32 protocol, u8 station, u64 character fingerprint, u64 x3 body / tire / glider fingerprints (little
++/// endian; 0 = the game's own), slot name.
 +struct Pick {
 +    std::uint8_t station = 0xff;
 +    std::uint64_t fingerprint = 0;
++    std::uint64_t parts[3] = {0, 0, 0};
 +    std::string slot; ///< the sender's slot name (logs only)
 +};
 +
@@ -127096,19 +127150,26 @@ index 0000000000..78e373b6e6
 +    out.push_back(3);
 +    for (int i = 0; i < 4; ++i) out.push_back(static_cast<char>((kProtocol >> (8 * i)) & 0xff));
 +    out.push_back(static_cast<char>(p.station));
-+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<char>((p.fingerprint >> (8 * i)) & 0xff));
++    for (const std::uint64_t v : {p.fingerprint, p.parts[0], p.parts[1], p.parts[2]})
++        for (int i = 0; i < 8; ++i) out.push_back(static_cast<char>((v >> (8 * i)) & 0xff));
 +    out += p.slot.substr(0, 16);
 +    return out;
 +}
 +
 +inline std::optional<Pick> DecodePick(const std::uint8_t* data, std::size_t size) {
-+    if (size < 18 || std::memcmp(data, "R8DX", 4) != 0 || data[4] != 3) return std::nullopt;
++    if (size < 42 || std::memcmp(data, "R8DX", 4) != 0 || data[4] != 3) return std::nullopt;
 +    const std::uint32_t protocol = data[5] | (data[6] << 8) | (data[7] << 16) | (static_cast<std::uint32_t>(data[8]) << 24);
 +    if (protocol != kProtocol) return std::nullopt;
 +    Pick p;
 +    p.station = data[9];
-+    for (int i = 0; i < 8; ++i) p.fingerprint |= static_cast<std::uint64_t>(data[10 + i]) << (8 * i);
-+    p.slot.assign(reinterpret_cast<const char*>(data + 18), size - 18 > 16 ? 16 : size - 18);
++    const auto u64_at = [&](std::size_t at) {
++        std::uint64_t v = 0;
++        for (int i = 0; i < 8; ++i) v |= static_cast<std::uint64_t>(data[at + i]) << (8 * i);
++        return v;
++    };
++    p.fingerprint = u64_at(10);
++    for (int k = 0; k < 3; ++k) p.parts[k] = u64_at(18 + 8 * static_cast<std::size_t>(k));
++    p.slot.assign(reinterpret_cast<const char*>(data + 42), size - 42 > 16 ? 16 : size - 42);
 +    return p;
 +}
 +
