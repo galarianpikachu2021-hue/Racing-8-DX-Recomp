@@ -46,7 +46,7 @@ Everything above is a row in the F10 menu. The launcher's Enhancements tab sets 
 
 ## How it works
 
-1. Open the launcher (the AppImage on Linux). Its **Setup** page asks for your own files: the base game, the 3.0.4 update, optional DLC,
+1. Open the launcher (the AppImage on Linux). Its **Setup** page asks for your own files: the base game, the 3.0.4, 3.0.5 or 4.0.1 update, optional DLC,
    your `prod.keys` and your firmware. Each file is checked on the spot and a wrong one says why (an old 32-bit update, another game, a key
    missing).
 2. **Build game** turns them into the game on your PC. The AppImage carries everything it needs: the prebuilt engine, the exporter that
@@ -81,7 +81,7 @@ The full recipe, including memory and time costs, is in [docs/PIPELINE.md](docs/
 | Updater: checks this repository's releases (a source checkout pulls and rebuilds, an AppImage replaces itself) | working |
 | Console language (launcher, Play tab) | working |
 | Start without the launcher (`--nolauncher`, for TV / Steam) | working |
-| Game versions | the **3.0.4** or **4.0.1** update; any firmware, with `prod.keys` from that firmware version or newer |
+| Game versions | the **3.0.4**, **3.0.5** (without CTGP DX and plugins) or **4.0.1** update; any firmware, with `prod.keys` from that firmware version or newer |
 | Custom frame rates above 60 | planned (needs game-side patches, see the [roadmap](docs/ROADMAP.md)) |
 
 ## Plugins

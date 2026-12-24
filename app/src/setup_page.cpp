@@ -72,7 +72,7 @@ SetupPage::SetupPage(QWidget* parent)
     auto* dgrid = new QGridLayout(decBox);
     dgrid->setContentsMargins(0, 0, 0, 0);
     top->addWidget(decBox);
-    exefs = addRow(dgrid, 0, tr("Game code"), tr("ExeFS folder: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4 or 4.0.1 applied)"),
+    exefs = addRow(dgrid, 0, tr("Game code"), tr("ExeFS folder: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4, 3.0.5 or 4.0.1 applied)"),
                    [this] { pick(exefs, true, tr("Select the ExeFS folder"), {}); });
     romfs = addRow(dgrid, 1, tr("Game data"), tr("RomFS folder (the game's files), or a romfs.bin image"), [this] {
         const QString dir = QFileDialog::getExistingDirectory(this, tr("Select the RomFS folder (cancel to pick a romfs.bin instead)"));
@@ -91,7 +91,7 @@ SetupPage::SetupPage(QWidget* parent)
     decNote->setWordWrap(true);
     dgrid->addWidget(decNote, 8, 0, 1, 3);
     base = addRow(grid, 0, tr("Base game"), tr("Mario Kart 8 Deluxe (.nsp)"), [this] { pick(base, false, tr("Select the base game"), tr("NSP files (*.nsp)")); });
-    update = addRow(grid, 1, tr("Update"), tr("The 3.0.4 or 4.0.1 update (.nsp)"), [this] { pick(update, false, tr("Select the 3.0.4 or 4.0.1 update"), tr("NSP files (*.nsp)")); });
+    update = addRow(grid, 1, tr("Update"), tr("The 3.0.4, 3.0.5 or 4.0.1 update (.nsp)"), [this] { pick(update, false, tr("Select the 3.0.4, 3.0.5 or 4.0.1 update"), tr("NSP files (*.nsp)")); });
     dlcRow = addRow(grid, 2, tr("DLC (optional)"), tr("Booster Course Pass and other add-ons (.nsp)"), [this] { pickDlc(); });
     keys = addRow(grid, 3, tr("Keys"), tr("prod.keys from your own console"), [this] { pick(keys, false, tr("Select prod.keys"), tr("Key files (*.keys)")); });
     firmware = addRow(grid, 4, tr("Firmware"), tr("Folder of firmware files, or a .zip"), [this] {

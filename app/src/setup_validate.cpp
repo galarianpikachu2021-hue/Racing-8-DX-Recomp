@@ -24,11 +24,11 @@ QString ValidateUpdate(const NspInfo& info) {
     if (info.titleId != kUpdateTitleId)
         return QCoreApplication::translate("Messages", "This is not the Mario Kart 8 Deluxe update (title id %1, expected %2).").arg(Hex(info.titleId), Hex(kUpdateTitleId));
     if (!info.aarch64)
-        return QStringLiteral("This update is a 32-bit build (3.0.3 or older; files named \"v4.0.0\" are often this one). Only updates 3.0.4 "
+        return QStringLiteral("This update is a 32-bit build (3.0.3 or older; files named \"v4.0.0\" are often this one). Only updates 3.0.4, 3.0.5 "
                               "and 4.0.1 can be recompiled.");
     if (UpdateName(info.version).isEmpty())
-        return QCoreApplication::translate("Messages", "This is update version %1; only updates 3.0.4 (version %2) and 4.0.1 (version %3) are supported.")
-            .arg(info.version).arg(kSupportedUpdates[0].version).arg(kSupportedUpdates[1].version);
+        return QCoreApplication::translate("Messages", "This is update version %1; only updates 3.0.4 (version %2), 3.0.5 (version %4) and 4.0.1 (version %3) are supported.")
+            .arg(info.version).arg(kSupportedUpdates[0].version).arg(kSupportedUpdates[1].version).arg(kSupportedUpdates[2].version);
     return {};
 }
 
@@ -74,6 +74,7 @@ QString MainBuildId(const QString& exefsDir) {
 QString DecryptedUpdateName(const QString& exefsDir) {
     const QString id = MainBuildId(exefsDir);
     if (id == QLatin1String("2452c49bc26ec159")) return QStringLiteral("3.0.4");
+    if (id == QLatin1String("fe941ed5ba14be5d")) return QStringLiteral("3.0.5");
     if (id == QLatin1String("158c0c7399aabd7b")) return QStringLiteral("4.0.1");
     return {};
 }
@@ -86,7 +87,7 @@ QString ValidateExefs(const QString& dir) {
     const QString id = MainBuildId(dir);
     if (id.isEmpty()) return QCoreApplication::translate("Messages", "The file main is not decrypted game code (it does not start with NSO0).");
     if (DecryptedUpdateName(dir).isEmpty())
-        return QCoreApplication::translate("Messages", "This is not the code of update 3.0.4 or 4.0.1 (build id %1). Dump the game with the update applied.").arg(id);
+        return QCoreApplication::translate("Messages", "This is not the code of update 3.0.4, 3.0.5 or 4.0.1 (build id %1). Dump the game with the update applied.").arg(id);
     return {};
 }
 

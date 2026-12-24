@@ -2217,8 +2217,8 @@ Añádelo en la página Configuración.</translation>
         <translation>Código del juego</translation>
     </message>
     <message>
-        <source>ExeFS folder: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4 or 4.0.1 applied)</source>
-        <translation>Carpeta ExeFS: main, main.npdm, rtld, sdk, subsdk0 (con la actualización 3.0.4 o 4.0.1 aplicada)</translation>
+        <source>ExeFS folder: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4, 3.0.5 or 4.0.1 applied)</source>
+        <translation>Carpeta ExeFS: main, main.npdm, rtld, sdk, subsdk0 (con la actualización 3.0.4, 3.0.5 o 4.0.1 aplicada)</translation>
     </message>
     <message>
         <source>Select the ExeFS folder</source>
@@ -2305,12 +2305,12 @@ Añádelo en la página Configuración.</translation>
         <translation>Actualización</translation>
     </message>
     <message>
-        <source>The 3.0.4 or 4.0.1 update (.nsp)</source>
-        <translation>La actualización 3.0.4 o 4.0.1 (.nsp)</translation>
+        <source>The 3.0.4, 3.0.5 or 4.0.1 update (.nsp)</source>
+        <translation>La actualización 3.0.4, 3.0.5 o 4.0.1 (.nsp)</translation>
     </message>
     <message>
-        <source>Select the 3.0.4 or 4.0.1 update</source>
-        <translation>Elige la actualización 3.0.4 o 4.0.1</translation>
+        <source>Select the 3.0.4, 3.0.5 or 4.0.1 update</source>
+        <translation>Elige la actualización 3.0.4, 3.0.5 o 4.0.1</translation>
     </message>
     <message>
         <source>DLC (optional)</source>
@@ -2835,8 +2835,8 @@ Continue?</source>
         <translation>Esta no es la actualización de Mario Kart 8 Deluxe (title id %1, se esperaba %2).</translation>
     </message>
     <message>
-        <source>This is update version %1; only updates 3.0.4 (version %2) and 4.0.1 (version %3) are supported.</source>
-        <translation>Esta es la versión de actualización %1; solo se admiten las actualizaciones 3.0.4 (versión %2) y 4.0.1 (versión %3).</translation>
+        <source>This is update version %1; only updates 3.0.4 (version %2), 3.0.5 (version %4) and 4.0.1 (version %3) are supported.</source>
+        <translation>Esta es la versión de actualización %1; solo se admiten las actualizaciones 3.0.4 (versión %2), 3.0.5 (versión %4) y 4.0.1 (versión %3).</translation>
     </message>
     <message>
         <source>The firmware was not found.</source>
@@ -2867,8 +2867,8 @@ Continue?</source>
         <translation>El archivo main no es código del juego descifrado (no empieza por NSO0).</translation>
     </message>
     <message>
-        <source>This is not the code of update 3.0.4 or 4.0.1 (build id %1). Dump the game with the update applied.</source>
-        <translation>Este no es el código de la actualización 3.0.4 o 4.0.1 (build id %1). Vuelca el juego con la actualización aplicada.</translation>
+        <source>This is not the code of update 3.0.4, 3.0.5 or 4.0.1 (build id %1). Dump the game with the update applied.</source>
+        <translation>Este no es el código de la actualización 3.0.4, 3.0.5 o 4.0.1 (build id %1). Vuelca el juego con la actualización aplicada.</translation>
     </message>
     <message>
         <source>The game data was not found.</source>

@@ -2217,8 +2217,8 @@ Add it on the Setup page.</source>
         <translation>ゲームコード</translation>
     </message>
     <message>
-        <source>ExeFS folder: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4 or 4.0.1 applied)</source>
-        <translation>ExeFSフォルダー：main、main.npdm、rtld、sdk、subsdk0（3.0.4または4.0.1のアップデートを適用済み）</translation>
+        <source>ExeFS folder: main, main.npdm, rtld, sdk, subsdk0 (update 3.0.4, 3.0.5 or 4.0.1 applied)</source>
+        <translation>ExeFSフォルダー：main、main.npdm、rtld、sdk、subsdk0（3.0.4、3.0.5または4.0.1のアップデートを適用済み）</translation>
     </message>
     <message>
         <source>Select the ExeFS folder</source>
@@ -2305,12 +2305,12 @@ Add it on the Setup page.</source>
         <translation>アップデート</translation>
     </message>
     <message>
-        <source>The 3.0.4 or 4.0.1 update (.nsp)</source>
-        <translation>3.0.4または4.0.1のアップデート (.nsp)</translation>
+        <source>The 3.0.4, 3.0.5 or 4.0.1 update (.nsp)</source>
+        <translation>3.0.4、3.0.5または4.0.1のアップデート (.nsp)</translation>
     </message>
     <message>
-        <source>Select the 3.0.4 or 4.0.1 update</source>
-        <translation>3.0.4または4.0.1のアップデートを選択</translation>
+        <source>Select the 3.0.4, 3.0.5 or 4.0.1 update</source>
+        <translation>3.0.4、3.0.5または4.0.1のアップデートを選択</translation>
     </message>
     <message>
         <source>DLC (optional)</source>
@@ -2835,8 +2835,8 @@ Continue?</source>
         <translation>これはマリオカート8 デラックスのアップデートではありません（タイトルID %1、期待値 %2）。</translation>
     </message>
     <message>
-        <source>This is update version %1; only updates 3.0.4 (version %2) and 4.0.1 (version %3) are supported.</source>
-        <translation>これはアップデートバージョン%1です。対応しているのはアップデート3.0.4（バージョン%2）と4.0.1（バージョン%3）だけです。</translation>
+        <source>This is update version %1; only updates 3.0.4 (version %2), 3.0.5 (version %4) and 4.0.1 (version %3) are supported.</source>
+        <translation>これはアップデートバージョン%1です。対応しているのはアップデート3.0.4（バージョン%2）、3.0.5（バージョン%4）と4.0.1（バージョン%3）だけです。</translation>
     </message>
     <message>
         <source>The firmware was not found.</source>
@@ -2867,8 +2867,8 @@ Continue?</source>
         <translation>mainファイルは復号済みのゲームコードではありません（NSO0で始まっていません）。</translation>
     </message>
     <message>
-        <source>This is not the code of update 3.0.4 or 4.0.1 (build id %1). Dump the game with the update applied.</source>
-        <translation>これはアップデート3.0.4または4.0.1のコードではありません（ビルドID %1）。アップデートを適用した状態でゲームを吸い出してください。</translation>
+        <source>This is not the code of update 3.0.4, 3.0.5 or 4.0.1 (build id %1). Dump the game with the update applied.</source>
+        <translation>これはアップデート3.0.4、3.0.5または4.0.1のコードではありません（ビルドID %1）。アップデートを適用した状態でゲームを吸い出してください。</translation>
     </message>
     <message>
         <source>The game data was not found.</source>
