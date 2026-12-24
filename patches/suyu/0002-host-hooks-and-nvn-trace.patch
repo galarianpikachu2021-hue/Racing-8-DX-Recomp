@@ -3837,10 +3837,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..f14cf515d6
+index 0000000000..2abf16dbc3
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,4251 @@
+@@ -0,0 +1,4266 @@
 +#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
@@ -4861,7 +4861,7 @@ index 0000000000..f14cf515d6
 +    if (cup_page && was != g_page) {
 +        g_room_wide = !KeyIsCtgp() && KartPeerLink::AllRecomp();
 +        LOG_INFO(Core_ARM, "online cup page: {}; custom tracks {}", KartPeerLink::Describe(),
-+                 KeyIsCtgp() ? "on (CTGP DX players)" : g_room_wide ? "on (every player runs Racing 8 DX)" : "off (a player runs the plain game)");
++                 KeyIsCtgp() ? "on (CTGP DX players)" : g_room_wide ? "on (every player runs Racing 8 DX)" : "off (a player runs the plain game or other custom tracks)");
 +    }
 +    if (cup_page) g_cup.vanilla = !Comm();
 +    else if (g_page == 0x23 || g_page < 0x21) g_cup.vanilla = false;
@@ -7865,6 +7865,21 @@ index 0000000000..f14cf515d6
 +    if (!g_enabled) {
 +        LOG_INFO(Core_ARM, "CTGP: no tables at {} (CTGP DX not installed)", path);
 +        return;
++    }
++    {   // the custom course table's fingerprint for the peer link: custom tracks only between copies whose tables match
++        std::string table;
++        for (const Course& c : g_courses)
++            if (c.id >= kFirstCtgpId)
++                table += fmt::format("{} {} {} {} {} {} {} {}\n", c.id, c.folder, c.base, c.cup, c.slot, c.name, c.arena, c.plugin);
++        for (const Cup& c : g_cups) {
++            table += fmt::format("cup {} {}", c.label, c.icon);
++            for (const int id : c.courses) table += fmt::format(" {}", id);
++            table += '\n';
++        }
++        const u64 tracks = KartRuntime::PeerLink::Fnv1a(reinterpret_cast<const u8*>(table.data()), table.size());
++        KartPeerLink::SetTrackSet(tracks);
++        LOG_INFO(Core_ARM, "CTGP: custom track set {:016x} ({} courses, {} cups)", tracks,
++                 std::count_if(g_courses.begin(), g_courses.end(), [](const Course& c) { return c.id >= kFirstCtgpId; }), g_cups.size());
 +    }
 +    const bool is304 = KartHookTrace::BuildIs304(build_id), is401 = KartHookTrace::BuildIs401(build_id);
 +    g_is304 = is304;
@@ -105399,16 +105414,17 @@ index 0000000000..4a62878340
 +} // namespace Service::Sockets
 diff --git a/src/core/hle/service/sockets/kart_peer_link.cpp b/src/core/hle/service/sockets/kart_peer_link.cpp
 new file mode 100644
-index 0000000000..352472013e
+index 0000000000..91b7cfa724
 --- /dev/null
 +++ b/src/core/hle/service/sockets/kart_peer_link.cpp
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,190 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: sockets for kart_runtime/peer_link.h. The game's own packets (RecvFromImpl) tell us who is in a LAN session; each new
 +// address gets a hello on PeerLink::kPort from a host UDP socket of our own, answered by a reader thread. Rooms: the member list.
 +
 +#include "core/hle/service/sockets/kart_peer_link.h"
 +
++#include <map>
 +#include <atomic>
 +#include <chrono>
 +#include <memory>
@@ -105442,6 +105458,7 @@ index 0000000000..352472013e
 +    bool ok = false;
 +    std::mutex pick_mutex;
 +    PL::Pick local_pick;
++    std::atomic<std::uint64_t> tracks{0};
 +
 +    void SendRaw(std::uint32_t ip, const std::string& packet) {
 +        Network::SockAddrIn to{};
@@ -105459,13 +105476,13 @@ index 0000000000..352472013e
 +            pick = local_pick;
 +        }
 +        // every second: the pick, or outside a session a keep-alive answer (kind 2 gets no reply)
-+        const std::string packet = pick.station != 0xff ? PL::EncodePick(pick) : PL::Encode({2, PL::kProtocol, engine});
++        const std::string packet = pick.station != 0xff ? PL::EncodePick(pick) : PL::Encode({2, PL::kProtocol, tracks.load(), engine});
 +        for (const std::uint32_t ip : registry.RecompPeers(NowMs())) SendRaw(ip, packet);
 +    }
 +
 +    void Send(std::uint32_t ip, std::uint8_t kind) {
 +        if (!ok) return;
-+        SendRaw(ip, PL::Encode({kind, PL::kProtocol, engine}));
++        SendRaw(ip, PL::Encode({kind, PL::kProtocol, tracks.load(), engine}));
 +    }
 +};
 +
@@ -105494,6 +105511,7 @@ index 0000000000..352472013e
 +        l->reader = std::jthread([l](std::stop_token stop) {
 +            std::array<u8, 256> buffer{};
 +            std::int64_t last_picks = 0;
++            std::map<std::uint32_t, std::pair<std::uint32_t, std::uint64_t>> logged;
 +            while (!stop.stop_requested()) {
 +                if (NowMs() - last_picks >= 1000) {
 +                    last_picks = NowMs();
@@ -105520,8 +105538,12 @@ index 0000000000..352472013e
 +                if (!hello) continue;
 +                l->registry.NoteHello(ip, *hello, NowMs());
 +                if (hello->kind == 1) l->Send(ip, 2);
-+                LOG_INFO(Network, "peer link: Racing 8 DX copy at {}.{}.{}.{} ({}, protocol {})", from.ip[0], from.ip[1], from.ip[2],
-+                         from.ip[3], hello->engine, hello->protocol);
++                // logged once per copy (keep-alives repeat every second), again when its protocol or track set changes
++                if (auto& seen = logged[ip]; seen != std::make_pair(hello->protocol, hello->tracks)) {
++                    seen = {hello->protocol, hello->tracks};
++                    LOG_INFO(Network, "peer link: Racing 8 DX copy at {}.{}.{}.{} ({}, protocol {}, tracks {:016x})", from.ip[0], from.ip[1],
++                             from.ip[2], from.ip[3], hello->engine, hello->protocol, hello->tracks);
++                }
 +            }
 +        });
 +        LOG_INFO(Network, "peer link: listening on UDP {}", PL::kPort);
@@ -105546,7 +105568,12 @@ index 0000000000..352472013e
 +            if (!PL::RoomMemberIsRecomp(m.game_info.version)) return false;
 +        }
 +    }
-+    return Get().registry.AllRecomp(NowMs());
++    Link& l = Get();
++    return l.registry.AllRecomp(NowMs(), l.tracks.load());
++}
++
++void SetTrackSet(std::uint64_t tracks) {
++    Get().tracks.store(tracks);
 +}
 +
 +void SetLocalPick(const PL::Pick& pick) {
@@ -105573,17 +105600,20 @@ index 0000000000..352472013e
 +
 +std::string Describe() {
 +    int recomp = 0;
-+    const int n = Get().registry.Count(NowMs(), &recomp);
-+    return fmt::format("{} LAN peer(s), {} Racing 8 DX", n, recomp);
++    Link& l = Get();
++    const int n = l.registry.Count(NowMs(), &recomp);
++    const int other = l.registry.OtherTracks(NowMs(), l.tracks.load());
++    return other ? fmt::format("{} LAN peer(s), {} Racing 8 DX, {} with other custom tracks", n, recomp, other)
++                 : fmt::format("{} LAN peer(s), {} Racing 8 DX", n, recomp);
 +}
 +
 +} // namespace KartPeerLink
 diff --git a/src/core/hle/service/sockets/kart_peer_link.h b/src/core/hle/service/sockets/kart_peer_link.h
 new file mode 100644
-index 0000000000..aeb7978227
+index 0000000000..dfddc01e2e
 --- /dev/null
 +++ b/src/core/hle/service/sockets/kart_peer_link.h
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,27 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: which local-play peers run Racing 8 DX (kart_runtime/peer_link.h; sockets in kart_peer_link.cpp).
 +#pragma once
@@ -105598,7 +105628,10 @@ index 0000000000..aeb7978227
 +
 +/// The game received a packet from IPv4 `ip` (host order): greet it once.
 +void OnGameReceive(std::uint32_t ip);
-+/// Every LAN peer heard recently and every room member playing a game is a Racing 8 DX copy with our protocol.
++/// This copy's custom track set (fingerprint of its course table; 0 = none). Set before the first session.
++void SetTrackSet(std::uint64_t tracks);
++/// Every LAN peer heard recently and every room member playing a game is a Racing 8 DX copy with our protocol and, on LAN, the same
++/// track set.
 +bool AllRecomp();
 +/// This copy's player in the running session (pick.station 0xff = no session): sent to every Racing 8 DX peer now and every second.
 +void SetLocalPick(const KartRuntime::PeerLink::Pick& pick);
@@ -127074,10 +127107,10 @@ index 0000000000..d73a18f153
 +} // namespace KartRuntime
 diff --git a/src/kart_runtime/peer_link.h b/src/kart_runtime/peer_link.h
 new file mode 100644
-index 0000000000..d780f3bc10
+index 0000000000..e639d275bb
 --- /dev/null
 +++ b/src/kart_runtime/peer_link.h
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,208 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: who else in a local-play session runs Racing 8 DX. The game's own traffic says nothing about that, so a copy greets
 +// every address the game hears from with a small UDP hello on its own port (kPort); another copy answers, Eden or a console does
@@ -127106,16 +127139,19 @@ index 0000000000..d780f3bc10
 +namespace KartRuntime::PeerLink {
 +
 +inline constexpr std::uint16_t kPort = 52190;
-+inline constexpr std::uint32_t kProtocol = 1;     ///< bump when the meaning of anything shared changes
++inline constexpr std::uint32_t kProtocol = 2;     ///< bump when the meaning of anything shared changes
 +inline constexpr std::int64_t kForgetMs = 20000;  ///< a peer not heard from for this long no longer counts
 +inline constexpr std::int64_t kKeepMs = 300000;  ///< a copy is kept on the send list this long after it was last heard
 +inline constexpr std::int64_t kAnswerMs = 3000;   ///< a peer that has not answered a hello for this long is not Racing 8 DX
-+inline constexpr std::string_view kRoomMark = "R8DX/1"; ///< appended to the game version a room member reports
++inline constexpr std::string_view kRoomMark = "R8DX/2"; ///< appended to the game version a room member reports
 +
-+/// Hello / answer packet: "R8DX" magic, u8 kind (1 hello, 2 answer), u32 protocol (little endian), engine stamp text.
++/// Hello / answer packet: "R8DX" magic, u8 kind (1 hello, 2 answer), u32 protocol, u64 track set (fingerprint of the custom course
++/// table: the vote sends course numbers, so custom tracks are only offered between copies with the same table), engine stamp text.
++/// Numbers little endian.
 +struct Hello {
 +    std::uint8_t kind = 1;
 +    std::uint32_t protocol = kProtocol;
++    std::uint64_t tracks = 0;
 +    std::string engine;
 +};
 +
@@ -127123,6 +127159,7 @@ index 0000000000..d780f3bc10
 +    std::string out = "R8DX";
 +    out.push_back(static_cast<char>(h.kind));
 +    for (int i = 0; i < 4; ++i) out.push_back(static_cast<char>((h.protocol >> (8 * i)) & 0xff));
++    for (int i = 0; i < 8; ++i) out.push_back(static_cast<char>((h.tracks >> (8 * i)) & 0xff));
 +    out += h.engine.substr(0, 64);
 +    return out;
 +}
@@ -127132,7 +127169,9 @@ index 0000000000..d780f3bc10
 +    Hello h;
 +    h.kind = data[4];
 +    h.protocol = data[5] | (data[6] << 8) | (data[7] << 16) | (static_cast<std::uint32_t>(data[8]) << 24);
-+    h.engine.assign(reinterpret_cast<const char*>(data + 9), size - 9 > 64 ? 64 : size - 9);
++    if (h.protocol != kProtocol || size < 17) return h; // another protocol: only the number matters (not answered as ours)
++    for (int i = 0; i < 8; ++i) h.tracks |= static_cast<std::uint64_t>(data[9 + i]) << (8 * i);
++    h.engine.assign(reinterpret_cast<const char*>(data + 17), size - 17 > 64 ? 64 : size - 17);
 +    return h;
 +}
 +
@@ -127201,17 +127240,26 @@ index 0000000000..d780f3bc10
 +        if (p.first_seen == 0) p.first_seen = now_ms;
 +        p.answered = h.protocol == kProtocol;
 +        p.engine = h.engine;
++        p.tracks = h.tracks;
 +        if (p.answered) p.last_seen = now_ms; // copies keep each other alive (the game's own traffic is not always seen)
 +    }
-+    /// Every peer heard recently is a Racing 8 DX copy speaking our protocol (vacuously true with no peers). A peer still inside its
-+    /// answer window counts as not (yet) one.
-+    bool AllRecomp(std::int64_t now_ms) const {
++    /// Every peer heard recently is a Racing 8 DX copy speaking our protocol with the track set `tracks` (vacuously true with no
++    /// peers). A peer still inside its answer window counts as not (yet) one.
++    bool AllRecomp(std::int64_t now_ms, std::uint64_t tracks) const {
 +        std::scoped_lock lock{mutex};
 +        for (const auto& [ip, p] : peers) {
 +            if (now_ms - p.last_seen > kForgetMs) continue;
-+            if (!p.answered) return false;
++            if (!p.answered || p.tracks != tracks) return false;
 +        }
 +        return true;
++    }
++    /// Racing 8 DX peers heard recently whose track set differs from `tracks` (for logs).
++    int OtherTracks(std::int64_t now_ms, std::uint64_t tracks) const {
++        std::scoped_lock lock{mutex};
++        int n = 0;
++        for (const auto& [ip, p] : peers)
++            if (now_ms - p.last_seen <= kForgetMs && p.answered && p.tracks != tracks) ++n;
++        return n;
 +    }
 +    /// A pick arrived (from a copy that answered or not: a pick is itself an answer).
 +    void NotePick(std::uint32_t ip, const Pick& pick, std::int64_t now_ms) {
@@ -127257,6 +127305,7 @@ index 0000000000..d780f3bc10
 +        std::int64_t first_seen = 0, last_seen = 0, last_hello = -1000000;
 +        bool answered = false;
 +        std::string engine;
++        std::uint64_t tracks = 0;
 +        std::optional<Pick> pick;
 +        std::int64_t pick_at = 0;
 +    };

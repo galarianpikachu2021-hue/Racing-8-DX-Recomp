@@ -330,10 +330,13 @@ Spec: docs/dev/superpowers/specs/2026-12-24-multiplayer-custom-content-design.md
 **Who runs Racing 8 DX.** The engine's peer link (`kart_runtime/peer_link.h`, sockets in `core/hle/service/sockets/kart_peer_link.cpp`)
 greets every address the game receives a packet from with a small UDP hello on port 52190. Another Racing 8 DX copy answers, Eden or
 a console does not. Copies then send each other a keep-alive or their player's pick every second. Room members (Wireless Play over a
-room server) are recognised by "R8DX/1" in the game version they report (core.cpp).
+room server) are recognised by "R8DX/2" in the game version they report (core.cpp). The hello carries the protocol number (2) and
+a fingerprint of this copy's custom course table (every course id >= 124 and every cup; logged at start as `CTGP: custom track set
+<hex>`), because the vote sends course numbers: two copies with different track mods would race different tracks under one number.
 
 **Custom tracks only between Racing 8 DX copies.** In the normal online pool (CTGP's `online=0`) the extra cups and tracks are offered
-only when every player in the session runs Racing 8 DX: the choice is made when the cup page opens (page 0x21, and 0x49 = the course
+only when every player in the session runs Racing 8 DX with the same track set (otherwise the log adds `K with other custom
+tracks`, and the session gets the game's cups only): the choice is made when the cup page opens (page 0x21, and 0x49 = the course
 vote of Wireless / LAN Play) and logged as `online cup page: N LAN peer(s), M Racing 8 DX; custom tracks on|off`. With a plain game
 in the session the cup page has only the game's cups. Then wide course ids are on as in CTGP's Communication Mode: the vote record
 sort main+0x824078 is native (`kart_runtime/record_sort.h`) so the wide id moves with its record (the cause of the old "Waiting for
