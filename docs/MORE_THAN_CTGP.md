@@ -322,3 +322,43 @@ main+0x4b4cb4. The engine notes the player at 0x4b43b4 and, for lookups coming f
 ("MC_00_1034_LinkBotw", then "MC_00_1034"); the file's own label is used when it has neither. So two players on one base each see
 their own name. A game built before this never calls the lookup; then the old shared swap (one name per base) stays.
 Research switch: KARTRECOMP_MSG_LOG=1 prints every lookup with the player and the caller chain (stderr, MSGLOOKUP).
+
+## Playing together: LAN Play and Wireless Play (2026-12-24)
+
+Spec: docs/dev/superpowers/specs/2026-12-24-multiplayer-custom-content-design.md.
+
+**Who runs Racing 8 DX.** The engine's peer link (`kart_runtime/peer_link.h`, sockets in `core/hle/service/sockets/kart_peer_link.cpp`)
+greets every address the game receives a packet from with a small UDP hello on port 52190. Another Racing 8 DX copy answers, Eden or
+a console does not. Copies then send each other a keep-alive or their player's pick every second. Room members (Wireless Play over a
+room server) are recognised by "R8DX/1" in the game version they report (core.cpp).
+
+**Custom tracks only between Racing 8 DX copies.** In the normal online pool (CTGP's `online=0`) the extra cups and tracks are offered
+only when every player in the session runs Racing 8 DX: the choice is made when the cup page opens (page 0x21, and 0x49 = the course
+vote of Wireless / LAN Play) and logged as `online cup page: N LAN peer(s), M Racing 8 DX; custom tracks on|off`. With a plain game
+in the session the cup page has only the game's cups. Then wide course ids are on as in CTGP's Communication Mode: the vote record
+sort main+0x824078 is native (`kart_runtime/record_sort.h`) so the wide id moves with its record (the cause of the old "Waiting for
+everyone to suggest a course" freeze).
+
+**Characters.** Each player sees their own More than CTGP character. Players without Racing 8 DX (Eden, consoles) see the character
+the slot is based on, because that is what the game sends. Between Racing 8 DX copies the slot carries over: each copy announces its
+player's pick by the game's station number and a fingerprint of the slot's files (slot.txt + the main driver model; slot numbers
+differ between installs). The session's stations are read from the game (4.0.1: `[[main+0x12f9fb8]]+0x28`, +0x20 = this copy's
+station, `[+0xf0]+0x120` = station per racer, 0xff = computer); a human racer gets its station's pick when that slot's base is its
+character, otherwise the first human pick that is. A copy without that slot shows the base. Computers get slots only when they are
+not humans.
+
+**L / R on the character screen.** The Wireless / LAN Play grid does not wrap at its edges, so the slot pages are also turned by L / R
+(per-frame tick main+0x4b97a0, same vtable slot as the arena page's tick). After the turn the focus goes to a neighbour and back
+through the page's cursor controller ([page+0x1b0], 0x8af3f4; the move back a few frames later with the last argument 1), so the
+game's own focused character (preview, name, pick) is the new page's.
+
+Verified (LAN rigs `local/exp/lanrun2.sh`, `lanrun_eden.sh`):
+- two Racing 8 DX copies race a custom track (`KARTRECOMP_CTGP_TEST_CUP=41`), log "custom tracks on";
+- Racing 8 DX host with Eden 4.0.1: custom tracks off, Mario Kart Stadium raced together;
+- host on slot MC_26 (Vampire Waluigi): the host sees it, Eden sees Waluigi;
+- both copies on slots (MC_26 / MC_27): each sees the other's slot (run lanc18);
+- offline GP with a slot unchanged (off1).
+
+Not done yet: sending a slot to a copy that does not have it (it shows the base for now), custom karts / tires / gliders carry-over,
+rooms (Wireless Play over a room server) not tested, CTGP DX on consoles / Eden 3.0.3 (the game refuses 3.0.3 <-> 4.0.1: error
+2618-0751).
