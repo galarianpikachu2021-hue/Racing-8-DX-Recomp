@@ -42,6 +42,8 @@ signals:
     void moveToModsRequested(const QString& kind, const QStringList& slugs);
     /// "Make picture" on the Karts page, after the player said yes: draw these karts' pictures (the launcher does it in the background).
     void makePicturesRequested(const QStringList& slugs);
+    /// "Make missing course pictures" on the Tracks page
+    void coursePicturesRequested();
 
 private:
     void set(const QString& key, const QJsonValue& value);

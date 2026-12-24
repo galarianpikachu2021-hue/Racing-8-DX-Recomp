@@ -27,6 +27,7 @@ class MiiEditor : public QWidget {
     Q_OBJECT
 public:
     explicit MiiEditor(QWidget* parent = nullptr);
+    ~MiiEditor() override; ///< stops the engine helper first: its "finished" must not reach a half-destroyed editor
 
     /// Where the database lives (created on save) and the older console location read when it does not exist yet.
     void setPaths(const QString& miis_dir, const QString& nand_database);

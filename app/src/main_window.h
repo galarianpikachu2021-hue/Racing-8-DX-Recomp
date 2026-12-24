@@ -40,6 +40,10 @@ public:
     void forceFullscreen() { force_fullscreen = true; }
     ~MainWindow() override;
 
+    /// More than CTGP's "Make missing course pictures" (also --course-pictures, ask = false: no questions, messages on stderr). Returns
+    /// 1 when the job started (importFinished follows), 0 when there was nothing to do, -1 when it could not start.
+    int makeCoursePictures(bool ask = true);
+
 signals:
     void importProgress(int done, int total, const QString& name);
     void importFinished(bool ok, const QString& error);

@@ -7,6 +7,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTimer>
+#include <cstdio>
 
 #include <QImage>
 
@@ -95,6 +96,16 @@ int main(int argc, char** argv) {
     // One dash is accepted too (-nolauncher, -fullscreen): easy to type that way in Steam's launch options.
     const auto has = [&](const char* name) { return args.contains(QStringLiteral("--") + QLatin1String(name)) || args.contains(QStringLiteral("-") + QLatin1String(name)); };
     if (args.contains(QStringLiteral("-f")) || has("fullscreen")) window.forceFullscreen();
+    // --course-pictures: More than CTGP's "Make missing course pictures" without the launcher window or questions, then quit
+    // (exit code 0 = done or nothing to do). For scripts (Jarvis) and tests.
+    if (has("course-pictures")) {
+        QObject::connect(&window, &MainWindow::importFinished, &app, [](bool ok, const QString& error) {
+            if (!ok && !error.isEmpty()) std::fprintf(stderr, "%s\n", qPrintable(error));
+            QCoreApplication::exit(ok ? 0 : 1);
+        });
+        const int started = window.makeCoursePictures(false);
+        return started > 0 ? app.exec() : started == 0 ? 0 : 1;
+    }
     if (has("nolauncher") || has("play")) {
         if (!window.launchWithoutWindow()) return 1;
         return app.exec();

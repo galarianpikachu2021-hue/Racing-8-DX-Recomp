@@ -999,16 +999,19 @@ index 0000000000..5d285fee33
 +}
 diff --git a/src/common/kart_env.h b/src/common/kart_env.h
 new file mode 100644
-index 0000000000..8f775c19d0
+index 0000000000..be32b532b7
 --- /dev/null
 +++ b/src/common/kart_env.h
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,36 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// kart-recomp: reading the engine's KARTRECOMP_* switches, one way everywhere. Call once and keep the answer (static) where it is
 +// read often: the environment does not change while the game runs.
 +#pragma once
 +
 +#include <cstdlib>
++#include <filesystem>
++
++#include "common/fs/path_util.h"
 +
 +namespace KartEnv {
 +
@@ -1026,6 +1029,13 @@ index 0000000000..8f775c19d0
 +inline float Real(const char* name, float fallback) {
 +    const char* v = std::getenv(name);
 +    return v && *v ? std::strtof(v, nullptr) : fallback;
++}
++
++/// Where TAS scripts are read from: KARTRECOMP_TAS_DIR (the launcher's course-picture run keeps its script out of the user's data
++/// folder), else the data folder's TAS folder.
++inline std::filesystem::path TasDir() {
++    if (const char* dir = std::getenv("KARTRECOMP_TAS_DIR"); dir && *dir) return std::filesystem::u8path(dir);
++    return Common::FS::GetSuyuPath(Common::FS::SuyuPath::TASDir);
 +}
 +
 +} // namespace KartEnv
@@ -1674,10 +1684,10 @@ index 0000000000..bb30652f7a
 +} // namespace KartShortcuts
 diff --git a/src/common/kart_shot_trigger.h b/src/common/kart_shot_trigger.h
 new file mode 100644
-index 0000000000..4119d0c94c
+index 0000000000..7ef9d07a0f
 --- /dev/null
 +++ b/src/common/kart_shot_trigger.h
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,21 @@
 +// SPDX-FileCopyrightText: Copyright 2026 KartRecomp contributors
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
@@ -1696,6 +1706,8 @@ index 0000000000..4119d0c94c
 +// The course being loaded is a custom track that still needs its picture: only then does the renderer read back the intro flyover.
 +inline std::atomic<bool> flyover_wanted{false};
 +inline std::atomic<std::uint32_t> g_hits{0};
++// The launcher's course-picture run (KARTRECOMP_PHOTO_SLOT): set once its track loads; the TAS player then presses nothing.
++inline std::atomic<bool> photo_mute{false};
 +} // namespace KartShotTrigger
 diff --git a/src/common/kart_status.h b/src/common/kart_status.h
 new file mode 100644
@@ -3822,10 +3834,10 @@ index a1671ea1e7..3a27d2427e 100644
      void ClearInstructionCache() override;
 diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
 new file mode 100644
-index 0000000000..764d30553b
+index 0000000000..11deadd157
 --- /dev/null
 +++ b/src/core/arm/recomp/ctgp_dx.cpp
-@@ -0,0 +1,3965 @@
+@@ -0,0 +1,3999 @@
 +#include <unistd.h>
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "common/kart_award_state.h"
@@ -3855,6 +3867,7 @@ index 0000000000..764d30553b
 +#include "common/fs/path_util.h"
 +#include "common/kart_data_path.h"
 +#include "common/settings.h"
++#include "common/kart_overlay.h"
 +#include "common/logging/log.h"
 +#include "core/arm/recomp/host_hooks.h"
 +#include "core/arm/recomp/kart_hook_trace.h"
@@ -4313,6 +4326,15 @@ index 0000000000..764d30553b
 +    return on;
 +}
 +
++/// KARTRECOMP_PHOTO_SLOT=MT_<nn>: the launcher's course-picture run ("Make missing course pictures", docs/MORE_THAN_CTGP.md). The first
++/// race of whatever cup is picked is that track, its intro camera comes from Course/MT_<nn>/photo/course_muunt.byaml (the launcher's
++/// copy with the first camera still at the finish line), button input stops once the track loads (the intro is not skipped) and the
++/// game quits once the picture is filed.
++const std::string& PhotoSlot() {
++    static const std::string slot = [] { const char* v = std::getenv("KARTRECOMP_PHOTO_SLOT"); return std::string(v ? v : ""); }();
++    return slot;
++}
++
 +int TestCup() {
 +    static const int cup = [] { const char* v = std::getenv("KARTRECOMP_CTGP_TEST_CUP"); return v && *v ? std::atoi(v) : -1; }();
 +    return cup;
@@ -4411,6 +4433,21 @@ index 0000000000..764d30553b
 +
 +/// The cup a game cup id stands for on the current cup screen line (plugin FUN_1382c): CTGP's cup database decides its courses.
 +const Cup* CupForGameId(int raw) {
++    if (!PhotoSlot().empty()) {
++        static const std::unique_ptr<Cup> photo = [] {
++            for (const Cup& cup : g_cups)
++                for (size_t i = 0; i < cup.courses.size(); ++i) {
++                    const Course* c = CourseById(cup.courses[i]);
++                    if (!c || c->files != PhotoSlot()) continue;
++                    auto turned = std::make_unique<Cup>(cup);
++                    std::rotate(turned->courses.begin(), turned->courses.begin() + static_cast<std::ptrdiff_t>(i), turned->courses.end());
++                    return turned;
++                }
++            LOG_WARNING(Core_ARM, "course picture: {} is in no cup", PhotoSlot());
++            return std::unique_ptr<Cup>{};
++        }();
++        if (photo) return photo.get();
++    }
 +    if (TestCup() >= 0) {
 +        // KARTRECOMP_CTGP_TEST_SLOT=<0-3>: the cup starts with that course (tests of every track).
 +        static const std::unique_ptr<Cup> turned = [] {
@@ -5822,6 +5859,10 @@ index 0000000000..764d30553b
 +                std::filesystem::create_directories(target.parent_path(), ec);
 +                std::filesystem::rename(flyover, target, ec);
 +                moved = !ec;
++            }
++            if (moved && c->files == PhotoSlot()) {
++                LOG_INFO(Core_ARM, "course picture: {} taken, quitting", c->files);
++                KartOverlay::QuitRequest().store(true);
 +            }
 +            int empty = -1;
 +            if (!moved) KartShotTrigger::preview_slot.compare_exchange_strong(empty, std::atoi(c->files.c_str() + 3));
@@ -7659,7 +7700,12 @@ index 0000000000..764d30553b
 +    if (!c || !c->plugin || c->files.empty()) return {};
 +    std::string cand;
 +    const std::string own = "Course/" + c->folder + "/";
-+    if (path == own + "course_model.szs") KartShotTrigger::flyover_wanted.store(PictureWanted(*c)); // this load: picture or not
++    if (path == own + "course_model.szs") {
++        KartShotTrigger::flyover_wanted.store(PictureWanted(*c)); // this load: picture or not
++        if (c->files == PhotoSlot()) KartShotTrigger::photo_mute.store(true);
++    }
++    if (path == own + "course_muunt.byaml" && c->files == PhotoSlot() && exists("Course/" + c->files + "/photo/course_muunt.byaml"))
++        return "Course/" + c->files + "/photo/course_muunt.byaml";
 +    if (path.compare(0, own.size(), own) == 0) cand = "Course/" + c->files + "/" + path.substr(own.size());
 +    else if (path.compare(0, 7, "MapObj/") == 0) cand = "Course/" + c->files + "/" + path;
 +    else if (path.compare(0, 27, "Audio/Resource/Stream/pBGM_") == 0) {

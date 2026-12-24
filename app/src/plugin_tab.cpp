@@ -446,6 +446,11 @@ QWidget* PluginTab::buildTrackMods() {
     auto* add = new QPushButton(tr("Add track…"));
     add->setToolTip(tr("Choose one or more track mod zips (mods that change one course)."));
     row->addWidget(add);
+    auto* pictures = new QPushButton(tr("Make missing course pictures"));
+    pictures->setToolTip(tr("Extra tracks that bring no course picture get one taken by the game: it starts hidden once per track and "
+                            "takes the picture from just past the finish line."));
+    connect(pictures, &QPushButton::clicked, this, &PluginTab::coursePicturesRequested);
+    row->addWidget(pictures);
     row->addLayout(selectionButtons(
         track_table, QStringLiteral("track"),
         [this](const QStringList& slugs, bool on) {

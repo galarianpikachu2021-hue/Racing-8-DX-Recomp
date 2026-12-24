@@ -285,6 +285,13 @@ QString MiiEditor::resourceDir() const {
     return DataLayout::Default().cacheRoot + QStringLiteral("/mii-model");
 }
 
+MiiEditor::~MiiEditor() {
+    if (!helper) return;
+    helper->disconnect(this); // closing the launcher while the helper runs (a quick --course-pictures / --play exit) crashed here
+    helper->kill();
+    helper->waitForFinished(3000);
+}
+
 void MiiEditor::setEngine(const QString& path, const QStringList& arguments, const QProcessEnvironment& environment, const QString& working_dir,
                           bool firmware) {
     engine = path, engine_args = arguments, engine_env = environment, engine_dir = working_dir;

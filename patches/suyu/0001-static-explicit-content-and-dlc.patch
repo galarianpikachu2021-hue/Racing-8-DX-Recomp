@@ -1190,10 +1190,38 @@ index 1736884079..2e107722e7 100644
      void InitJoystick(SDL_JoystickID joystick_id);
      void CloseJoystick(SDL_Joystick* sdl_joystick);
 diff --git a/src/input_common/drivers/tas_input.cpp b/src/input_common/drivers/tas_input.cpp
-index 5a7c97ceeb..cb743746da 100644
+index 5a7c97ceeb..a242671525 100644
 --- a/src/input_common/drivers/tas_input.cpp
 +++ b/src/input_common/drivers/tas_input.cpp
-@@ -236,6 +236,8 @@ void Tas::UpdateThread() {
+@@ -4,13 +4,17 @@
+ // SPDX-FileCopyrightText: Copyright 2021 yuzu Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <cstdlib>
+ #include <cstring>
++#include <filesystem>
+ #include <sstream>
+ #include <fmt/ranges.h>
+ 
+ #include "common/fs/file.h"
+ #include "common/fs/fs_types.h"
+ #include "common/fs/path_util.h"
++#include "common/kart_env.h"
++#include "common/kart_shot_trigger.h"
+ #include "common/logging.h"
+ #include "common/settings.h"
+ #include "input_common/drivers/tas_input.h"
+@@ -85,8 +89,7 @@ void Tas::LoadTasFile(size_t player_index, size_t file_index) {
+     commands[player_index].clear();
+ 
+     std::string file = Common::FS::ReadStringFromFile(
+-        Common::FS::GetSuyuPath(Common::FS::SuyuPath::TASDir) /
+-            fmt::format("script{}-{}.txt", file_index, player_index + 1),
++        KartEnv::TasDir() / fmt::format("script{}-{}.txt", file_index, player_index + 1),
+         Common::FS::FileType::BinaryFile);
+     std::istringstream command_line(file);
+     std::string line;
+@@ -236,9 +239,11 @@ void Tas::UpdateThread() {
      if (current_command < script_length) {
          LOG_DEBUG(Input, "Playing TAS {}/{}", current_command, script_length);
          const size_t frame = current_command++;
@@ -1201,8 +1229,12 @@ index 5a7c97ceeb..cb743746da 100644
 +        static std::array<TASCommand, PLAYER_NUMBER> previous{};
          for (size_t player_index = 0; player_index < commands.size(); player_index++) {
              TASCommand command{};
-             if (frame < commands[player_index].size()) {
-@@ -249,9 +251,16 @@ void Tas::UpdateThread() {
+-            if (frame < commands[player_index].size()) {
++            if (frame < commands[player_index].size() && !KartShotTrigger::photo_mute.load(std::memory_order_relaxed)) {
+                 command = commands[player_index][frame];
+             }
+ 
+@@ -249,9 +254,16 @@ void Tas::UpdateThread() {
              };
              for (std::size_t i = 0; i < sizeof(command.buttons) * 8; ++i) {
                  const bool button_status = (command.buttons & (1LLU << i)) != 0;
@@ -31652,7 +31684,7 @@ index aedbdd9285..1c6db4aafe 100644
  
  void SdlConfig::ReadSdlValues() {
 diff --git a/src/suyu_cmd/suyu.cpp b/src/suyu_cmd/suyu.cpp
-index 03f738eb63..3abaf6371e 100644
+index 03f738eb63..7f2a688aa9 100644
 --- a/src/suyu_cmd/suyu.cpp
 +++ b/src/suyu_cmd/suyu.cpp
 @@ -1,6 +1,11 @@
@@ -31675,7 +31707,7 @@ index 03f738eb63..3abaf6371e 100644
  #include <filesystem>
  #include <iostream>
  #include <memory>
-@@ -24,13 +30,19 @@
+@@ -24,13 +30,20 @@
  #include <stb_image_write.h>
  #include <SDL3/SDL_messagebox.h>
  #include <SDL3/SDL_misc.h>
@@ -31687,6 +31719,7 @@ index 03f738eb63..3abaf6371e 100644
 +#include "suyu_cmd/cpu_topology.h"
 +#include "suyu_cmd/kart_nfc.h"
 +#include "suyu_cmd/sampling_profiler.h"
++#include "common/kart_env.h"
  #include "common/logging/log.h"
  #include "common/microprofile.h"
 +#include "common/kart_layout.h"
@@ -31695,7 +31728,7 @@ index 03f738eb63..3abaf6371e 100644
  #include "common/nvidia_flags.h"
  #include "common/scm_rev.h"
  #include "common/scope_exit.h"
-@@ -40,30 +52,52 @@
+@@ -40,30 +53,52 @@
  #include "core/arm/recomp/recomp_gap_session.h"
  #include "core/arm/recomp/recomp_image_features.h"
  #include "core/core.h"
@@ -31748,7 +31781,7 @@ index 03f738eb63..3abaf6371e 100644
  #include "suyu_cmd/emu_window/emu_window_sdl2.h"
  #include "suyu_cmd/emu_window/emu_window_sdl2_gl.h"
  #ifdef __APPLE__
-@@ -173,56 +207,6 @@ DiscordPackageSettings ReadDiscordIni(const std::filesystem::path& exe_dir) {
+@@ -173,56 +208,6 @@ DiscordPackageSettings ReadDiscordIni(const std::filesystem::path& exe_dir) {
  } // namespace
  #endif
  
@@ -31805,7 +31838,7 @@ index 03f738eb63..3abaf6371e 100644
  
  static void PrintHelp(const char* argv0) {
      std::cout << "Usage: " << argv0
-@@ -233,11 +217,16 @@ static void PrintHelp(const char* argv0) {
+@@ -233,11 +218,16 @@ static void PrintHelp(const char* argv0) {
                   "--app-name            Display name when the loader has no title metadata\n"
                   "--content-base        Read-only base XCI/NSP for an explicit update pair\n"
                   "--content-update      Read-only matching update NSP (both flags required)\n"
@@ -31824,7 +31857,7 @@ index 03f738eb63..3abaf6371e 100644
                   "-p, --program         Pass following string as arguments to executable\n"
                   "-t, --tas             Replay the TAS script from the user tas directory,\n"
                   "                      starting at the first displayed frame and exiting\n"
-@@ -272,7 +261,7 @@ static void OnStateChanged(const Network::RoomMember::State& state) {
+@@ -272,7 +262,7 @@ static void OnStateChanged(const Network::RoomMember::State& state) {
          LOG_DEBUG(Network, "Connection sequence to room started");
          break;
      case Network::RoomMember::State::Joined:
@@ -31833,7 +31866,7 @@ index 03f738eb63..3abaf6371e 100644
          break;
      case Network::RoomMember::State::Moderator:
          LOG_DEBUG(Network, "Successfully joined the room as a moderator");
-@@ -285,35 +274,29 @@ static void OnStateChanged(const Network::RoomMember::State& state) {
+@@ -285,35 +275,29 @@ static void OnStateChanged(const Network::RoomMember::State& state) {
  static void OnNetworkError(const Network::RoomMember::Error& error) {
      switch (error) {
      case Network::RoomMember::Error::LostConnection:
@@ -31870,7 +31903,7 @@ index 03f738eb63..3abaf6371e 100644
          break;
      case Network::RoomMember::Error::HostKicked:
          LOG_ERROR(Network, "You have been kicked by the host");
-@@ -366,9 +349,43 @@ bool g_native_export_mode = false;
+@@ -366,9 +350,43 @@ bool g_native_export_mode = false;
  bool g_export_package = false;
  SdlConfig* g_sdl_config = nullptr;
  
@@ -31914,7 +31947,7 @@ index 03f738eb63..3abaf6371e 100644
      }
  }
  
-@@ -799,7 +816,8 @@ static std::filesystem::path RecordedSuyuExecutable(const std::filesystem::path&
+@@ -799,7 +817,8 @@ static std::filesystem::path RecordedSuyuExecutable(const std::filesystem::path&
  // (Data Storage in qt-config.ini). Keys have no such setting. Like suyu's own
  // reader, any non-empty value counts, whatever its "\default" flag says.
  static std::filesystem::path InstalledNandDirectory(const std::filesystem::path& installed_root,
@@ -31924,7 +31957,7 @@ index 03f738eb63..3abaf6371e 100644
      std::ifstream in(config_dir / "qt-config.ini");
      std::string line;
      bool in_section = false;
-@@ -917,7 +935,388 @@ static bool HasEntries(const std::filesystem::path& dir) {
+@@ -917,7 +936,388 @@ static bool HasEntries(const std::filesystem::path& dir) {
             std::filesystem::directory_iterator(dir, ec) != std::filesystem::directory_iterator();
  }
  
@@ -32313,7 +32346,7 @@ index 03f738eb63..3abaf6371e 100644
  #ifdef SUYU_CMD_STATIC_RECOMP_STRICT
  #ifdef _WIN32
      _putenv_s("SUYU_RECOMP_STRICT", "1");
-@@ -933,8 +1332,13 @@ int main(int argc, char** argv) {
+@@ -933,8 +1333,13 @@ int main(int argc, char** argv) {
  #endif
  #ifdef _WIN32
      if (AttachConsole(ATTACH_PARENT_PROCESS)) {
@@ -32329,7 +32362,7 @@ index 03f738eb63..3abaf6371e 100644
      }
  #endif
  
-@@ -978,7 +1382,16 @@ int main(int argc, char** argv) {
+@@ -978,7 +1383,16 @@ int main(int argc, char** argv) {
          const std::filesystem::path exe_dir =
              std::filesystem::canonical("/proc/self/exe", exe_ec).parent_path();
  #endif
@@ -32347,7 +32380,7 @@ index 03f738eb63..3abaf6371e 100644
  #ifdef SUYU_CMD_STATIC_RECOMP
          // Never a "user" folder relative to wherever this was started from.
          if (exe_dir.empty()) {
-@@ -999,38 +1412,50 @@ int main(int argc, char** argv) {
+@@ -999,38 +1413,50 @@ int main(int argc, char** argv) {
              // whatever subsystem first writes into them, but LoadDir/TASDir are
              // read from (mod scan, TAS script lookup) before anything writes to
              // them, so create every subdir up front instead of relying on that.
@@ -32417,7 +32450,7 @@ index 03f738eb63..3abaf6371e 100644
                  std::filesystem::is_directory(recorded_suyu.parent_path() / "user", portable_ec)) {
                  installed_root = recorded_suyu.parent_path() / "user";
                  installed_config = installed_root / "config";
-@@ -1039,21 +1464,21 @@ int main(int argc, char** argv) {
+@@ -1039,21 +1465,21 @@ int main(int argc, char** argv) {
                  installed_root = FS::GetAppDataRoamingDirectory() / "suyu";
                  installed_config = installed_root / "config";
  #else
@@ -32443,7 +32476,7 @@ index 03f738eb63..3abaf6371e 100644
              export_user_root = user_root;
              g_export_package = true;
          }
-@@ -1091,12 +1516,14 @@ int main(int argc, char** argv) {
+@@ -1091,12 +1517,14 @@ int main(int argc, char** argv) {
      std::optional<std::string> config_path;
      std::optional<std::string> explicit_content_base;
      std::optional<std::string> explicit_content_update;
@@ -32458,7 +32491,7 @@ index 03f738eb63..3abaf6371e 100644
      bool fullscreen = false;
      bool tas_playback = false;
      std::optional<u32> app_version_override;
-@@ -1116,6 +1543,7 @@ int main(int argc, char** argv) {
+@@ -1116,6 +1544,7 @@ int main(int argc, char** argv) {
          {"game", required_argument, 0, 'g'},
          {"applet-params", optional_argument, 0, 'l'},
          {"multiplayer", required_argument, 0, 'm'},
@@ -32466,7 +32499,7 @@ index 03f738eb63..3abaf6371e 100644
          {"program", optional_argument, 0, 'p'},
          {"tas", no_argument, 0, 't'},
          {"user", required_argument, 0, 'u'},
-@@ -1126,12 +1554,13 @@ int main(int argc, char** argv) {
+@@ -1126,12 +1555,13 @@ int main(int argc, char** argv) {
          {"content-update", required_argument, 0, 'U'},
          {"content-probe", no_argument, 0, 'P'},
          {"content-dump", required_argument, 0, 'D'},
@@ -32481,7 +32514,7 @@ index 03f738eb63..3abaf6371e 100644
          if (arg != -1) {
              switch (static_cast<char>(arg)) {
              case 'B':
-@@ -1158,6 +1587,9 @@ int main(int argc, char** argv) {
+@@ -1158,6 +1588,9 @@ int main(int argc, char** argv) {
              case 'P':
                  explicit_content_probe = true;
                  break;
@@ -32491,7 +32524,7 @@ index 03f738eb63..3abaf6371e 100644
              case 'c':
                  config_path = optarg;
                  break;
-@@ -1195,34 +1627,28 @@ int main(int argc, char** argv) {
+@@ -1195,34 +1628,28 @@ int main(int argc, char** argv) {
                  break;
              }
              case 'm': {
@@ -32542,7 +32575,7 @@ index 03f738eb63..3abaf6371e 100644
                      return 0;
                  }
                  break;
-@@ -1279,7 +1705,8 @@ int main(int argc, char** argv) {
+@@ -1279,7 +1706,8 @@ int main(int argc, char** argv) {
  
      if (explicit_content_base.has_value() != explicit_content_update.has_value() ||
          (explicit_content_probe && !explicit_content_base) ||
@@ -32552,7 +32585,7 @@ index 03f738eb63..3abaf6371e 100644
          LOG_ERROR(Frontend, "Supply both --content-base and --content-update");
          return 2;
      }
-@@ -1291,13 +1718,36 @@ int main(int argc, char** argv) {
+@@ -1291,13 +1719,36 @@ int main(int argc, char** argv) {
          filepath = *explicit_content_base;
      }
  #ifdef SUYU_CMD_STATIC_RECOMP
@@ -32590,6 +32623,16 @@ index 03f738eb63..3abaf6371e 100644
  
      // apply the log_filter setting
      // the logger was initialized before and doesn't pick up the filter on its own
+@@ -1314,8 +1765,7 @@ int main(int argc, char** argv) {
+     }
+ 
+     if (tas_playback) {
+-        const auto script_path = Common::FS::GetSuyuPath(Common::FS::SuyuPath::TASDir) /
+-                                 "script0-1.txt";
++        const auto script_path = KartEnv::TasDir() / "script0-1.txt";
+         std::error_code tas_error;
+         const auto script_size = std::filesystem::file_size(script_path, tas_error);
+         LOG_INFO(Frontend, "TAS script path={} size={} valid={}", Common::FS::PathToUTF8String(script_path),
 @@ -1383,6 +1833,16 @@ int main(int argc, char** argv) {
          rom_found:;
      }

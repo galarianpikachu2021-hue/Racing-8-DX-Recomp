@@ -11,11 +11,13 @@
 #include "game_status.h"
 #include "plugin.h"
 #include "plugin_migrate.h"
+#include "course_photo.h"
 #include "more_cups.h"
 #include "cup_icon.h"
 #include "char_mod.h"
 #include "track_mod.h"
 #include <QSaveFile>
+#include <cstdio>
 #include "setup_validate.h"
 
 #include <algorithm>
@@ -62,6 +64,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProgressBar>
+#include <QElapsedTimer>
 #include <QThread>
 #include <QPushButton>
 #include <QFrame>
@@ -1959,6 +1962,7 @@ void MainWindow::refreshPluginTabs() {
                 page->setTrackModSource(QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/tracks")), folders, names);
                 page->setCharModSource(QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/characters")));
                 connect(page, &PluginTab::makePicturesRequested, this, [this, config_dir](const QStringList& slugs) { makeKartPictures(config_dir, slugs); });
+                connect(page, &PluginTab::coursePicturesRequested, this, [this] { makeCoursePictures(); });
                 const auto ctgp = ModAddon::CtgpState(root);
                 page->setNotice(ctgp == ModAddon::State::Enabled ? QString()
                                 : ctgp == ModAddon::State::NotImported
@@ -2319,6 +2323,141 @@ void MainWindow::showTab(const QString& title_part) {
         if (tabs->tabText(i).compare(title_part, Qt::CaseInsensitive) == 0) return tabs->setCurrentIndex(i); // exact title first
     for (int i = 0; i < tabs->count(); ++i)
         if (tabs->tabText(i).contains(title_part, Qt::CaseInsensitive)) tabs->setCurrentIndex(i);
+}
+
+namespace {
+bool CopyTree(const QString& from, const QString& to) {
+    if (!QDir().mkpath(to)) return false;
+    const QDir src(from);
+    for (const QFileInfo& f : src.entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden)) {
+        const QString target = QDir(to).filePath(f.fileName());
+        if (f.isDir() ? !CopyTree(f.filePath(), target) : !QFile::copy(f.filePath(), target)) return false;
+    }
+    return true;
+}
+} // namespace
+
+// "Make missing course pictures" (More than CTGP's Tracks page): every extra track without a course picture gets one taken by the game.
+// The game runs once per track, hidden and silent, in its photo mode (course_photo.h, KARTRECOMP_PHOTO_SLOT): the track's intro camera
+// is moved to the same kind of spot on every course (just past the finish line, looking down the road) and the intro frame is kept.
+// The run uses a throwaway copy of the settings and of the save folder, so neither of the user's own changes.
+int MainWindow::makeCoursePictures(bool ask) {
+    const auto tell = [this, ask](bool warning, const QString& title, const QString& text) {
+        if (!ask) std::fprintf(stderr, "%s\n", qPrintable(text));
+        else if (warning) QMessageBox::warning(this, title, text);
+        else QMessageBox::information(this, title, text);
+    };
+    const QString root = package.root();
+    if (importing || root.isEmpty() || game.state() != QProcess::NotRunning) return -1;
+    if (!moreCtgpEnabled()) {
+        tell(false, tr("Course pictures"), tr("More than CTGP is not turned on."));
+        return -1;
+    }
+    if (!package.problems().isEmpty() || !IsBuilt(DataLayout::Default(), BuilderPaths::Detect().engineVersion)) {
+        tell(false, tr("Course pictures"), tr("The pictures are taken by the game itself: build the game on the Setup tab first."));
+        return -1;
+    }
+    if (ModAddon::CtgpState(root) != ModAddon::State::Enabled) {
+        tell(false, tr("Course pictures"), tr("Extra tracks are raced from CTGP DX's cup lines: turn CTGP DX on (Mods tab) first."));
+        return -1;
+    }
+    const QString config_dir = QFileInfo(package.configFile()).absolutePath();
+    const QString tracks = QDir(config_dir).filePath(QStringLiteral("plugins/more-than-ctgp/tracks"));
+    const QString mods = Plugin::PluginsDir(root);
+    QString error;
+    if (!TrackMod::SyncMods(tracks, mods, Plugin::LoadSettings(config_dir, QStringLiteral("more-than-ctgp")), &error)) {
+        tell(true, tr("Track mods"), error);
+        return -1;
+    }
+    // the same preparation as Play: the extra tables, and which tracks still have no picture
+    QProcessEnvironment env = launchEnvironment();
+    const QStringList pending = env.value(QStringLiteral("KARTRECOMP_GRID_SLOTS")).split(QLatin1Char(','), Qt::SkipEmptyParts);
+    if (pending.isEmpty()) {
+        tell(false, tr("Course pictures"), tr("Every extra track already has a course picture."));
+        return 0;
+    }
+    if (ask && QMessageBox::question(this, tr("Course pictures"),
+                              tr("%n extra track(s) have no course picture. The game starts once per track, hidden and without sound, and takes "
+                                 "one from just past the finish line (about 40 seconds each). Your settings and save are not changed.", "", int(pending.size())))
+        != QMessageBox::Yes)
+        return 0;
+    QList<TrackMod::Imported> chosen;
+    for (const auto& t : TrackMod::List(tracks))
+        if (pending.contains(t.slug)) chosen << t;
+    const DataLayout layout = DataLayout::Default();
+    const QString work = QDir(layout.cacheRoot).filePath(QStringLiteral("course-photo"));
+    const QString saves = env.value(QStringLiteral("KARTRECOMP_SAVE_DIR"), QDir(layout.dataRoot).filePath(QStringLiteral("saves")));
+    const QString config_file = package.configFile();
+    const QString app = env.value(QStringLiteral("KARTRECOMP_APP_NAME"), QStringLiteral("kartrecomp"));
+    // a picture run: hidden, silent, 16:9, no Discord status, no online room, no traces
+    for (const QString& key : env.keys())
+        if (key.startsWith(QLatin1String("KARTRECOMP_ROOM")) || key.startsWith(QLatin1String("KARTRECOMP_NVN_")) || key.startsWith(QLatin1String("KARTRECOMP_PIN")))
+            env.remove(key);
+    for (const char* key : {"KARTRECOMP_STATUS_FILE", "KARTRECOMP_ASPECT", "KARTRECOMP_UI_WIDE"}) env.remove(QLatin1String(key));
+    env.insert(QStringLiteral("SUYU_CMD_CAPTURE_HEADLESS"), QStringLiteral("1"));
+    env.insert(QStringLiteral("SDL_AUDIODRIVER"), QStringLiteral("dummy"));
+    env.insert(QStringLiteral("KARTRECOMP_NATIVE_HEIGHT"), QStringLiteral("1080"));
+    env.insert(QStringLiteral("XDG_CONFIG_HOME"), QDir(work).filePath(QStringLiteral("config")));
+    env.insert(QStringLiteral("KARTRECOMP_SAVE_DIR"), QDir(work).filePath(QStringLiteral("saves")));
+    env.insert(QStringLiteral("KARTRECOMP_TAS_DIR"), QDir(work).filePath(QStringLiteral("tas")));
+    const QStringList args = package.launchArguments(false) << QStringLiteral("-t");
+    const QString exe = package.executable(), workDir = package.workingDirectory();
+    connect(this, &MainWindow::importFinished, this, [this] { refreshPluginTabs(); }, Qt::SingleShotConnection);
+    runImport([=](QString* error, const std::function<bool(int, int, const QString&)>& progress) {
+        QDir(work).removeRecursively();
+        const QString settings_copy = QDir(work).filePath(QStringLiteral("config/%1/%2").arg(app, QFileInfo(config_file).fileName()));
+        QSaveFile script(QDir(work).filePath(QStringLiteral("tas/script0-1.txt")));
+        if (!QDir().mkpath(QFileInfo(settings_copy).path()) || !QFile::copy(config_file, settings_copy) ||
+            (QFileInfo::exists(saves) && !CopyTree(saves, QDir(work).filePath(QStringLiteral("saves")))) || !QDir().mkpath(QDir(work).filePath(QStringLiteral("tas"))) ||
+            !script.open(QIODevice::WriteOnly) || script.write(CoursePhoto::Script()) < 0 || !script.commit()) {
+            if (error) *error = QStringLiteral("Could not prepare %1").arg(work);
+            return false;
+        }
+        QStringList failed;
+        bool cancelled = false;
+        for (int i = 0; i < chosen.size() && !cancelled; ++i) {
+            const TrackMod::Imported& t = chosen[i];
+            if (!progress(i, int(chosen.size()), t.name)) break;
+            const QString picture = QDir(tracks).filePath(t.slug + QStringLiteral("/intro.ppm"));
+            QFile::remove(picture); // a blank frame from an earlier try
+            QFile in(QDir(tracks).filePath(QStringLiteral("%1/romfs/Course/%2/course_muunt.byaml").arg(t.slug, t.folder)));
+            QString why;
+            const QByteArray map = in.open(QIODevice::ReadOnly) ? CoursePhoto::FinishLineCamera(in.readAll(), &why) : QByteArray();
+            const QString photo = QDir(mods).filePath(QStringLiteral("More track - %1/romfs/%2").arg(t.slug, CoursePhoto::PhotoMapPath(t.slug)));
+            QSaveFile out(photo);
+            if (map.isEmpty() || !QDir().mkpath(QFileInfo(photo).path()) || !out.open(QIODevice::WriteOnly) || out.write(map) != map.size() || !out.commit()) {
+                failed << t.name + QStringLiteral(": ") + (why.isEmpty() ? QStringLiteral("its map could not be read") : why);
+                continue;
+            }
+            QProcessEnvironment run = env;
+            run.insert(QStringLiteral("KARTRECOMP_PHOTO_SLOT"), t.slug);
+            run.insert(QStringLiteral("KARTRECOMP_GRID_SLOTS"), QLatin1Char(',') + t.slug + QLatin1Char(','));
+            QProcess p;
+            p.setProcessEnvironment(run);
+            p.setWorkingDirectory(workDir);
+            p.setProcessChannelMode(QProcess::MergedChannels);
+            p.setStandardOutputFile(QProcess::nullDevice());
+            p.start(exe, args);
+            QElapsedTimer clock;
+            clock.start();
+            // the engine quits by itself once the picture is taken; 3 minutes covers a slow first start (shaders)
+            while (!p.waitForFinished(500)) {
+                if (p.state() == QProcess::NotRunning) break;
+                if (!progress(i, int(chosen.size()), t.name)) cancelled = true;
+                if (cancelled || clock.elapsed() > 180000) {
+                    p.kill();
+                    p.waitForFinished(10000);
+                    break;
+                }
+            }
+            QDir(QFileInfo(photo).path()).removeRecursively();
+            if (!cancelled && !QFileInfo::exists(picture)) failed << t.name + QStringLiteral(": the game did not reach the track");
+        }
+        QDir(work).removeRecursively();
+        if (!failed.isEmpty() && error) *error = failed.join(QLatin1Char('\n'));
+        return failed.isEmpty();
+    });
+    return 1;
 }
 
 void MainWindow::makeKartPictures(const QString& config_dir, const QStringList& slugs) {
