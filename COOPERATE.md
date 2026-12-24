@@ -1,3 +1,43 @@
+# Windows session: build from `main` with everything since the v0.2.9 request (Linux session, 2026-12-24)
+
+The user is bringing this repo to you on a USB stick (a git clone; `origin` = GitHub). Build `KartRecomp-windows-x64.zip` + `.sha256` from
+it with **engine stamp `f18872900a-abi6`** (new since the v0.2.9 request's `4803863dbc-abi6`: users' Setup rebuilds the game) and
+`-DKARTRECOMP_RELEASE_TAG=v0.2.9` (v0.2.9 is still not published; the user decides when). If you fold Windows-only fixes into
+patches 0001/0002, keep the stamp `f18872900a-abi6` unless a fix changes the generator or a hook point, and write the fixes here.
+
+Checked on Linux before handing over: `patches/suyu/0001` + `0002` apply cleanly to suyu 5949cab (what `packaging/windows/fetch-fork.sh`
+does; the patched tree equals the tested engine file for file). Fixed for MSVC beforehand (never compiled with cl.exe yet):
+`__builtin_ctz` -> `std::countr_zero` (`kart_runtime/kart_parts_visible.h`), `__int128` -> `__mulh` under `_MSC_VER`
+(`kart_runtime/driver_loader.h`), stray `<unistd.h>` / `gettid()` removed (`core/arm/recomp/native_fs.cpp`, `ctgp_dx.cpp`). Other
+Linux-only code is behind `__linux__` guards (read_history.h, direct_memory.h, kr_platform.h).
+
+New since the v0.2.9 request (1f514da) and never run on Windows:
+- **44 native "hot" game functions** (`kart_runtime/hot/fn_*.h`, kFunctions `hot-<addr>`), always built now. C++20 coroutines
+  (`co_await GuestCall{}`, `LastCallX0{}`), exact FRECPE/FRSQRTE tables (`hot/arm_float.h`), FSQRT helpers (`hot/hot_common.h`): check MSVC
+  float behaviour matches (no /fp:fast). Lockstep checker: `KARTRECOMP_NATIVE_FNS=verify` needs a test module built with the extra
+  roots (Linux tool, not in the repo), so just race a GP and watch for odd physics.
+- **Launcher theme** (`app/src/launcher_style.*`, `launcher_chrome.*`, Saira fonts as a Qt resource), title logo, Light mode,
+  Achievements page redone, stick binding dialog (`app/src/stick_binding.*`), Mods tab multi-select and "Move to/from More than CTGP"
+  (`app/src/plugin_migrate.*`: also moves folders across drives), Mii tab whole-body suit preview (`app/src/mii_suit.*`, BFRES reader).
+- **More than CTGP:** battle arenas as extra arenas, platform tags per track (GCN/Wii/3DS ...), native course labels / course info /
+  course buttons, per-racer driver names in race and results (`kart_runtime/racer_names.h`), added karts with their own pictures
+  (`kart_carousel.h`, `kart_row_picture.h`), hidden wheels/glider per kart (`kart_parts_visible.h`), tires + gliders on the Karts page
+  (packs from zip/rar/7z, nested; `app/src/mod_source.*`), "Make missing course pictures" button (engine `--course-pictures`, game photo
+  mode: intro camera at the finish line), 4:3 menus (`app/src/aspect_ui.cpp` narrow branch), emblem framing dialog.
+- **CTGP online:** the course vote froze on custom tracks: native vote record sort (`kart_runtime/record_sort.h`).
+- **Multiplayer** (spec `docs/dev/superpowers/specs/2026-12-24-multiplayer-custom-content-design.md`, docs MORE_THAN_CTGP.md "Playing
+  together"): peer link on **UDP 52190** (`kart_runtime/peer_link.h`, `core/hle/service/sockets/kart_peer_link.cpp`, suyu's
+  `Network::Socket`, non-blocking + 50 ms sleeps). Custom tracks only when every player runs Racing 8 DX with the same custom track set;
+  custom characters and added karts/tires/gliders carry over between copies; Eden/consoles see the base character and only the game's
+  cups (accepted by the user: Eden = base content; CTGP DX on 3.0.3 cannot join 4.0.1, error 2618-0751). Rooms: the pick and track set
+  ride in the room member's game version ("4.0.1 R8DX/2 t=<hex> p=<hex>"). Windows Firewall will ask about the engine on first LAN use:
+  please note whether LAN Play still finds the other copy if the user says "no", and whether a Windows <-> Linux LAN race works.
+  L/R on the online character grid flips to More than CTGP character pages.
+
+Please test on Windows: Setup (new stamp) and a 1P race; a Grand Prix (hot functions); the Karts page with an added kart and a tire pack;
+a Custom GP race; LAN Play between two PCs or Windows + the user's Linux PC with custom characters on both (the log lines `peer link:` and
+`online cup page:` say what each copy decided); Wireless Play through a room hosted in the launcher.
+
 # Windows session: build the v0.2.9 zip (Linux session, 2026-12-17)
 
 PUSHED to `main` (2026-12-18, 1f514da); the user publishes v0.2.9 when Windows is ready. Please build
