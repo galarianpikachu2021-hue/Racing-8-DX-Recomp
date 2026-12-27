@@ -598,6 +598,7 @@ void ControllerMapper::stopHelper() {
 
 void ControllerMapper::helperOutput() {
     helper_buffer += helper->readAllStandardOutput();
+    helper_buffer.replace("\r\n", "\n"); // an engine from before it answered in binary mode on Windows
     for (;;) {
         // An answer ends with a line ".".
         const int end = helper_buffer.startsWith(".\n") ? 0 : helper_buffer.indexOf("\n.\n");
