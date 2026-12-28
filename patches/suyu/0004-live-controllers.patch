@@ -1,0 +1,317 @@
+diff --git a/src/input_common/drivers/sdl_driver.cpp b/src/input_common/drivers/sdl_driver.cpp
+index 53da6c9..afc72c7 100644
+--- a/src/input_common/drivers/sdl_driver.cpp
++++ b/src/input_common/drivers/sdl_driver.cpp
+@@ -593,6 +593,26 @@ struct OverlayPad {
+ static_assert(SDL_GAMEPAD_BUTTON_SOUTH == 0 && SDL_GAMEPAD_BUTTON_LEFT_STICK == 7 && SDL_GAMEPAD_BUTTON_RIGHT_STICK == 8 &&
+               SDL_GAMEPAD_BUTTON_DPAD_RIGHT == 14 && SDL_GAMEPAD_BUTTON_LEFT_PADDLE2 == 19 && SDL_GAMEPAD_BUTTON_MISC6 == 25);
+ 
++/// Whose layout and button names a controller has: "xbox", "ps", "switch" or "other".
++const char* PadFamily(SDL_Gamepad* pad) {
++    switch (SDL_GetGamepadType(pad)) {
++    case SDL_GAMEPAD_TYPE_XBOX360:
++    case SDL_GAMEPAD_TYPE_XBOXONE:
++        return "xbox";
++    case SDL_GAMEPAD_TYPE_PS3:
++    case SDL_GAMEPAD_TYPE_PS4:
++    case SDL_GAMEPAD_TYPE_PS5:
++        return "ps";
++    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
++    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
++    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
++    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
++        return "switch";
++    default:
++        return "other";
++    }
++}
++
+ /// The buttons and triggers held, as KartShortcuts bits.
+ u32 HeldMask(SDL_Gamepad* pad) {
+     u32 held = 0;
+@@ -808,6 +828,14 @@ SDLDriver::SDLDriver(std::string input_engine_) : InputEngine(std::move(input_en
+     int joystick_count = 0;
+     SDL_JoystickID* joysticks = SDL_GetJoysticks(&joystick_count);
+     if (joysticks != nullptr) {
++        // In a fixed order (their device paths), not the order the system happens to list them in: identical controllers are told
++        // apart only by their number, which must mean the same controller in the launcher and in the game.
++        const auto path = [](SDL_JoystickID id) {
++            const char* p = SDL_GetJoystickPathForID(id);
++            return std::string{p ? p : ""};
++        };
++        std::stable_sort(joysticks, joysticks + joystick_count,
++                         [&](SDL_JoystickID a, SDL_JoystickID b) { return path(a) < path(b); });
+         for (int i = 0; i < joystick_count; ++i) {
+             InitJoystick(joysticks[i]);
+         }
+@@ -1064,10 +1092,8 @@ std::string GamepadButtonName(SDL_Gamepad* pad, SDL_GamepadButton button) {
+     case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: return "Triangle";
+     default: break;
+     }
+-    const SDL_GamepadType type = SDL_GetGamepadType(pad);
+-    const bool ps = type == SDL_GAMEPAD_TYPE_PS3 || type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5;
+-    const bool nintendo = type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO || type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT ||
+-                          type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT || type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR;
++    const std::string_view family = PadFamily(pad);
++    const bool ps = family == "ps", nintendo = family == "switch";
+     const auto pick = [&](const char* xbox, const char* playstation, const char* switch_name) {
+         return std::string{ps ? playstation : nintendo ? switch_name : xbox};
+     };
+@@ -1151,6 +1177,31 @@ std::vector<int> SDLDriver::GetHeldGamepadControls(const Common::ParamPackage& d
+     return held;
+ }
+ 
++std::vector<InputSubsystem::GamepadState> SDLDriver::GetGamepadStates() {
++    std::vector<InputSubsystem::GamepadState> out;
++    std::scoped_lock lock{joystick_map_mutex};
++    for (const auto& [guid, list] : joystick_map) {
++        for (const auto& joystick : list) {
++            if (!joystick->GetSDLJoystick()) continue;
++            InputSubsystem::GamepadState s{joystick->GetGUID().RawString(), joystick->GetPort(), "other", 0, {}};
++            if (SDL_Gamepad* pad = joystick->GetSDLGameController()) {
++                s.type = PadFamily(pad);
++                s.buttons = HeldMask(pad) & ~KartShortcuts::kTriggerBits; // the triggers are in the axes
++                for (int a = 0; a < 6; ++a) s.axes[a] = SDL_GetGamepadAxis(pad, static_cast<SDL_GamepadAxis>(a)) / 258;
++            } else { // no gamepad layout known: its first stick, and its first buttons
++                s.type = "none";
++                SDL_Joystick* joy = joystick->GetSDLJoystick();
++                for (int b = 0; b < std::min(SDL_GetNumJoystickButtons(joy), 15); ++b) {
++                    if (SDL_GetJoystickButton(joy, b)) s.buttons |= 1u << b;
++                }
++                for (int a = 0; a < std::min(SDL_GetNumJoystickAxes(joy), 2); ++a) s.axes[a] = SDL_GetJoystickAxis(joy, a) / 258;
++            }
++            out.push_back(std::move(s));
++        }
++    }
++    return out;
++}
++
+ std::vector<std::pair<int, std::string>> SDLDriver::GetHeldShortcutButtons() {
+     std::vector<std::pair<int, std::string>> out;
+     std::scoped_lock lock{joystick_map_mutex};
+diff --git a/src/input_common/drivers/sdl_driver.h b/src/input_common/drivers/sdl_driver.h
+index 2e10772..1e38e5d 100644
+--- a/src/input_common/drivers/sdl_driver.h
++++ b/src/input_common/drivers/sdl_driver.h
+@@ -76,6 +76,8 @@ public:
+     std::vector<int> GetHeldGamepadControls(const Common::ParamPackage& device);
+     /// What the first controller with anything pressed holds: KartShortcuts button numbers and what that controller calls them.
+     std::vector<std::pair<int, std::string>> GetHeldShortcutButtons();
++    /// Every connected controller's buttons, sticks and triggers right now.
++    std::vector<InputSubsystem::GamepadState> GetGamepadStates();
+ 
+ private:
+     void InitJoystick(SDL_JoystickID joystick_id);
+diff --git a/src/input_common/main.cpp b/src/input_common/main.cpp
+index 13178c6..8e30cf9 100644
+--- a/src/input_common/main.cpp
++++ b/src/input_common/main.cpp
+@@ -394,6 +394,14 @@ std::vector<std::pair<int, std::string>> InputSubsystem::GetHeldShortcutButtons(
+ #endif
+ }
+ 
++std::vector<InputSubsystem::GamepadState> InputSubsystem::GetGamepadStates() const {
++#ifdef HAVE_SDL3
++    return impl->sdl->GetGamepadStates();
++#else
++    return {};
++#endif
++}
++
+ Keyboard* InputSubsystem::GetKeyboard() {
+     return impl->keyboard.get();
+ }
+diff --git a/src/input_common/main.h b/src/input_common/main.h
+index 8fc166b..cd44d90 100644
+--- a/src/input_common/main.h
++++ b/src/input_common/main.h
+@@ -145,6 +145,16 @@ public:
+     [[nodiscard]] std::vector<int> GetHeldGamepadControls(const Common::ParamPackage& device) const;
+     /// Buttons held on the first controller with anything pressed (KartShortcuts numbers) and their printed names.
+     [[nodiscard]] std::vector<std::pair<int, std::string>> GetHeldShortcutButtons() const;
++    /// What every connected controller is doing now, for the launcher's live picture.
++    struct GamepadState {
++        std::string guid;
++        int port;
++        const char* type;           ///< "xbox", "ps", "switch", "other", or "none": SDL has no gamepad layout for it
++        u32 buttons;                ///< bit n = SDL_GamepadButton n
++        std::array<int, 6> axes;    ///< -127..127: left x, left y, right x, right y, left trigger, right trigger
++        bool operator==(const GamepadState&) const = default;
++    };
++    [[nodiscard]] std::vector<GamepadState> GetGamepadStates() const;
+ 
+     /// Retrieves the motion mappings for the given device.
+     [[nodiscard]] MotionMapping GetMotionMappingForDevice(const Common::ParamPackage& device) const;
+diff --git a/src/suyu_cmd/suyu.cpp b/src/suyu_cmd/suyu.cpp
+index ac09bd3..abd5d6c 100644
+--- a/src/suyu_cmd/suyu.cpp
++++ b/src/suyu_cmd/suyu.cpp
+@@ -1131,8 +1131,83 @@ KartRecomp::RomfsRead ShaderFileReader(FileSys::VirtualDir root) {
+ //   defaults <device>                  the standard layout, "<setting>=<binding>" (device "engine:keyboard": the keys)
+ // One-shot: `--input-capture <question...>` answers on stdout and exits. `--input-capture serve` stays running (the launcher
+ // keeps it open while its Controllers tab is used, so a press is caught at once): one question per stdin line, each answer
+-// ends with a line "."; the line "cancel" stops a running button/stick wait.
++// ends with a line "."; the line "cancel" stops a running button/stick wait. After "live on" (until "live off") lines starting with
++// "@" also come at any moment, between or inside answers:
++//   @pad <guid> <port> <xbox|ps|switch|other|none> <buttons, hex> <6 axes, -127..127>    a controller moved (InputSubsystem::GamepadState)
++//   @changed                                                                        a controller came or went since "devices"
++// KARTRECOMP_TEST_PADS=<n>: n made-up controllers that move by themselves, to work on the launcher without real ones.
+ namespace {
++/// Tells the launcher what the controllers do, while it asks for it.
++class LivePads {
++public:
++    bool on = false;
++    void Listed() { known = Ids(); } ///< the launcher is being told the controllers
++    void Tick(InputCommon::InputSubsystem& input) {
++        if (!on) return;
++        SDL_PumpEvents();
++        MoveTestPads();
++        bool wrote = false;
++        if (auto now = Ids(); now != known) {
++            known = std::move(now);
++            std::printf("@changed\n");
++            wrote = true;
++        }
++        auto states = input.GetGamepadStates();
++        for (const auto& s : states) {
++            if (std::find(last.begin(), last.end(), s) != last.end()) continue;
++            std::printf("@pad %s %d %s %x", s.guid.c_str(), s.port, s.type, s.buttons);
++            for (const int a : s.axes) std::printf(" %d", a);
++            std::printf("\n");
++            wrote = true;
++        }
++        last = std::move(states);
++        if (wrote) std::fflush(stdout);
++    }
++    void Start(bool enable) {
++        on = enable;
++        last.clear(); // everything once
++    }
++    static void AddTestPads() {
++        const long n = std::min(KartEnv::Int("KARTRECOMP_TEST_PADS", 0), 8L);
++        for (int i = 0; i < n; ++i) {
++            SDL_VirtualJoystickDesc desc;
++            SDL_INIT_INTERFACE(&desc);
++            desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
++            desc.vendor_id = i % 2 ? 0x054c : 0x045e;
++            desc.product_id = i % 2 ? 0x0ce6 : 0x0b22;
++            desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
++            desc.nbuttons = 15;
++            desc.name = i % 2 ? "DualSense Wireless Controller" : "Xbox Wireless Controller";
++            if (const SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc)) {
++                if (SDL_Joystick* joy = SDL_OpenJoystick(id)) test_pads.push_back(joy);
++            }
++        }
++    }
++
++private:
++    static void MoveTestPads() {
++        const double t = static_cast<double>(SDL_GetTicks()) / 1000.0;
++        for (std::size_t i = 0; i < test_pads.size(); ++i) {
++            const double angle = t * 2.0 + static_cast<double>(i);
++            SDL_SetJoystickVirtualAxis(test_pads[i], 0, static_cast<Sint16>(std::cos(angle) * 32000));
++            SDL_SetJoystickVirtualAxis(test_pads[i], 1, static_cast<Sint16>(std::sin(angle) * 32000));
++            SDL_SetJoystickVirtualAxis(test_pads[i], 5, static_cast<Sint16>(std::sin(angle) * 32000));
++            for (int b = 0; b < 15; ++b) SDL_SetJoystickVirtualButton(test_pads[i], b, static_cast<int>(t * 2 + i) % 15 == b);
++        }
++    }
++    static std::vector<SDL_JoystickID> Ids() {
++        int count = 0;
++        SDL_JoystickID* ids = SDL_GetJoysticks(&count);
++        std::vector<SDL_JoystickID> out(ids, ids + (ids ? count : 0));
++        SDL_free(ids);
++        std::sort(out.begin(), out.end());
++        return out;
++    }
++    std::vector<SDL_JoystickID> known;
++    std::vector<InputCommon::InputSubsystem::GamepadState> last;
++    inline static std::vector<SDL_Joystick*> test_pads;
++};
++
+ void WaitForControllers(InputCommon::InputSubsystem& input) {
+     // Controllers are found asynchronously: wait until SDL has listed them (at most 1.5 s).
+     for (int i = 0; i < 30; ++i) {
+@@ -1146,11 +1221,21 @@ void WaitForControllers(InputCommon::InputSubsystem& input) {
+     }
+ }
+ 
+-bool AnswerInputQuestion(InputCommon::InputSubsystem& input, const std::vector<std::string>& q, const std::atomic<bool>& cancel) {
++bool AnswerInputQuestion(InputCommon::InputSubsystem& input, const std::vector<std::string>& q, const std::atomic<bool>& cancel,
++                         LivePads& live) {
+     const std::string mode = q.empty() ? "" : q[0];
+     SDL_PumpEvents(); // controllers plugged in or out since the last question
+-    if (mode == "devices") {
+-        for (const auto& d : input.GetInputDevices()) std::printf("%s\n", d.Serialize().c_str());
++    if (mode == "live" && q.size() > 1) {
++        live.Start(q[1] == "on");
++    } else if (mode == "devices") {
++        live.Listed();
++        const auto states = input.GetGamepadStates();
++        for (const auto& d : input.GetInputDevices()) {
++            const bool no_layout = std::any_of(states.begin(), states.end(), [&](const auto& s) {
++                return std::string_view{s.type} == "none" && s.guid == d.Get("guid", "") && s.port == d.Get("port", 0);
++            });
++            std::printf("%s%s\n", d.Serialize().c_str(), no_layout ? ",layout:0" : ""); // the game does not hand those out by itself
++        }
+     } else if ((mode == "button" || mode == "stick") && q.size() > 2) {
+         const int seconds = std::max(1, std::atoi(q[1].c_str()));
+         const Common::ParamPackage device{q[2]};
+@@ -1164,6 +1249,7 @@ bool AnswerInputQuestion(InputCommon::InputSubsystem& input, const std::vector<s
+                 std::printf("%s\t%s\n", binding.c_str(), name.c_str());
+                 break;
+             }
++            live.Tick(input);
+             std::this_thread::sleep_for(std::chrono::milliseconds{5});
+         }
+     } else if (mode == "shortcut" && q.size() > 1) { // a button or combination on any controller: "<names+joined>\t<printed names>"
+@@ -1175,6 +1261,7 @@ bool AnswerInputQuestion(InputCommon::InputSubsystem& input, const std::vector<s
+                 std::printf("%s\t%s\n", KartShortcuts::Text(mask).c_str(), names.c_str());
+                 break;
+             }
++            live.Tick(input);
+             std::this_thread::sleep_for(std::chrono::milliseconds{5});
+         }
+     } else if (mode == "held" && q.size() > 1) { // diagnosis: what is held right now
+@@ -1224,7 +1311,9 @@ static int RunInputCapture(int argc, char** argv) {
+     SuyuCmd::UseNfcDrivers(); // the same drivers as the game, so a mapping made here matches the device the game sees
+     InputCommon::InputSubsystem input;
+     input.Initialize();
++    LivePads::AddTestPads();
+     WaitForControllers(input);
++    LivePads live;
+     static std::atomic<bool> cancel{false};
+     if (argc > 0 && std::string{argv[0]} == "serve") {
+         std::mutex lock;
+@@ -1252,7 +1341,13 @@ static int RunInputCapture(int argc, char** argv) {
+             std::string line;
+             {
+                 std::unique_lock l{lock};
+-                wake.wait(l, [&] { return closed || !lines.empty(); });
++                const auto asked = [&] { return closed || !lines.empty(); };
++                if (live.on && !wake.wait_for(l, std::chrono::milliseconds{15}, asked)) {
++                    l.unlock();
++                    live.Tick(input);
++                    continue;
++                }
++                wake.wait(l, asked);
+                 if (lines.empty()) break;
+                 line = std::move(lines.front());
+                 lines.pop_front();
+@@ -1262,7 +1357,7 @@ static int RunInputCapture(int argc, char** argv) {
+             std::vector<std::string> q;
+             std::istringstream words(line);
+             for (std::string w; words >> w;) q.push_back(w);
+-            AnswerInputQuestion(input, q, cancel);
++            AnswerInputQuestion(input, q, cancel, live);
+             std::printf(".\n");
+             std::fflush(stdout);
+         }
+@@ -1271,7 +1366,7 @@ static int RunInputCapture(int argc, char** argv) {
+         return 0;
+     }
+     std::vector<std::string> q(argv, argv + argc);
+-    if (!AnswerInputQuestion(input, q, cancel)) {
++    if (!AnswerInputQuestion(input, q, cancel, live)) {
+         std::fprintf(stderr, "usage: --input-capture serve | devices | button|stick <s> <device> | shortcut <s> | names <device> | defaults <device>\n");
+         input.Shutdown();
+         return 2;

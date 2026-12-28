@@ -13,9 +13,11 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QShowEvent>
 #include <QLabel>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSaveFile>
 #include <QTextStream>
 #include <QTimer>
@@ -25,7 +27,36 @@
 #include <optional>
 
 #include "ini_file.h"
+#include "launcher_style.h"
+#include "pad_view.h"
 #include "stick_binding.h"
+
+/// A player's box: outlined when its buttons are the ones listed below; a click picks it.
+class PadCard : public QFrame {
+public:
+    explicit PadCard(std::function<void()> clicked, QWidget* parent = nullptr) : QFrame(parent), picked(std::move(clicked)) {
+        setCursor(Qt::PointingHandCursor);
+    }
+    void setSelected(bool on) {
+        if (on == chosen) return;
+        chosen = on;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(chosen ? LauncherStyle::Accent() : LauncherStyle::Ink(50), chosen ? 2 : 1));
+        p.setBrush(LauncherStyle::Ink(chosen ? 14 : 6));
+        p.drawRoundedRect(QRectF(rect()).adjusted(1.5, 1.5, -1.5, -1.5), 9, 9);
+    }
+    void mousePressEvent(QMouseEvent*) override { picked(); }
+
+private:
+    std::function<void()> picked;
+    bool chosen = false;
+};
 
 namespace {
 const QString kSection = QStringLiteral("Controls");
@@ -63,6 +94,12 @@ QMap<QString, QString> Params(const QString& param) {
 }
 
 QString Engine(const QString& param) { return Params(param).value(QStringLiteral("engine")); }
+
+/// How the engine's live lines name a controller.
+QString LiveKey(const QString& dev) {
+    const auto p = Params(dev);
+    return p.value(QStringLiteral("guid")) + QLatin1Char(':') + p.value(QStringLiteral("port"), QStringLiteral("0"));
+}
 
 /// Same physical controller (or both the keyboard).
 bool SameDevice(const QString& a, const QString& b) {
@@ -177,7 +214,7 @@ QString ControllerMapper::BindToDevice(const QString& stored, const QString& dev
 
 ControllerMapper::ControllerMapper(QWidget* parent) : QWidget(parent) {
     auto* outer = new QVBoxLayout(this);
-    auto* note = new QLabel(tr("Choose a player and what it plays on. Each controller keeps its own layout: whichever player gets it "
+    auto* note = new QLabel(tr("Move a stick or press a button: the controller lights up on the player who has it. Click a player to see its buttons. Each controller keeps its own layout: whichever player gets it "
                                "gets its buttons. To change one, press Change and then the button you want for it. Swap A/B and "
                                "X/Y suits Xbox and PlayStation controllers (the button labelled A then acts as in-game A). Close "
                                "the game before changing anything."));
@@ -185,25 +222,56 @@ ControllerMapper::ControllerMapper(QWidget* parent) : QWidget(parent) {
     outer->addWidget(note);
 
     auto* top = new QHBoxLayout;
-    player = new QComboBox;
-    for (int i = 1; i <= 4; ++i) player->addItem(tr("Player %1").arg(i));
-    device = new QComboBox;
-    device->setMinimumWidth(260);
-    refresh = new QPushButton(tr("Refresh"));
-    top->addWidget(player);
-    top->addWidget(new QLabel(tr("plays on")));
-    top->addWidget(device, 1);
-    top->addWidget(refresh);
+    for (int i = 0; i < 4; ++i) {
+        cards[i] = new PadCard([this, i] { select(i); });
+        auto* box = new QVBoxLayout(cards[i]);
+        box->setContentsMargins(9, 8, 9, 9);
+        auto* title = new QLabel(tr("Player %1").arg(i + 1));
+        title->setAlignment(Qt::AlignCenter);
+        QFont f = title->font();
+        f.setBold(true);
+        title->setFont(f);
+        pads[i] = new PadView;
+        device[i] = new QComboBox;
+        device[i]->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon); // long names must not widen the page
+        device[i]->setMinimumContentsLength(8);
+        box->addWidget(title);
+        box->addWidget(pads[i], 1);
+        box->addWidget(device[i]);
+        top->addWidget(cards[i], 1);
+        connect(device[i], &QComboBox::activated, this, [this, i](int index) { chooseDevice(i, index); });
+    }
     outer->addLayout(top);
+
+    spare = new QWidget;
+    auto* spare_box = new QHBoxLayout(spare);
+    spare_box->setContentsMargins(0, 0, 0, 0);
+    spare_box->addWidget(new QLabel(tr("Nobody has:")));
+    spare_row = new QHBoxLayout;
+    spare_box->addLayout(spare_row);
+    spare_box->addStretch();
+    spare->hide();
+    outer->addWidget(spare);
+
+    auto* list = new QHBoxLayout;
+    auto_assign = new QCheckBox(tr("Give controllers to players automatically when they connect"));
+    refresh = new QPushButton(tr("Refresh"));
+    list->addWidget(auto_assign);
+    list->addStretch();
+    list->addWidget(refresh);
+    outer->addLayout(list);
 
     auto* actions = new QHBoxLayout;
     standard = new QPushButton(tr("Standard layout"));
     swap = new QPushButton(tr("Swap A/B and X/Y"));
-    auto_assign = new QCheckBox(tr("Give controllers to players automatically when they connect"));
+    whose = new QLabel;
+    QFont heading = whose->font();
+    heading.setBold(true);
+    whose->setFont(heading);
+    actions->addWidget(whose);
+    actions->addStretch();
     actions->addWidget(standard);
     actions->addWidget(swap);
-    actions->addStretch();
-    actions->addWidget(auto_assign);
     outer->addLayout(actions);
 
     auto* grid_host = new QWidget;
@@ -232,7 +300,7 @@ ControllerMapper::ControllerMapper(QWidget* parent) : QWidget(parent) {
         grid->addWidget(clear, row, col * 5 + 3);
         connect(change, &QPushButton::clicked, this, [this, setting] { capture(setting); });
         connect(clear, &QPushButton::clicked, this, [this, setting] {
-            if (writePlayer(player->currentIndex(), {{setting, QString()}})) rememberProfile(player->currentIndex());
+            if (writePlayer(selected, {{setting, QString()}})) rememberProfile(selected);
         });
         if (++col == 2) {
             col = 0;
@@ -279,10 +347,23 @@ ControllerMapper::ControllerMapper(QWidget* parent) : QWidget(parent) {
 
     question_timer = new QTimer(this);
     question_timer->setSingleShot(true);
-    connect(question_timer, &QTimer::timeout, this, [this] { cancelQuestion(); });
+    connect(question_timer, &QTimer::timeout, this, [this] {
+        cancelQuestion();
+        status->setText(tr("The game engine didn't answer. Press Refresh to try again."));
+    });
+    changed_timer = new QTimer(this);
+    changed_timer->setSingleShot(true);
+    changed_timer->setInterval(300); // controllers come in bursts
+    connect(changed_timer, &QTimer::timeout, this, [this] { devicesChanged(); });
+    renumber_timer = new QTimer(this);
+    renumber_timer->setSingleShot(true);
+    connect(renumber_timer, &QTimer::timeout, this, [this] {
+        if (locked) return;
+        if (question || picking) renumber_timer->start(300);
+        else if (isVisible()) devicesChanged();
+        else stopHelper(); // a fresh one is asked when the tab is opened again
+    });
 
-    connect(player, &QComboBox::currentIndexChanged, this, [this] { showPlayer(); });
-    connect(device, &QComboBox::activated, this, [this](int i) { chooseDevice(i); });
     connect(refresh, &QPushButton::clicked, this, [this] { refreshDevices(); });
     connect(cancel, &QPushButton::clicked, this, [this] { cancelQuestion(); });
     connect(auto_assign, &QCheckBox::toggled, this, [this](bool on) {
@@ -293,18 +374,18 @@ ControllerMapper::ControllerMapper(QWidget* parent) : QWidget(parent) {
         autoAssign();
     });
     connect(swap, &QPushButton::clicked, this, [this] {
-        const int p = player->currentIndex();
+        const int p = selected;
         const Bindings b = playerBindings(p);
         if (writePlayer(p, {{QStringLiteral("button_a"), b.value(QStringLiteral("button_b"))},
                             {QStringLiteral("button_b"), b.value(QStringLiteral("button_a"))},
                             {QStringLiteral("button_x"), b.value(QStringLiteral("button_y"))},
                             {QStringLiteral("button_y"), b.value(QStringLiteral("button_x"))}})) {
             rememberProfile(p);
-            status->setText(tr("A/B and X/Y swapped for %1.").arg(device->currentText()));
+            status->setText(tr("A/B and X/Y swapped for %1.").arg(device[selected]->currentText()));
         }
     });
     connect(standard, &QPushButton::clicked, this, [this] {
-        const QString dev = deviceOf(player->currentIndex());
+        const QString dev = deviceOf(selected);
         if (dev.isEmpty()) return;
         const QString key = profileKey(dev);
         ProfileStore store = LoadProfiles(profilesPath());
@@ -313,7 +394,7 @@ ControllerMapper::ControllerMapper(QWidget* parent) : QWidget(parent) {
             Bindings layout;
             for (auto it = defaults[key].cbegin(); it != defaults[key].cend(); ++it) layout.insert(it.key(), BindToDevice(it.value(), dev));
             applyLayout(layout, false);
-            status->setText(tr("Standard layout for %1.").arg(device->currentText()));
+            status->setText(tr("Standard layout for %1.").arg(device[selected]->currentText()));
         };
         if (defaults.contains(key)) {
             apply();
@@ -350,7 +431,117 @@ void ControllerMapper::setPaths(const QString& config, const QString& engine, co
 
 void ControllerMapper::showEvent(QShowEvent* e) {
     QWidget::showEvent(e);
-    if (!devices_loaded && !busy && !locked) refreshDevices(); // find the controllers as soon as the tab is opened
+    if ((!devices_loaded || !helper) && !busy && !locked) refreshDevices(); // find the controllers as soon as the tab is opened
+    live(true); // also tells whether controllers came or went meanwhile
+}
+
+void ControllerMapper::hideEvent(QHideEvent* e) {
+    QWidget::hideEvent(e);
+    live(false);
+}
+
+void ControllerMapper::live(bool on) {
+    if (on == is_live || !helper || !helper_ready || (on && !isVisible())) return;
+    is_live = on;
+    coming << false; // its answer is empty
+    helper->write(on ? "live on\n" : "live off\n");
+}
+
+void ControllerMapper::liveLine(const QString& line) {
+    if (line == QLatin1String("@changed")) {
+        changed_timer->start();
+        return;
+    }
+    QString key;
+    PadView::State state;
+    if (!PadView::Parse(line, &key, &state)) return;
+    seen[key] = state;
+    for (int i = 0; i < 4; ++i)
+        if (pads[i]->shows() == PadView::Shows::Pad && pad_keys[i] == key) pads[i]->setState(state);
+    if (PadView* view = spare_pads.value(key)) view->setState(state);
+}
+
+void ControllerMapper::devicesChanged() {
+    if (locked || !isVisible()) return;
+    if (question || picking) { // a button is being asked for: after that
+        changed_timer->start();
+        return;
+    }
+    // Identical controllers are numbered in a fixed order when the engine starts, as the game will number them. A fresh engine
+    // process gives those numbers; not again and again when controllers are still arriving after its start (see refreshDevices).
+    late = helper && helper_age.elapsed() <= 5000;
+    if (!late) stopHelper();
+    refreshDevices();
+}
+
+void ControllerMapper::select(int p) {
+    if (busy || p == selected) return;
+    selected = p;
+    showPlayer();
+}
+
+void ControllerMapper::showCards(const IniFile& ini) {
+    QStringList held;
+    for (int p = 0; p < 4; ++p) {
+        cards[p]->setSelected(p == selected);
+        const QString dev = deviceOf(ini, p);
+        // The combo: nobody, keyboard, the controllers found, and this player's controller if it isn't plugged in.
+        QList<Device> list{{tr("Nobody (not playing)"), QString(), true}, {tr("Keyboard"), QStringLiteral("engine:keyboard"), true}};
+        for (const Device& d : devices) list << d;
+        int now = dev.isEmpty() ? 0 : -1;
+        for (int i = 1; i < list.size() && now < 0; ++i)
+            if (SameDevice(list[i].param, dev)) now = i;
+        if (now < 0) {
+            const QString name = LoadProfiles(profilesPath()).value(profileKey(dev)).value(QStringLiteral("name"), tr("Controller"));
+            list << Device{devices_loaded ? tr("%1 (not connected)").arg(name) : name, dev, false};
+            now = static_cast<int>(list.size()) - 1;
+        }
+        {
+            const QSignalBlocker b(device[p]);
+            device[p]->clear();
+            for (const Device& d : list) device[p]->addItem(d.label);
+            device[p]->setCurrentIndex(now);
+            device[p]->setToolTip(list[now].label);
+        }
+        combo_devices[p] = list;
+        const QString key = LiveKey(dev);
+        const bool pad = !dev.isEmpty() && Engine(dev) != QLatin1String("keyboard");
+        if (pad_keys[p] != key) pads[p]->display(PadView::Shows::Nothing); // not the old one's buttons
+        pad_keys[p] = key;
+        pads[p]->display(dev.isEmpty() ? PadView::Shows::Nothing : !pad ? PadView::Shows::Keyboard
+                      : list[now].present && !locked ? PadView::Shows::Pad : PadView::Shows::Missing);
+        if (pads[p]->shows() == PadView::Shows::Pad && seen.contains(key)) pads[p]->setState(seen[key]);
+        if (pad) held << key;
+    }
+    QStringList free;
+    for (const Device& d : devices)
+        if (!held.contains(LiveKey(d.param))) free << LiveKey(d.param);
+    for (auto it = spare_pads.begin(); it != spare_pads.end();) {
+        if (free.contains(it.key())) {
+            ++it;
+            continue;
+        }
+        it.value()->parentWidget()->deleteLater();
+        it = spare_pads.erase(it);
+    }
+    for (const Device& d : devices) {
+        const QString key = LiveKey(d.param);
+        if (!free.contains(key) || spare_pads.contains(key)) continue;
+        auto* host = new QWidget;
+        auto* box = new QVBoxLayout(host);
+        box->setContentsMargins(0, 0, 0, 0);
+        box->setSpacing(2);
+        auto* view = new PadView;
+        view->display(PadView::Shows::Pad);
+        if (seen.contains(key)) view->setState(seen[key]);
+        auto* name = new QLabel(d.label);
+        name->setAlignment(Qt::AlignCenter);
+        box->addWidget(view);
+        box->addWidget(name);
+        spare_row->addWidget(host);
+        spare_pads.insert(key, view);
+    }
+    spare->setVisible(!spare_pads.isEmpty() && !locked);
 }
 
 QString ControllerMapper::profilesPath() const {
@@ -364,18 +555,30 @@ QString ControllerMapper::profileKey(const QString& dev) const {
     return {};
 }
 
-ControllerMapper::Bindings ControllerMapper::playerBindings(int p) const {
-    Bindings out;
+IniFile ControllerMapper::config() const {
     IniFile ini;
-    if (!ini.load(config_path)) return out;
+    ini.load(config_path);
+    return ini;
+}
+
+ControllerMapper::Bindings ControllerMapper::playerBindings(int p) const {
+    return playerBindings(config(), p);
+}
+
+ControllerMapper::Bindings ControllerMapper::playerBindings(const IniFile& ini, int p) {
+    Bindings out;
+    if (!ini.isLoaded()) return out;
     for (const char* s : kButtons) out.insert(QString::fromLatin1(s), ini.value(kSection, QStringLiteral("player_%1_%2").arg(p).arg(QLatin1String(s))));
     for (const char* s : kSticks) out.insert(QString::fromLatin1(s), ini.value(kSection, QStringLiteral("player_%1_%2").arg(p).arg(QLatin1String(s))));
     return out;
 }
 
 QString ControllerMapper::deviceOf(int p) const {
-    IniFile ini;
-    if (!ini.load(config_path)) return {};
+    return deviceOf(config(), p);
+}
+
+QString ControllerMapper::deviceOf(const IniFile& ini, int p) {
+    if (!ini.isLoaded()) return {};
     if (!ini.boolValue(kSection, QStringLiteral("player_%1_connected").arg(p), p == 0)) return {};
     const auto a = Params(ini.value(kSection, QStringLiteral("player_%1_button_a").arg(p)));
     const QString engine = a.value(QStringLiteral("engine"));
@@ -417,8 +620,15 @@ void ControllerMapper::rememberProfile(int p) {
     SaveProfiles(profilesPath(), store);
 }
 
+ControllerMapper::Bindings ControllerMapper::bindLayout(const Bindings& source, const QString& dev) {
+    Bindings layout;
+    for (const char* s : kButtons) layout.insert(QString::fromLatin1(s), BindToDevice(source.value(QString::fromLatin1(s)), dev));
+    for (const char* s : kSticks) layout.insert(QString::fromLatin1(s), BindToDevice(source.value(QString::fromLatin1(s)), dev));
+    return layout;
+}
+
 void ControllerMapper::applyLayout(const Bindings& layout, bool remember) {
-    const int p = player->currentIndex();
+    const int p = selected;
     if (writePlayer(p, layout, QStringLiteral("true")) && remember) rememberProfile(p);
 }
 
@@ -475,46 +685,31 @@ QString ControllerMapper::describe(const QString& binding, const QString& dev) c
 }
 
 void ControllerMapper::showPlayer() {
-    const int p = player->currentIndex();
-    const QString dev = deviceOf(p);
-    IniFile ini;
-    const bool ok = ini.load(config_path);
+    const int p = selected;
+    const IniFile ini = config(); // read once for the whole page
+    const QString dev = deviceOf(ini, p);
     {
         const QSignalBlocker b(auto_assign);
-        auto_assign->setChecked(ok && ini.boolValue(kSection, QStringLiteral("auto_assign_controllers"), true));
+        auto_assign->setChecked(ini.isLoaded() && ini.boolValue(kSection, QStringLiteral("auto_assign_controllers"), true));
     }
-    // The device combo: nobody, keyboard, the controllers found, and this player's controller if it isn't plugged in.
-    QList<Device> list{{tr("Nobody (not playing)"), QString(), true}, {tr("Keyboard"), QStringLiteral("engine:keyboard"), true}};
-    for (const Device& d : devices) list << d;
-    int current = dev.isEmpty() ? 0 : -1;
-    for (int i = 1; i < list.size() && current < 0; ++i)
-        if (SameDevice(list[i].param, dev)) current = i;
-    if (current < 0) {
-        const auto profiles = LoadProfiles(profilesPath());
-        const QString name = profiles.value(profileKey(dev)).value(QStringLiteral("name"), tr("Controller"));
-        list << Device{devices_loaded ? tr("%1 (not connected)").arg(name) : name, dev, false};
-        current = static_cast<int>(list.size()) - 1;
-    }
-    {
-        const QSignalBlocker b(device);
-        device->clear();
-        for (const Device& d : list) device->addItem(d.label);
-        device->setCurrentIndex(current);
-    }
-    combo_devices = list;
-    const Bindings b = ok ? playerBindings(p) : Bindings{};
+    showCards(ini);
+    whose->setText(tr("Buttons of Player %1").arg(p + 1));
+    const auto shown = combo_devices[p].value(device[p]->currentIndex());
+    const Bindings b = playerBindings(ini, p);
     for (const Input& in : kInputs) {
         const QString setting = QString::fromLatin1(in.setting);
         bound[setting]->setText(dev.isEmpty() ? QStringLiteral("-") : describe(b.value(setting), dev));
     }
     const bool usable = !locked && !busy && !dev.isEmpty();
+    if (!usable) parkFocus();
     for (auto* button : row_buttons) button->setEnabled(usable);
     for (auto* button : shortcut_buttons) button->setEnabled(!locked && !busy);
     showShortcuts();
     standard->setEnabled(usable);
     swap->setEnabled(usable && Engine(dev) != QLatin1String("keyboard"));
+    restoreFocus();
     // The names of this controller's inputs ("LB", "Cross") and its standard layout, once per session.
-    if (Engine(dev) == QLatin1String("sdl") && !names.contains(profileKey(dev)) && !busy && list[current].present)
+    if (Engine(dev) == QLatin1String("sdl") && !names.contains(profileKey(dev)) && !busy && !question && shown.present)
         loadNames(dev, [this] { showPlayer(); });
 }
 
@@ -552,6 +747,11 @@ bool ControllerMapper::startHelper() {
     helper = new QProcess(this);
     helper_ready = false;
     helper_buffer.clear();
+    answer_lines.clear();
+    coming.clear();
+    seen.clear();
+    is_live = false;
+    helper_age.start();
     helper->setProcessEnvironment(engine_env);
     helper->setWorkingDirectory(engine_dir);
     connect(helper, &QProcess::readyReadStandardOutput, this, [this] { helperOutput(); });
@@ -560,6 +760,7 @@ bool ControllerMapper::startHelper() {
         helper->deleteLater();
         helper = nullptr;
         helper_ready = false;
+        is_live = false;
         pending_line.clear();
         if (question) {
             question = false;
@@ -582,6 +783,7 @@ bool ControllerMapper::startHelper() {
 
 void ControllerMapper::stopHelper() {
     if (!helper) return;
+    renumber_timer->stop();
     question_done = nullptr;
     helper->disconnect();
     helper->closeWriteChannel();
@@ -592,26 +794,39 @@ void ControllerMapper::stopHelper() {
     delete helper;
     helper = nullptr;
     helper_ready = false;
+    is_live = false;
     question = false;
     pending_line.clear();
 }
 
 void ControllerMapper::helperOutput() {
     helper_buffer += helper->readAllStandardOutput();
-    helper_buffer.replace("\r\n", "\n"); // an engine from before it answered in binary mode on Windows
     for (;;) {
-        // An answer ends with a line ".".
-        const int end = helper_buffer.startsWith(".\n") ? 0 : helper_buffer.indexOf("\n.\n");
+        // Lines: "@..." is live state, anything else belongs to an answer, which ends with a line ".". Windows may send "\r\n".
+        const qsizetype end = helper_buffer.indexOf('\n');
         if (end < 0) return;
-        const QString answer = QString::fromUtf8(helper_buffer.left(end)).trimmed();
-        helper_buffer.remove(0, end == 0 ? 2 : end + 3);
+        const QString line = QString::fromUtf8(helper_buffer.left(end)).trimmed();
+        helper_buffer.remove(0, end + 1);
+        if (line.startsWith(QLatin1Char('@'))) {
+            liveLine(line);
+            continue;
+        }
+        if (line != QLatin1String(".")) {
+            answer_lines << line;
+            continue;
+        }
+        const QString answer = answer_lines.join(QLatin1Char('\n'));
+        answer_lines.clear();
         if (!helper_ready) { // the first answer is the helper's "ready"
             helper_ready = true;
-            if (!pending_line.isEmpty()) helper->write(pending_line.toUtf8());
+            if (!pending_line.isEmpty()) {
+                coming << true;
+                helper->write(pending_line.toUtf8());
+            }
             pending_line.clear();
             continue;
         }
-        if (!question) continue; // the end of a cancelled question
+        if (coming.isEmpty() || !coming.takeFirst() || !question) continue; // the end of a cancelled question, or of "live"
         question = false;
         question_timer->stop();
         auto done = std::move(question_done);
@@ -621,16 +836,21 @@ void ControllerMapper::helperOutput() {
     }
 }
 
-void ControllerMapper::ask(QStringList args, int timeout_ms, std::function<void(const QString&)> done) {
-    if (question || locked) return;
+bool ControllerMapper::ask(QStringList args, int timeout_ms, std::function<void(const QString&)> done) {
+    if (question || locked) return false;
     if (!args.isEmpty() && args.first() == QLatin1String("--input-capture")) args.removeFirst();
-    if (!startHelper()) return;
+    if (!startHelper()) return false;
     question = true;
     question_done = std::move(done);
     const QString line = args.join(QLatin1Char(' ')) + QLatin1Char('\n');
-    if (helper_ready) helper->write(line.toUtf8());
-    else pending_line = line;
+    if (helper_ready) {
+        coming << true;
+        helper->write(line.toUtf8());
+    } else {
+        pending_line = line;
+    }
     question_timer->start(timeout_ms);
+    return true;
 }
 
 void ControllerMapper::cancelQuestion() {
@@ -638,17 +858,36 @@ void ControllerMapper::cancelQuestion() {
     question_done = nullptr; // the answer is dropped
     question = false;
     question_timer->stop();
-    if (helper && helper_ready) helper->write("cancel\n");
-    else pending_line.clear();
+    if (helper && helper_ready) {
+        helper->write("cancel\n");
+        coming.fill(false);
+    } else {
+        pending_line.clear();
+    }
     setBusy(false);
 }
 
+// Qt hands the focus of a control that is switched off or hidden to the next one, and the scroll area jumps to it: to the bottom of
+// the page each time a controller came. The page itself keeps the focus meanwhile.
+void ControllerMapper::parkFocus() {
+    QWidget* w = window()->focusWidget();
+    if (!w || w == this || !isAncestorOf(w)) return;
+    parked = w;
+    setFocus(Qt::OtherFocusReason);
+}
+
+void ControllerMapper::restoreFocus() {
+    if (!parked || !parked->isEnabled() || !parked->isVisible()) return;
+    if (window()->focusWidget() == this) parked->setFocus(Qt::OtherFocusReason);
+    parked.clear();
+}
+
 void ControllerMapper::setBusy(bool b, const QString& text) {
+    parkFocus();
     busy = b;
     cancel->setVisible(b);
     if (!text.isEmpty()) status->setText(text);
-    player->setEnabled(!b && !locked);
-    device->setEnabled(!b && !locked);
+    for (auto* d : device) d->setEnabled(!b && !locked);
     refresh->setEnabled(!b && !locked);
     auto_assign->setEnabled(!b && !locked);
     if (!b) {
@@ -659,41 +898,71 @@ void ControllerMapper::setBusy(bool b, const QString& text) {
         standard->setEnabled(false);
         swap->setEnabled(false);
     }
+    restoreFocus();
 }
 
 void ControllerMapper::refreshDevices() {
     if (question) return;
     ask({QStringLiteral("--input-capture"), QStringLiteral("devices")}, 10000, [this](const QString& out) {
+        if (!out.contains(QLatin1String("engine:"))) { // the helper went away: that is not "no controllers"
+            status->setText(tr("The game engine didn't answer. Press Refresh to try again."));
+            return;
+        }
         devices.clear();
+        QMap<QString, int> same;
         for (const auto& line : out.split(QLatin1Char('\n'))) {
             const auto p = Params(line.trimmed());
             if (p.value(QStringLiteral("engine")) != QLatin1String("sdl")) continue; // controllers (the keyboard is always listed)
+            const QString port = p.value(QStringLiteral("port"), QStringLiteral("0"));
             QString name = p.value(QStringLiteral("display"), tr("Controller"));
-            if (name.endsWith(QLatin1String(" 0"))) name.chop(2); // "Xbox One Controller 0": the number only tells identical ones apart
-            devices << Device{name,
-                              QStringLiteral("engine:sdl,guid:%1,port:%2").arg(p.value(QStringLiteral("guid")), p.value(QStringLiteral("port"), QStringLiteral("0"))),
-                              true};
+            if (name.endsWith(QLatin1Char(' ') + port)) name.chop(port.size() + 1); // "Xbox One Controller 0": identical ones are numbered below
+            ++same[name];
+            devices << Device{name, QStringLiteral("engine:sdl,guid:%1,port:%2").arg(p.value(QStringLiteral("guid")), port), true,
+                              p.value(QStringLiteral("layout")) != QLatin1String("0")};
         }
+        QMap<QString, int> number;
+        for (Device& d : devices)
+            if (const QString name = d.label; same.value(name) > 1) d.label = QStringLiteral("%1 #%2").arg(name).arg(++number[name]);
         devices_loaded = true;
         status->setText(devices.isEmpty() ? tr("No controller found (is it connected and switched on?).")
                                           : tr("%n controller(s) found.", nullptr, static_cast<int>(devices.size())));
+        if (late) {
+            // Identical controllers that came after the helper's start have their numbers by arrival: once more with a fresh helper.
+            late = false;
+            QStringList keys, guids;
+            for (const Device& d : devices) {
+                keys << LiveKey(d.param);
+                guids << Params(d.param).value(QStringLiteral("guid"));
+            }
+            keys.sort();
+            if (guids.removeDuplicates() > 0 && keys != renumbered) {
+                renumbered = keys;
+                renumber_timer->start(static_cast<int>(std::max<qint64>(1, 5100 - helper_age.elapsed())));
+            }
+        }
         autoAssign();
         showPlayer();
+        live(true);
     });
     setBusy(question, tr("Looking for controllers..."));
 }
 
-void ControllerMapper::chooseDevice(int index) {
-    if (index < 0 || index >= combo_devices.size() || locked) return;
-    const int p = player->currentIndex();
-    const Device chosen = combo_devices[index];
+void ControllerMapper::chooseDevice(int p, int index) {
+    if (index < 0 || index >= combo_devices[p].size() || locked) return;
+    selected = p;
+    const Device chosen = combo_devices[p][index];
     const QString old_dev = deviceOf(p);
+    if (SameDevice(chosen.param, old_dev) || (chosen.param.isEmpty() && old_dev.isEmpty())) {
+        showPlayer();
+        return;
+    }
+    // A choice made here must last: with the automatic way on, the game would hand the controllers out again in its own order.
+    if (auto_assign->isChecked()) auto_assign->setChecked(false);
     if (chosen.param.isEmpty()) {
         writePlayer(p, {}, QStringLiteral("false"));
         status->setText(tr("Player %1 isn't playing.").arg(p + 1));
         return;
     }
-    if (SameDevice(chosen.param, old_dev)) return;
     const QString key = profileKey(chosen.param);
     const auto give = [this, p, chosen, key, old_dev] {
         // A player that had this controller takes this player's old device (players can share the keyboard).
@@ -706,11 +975,7 @@ void ControllerMapper::chooseDevice(int index) {
         }
         const auto profiles = LoadProfiles(profilesPath());
         const bool saved = profiles.contains(key);
-        const auto source = saved ? profiles.value(key) : defaults.value(key);
-        Bindings layout;
-        for (const char* s : kButtons) layout.insert(QString::fromLatin1(s), BindToDevice(source.value(QString::fromLatin1(s)), chosen.param));
-        for (const char* s : kSticks) layout.insert(QString::fromLatin1(s), BindToDevice(source.value(QString::fromLatin1(s)), chosen.param));
-        applyLayout(layout, false);
+        applyLayout(bindLayout(saved ? profiles.value(key) : defaults.value(key), chosen.param), false);
         status->setText(tr("Player %1 plays on %2%3.").arg(p + 1).arg(chosen.label, saved ? tr(" with its saved layout") : QString()));
     };
     if (LoadProfiles(profilesPath()).contains(key) || defaults.contains(key)) {
@@ -819,12 +1084,12 @@ std::optional<QPair<QString, QString>> ControllerMapper::askController(const QSt
     PressDialog dialog(this, prompt, false);
     QString answer;
     bool answered = false;
-    ask({mode, QStringLiteral("3600"), dev}, 3600 * 1000, [&](const QString& out) {
+    const bool asked = ask({mode, QStringLiteral("3600"), dev}, 3600 * 1000, [&](const QString& out) {
         answer = out;
         answered = true;
         dialog.accept();
     });
-    if (!question) return std::nullopt; // the helper could not start (status says why)
+    if (!asked) return std::nullopt; // another question is out, or the helper could not start (status says why)
     if (dialog.exec() != QDialog::Accepted || !answered) {
         cancelQuestion(); // also drops the callback, which refers to this stack frame
         return std::nullopt;
@@ -842,7 +1107,7 @@ void ControllerMapper::capture(const QString& setting) {
     const Input* in = nullptr;
     for (const Input& i : kInputs)
         if (setting == QLatin1String(i.setting)) in = &i;
-    const int p = player->currentIndex();
+    const int p = selected;
     const QString dev = deviceOf(p);
     if (!in || dev.isEmpty() || locked || busy) return;
     if (in->stick) return captureStick(setting, tr(in->label));
@@ -856,13 +1121,15 @@ void ControllerMapper::capture(const QString& setting) {
 
 // A stick: each direction picked on its own (any key, button or trigger), or a real joystick found by moving it.
 void ControllerMapper::captureStick(const QString& setting, const QString& label) {
-    const int p = player->currentIndex();
+    const int p = selected;
     const QString dev = deviceOf(p);
     const bool keyboard = Engine(dev) == QLatin1String("keyboard");
     const QString old = playerBindings(p).value(setting);
     QStringList four = StickBinding::Directions(old);
     if (four.size() != 4) four = {QString(), QString(), QString(), QString()};
 
+    picking = true; // the controllers stay as they are while this window is open
+    const auto picked = qScopeGuard([this] { picking = false; });
     QDialog dialog(this);
     dialog.setWindowTitle(label);
     auto* lay = new QVBoxLayout(&dialog);
@@ -1007,12 +1274,12 @@ void ControllerMapper::captureShortcut(int which) {
                                         : tr("Press a controller button for closing the game, or hold several,\nthen let go"), false);
     QString answer;
     bool answered = false;
-    ask({QStringLiteral("shortcut"), QStringLiteral("3600")}, 3600 * 1000, [&](const QString& out) {
+    const bool asked = ask({QStringLiteral("shortcut"), QStringLiteral("3600")}, 3600 * 1000, [&](const QString& out) {
         answer = out;
         answered = true;
         dialog.accept();
     });
-    if (!question) return; // the helper could not start (status says why)
+    if (!asked) return; // another question is out, or the helper could not start (status says why)
     if (dialog.exec() != QDialog::Accepted || !answered) {
         cancelQuestion(); // also drops the callback, which refers to this stack frame
         return;
@@ -1026,21 +1293,35 @@ void ControllerMapper::captureShortcut(int which) {
 }
 
 void ControllerMapper::autoAssign() {
-    if (locked || !auto_assign->isChecked()) return;
-    for (const Device& d : devices) {
-        bool held = false;
-        int target = -1;
-        for (int q = 0; q < 4; ++q) {
-            const QString dq = deviceOf(q);
-            if (SameDevice(dq, d.param)) held = true;
-            if (target < 0 && Engine(dq) == QLatin1String("keyboard")) target = q;
+    // What the game does when it starts (SuyuCmd::AssignInOrder in the engine): controllers fill Player 1, 2, 3, 4 in order, the
+    // players after the last one lose theirs, and Player 1 without any has the keyboard.
+    if (locked || !devices_loaded || !auto_assign->isChecked()) return;
+    if (picking) { // after the stick window
+        QTimer::singleShot(300, this, [this] { autoAssign(); });
+        return;
+    }
+    QList<Device> usable;
+    for (const Device& d : devices)
+        if (d.layout) usable << d;
+    const auto profiles = LoadProfiles(profilesPath());
+    for (int p = 0; p < 4; ++p) {
+        const QString now = deviceOf(p);
+        const bool pad = p < usable.size();
+        if (!pad && Engine(now) != QLatin1String("sdl") && (p > 0 || !now.isEmpty())) continue; // the keyboard, or nobody
+        if (!pad && p > 0) {
+            writePlayer(p, {}, QStringLiteral("false"));
+            continue;
         }
-        if (held || target < 0) continue;
-        const QString key = profileKey(d.param);
-        const auto profiles = LoadProfiles(profilesPath());
+        const QString dev = pad ? usable[p].param : QStringLiteral("engine:keyboard");
+        if (SameDevice(now, dev)) continue;
+        const QString key = profileKey(dev);
         if (!profiles.contains(key) && !defaults.contains(key)) {
-            // Needs the controller's standard layout first; then look again.
-            ask({QStringLiteral("defaults"), d.param}, 10000, [this, key](const QString& out) {
+            // Needs the standard layout first; then look again.
+            if (question) { // one question at a time: after the one that is out
+                QTimer::singleShot(50, this, [this] { autoAssign(); });
+                return;
+            }
+            ask({QStringLiteral("defaults"), dev}, 10000, [this, key](const QString& out) {
                 const Bindings layout = ParseLayout(out);
                 if (layout.isEmpty()) return;
                 defaults[key] = layout;
@@ -1048,12 +1329,8 @@ void ControllerMapper::autoAssign() {
             });
             return;
         }
-        const auto source = profiles.contains(key) ? profiles.value(key) : defaults.value(key);
-        Bindings layout;
-        for (const char* s : kButtons) layout.insert(QString::fromLatin1(s), BindToDevice(source.value(QString::fromLatin1(s)), d.param));
-        for (const char* s : kSticks) layout.insert(QString::fromLatin1(s), BindToDevice(source.value(QString::fromLatin1(s)), d.param));
-        writePlayer(target, layout, QStringLiteral("true"));
-        status->setText(tr("Player %1 plays on %2.").arg(target + 1).arg(d.label));
+        const Bindings layout = profiles.contains(key) ? profiles.value(key) : defaults.value(key);
+        if (!writePlayer(p, bindLayout(layout, dev), QStringLiteral("true"))) return;
     }
 }
 
@@ -1065,4 +1342,5 @@ void ControllerMapper::setLocked(bool l) {
     }
     setBusy(question);
     if (l) status->setText(tr("The game is running: controls can be changed after it closes."));
+    else if (isVisible() && !helper && !engine_path.isEmpty()) refreshDevices(); // the game has closed: look again
 }

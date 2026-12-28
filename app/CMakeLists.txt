@@ -33,6 +33,8 @@ qt_add_executable(kartrecomp
     src/main_window.cpp
     src/controller_mapper.cpp
     src/stick_binding.cpp
+    src/pad_view.cpp
+    src/pad_view.h
     src/controller_mapper.h
     src/updater.cpp
     src/updater.h
