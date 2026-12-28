@@ -1,0 +1,26 @@
+diff --git a/src/suyu_cmd/suyu.cpp b/src/suyu_cmd/suyu.cpp
+index 7f2a688..ac09bd3 100644
+--- a/src/suyu_cmd/suyu.cpp
++++ b/src/suyu_cmd/suyu.cpp
+@@ -6,6 +6,10 @@
+ #include <malloc.h>
+ #endif
+ #include "suyu_cmd/kr_platform.h"
++#ifdef _WIN32
++#include <fcntl.h>
++#include <io.h>
++#endif
+ #include <algorithm>
+ #include <atomic>
+ #include <array>
+@@ -1213,6 +1217,10 @@ static void AllowDebuggerAttach() {
+ }
+ 
+ static int RunInputCapture(int argc, char** argv) {
++#ifdef _WIN32
++    // Text mode writes "\r\n": the launcher then never saw the end of an answer and gave up after 10 s.
++    _setmode(_fileno(stdout), _O_BINARY);
++#endif
+     SuyuCmd::UseNfcDrivers(); // the same drivers as the game, so a mapping made here matches the device the game sees
+     InputCommon::InputSubsystem input;
+     input.Initialize();
