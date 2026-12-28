@@ -1,0 +1,81 @@
+diff --git a/src/core/arm/recomp/ctgp_dx.cpp b/src/core/arm/recomp/ctgp_dx.cpp
+index 75e5d3d..4bbec9c 100644
+--- a/src/core/arm/recomp/ctgp_dx.cpp
++++ b/src/core/arm/recomp/ctgp_dx.cpp
+@@ -3452,8 +3452,8 @@ void InstallCharSlots(u64 main_base) {
+                 if (const auto o = g_char_outfit.find(r.slug); o != g_char_outfit.end()) out.push_back(own + "_" + o->second);
+                 out.push_back(own);
+             }
+-            static const bool log = CharLog();
+-            if (log) LOG_INFO(Core_ARM, "character slots: name plate {} (driver {}, racer as '{}' driver {}) -> '{}'", t_name_row, t_name_driver,
++            static const bool plate_log = CharLog();
++            if (plate_log) LOG_INFO(Core_ARM, "character slots: name plate {} (driver {}, racer as '{}' driver {}) -> '{}'", t_name_row, t_name_driver,
+                               r.slug, r.driver, out.empty() ? std::string(label) : out.back());
+         } else if (pick && !label.empty() && label[0] >= '0' && label[0] <= '9') {
+             std::scoped_lock lk{g_char_lock};
+diff --git a/src/core/hle/kernel/native_services.cpp b/src/core/hle/kernel/native_services.cpp
+index 2d64d83..899a437 100644
+--- a/src/core/hle/kernel/native_services.cpp
++++ b/src/core/hle/kernel/native_services.cpp
+@@ -193,6 +193,7 @@ std::optional<u32> ConnectToNamedPort(KernelCore& kernel, const std::string& nam
+         // Not a runtime service: a session to the emulated one.
+         LOG_ERROR(Service, "native services: {} is not answered by the runtime (no emulated services in this build)", service);
+         return c.SetResult(0xE401); // sm: not registered
++#if 0 // never reached in this build (the emulated services are gone); link-time optimisation asks for what it calls
+         Kernel::KClientPort* port{};
+         if (const Result r = kernel.System().ServiceManager().GetServicePort(&port, service); r.IsError()) {
+             LOG_ERROR(Service, "native services: unknown service {}", service);
+@@ -209,6 +210,7 @@ std::optional<u32> ConnectToNamedPort(KernelCore& kernel, const std::string& nam
+         std::scoped_lock lk{m};
+         if (logged.insert(service).second) LOG_WARNING(Service, "native services: {} is still the emulated service", service);
+         c.PushMoveHandle(h);
++#endif
+     });
+     LOG_INFO(Service, "native services: the service manager is the runtime's");
+     return runtime.OpenSession(std::move(sm));
+diff --git a/src/core/hle/service/sm/sm.cpp b/src/core/hle/service/sm/sm.cpp
+index 2ef40fa..d279d03 100644
+--- a/src/core/hle/service/sm/sm.cpp
++++ b/src/core/hle/service/sm/sm.cpp
+@@ -200,6 +200,7 @@ Result SM::GetServiceImpl(Kernel::KClientSession** out_client_session, HLEReques
+     Kernel::KClientSession* session{};
+     (void)client_port;
+     return Service::SM::ResultNotRegistered; // no emulated IPC in this build
++#if 0 // never reached; link-time optimisation asks for what it calls
+     if (const auto result = client_port->CreateSession(kernel, &session); result.IsError()) {
+         LOG_ERROR(Service_SM, "called service={} -> error 0x{:08X}", name, result.raw);
+         return result;
+@@ -207,6 +208,7 @@ Result SM::GetServiceImpl(Kernel::KClientSession** out_client_session, HLEReques
+ 
+     *out_client_session = session;
+     return ResultSuccess;
++#endif
+ }
+ 
+ void SM::RegisterServiceCmif(HLERequestContext& ctx) {
+diff --git a/src/core/hle/service/sockets/kart_peer_link.cpp b/src/core/hle/service/sockets/kart_peer_link.cpp
+index 7fc9cee..6d1c0cd 100644
+--- a/src/core/hle/service/sockets/kart_peer_link.cpp
++++ b/src/core/hle/service/sockets/kart_peer_link.cpp
+@@ -7,6 +7,7 @@
+ #include <map>
+ #include <vector>
+ #include <atomic>
++#include <cstdlib>
+ #include <chrono>
+ #include <memory>
+ #include <mutex>
+@@ -144,6 +145,13 @@ Link& Get() {
+                 }
+             }
+         });
++        // The link itself is never freed, so nothing else stops its thread: after main it went on reading a closed socket while the
++        // settings and the log were torn down, and the engine crashed on exit now and then.
++        static Link* running = l;
++        std::atexit([] {
++            running->reader.request_stop();
++            running->reader.join();
++        });
+         LOG_INFO(Network, "peer link: listening on UDP {}", PL::kPort);
+         return l;
+     }();
