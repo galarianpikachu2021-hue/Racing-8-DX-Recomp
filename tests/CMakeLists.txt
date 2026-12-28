@@ -103,3 +103,12 @@ target_sources(test_kart_picture PRIVATE ../app/src/kart_picture.cpp ../app/src/
 target_include_directories(test_kart_picture PRIVATE ../app/src)
 target_link_libraries(test_kart_picture PRIVATE Qt6::Gui)
 set_tests_properties(kart_picture PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+# The Controllers tab: who has which controller, live. The test program plays the engine's part too.
+add_executable(test_controller_mapper test_controller_mapper.cpp ../app/src/controller_mapper.cpp ../app/src/controller_mapper.h
+    ../app/src/pad_view.cpp ../app/src/pad_view.h ../app/src/stick_binding.cpp ../app/src/launcher_style.cpp ../app/src/launcher_style.h)
+target_include_directories(test_controller_mapper PRIVATE ../app/src)
+target_link_libraries(test_controller_mapper PRIVATE kartrecomp_build Qt6::Widgets Qt6::Test)
+qt_add_resources(test_controller_mapper "test_controller_mapper_fonts" PREFIX "/fonts" BASE "${CMAKE_SOURCE_DIR}/app/fonts"
+    FILES "${CMAKE_SOURCE_DIR}/app/fonts/Saira.ttf" "${CMAKE_SOURCE_DIR}/app/fonts/Saira-Italic.ttf")
+add_test(NAME controller_mapper COMMAND test_controller_mapper)
+set_tests_properties(controller_mapper PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

@@ -14,7 +14,9 @@
 // Controller questions go to the engine (`--input-capture`, it has the controller library), always asynchronously.
 #pragma once
 
+#include <QElapsedTimer>
 #include <QMap>
+#include <QPointer>
 #include <QProcess>
 #include <QStringList>
 #include <QWidget>
@@ -22,6 +24,11 @@
 #include <optional>
 #include <map>
 
+#include "pad_view.h"
+
+class IniFile;
+class PadCard;
+class QBoxLayout;
 class QCheckBox;
 class QComboBox;
 class QLabel;
@@ -56,27 +63,34 @@ public:
 
 protected:
     void showEvent(QShowEvent* e) override;
+    void hideEvent(QHideEvent* e) override;
 
 private:
     struct Device {
         QString label;  ///< shown in the combo
         QString param;  ///< "engine:sdl,guid:..,port:.." / "engine:keyboard" / "" (disconnected)
         bool present = true;
+        bool layout = true;  ///< its buttons are known: the game hands it out by itself
     };
     using Bindings = QMap<QString, QString>; ///< setting -> binding
 
     // The engine, asynchronously: a helper (`mk8d-engine --input-capture serve`) kept running while the tab is used, so a press is
     // caught the moment it happens. One question at a time; `done` gets the answer.
-    void ask(QStringList args, int timeout_ms, std::function<void(const QString&)> done);
+    bool ask(QStringList args, int timeout_ms, std::function<void(const QString&)> done); ///< false: not sent (another one is out)
     void cancelQuestion();
     bool startHelper();
     void stopHelper();
     void helperOutput();
-    void autoAssign(); ///< with automatic assignment on: controllers nobody has go to players on the keyboard, as the game does
+    void autoAssign(); ///< with automatic assignment on: Player 1, 2, ... get the controllers in order, as the game will do
+    void live(bool on);                    ///< the engine tells what every controller does, for the drawings
+    void liveLine(const QString& line);    ///< one "@..." line of it
+    void devicesChanged();                 ///< a controller came or went
+    void select(int player);
+    void showCards(const IniFile& ini);    ///< every player's controller, and the ones nobody has
 
     void refreshDevices();
     void showPlayer();
-    void chooseDevice(int index);
+    void chooseDevice(int player, int index);
     void capture(const QString& setting);
     void captureStick(const QString& setting, const QString& label); ///< four directions, or a joystick found by moving it
     /// One press for `what`: a key or mouse button (keyboard player) or a controller button/trigger; (binding, printed name).
@@ -87,7 +101,11 @@ private:
     void showShortcuts();
     QString shortcutsPath() const;
     void applyLayout(const Bindings& layout, bool remember);
+    IniFile config() const;
     Bindings playerBindings(int player) const;
+    static Bindings playerBindings(const IniFile& ini, int player);
+    static Bindings bindLayout(const Bindings& source, const QString& dev); ///< a saved or standard layout, for this device
+    static QString deviceOf(const IniFile& ini, int player);
     QString deviceOf(int player) const; ///< the device param a player's bindings point at ("" = disconnected)
     QString profileKey(const QString& device) const;
     bool writePlayer(int player, const Bindings& values, const QString& connected = {});
@@ -95,6 +113,9 @@ private:
     QString describe(const QString& binding, const QString& device) const;
     void loadNames(const QString& device, std::function<void()> then);
     void setBusy(bool busy, const QString& text = {});
+    void parkFocus();
+    void restoreFocus();
+    QPointer<QWidget> parked; ///< had the focus before the controls were switched off
     QString profilesPath() const;
 
     QString config_path, engine_path, engine_dir;
@@ -103,13 +124,30 @@ private:
     QProcess* helper = nullptr;
     bool helper_ready = false;
     QByteArray helper_buffer;
+    QStringList answer_lines;                 ///< of the answer coming in
+    QList<bool> coming;                       ///< answers on their way, in order: true = the question's, false = nobody waits for it
+    bool is_live = false;
+    QElapsedTimer helper_age;
+    QTimer* changed_timer = nullptr;
+    QTimer* renumber_timer = nullptr;         ///< restarts the helper for identical controllers that came late
+    QStringList renumbered;                   ///< the controllers that was last done for
+    bool late = false;                        ///< the devices are asked for again from a helper that has just started
+    bool picking = false;                     ///< the stick window is open
     QString pending_line;                     ///< question waiting for the helper to say "ready"
     bool question = false;                    ///< a question is out
     QTimer* question_timer = nullptr;
     std::function<void(const QString&)> question_done;
 
-    QComboBox* player = nullptr;
-    QComboBox* device = nullptr;
+    int selected = 0;                         ///< the player whose buttons are listed
+    PadCard* cards[4] = {};
+    QComboBox* device[4] = {};
+    PadView* pads[4] = {};
+    QString pad_keys[4];                      ///< "<guid>:<port>" each of them shows
+    QMap<QString, PadView::State> seen;       ///< "<guid>:<port>" -> what each controller did last (only changes are sent)
+    QWidget* spare = nullptr;                 ///< controllers nobody has
+    QBoxLayout* spare_row = nullptr;
+    QMap<QString, PadView*> spare_pads;       ///< "<guid>:<port>" -> drawing
+    QLabel* whose = nullptr;
     QCheckBox* auto_assign = nullptr;
     QPushButton *refresh = nullptr, *standard = nullptr, *swap = nullptr, *cancel = nullptr;
     QLabel* status = nullptr;
@@ -118,7 +156,7 @@ private:
     QLabel* shortcut_bound[2] = {};                ///< the menu and close-game shortcuts (any controller)
     std::vector<QPushButton*> shortcut_buttons;
     QList<Device> devices;       ///< controllers found
-    QList<Device> combo_devices; ///< what the device combo lists now
+    QList<Device> combo_devices[4]; ///< what each player's combo lists now
     QMap<QString, QList<QPair<QString, QString>>> names; ///< profile key -> (binding, printed name)
     QMap<QString, Bindings> defaults;                    ///< profile key -> standard layout
 };

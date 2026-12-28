@@ -1,0 +1,100 @@
+diff --git a/src/input_common/drivers/sdl_driver.cpp b/src/input_common/drivers/sdl_driver.cpp
+index afc72c7..632701d 100644
+--- a/src/input_common/drivers/sdl_driver.cpp
++++ b/src/input_common/drivers/sdl_driver.cpp
+@@ -488,8 +488,32 @@ std::shared_ptr<SDLJoystick> SDLDriver::GetSDLJoystickByGamepadID(SDL_JoystickID
+     return *vec_it;
+ }
+ 
++namespace {
++/// Wired controllers made for the Switch (HORI, PDP, PowerA, ...) all number their buttons alike, as the console expects, but SDL
++/// has a layout for only a few of them. The others it does recognise as Switch controllers: they get that common layout.
++void AddSwitchLayout(SDL_JoystickID id, SDL_Joystick* joystick) {
++    if (!joystick || SDL_IsGamepad(id)) return;
++    const char* const given = SDL_GetJoystickNameForID(id);
++    std::string name = given ? given : "";
++    if (SDL_GetRealGamepadTypeForID(id) != SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO && name.find("Nintendo Switch") == std::string::npos) return;
++    // Without all the inputs the layout names it is another kind (a lone Joy-Con, a retro pad): set by hand, by button number.
++    if (SDL_GetNumJoystickButtons(joystick) < 14 || SDL_GetNumJoystickHats(joystick) < 1 || SDL_GetNumJoystickAxes(joystick) < 4) return;
++    std::replace(name.begin(), name.end(), ',', ' '); // separates the fields of a layout
++    char guid[33]{};
++    SDL_GUIDToString(SDL_GetJoystickGUIDForID(id), guid, sizeof(guid));
++    // by place, as SDL wants them: a = the bottom button (B on these), b = right (A), x = left (Y), y = top (X)
++    const std::string layout = fmt::format(
++        "{},{},a:b1,b:b2,x:b0,y:b3,leftshoulder:b4,rightshoulder:b5,lefttrigger:b6,righttrigger:b7,back:b8,start:b9,leftstick:b10,"
++        "rightstick:b11,guide:b12,misc1:b13,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,leftx:a0,lefty:a1,rightx:a2,righty:a3,"
++        "type:switchpro,", guid, name.empty() ? "Switch controller" : name);
++    if (SDL_AddGamepadMapping(layout.c_str()) < 0) LOG_WARNING(Input, "No Switch layout for {}: {}", name, SDL_GetError());
++    else LOG_INFO(Input, "{}: the common layout of Switch controllers", name);
++}
++} // namespace
++
+ void SDLDriver::InitJoystick(SDL_JoystickID joystick_id) {
+     SDL_Joystick* sdl_joystick = SDL_OpenJoystick(joystick_id);
++    AddSwitchLayout(joystick_id, sdl_joystick);
+     SDL_Gamepad* sdl_gamecontroller = nullptr;
+     int battery_percent = -1;
+     SDL_PowerState battery_state = SDL_POWERSTATE_UNKNOWN;
+@@ -1079,6 +1103,9 @@ Common::ParamPackage SDLDriver::BuildParamPackageForAnalog(PadIdentifier identif
+ }
+ 
+ namespace {
++constexpr std::pair<u8, const char*> kHatWays[] = {
++    {u8{SDL_HAT_UP}, "D-pad up"}, {u8{SDL_HAT_DOWN}, "D-pad down"}, {u8{SDL_HAT_LEFT}, "D-pad left"}, {u8{SDL_HAT_RIGHT}, "D-pad right"}};
++
+ // What a controller's own buttons are called: face buttons from SDL's label, the rest by controller family.
+ std::string GamepadButtonName(SDL_Gamepad* pad, SDL_GamepadButton button) {
+     switch (SDL_GetGamepadButtonLabel(pad, button)) {
+@@ -1132,6 +1159,14 @@ std::vector<std::pair<std::string, std::string>> SDLDriver::GetGamepadControls(c
+     if (!device.Has("guid")) return out;
+     const auto joystick = GetSDLJoystickByGUID(device.Get("guid", ""), device.Get("port", 0));
+     SDL_Gamepad* pad = joystick ? joystick->GetSDLGameController() : nullptr;
++    if (SDL_Joystick* joy = joystick && !pad ? joystick->GetSDLJoystick() : nullptr) { // no layout known: by number, to be set by hand
++        for (int b = 0; b < SDL_GetNumJoystickButtons(joy); ++b)
++            out.emplace_back(BuildButtonParamPackageForButton(joystick->GetPort(), joystick->GetGUID(), b).Serialize(), fmt::format("Button {}", b + 1));
++        for (int h = 0; h < SDL_GetNumJoystickHats(joy); ++h)
++            for (const auto& [mask, name] : kHatWays)
++                out.emplace_back(BuildHatParamPackageForButton(joystick->GetPort(), joystick->GetGUID(), h, mask).Serialize(), name);
++        return out;
++    }
+     if (!pad) return out;
+     const auto bindings = GetBindings(pad);
+     for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; ++b) {
+@@ -1155,6 +1190,21 @@ std::vector<int> SDLDriver::GetHeldGamepadControls(const Common::ParamPackage& d
+     if (!device.Has("guid")) return held;
+     const auto joystick = GetSDLJoystickByGUID(device.Get("guid", ""), device.Get("port", 0));
+     SDL_Gamepad* pad = joystick ? joystick->GetSDLGameController() : nullptr;
++    if (SDL_Joystick* joy = joystick && !pad ? joystick->GetSDLJoystick() : nullptr) { // same order as GetGamepadControls
++        const int buttons = SDL_GetNumJoystickButtons(joy);
++        for (int b = 0; b < buttons; ++b)
++            if (SDL_GetJoystickButton(joy, b)) held.push_back(b);
++        int at = buttons;
++        for (int h = 0; h < SDL_GetNumJoystickHats(joy); ++h)
++            for (const auto& [mask, name] : kHatWays) {
++                if (SDL_GetJoystickHat(joy, h) & mask) held.push_back(at);
++                ++at;
++            }
++        for (int stick = 0; stick < 2 && stick * 2 + 1 < SDL_GetNumJoystickAxes(joy); ++stick)
++            if (std::abs(static_cast<int>(SDL_GetJoystickAxis(joy, stick * 2))) > 16000 ||
++                std::abs(static_cast<int>(SDL_GetJoystickAxis(joy, stick * 2 + 1))) > 16000) held.push_back(-1 - stick);
++        return held;
++    }
+     if (!pad) return held;
+     const auto bindings = GetBindings(pad);
+     int index = 0; // same order as GetGamepadControls
+@@ -1391,8 +1441,13 @@ AnalogMapping SDLDriver::GetAnalogMappingForDevice(const Common::ParamPackage& p
+     const auto joystick = GetSDLJoystickByGUID(params.Get("guid", ""), params.Get("port", 0));
+     const auto joystick2 = GetSDLJoystickByGUID(params.Get("guid2", ""), params.Get("port", 0));
+     auto* controller = joystick->GetSDLGameController();
+-    if (controller == nullptr) {
+-        return {};
++    if (controller == nullptr) { // no layout known: its first axes are the sticks
++        AnalogMapping raw;
++        SDL_Joystick* joy = joystick->GetSDLJoystick();
++        const int axes = joy ? SDL_GetNumJoystickAxes(joy) : 0;
++        if (axes >= 2) raw.insert_or_assign(Settings::NativeAnalog::LStick, BuildParamPackageForAnalog(joystick->GetPadIdentifier(), 0, 1, 0.0f, 0.0f));
++        if (axes >= 4) raw.insert_or_assign(Settings::NativeAnalog::RStick, BuildParamPackageForAnalog(joystick->GetPadIdentifier(), 2, 3, 0.0f, 0.0f));
++        return raw;
+     }
+ 
+     AnalogMapping mapping = {};
