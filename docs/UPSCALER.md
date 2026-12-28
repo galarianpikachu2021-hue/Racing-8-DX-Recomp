@@ -383,3 +383,18 @@ the surface's colour is taken to linear light and from the light it had to the l
 the other: a straight line between the two colours. Otherwise the ratio of the same-light colours around both places (7x7 samples, only there).
 Scored against a hidden real frame (`local/exp/fgv7.py`, wrong pixels around the kart): 14.7 -> 11.0 %, 10.8 -> 3.2 %, 4.1 -> 4.2 %, 17.9 ->
 14.5 %. `KARTRECOMP_FG_SHADOWS=0` = old. FSR 3's own frame generation does not use it.
+
+## Split-screen and hidden places (2026-12-28)
+
+**One upscaler per view.** The game draws the views one after the other into the same scene images and ends each with a tonemap draw into
+its part of the shared picture. A temporal upscaler keeps the last frames of what it is given, so one instance cannot serve several views.
+`UpscalerHost::ConfigureView` / `DispatchView` give each view an instance of its own, made on first use from the loaded plugin (the plugin
+ABI does not change). The view's tonemap draw goes into an image of its own at the scene scale; before the next view overwrites the depth,
+the view is upscaled with its own camera, motion vectors and history (`ViewHistory`) into its part of the picture at the output size. The
+HUD is drawn over it as before. DLSS only by default: the other plugins have not been tried with several instances
+(`KARTRECOMP_SPLIT_UPSCALER=1` allows them, `0` turns it off).
+
+**Second wheels behind the karts.** DLSS took the kart's old picture for the road that comes out from behind it. `mv.comp` now keeps last
+frame's depth next to its luminance and marks world points that were hidden then with a motion vector from outside the picture, which
+means "no history". The same where a flash (a boost) changes the light of a whole patch at once; `objmv.frag` respects that mark. Off with
+frame generation, which needs the real vectors. `KARTRECOMP_MARK_HIDDEN=0` = old.

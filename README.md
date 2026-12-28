@@ -73,7 +73,7 @@ The full recipe, including memory and time costs, is in [docs/PIPELINE.md](docs/
 | DLC via `content/dlc/*.nsp` | working |
 | **Controllers** tab: auto-mapping (SDL3), 1 to 4 players, each stick direction bound on its own or **Use a joystick** | working (Steam Controller goes through SDL3 too, not yet tried on real hardware) |
 | Screen shapes: 16:9, 16:10, **4:3**, **21:9 and 32:9 ultrawide** (drawn in that shape, not stretched) | working; 4:3 is new and not fully checked in game |
-| **60 fps split-screen** for 2 to 4 players | working (temporal upscalers and frame generation are single-player only) |
+| **60 fps split-screen** for 2 to 4 players | working (DLSS runs for each view; the other temporal upscalers and frame generation are single-player only) |
 | **Online rooms** hosted on your PC (the game's Wireless Play) | working; Nintendo's online service is not supported |
 | **LAN play** (the game's own LAN mode: hold L + R and click the left stick on the main menu) | working between two copies on one PC; not tested between two computers or with a console |
 | **Discord Rich Presence**: shows the course you are racing (option on the Play tab) | working |

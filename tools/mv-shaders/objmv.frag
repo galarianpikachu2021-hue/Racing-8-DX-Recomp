@@ -10,7 +10,7 @@
 layout(set = 1, binding = 0, std430) readonly buffer Prev { vec4 pos[]; } prev;
 layout(set = 1, binding = 1) uniform sampler2D scene_depth;
 layout(set = 1, binding = 2, rg16f) uniform writeonly image2D motion;
-layout(set = 1, binding = 3, r8) uniform writeonly image2D mismatch;
+layout(set = 1, binding = 3, r8) uniform image2D mismatch;
 layout(set = 1, binding = 4, rgb10_a2) uniform writeonly image2D debug_vis;
 
 // Offset 48: the game's vertex shader uses the first 48 bytes (rescaling and render-area words).
@@ -40,8 +40,10 @@ void main() {
     const vec2 mv = (prev_px - cur_px) / pc.depth_scale;
     const ivec2 out_pix = ivec2(gl_FragCoord.xy / pc.depth_scale);
     if (any(isnan(mv)) || any(greaterThan(abs(mv), vec2(4096.0)))) discard;
-    imageStore(motion, out_pix, vec4(mv, 0.0, 0.0));
-    imageStore(mismatch, out_pix, vec4(0.0));
+    // A flash (mv.comp marks it with 1): no history, a vector from outside the picture.
+    const bool flash = imageLoad(mismatch, out_pix).r > 0.97;
+    imageStore(motion, out_pix, vec4(flash ? vec2(20000.0) : mv, 0.0, 0.0));
+    if (!flash) imageStore(mismatch, out_pix, vec4(0.0));
     if (pc.debug != 0u) {
         const vec2 v = clamp(mv / 8.0, vec2(-1.0), vec2(1.0));
         imageStore(debug_vis, out_pix, vec4(0.5 + 0.5 * v.x, 0.5 + 0.5 * v.y, 1.0, 1.0)); // blue tint: object layer

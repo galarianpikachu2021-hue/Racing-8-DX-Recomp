@@ -10,6 +10,9 @@ them; the launcher sets the ones it uses itself. Switches with their own documen
 |---|---|
 | `KARTRECOMP_DISCARD_ZERO` | Windows: zero-filled guest pages are given back to the system instead of written |
 | `KARTRECOMP_LAZY_COMMIT` | Windows: guest memory committed in 64 KB steps on first use |
+| `KARTRECOMP_LATE_PIPELINES` | an effect whose pipeline is new shows up a few frames late instead of freezing the race |
+| `KARTRECOMP_MARK_HIDDEN` | DLSS: no history for places that were hidden last frame, nor where a flash changed the light |
+| `KARTRECOMP_SPLIT_UPSCALER` | a temporal upscaler for each split-screen view (default: DLSS only; `=1`: every plugin) |
 | `KARTRECOMP_LIBC_DIRECT` | the game's C library calls answered on the host directly (hooks only) |
 | `KARTRECOMP_FORMAT_LISTS` | image format lists for views of another format |
 | `KARTRECOMP_INDEX_CACHE` | remembered index ranges of draws |
@@ -37,6 +40,9 @@ them; the launcher sets the ones it uses itself. Switches with their own documen
 | `KARTRECOMP_FS_LOG=1` | content files the game opens |
 | `KARTRECOMP_HOOK_DEBUG=1` | game hooks as they run |
 | `KARTRECOMP_GPU_PASSES=1` | GPU time per render pass kind over 600 frames |
+| `KARTRECOMP_SLOW_DETAIL=1` | what the recording of a late picture spent its time on |
+| `KARTRECOMP_NO_MASKS=<n>` | the upscaler gets no mask for 1: effects, 2: motion |
+| `KARTRECOMP_NATIVE_TEX_RACE_BUDGET_MS=<ms>` | time a frame may spend on new textures during a race (default 4) |
 | `KARTRECOMP_JITTER_LOG=1` | upscaler jitter per frame |
 | `KARTRECOMP_NVN_STATS=1` | NVN calls per frame |
 | `KARTRECOMP_NVN_DIRECT=0` / `=verify` | NVN handlers only / both ways, compared |

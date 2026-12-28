@@ -7,15 +7,18 @@
 //     together for the vector that explains its bad pixels best (including "didn't move", which is what a kart that follows
 //     the camera does). Everything else keeps the camera vector, and quiet tiles pay for nothing but the check.
 // Output RG16F in render pixels, unjittered, prev = cur + mv (the ABI in upscaler.h). Game NDC: y up, depth 0..1 (infinite far).
-// Every thread also writes its pixel's luminance, which is next frame's `prev_luma`.
+//  3. For DLSS: world points that were hidden last frame (the road that comes out from behind a kart) by last frame's depth. DLSS
+//     took the kart's picture for them, a second kart in blocks on the road; a vector from outside the picture means no history.
+//     The same where a flash (a boost) made everything brighter or darker at once: DLSS kept squares of the picture before it.
+// Every thread also writes its pixel's luminance and depth, which are next frame's `prev_luma`.
 #version 450
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform sampler2D depth_tex;
 layout(set = 0, binding = 1, rg16f) uniform writeonly image2D mv_out;
 layout(set = 0, binding = 2, rgb10_a2) uniform writeonly image2D vis_out; // KARTRECOMP_MV_DEBUG only
 layout(set = 0, binding = 3) uniform sampler2D cur_tex;                   // tonemapped 3D colour (linear)
-layout(set = 0, binding = 4) uniform sampler2D prev_luma;                 // last frame's luminance (linear)
-layout(set = 0, binding = 5, r8) uniform writeonly image2D luma_out;
+layout(set = 0, binding = 4) uniform sampler2D prev_luma;                 // last frame's luminance (linear) and 1 - depth
+layout(set = 0, binding = 5, rg16f) uniform writeonly image2D luma_out;
 layout(set = 0, binding = 6, r8) uniform writeonly image2D mismatch_out; // 0..0.9: how little the camera vector can be trusted here
 layout(set = 0, binding = 7) uniform sampler2D prev_mv;                  // last frame's final vectors: where an object went last frame is where it goes now
 layout(push_constant) uniform Params {
@@ -32,11 +35,12 @@ layout(push_constant) uniform Params {
     float vis_gain;   // debug view: pixels per full colour
     float wide;      // 1: also search a wide grid (+-12 px) for fast movers (costs about twice as much)
     float objects;   // 1: moving objects get exact vectors from the object pass (objmv.frag): no guessing here, only the mismatch mask
-    float pad3;
+    float mark_hidden; // 1: no history for what was hidden last frame (DLSS)
 } p;
 
 const float kLumaTol = 0.06;  // mean 3x3 luminance difference above which the camera vector is doubted
 const float kAccept = 0.06;   // a tile's replacement must match its bad pixels at least this well on average
+const float kFlash = 0.12;    // change of a patch's mean luminance that counts as a flash
 const int kZero = 25;         // candidates 0..24: a 5x5 grid (step 3) around "didn't move"
 const int kNear = 25;         // candidates 25..49: a 5x5 grid (step 3) around the tile's camera vector
 const int kPrior = 9;         // candidates 50..58: a 3x3 grid (step 2) around last frame's vector at the tile's centre
@@ -79,6 +83,13 @@ float cost(vec2 q) {
     return s * 0.2;
 }
 
+// How much brighter or darker the whole patch is than last frame's at `q`: a flash, not a texture that is a little off.
+float shift(vec2 q) {
+    float s = 0.0;
+    for (int k = 0; k < 5; ++k) s += texture(prev_luma, (q + kTap[k] + 1.0) / p.size).r - cur_l[k];
+    return abs(s) * 0.2;
+}
+
 vec2 candidate(int i, vec2 tile_cam, vec2 tile_prior) {
     if (i < kZero) return vec2((i % 5 - 2) * 3, (i / 5 - 2) * 3);
     int j = i - kZero;
@@ -110,9 +121,10 @@ void main() {
     float cam_cost_px = 0.0;
     float view_dist_px = 1e9;
     float mismatch = 0.0;
+    bool hidden = false, flash = false;
     vec2 base = vec2(px) + (p.jit_prev - p.jit_cur); // where this pixel's surface point would sit last frame if it didn't move
     if (inside) {
-        imageStore(luma_out, px, vec4(luma(texelFetch(cur_tex, px, 0).rgb), 0.0, 0.0, 0.0));
+        imageStore(luma_out, px, vec4(luma(texelFetch(cur_tex, px, 0).rgb), 1.0 - texelFetch(depth_tex, depth_px(px), 0).r, 0.0, 0.0));
         if (p.valid > 0.5) {
             float z = texelFetch(depth_tex, depth_px(px), 0).r;
             // The surface point's unjittered position this frame, and where the camera put it last frame.
@@ -123,6 +135,16 @@ void main() {
                 vec2 pn = prev.xy / prev.w;
                 vec2 puv = vec2(pn.x * 0.5 + 0.5, 0.5 - pn.y * 0.5);
                 mv = (puv - uv) * p.size;
+                if (p.mark_hidden > 0.5 && p.use_match > 0.5) {
+                    // 1 - depth is near / distance: larger is closer. The farthest of 3x3, so that edges do not count as hidden.
+                    ivec2 q = ivec2(floor(base + mv + 0.5));
+                    if (all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, ivec2(p.size)))) {
+                        float limit = (1.0 - prev.z / prev.w) * 1.03 + 1e-5;
+                        hidden = texelFetch(prev_luma, q, 0).g > limit; // settles it for most pixels
+                        for (int k = 0; k < 9 && hidden; ++k)
+                            if (k != 4) hidden = texelFetch(prev_luma, clamp(q + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), ivec2(p.size) - 1), 0).g > limit;
+                    }
+                }
             }
             mv_cam = mv;
             // View distance of a non-inverted infinite-far depth: d = near / (1 - z). The far track, crowd and sky are the static
@@ -137,6 +159,8 @@ void main() {
                 // Reactive mask for the upscaler: where the picture isn't explained by the camera (animated characters, effects,
                 // anything without motion data of its own) history is wrong, and FSR drags it along as ghosting.
                 mismatch = clamp((cam_cost - (p.objects > 0.5 ? 0.08 : 0.03)) * 7.0, 0.0, 0.9);
+                // (Where the camera puts it and where it was: a kart that follows the camera did not move. shift() is never above cost().)
+                flash = p.mark_hidden > 0.5 && cam_cost > kFlash && shift(base + mv) > kFlash && shift(base) > kFlash;
                 if (cam_cost > kLumaTol && p.objects < 0.5) {
                     bad = true;
                     atomicAdd(s_bad, 1u);
@@ -247,8 +271,8 @@ void main() {
     }
 
     if (!inside) return;
-    imageStore(mv_out, px, vec4(mv, 0.0, 0.0));
-    imageStore(mismatch_out, px, vec4(mismatch, 0.0, 0.0, 0.0));
+    imageStore(mv_out, px, vec4(hidden || flash ? p.size * 4.0 : mv, 0.0, 0.0));
+    imageStore(mismatch_out, px, vec4(flash ? 1.0 : mismatch, 0.0, 0.0, 0.0)); // 1: objmv.frag gives no history either
     if (p.debug_vis > 3.5 && p.valid > 0.5 && p.use_match > 0.5) {
         // Mode 4: how well the final vector explains the picture: |last frame at pos + mv - this frame|, x8 (grey = good).
         for (int k = 0; k < 5; ++k) cur_l[k] = luma(texture(cur_tex, (vec2(px) + kTap[k] + 1.0) / p.size).rgb);
